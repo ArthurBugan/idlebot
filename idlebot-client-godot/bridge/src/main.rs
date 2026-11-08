@@ -21,9 +21,10 @@ use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::protocol::Message;
 use tokio_tungstenite::WebSocketStream;
 
-use spacetimedb_sdk::__codegen::{TableWithPrimaryKey, WithDelete, WithInsert};
+use spacetimedb_sdk::__codegen::{TableLike, TableWithPrimaryKey, WithDelete, WithInsert};
+use spacetimedb_sdk::DbContext;
 use crate::gen::*;
-use crate::protocol::{ClientMsg, PlayerSnapshot, ServerMsg};
+use crate::protocol::{ClientMsg, PlayerSnapshot, RawRow, ServerMsg};
 
 /// Where SpacetimeDB lives (override with `SPACETIMEDB_URI`).
 const DEFAULT_SERVER_URI: &str = "https://db.nestfeed.app";
@@ -117,6 +118,57 @@ async fn main() -> anyhow::Result<()> {
                 });
             }
         });
+
+        // Raw-row tables the Godot client renders/uses wholesale. Each change
+        // is relayed as a `raw_row` message with the row serialized to JSON.
+        macro_rules! raw_table {
+            ($table:ident, $name:literal) => {{
+                let bcast_ins = bcast.clone();
+                conn.db.$table().on_insert(move |_ctx, row| {
+                    let _ = bcast_ins.send(ServerMsg::RawRow {
+                        table: $name.into(),
+                        op: "insert".into(),
+                        data: Some(RawRow::from_sats(row)),
+                    });
+                });
+                let bcast_upd = bcast.clone();
+                conn.db.$table().on_update(move |_ctx, _old, new| {
+                    let _ = bcast_upd.send(ServerMsg::RawRow {
+                        table: $name.into(),
+                        op: "update".into(),
+                        data: Some(RawRow::from_sats(new)),
+                    });
+                });
+                let bcast_del = bcast.clone();
+                conn.db.$table().on_delete(move |_ctx, row| {
+                    let _ = bcast_del.send(ServerMsg::RawRow {
+                        table: $name.into(),
+                        op: "delete".into(),
+                        data: Some(RawRow::from_sats(row)),
+                    });
+                });
+            }};
+        }
+        raw_table!(hex_tile, "hex_tile");
+        raw_table!(mob, "mob");
+        raw_table!(world_object, "world_object");
+        raw_table!(territory, "territory");
+        raw_table!(capital, "capital");
+        raw_table!(defense_structure, "defense_structure");
+        raw_table!(combat_event, "combat_event");
+
+        // Drive the replicated tables: without an active subscription the
+        // SDK client cache stays empty and none of the row callbacks above
+        // ever fire (this was the bug where Godot clients saw no world).
+        conn.subscription_builder()
+            .on_error(|_ctx, err| {
+                tracing::error!("SpacetimeDB subscription error: {err}");
+            })
+            .on_applied(|_ctx| {
+                tracing::info!("SpacetimeDB subscription applied");
+            })
+            .subscribe_to_all_tables();
+
         conn
     };
 
@@ -127,6 +179,9 @@ async fn main() -> anyhow::Result<()> {
     let conn_slot: ConnSlot = Arc::new(Mutex::new(conn));
     let identity_slot = identity;
     let conn_err_slot = conn_err;
+
+    // Temporary debug: confirm the bridge-side client cache is filling.
+    tokio::spawn(cache_count_logger(conn_slot.clone()));
 
     run_ws_server(&conn_slot, &broadcast_rx, &identity_slot, &conn_err_slot, &ws_addr()).await?;
     if let Err(e) = pump.join() {
@@ -203,8 +258,91 @@ async fn handle_client(
     conn_err_slot: ConnErrorSlot,
 ) -> anyhow::Result<()> {
     // Per-client channel for messages that only this client cares about
-    // (reducer results). Broadcast row events go through `bcast_rx`.
+    // (reducer results + the initial cache snapshot). Broadcast row events go
+    // through `bcast_rx`.
     let (client_tx, mut client_rx) = tokio::sync::mpsc::unbounded_channel::<ServerMsg>();
+
+    // Initial snapshot: the subscription already lives on the shared bridge
+    // connection and was applied (possibly long) before this client showed
+    // up, so replay every cached row as an insert. Without this, a client
+    // that connects after startup sees an empty world until a row happens
+    // to change.
+    {
+        let conn = conn_slot.lock().unwrap();
+        use spacetimedb_sdk::__codegen::TableLike;
+        let snap_player = conn.db.player().iter().collect::<Vec<_>>();
+        let snap_hex = conn.db.hex_tile().iter().collect::<Vec<_>>();
+        let snap_capital = conn.db.capital().iter().collect::<Vec<_>>();
+        let snap_territory = conn.db.territory().iter().collect::<Vec<_>>();
+        let snap_mob = conn.db.mob().iter().collect::<Vec<_>>();
+        let snap_object = conn.db.world_object().iter().collect::<Vec<_>>();
+        let snap_defense = conn.db.defense_structure().iter().collect::<Vec<_>>();
+        let snap_combat = conn.db.combat_event().iter().collect::<Vec<_>>();
+        drop(conn);
+        for p in snap_player {
+            let _ = client_tx.send(ServerMsg::Row {
+                table: "player".into(),
+                op: "insert".into(),
+                data: Some(PlayerSnapshot::from_player(&p)),
+            });
+        }
+        for h in snap_hex {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "hex_tile".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&h)),
+            });
+        }
+        for r in snap_capital {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "capital".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&r)),
+            });
+        }
+        for r in snap_territory {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "territory".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&r)),
+            });
+        }
+        for r in snap_mob {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "mob".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&r)),
+            });
+        }
+        for r in snap_object {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "world_object".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&r)),
+            });
+        }
+        for r in snap_defense {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "defense_structure".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&r)),
+            });
+        }
+        for r in snap_combat {
+            let _ = client_tx.send(ServerMsg::RawRow {
+                table: "combat_event".into(),
+                op: "insert".into(),
+                data: Some(RawRow::from_sats(&r)),
+            });
+        }
+        tracing::info!("queued initial snapshot: {} players, {} hex_tiles", {
+            let conn = conn_slot.lock().unwrap();
+            conn.db.player().count()
+        }, {
+            let conn = conn_slot.lock().unwrap();
+            conn.db.hex_tile().count()
+        });
+    }
 
     // Wait for the SpacetimeDB connection to finish (built before this task,
     // so the callback may already have fired; otherwise wait up to 30s).
@@ -352,4 +490,26 @@ async fn dispatch(
         }
     };
     result.map_err(|e| anyhow!("{e:?}"))
+}
+
+/// Debug helper: log bridge-side client-cache counts every 30s (temporary;
+/// remove once the raw-row relay is verified end to end).
+async fn cache_count_logger(conn_slot: ConnSlot) {
+    let mut i = 0usize;
+    loop {
+        tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
+        i += 1;
+        let counts = {
+            let conn = conn_slot.lock().unwrap();
+            format!(
+                "player={} hex_tile={} capital={} territory={} combat_event={}",
+                conn.db.player().count(),
+                conn.db.hex_tile().count(),
+                conn.db.capital().count(),
+                conn.db.territory().count(),
+                conn.db.combat_event().count(),
+            )
+        };
+        tracing::info!("cache[{i}]: {counts}");
+    }
 }

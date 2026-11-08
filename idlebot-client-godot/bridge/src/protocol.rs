@@ -105,6 +105,25 @@ impl PlayerSnapshot {
     }
 }
 
+/// A generic row snapshot for tables we relay wholesale (hex_tile, mob,
+/// world_object, ...). Rows use the SATS wire traits rather than serde, so
+/// the bridge wraps them in `SerdeWrapper` (sats/serde feature) and runs the
+/// SATS → serde translator; named fields become a JSON object.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct RawRow(pub serde_json::Value);
+
+impl RawRow {
+    /// Serialize any SATS-serializable row to a JSON value.
+    pub fn from_sats<T>(row: &T) -> Self
+    where
+        T: spacetimedb_sdk::__codegen::__lib::ser::Serialize,
+    {
+        use spacetimedb_sdk::__codegen::__sats::serde::SerdeWrapper;
+        let wrapped = SerdeWrapper::from_ref(row);
+        RawRow(serde_json::to_value(wrapped).unwrap_or(serde_json::Value::Null))
+    }
+}
+
 /// A message sent by the bridge to the Godot client.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -122,6 +141,12 @@ pub enum ServerMsg {
         table: String,
         op: String,
         data: Option<PlayerSnapshot>,
+    },
+    /// An authoritative raw-row table change (hex_tile, mob, world_object...).
+    RawRow {
+        table: String,
+        op: String,
+        data: Option<RawRow>,
     },
     /// The outcome of a reducer the client asked us to run.
     Reducer {

@@ -90,6 +90,8 @@ func _handle_text(text: String) -> void:
 			emit_signal("error", msg.get("message", ""))
 		"row":
 			emit_signal("row", msg.get("table", ""), msg.get("op", ""), msg.get("data", null))
+		"raw_row":
+			emit_signal("row", msg.get("table", ""), msg.get("op", ""), msg.get("data", {}))
 		"reducer":
 			emit_signal("reducer", msg.get("name", ""), msg.get("ok", false), msg.get("message", ""))
 		"teleport":
