@@ -5,7 +5,7 @@ extends Node
 ## with a `type` field (snake_case). This node wraps the raw socket, parses
 ## the JSON, and emits typed signals so callers never touch the wire format.
 ##
-## Requires Godot 4.3+ (uses the `WebSocket2` class).
+## Uses the standard Godot 4.x `WebSocketPeer` (polled every frame).
 ##
 ## Client -> bridge: connect, login, update_profile, move, heartbeat,
 ## plant, harvest, clean, claim_idle, teleport.
@@ -19,50 +19,66 @@ signal reducer(name: String, ok: bool, message: String)
 signal teleported(q: int, r: int)
 
 const DEFAULT_URL := "ws://127.0.0.1:9400"
+const URL_ENV_HINT := "BRIDGE_WS_ADDR"
 
-var ws: WebSocket2 = null
-var _json: JSON = null
+var ws: WebSocketPeer = null
+var _json := JSON.new()
+var _pending_url := ""   # set when open() is called before the socket exists
 
-## Open a WebSocket connection to the bridge. Returns false on failure.
+func _init(url: String = "") -> void:
+	if url != "":
+		_pending_url = url
+
+## Open a WebSocket connection to the bridge. Returns false on immediate
+## failure (only if the URL is malformed; real connect errors surface
+## later via the `error` signal).
 func open(url: String = DEFAULT_URL) -> bool:
 	if ws != null:
 		return true
-	if _json == null:
-		_json = JSON.new()
-	ws = WebSocket2.new()
+	ws = WebSocketPeer.new()
 	var err := ws.connect_to_url(url)
-	if err != 0:
+	if err != OK:
 		push_error("failed to connect to " + url + " (error " + str(err) + ")")
-		ws.free()
 		ws = null
 		return false
-	ws.connected.connect(_on_socket_connected)
-	ws.data_received.connect(_on_data)
-	ws.error.connect(_on_error)
-	ws.connection_closed.connect(_on_closed)
 	return true
 
 ## Is the underlying socket connected? (Not necessarily to the bridge; see
 ## the `connected` signal for the bridge-level round-trip.)
 func get_is_connected() -> bool:
-	return ws != null and ws.get_is_connected()
+	return ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
 ## Send a JSON object to the bridge. Returns true if the frame was queued.
 func send_message(dict: Dictionary) -> bool:
-	if ws == null or _json == null:
+	if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return false
 	var err := ws.send_text(_json.stringify(dict))
 	return err == 0
 
-func _on_socket_connected() -> void:
-	emit_signal("socket_connected")
-	# Tell the bridge we are open; it replies with {"type":"connected"}.
-	send_message({"type": "connect"})
-
-func _on_data(data: PackedByteArray, is_text: bool, is_compressed: bool) -> void:
-	if not is_text or _json == null:
+func _process(_delta: float) -> void:
+	if ws == null:
 		return
-	var parsed: Variant = _json.parse(data.get_string_from_utf8())
+	ws.poll()
+	var state := ws.get_ready_state()
+	if state == WebSocketPeer.STATE_OPEN:
+		while ws.get_available_packet_count() > 0:
+			var packet := ws.get_packet()
+			if not ws.was_string_packet():
+				push_warning("bridge sent a binary frame; ignoring")
+				continue
+			_handle_text(packet.get_string_from_utf8())
+	elif state == WebSocketPeer.STATE_CLOSED:
+		var code := ws.get_close_code()
+		var reason := ws.get_close_reason()
+		emit_signal("error", "websocket closed (" + str(code) + "): " + reason)
+		ws = null
+
+func _handle_text(text: String) -> void:
+	var parse_err := _json.parse(text)
+	if parse_err != OK:
+		push_warning("bridge sent bad JSON (error " + str(parse_err) + "): " + text.substr(0, 80))
+		return
+	var parsed: Variant = _json.data
 	if not (parsed is Dictionary):
 		push_warning("bridge sent non-JSON data")
 		return
@@ -77,12 +93,6 @@ func _on_data(data: PackedByteArray, is_text: bool, is_compressed: bool) -> void
 		"reducer":
 			emit_signal("reducer", msg.get("name", ""), msg.get("ok", false), msg.get("message", ""))
 		"teleport":
-			emit_signal("teleported", msg.get("q", 0), msg.get("r", 0))
+			emit_signal("teleported", int(msg.get("q", 0)), int(msg.get("r", 0)))
 		_:
 			push_warning("unknown bridge message type: " + str(msg.get("type", "")))
-
-func _on_error(err: int) -> void:
-	emit_signal("error", "websocket error: " + str(err))
-
-func _on_closed(error_code: int, reason: String) -> void:
-	emit_signal("error", "websocket closed (" + str(error_code) + "): " + reason)

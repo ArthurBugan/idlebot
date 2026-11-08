@@ -149,7 +149,15 @@ async fn run_ws_server(
     loop {
         let (tcp, _addr) = listener.accept().await?;
         let peer = tcp.peer_addr().map(|a| a.to_string()).unwrap_or("<unknown>".into());
-        let ws = accept_async(tcp).await?;
+        // Handshake failure (e.g. a health check or a stray TCP probe) must
+        // not take down the whole bridge; log it and keep accepting.
+        let ws = match accept_async(tcp).await {
+            Ok(ws) => ws,
+            Err(e) => {
+                tracing::warn!("handshake with {peer} failed: {e}");
+                continue;
+            }
+        };
         tracing::info!("client {peer} connected");
         let conn_slot2 = conn_slot.clone();
         let bcast_rx2 = bcast_rx.resubscribe();

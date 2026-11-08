@@ -18,6 +18,7 @@ var _elapsed := 0.0
 func _initialize() -> void:
 	print("== godot ws headless test ==")
 	ws = load("res://scripts/ws_client.gd").new()
+	root.add_child(ws)   # must be in the tree for _process to run
 	ws.connected.connect(_on_connected)
 	ws.error.connect(_on_error)
 	ws.row.connect(_on_row)
