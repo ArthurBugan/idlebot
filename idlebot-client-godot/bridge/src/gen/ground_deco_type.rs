@@ -14,6 +14,8 @@ pub struct GroundDeco {
     pub slot_y: i32,
     pub offset_x: f32,
     pub offset_y: f32,
+    pub hex_q: i32,
+    pub hex_r: i32,
 }
 
 impl __sdk::InModule for GroundDeco {
@@ -31,6 +33,8 @@ pub struct GroundDecoCols {
     pub slot_y: __sdk::__query_builder::Col<GroundDeco, i32>,
     pub offset_x: __sdk::__query_builder::Col<GroundDeco, f32>,
     pub offset_y: __sdk::__query_builder::Col<GroundDeco, f32>,
+    pub hex_q: __sdk::__query_builder::Col<GroundDeco, i32>,
+    pub hex_r: __sdk::__query_builder::Col<GroundDeco, i32>,
 }
 
 impl __sdk::__query_builder::HasCols for GroundDeco {
@@ -44,6 +48,8 @@ impl __sdk::__query_builder::HasCols for GroundDeco {
             slot_y: __sdk::__query_builder::Col::new(table_name, "slot_y"),
             offset_x: __sdk::__query_builder::Col::new(table_name, "offset_x"),
             offset_y: __sdk::__query_builder::Col::new(table_name, "offset_y"),
+            hex_q: __sdk::__query_builder::Col::new(table_name, "hex_q"),
+            hex_r: __sdk::__query_builder::Col::new(table_name, "hex_r"),
         }
     }
 }

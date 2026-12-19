@@ -17,6 +17,8 @@ pub const COPPER_ORE: &str = "Copper Ore";
 pub const IRON_ORE: &str = "Iron Ore";
 pub const COPPER_INGOT: &str = "Copper Ingot";
 pub const IRON_INGOT: &str = "Iron Ingot";
+pub const GOLD_ORE: &str = "Gold Ore";
+pub const GOLD_INGOT: &str = "Gold Ingot";
 pub const METAL_PART: &str = "MetalPart";
 pub const ARROW: &str = "Arrow";
 pub const SEED: &str = "Seed";
@@ -129,6 +131,7 @@ pub const RECIPES: &[Recipe] = &[
     item("coal", "Carvão", Furnace, &[(WOOD, 2)], COAL, 1),
     item("copper_ingot", "Barra de cobre", Furnace, &[(COPPER_ORE, 2), (COAL, 1)], COPPER_INGOT, 1),
     item("iron_ingot", "Barra de ferro", Furnace, &[(IRON_ORE, 2), (COAL, 1)], IRON_INGOT, 1),
+    item("gold_ingot", "Barra de ouro", Furnace, &[(GOLD_ORE, 2), (COAL, 2)], GOLD_INGOT, 1),
     item("anvil", "Bigorna", Workbench, &[(COPPER_INGOT, 5), (STONE, 6)], ANVIL, 1),
     item("metal_parts", "Peças de metal ×2", Anvil, &[(COPPER_INGOT, 1)], METAL_PART, 2),
     weapon("copper_sword", "Copper Sword", "Espada de cobre", Anvil, &[(COPPER_INGOT, 3), (STICK, 2)], 2),
@@ -147,6 +150,14 @@ pub const RECIPES: &[Recipe] = &[
     armor("iron_chest", "Iron Chestplate", "Peitoral de ferro", Anvil, &[(IRON_INGOT, 7), (LEATHER, 2)], SLOT_ARMOR, 8),
     armor("iron_legs", "Iron Leggings", "Grevas de ferro", Anvil, &[(IRON_INGOT, 5), (LEATHER, 1)], SLOT_LEGS, 5),
     armor("iron_boots", "Iron Boots", "Botas de ferro", Anvil, &[(IRON_INGOT, 3), (LEATHER, 1)], SLOT_BOOTS, 3),
+    weapon("gold_sword", "Gold Sword", "Espada de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (LEATHER, 1)], 4),
+    weapon("gold_pickaxe", "Gold Pickaxe", "Picareta de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (STICK, 2)], 24),
+    weapon("gold_axe", "Gold Axe", "Machado de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (STICK, 2)], 14),
+    weapon("gold_bow", "Gold Bow", "Arco de ouro", Anvil, &[(GOLD_INGOT, 2), (IRON_INGOT, 1), (ROPE, 2), (FEATHER, 3)], 64),
+    armor("gold_helmet", "Gold Helmet", "Elmo de ouro", Anvil, &[(GOLD_INGOT, 4), (IRON_INGOT, 1), (LEATHER, 1)], SLOT_HELMET, 4),
+    armor("gold_chest", "Gold Chestplate", "Peitoral de ouro", Anvil, &[(GOLD_INGOT, 7), (IRON_INGOT, 2), (LEATHER, 2)], SLOT_ARMOR, 11),
+    armor("gold_legs", "Gold Leggings", "Grevas de ouro", Anvil, &[(GOLD_INGOT, 5), (IRON_INGOT, 1), (LEATHER, 1)], SLOT_LEGS, 7),
+    armor("gold_boots", "Gold Boots", "Botas de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (LEATHER, 1)], SLOT_BOOTS, 4),
 ];
 
 pub fn recipe(id: &str) -> Option<&'static Recipe> {
@@ -164,7 +175,7 @@ pub fn missing(recipe: &Recipe, have: impl Fn(&str) -> u64, times: u32) -> Vec<(
         .filter_map(|(i, n)| {
             let need = *n as u64 * times.max(1) as u64;
             let got = have(i);
-            (got < need).then_some((*i, need - got))
+            (got < need).then(|| (*i, need - got))
         })
         .collect()
 }
@@ -192,7 +203,7 @@ const fn d(item: &'static str, pct: u32, min: u32, max: u32) -> Drop {
 
 pub fn mob_drops(kind: &str) -> &'static [Drop] {
     match kind {
-        "Big Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 100, 4, 6), d(COAL, 100, 2, 3), d(COPPER_ORE, 100, 2, 4)]; T },
+        "Big Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 100, 4, 6), d(COAL, 100, 2, 3), d(COPPER_ORE, 100, 2, 4), d(GOLD_ORE, 60, 1, 2)]; T },
         "Black Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 85, 2, 3), d(COAL, 40, 1, 2)]; T },
         "Pupple Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 75, 1, 2), d(SPORE, 25, 1, 1)]; T },
         k if k.contains("Slime") => { const T: &[Drop] = &[d(SLIME_GEL, 65, 1, 2)]; T },
@@ -239,6 +250,10 @@ pub fn pickaxe_tier(owned_weapon_ids: impl Iterator<Item = u8>) -> Option<u8> {
         .max()
 }
 
+pub fn used_in(item: &str) -> impl Iterator<Item = &'static Recipe> + '_ {
+    RECIPES.iter().filter(move |r| r.inputs.iter().any(|(i, _)| *i == item))
+}
+
 pub const ROCK_HAND_HITS: u8 = 3;
 pub const TREE_SHAKES: u8 = 3;
 
@@ -255,6 +270,9 @@ pub fn rock_yield(tier: Option<u8>, roll: u64) -> Vec<(&'static str, u32)> {
             }
             if t >= 1 && (roll / 13) % 100 < 30 {
                 out.push((IRON_ORE, 1));
+            }
+            if t >= 2 && (roll / 17) % 100 < 15 {
+                out.push((GOLD_ORE, 1));
             }
             out
         }
@@ -299,6 +317,7 @@ mod tests {
         }
         obtainable.insert(COPPER_ORE);
         obtainable.insert(IRON_ORE);
+        obtainable.insert(GOLD_ORE);
         let mut changed = true;
         while changed {
             changed = false;

@@ -117,6 +117,8 @@ pub fn build_defense(
         built_at: now,
         level: 1,
         total_xp: 0,
+        hex_q: crate::types::hex_qr(hex_id).0,
+        hex_r: crate::types::hex_qr(hex_id).1,
     });
     touch(ctx, &p.address, now);
     tracing::info!(
@@ -152,13 +154,8 @@ pub fn remove_defense(ctx: &ReducerContext, address: &str, structure_id: u64) ->
     Ok(())
 }
 
-fn tile_center_of(q: i32, r: i32) -> (f64, f64) {
-    crate::types::tile_center(q, r)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
     use idlecore_core::defense_config::{defense_kind, ITEM_ARROW_TOWER};
 
     #[test]

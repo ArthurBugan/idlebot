@@ -253,7 +253,7 @@ pub fn place_capital(
     } else {
         cfg::GRACE_FIRST_RAID_SECS
     };
-    let mut capital_id = None;
+    let capital_id;
     match slot {
         Some(mut row) => {
             row.hex_id = hex_id;

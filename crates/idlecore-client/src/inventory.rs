@@ -98,6 +98,8 @@ pub fn load_item_icons(
         (cr::IRON_ORE, a::ICON_IRON_ORE),
         (cr::COPPER_INGOT, a::ICON_COPPER_INGOT),
         (cr::IRON_INGOT, a::ICON_IRON_INGOT),
+        (cr::GOLD_ORE, a::ICON_GOLD_ORE),
+        (cr::GOLD_INGOT, a::ICON_GOLD_INGOT),
         (cr::BANDAGE, a::ICON_BANDAGE),
         (cr::POTION, a::ICON_POTION),
         (cr::FURNACE, a::FURNACE),
@@ -124,7 +126,6 @@ const TOTAL_SLOTS: usize = 36;
 
 const SLOT_BG: Color = Color::srgba(0.10, 0.10, 0.14, 0.88);
 const SLOT_BORDER: Color = Color::srgb(0.35, 0.35, 0.40);
-const CRAFT_BORDER: Color = crate::ui::panel::ACCENT;
 const ACTIVE_BORDER: Color = Color::srgb(1.0, 0.95, 0.6);
 const PICKED_BORDER: Color = Color::srgb(1.0, 0.7, 0.1);
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
@@ -171,10 +172,6 @@ pub fn gear_key(id: u64) -> String {
 }
 
 impl Inventory {
-    pub fn owns_gear_base(&self, base: &str) -> bool {
-        self.gear.values().any(|g| g.base == base)
-    }
-
     pub fn equipped_in(&self, slot: u8) -> Option<&GearInfo> {
         self.gear.values().find(|g| g.equipped && g.slot == slot)
     }
@@ -318,23 +315,6 @@ struct ActiveItemLabel;
 #[derive(Component)]
 struct ToastText;
 
-#[derive(Component)]
-struct InvCraftCell(usize);
-
-#[derive(Component)]
-struct InvCraftResult;
-
-#[derive(Component)]
-struct InvCraftResultLabel;
-
-#[derive(Component)]
-struct InvCraftStatus;
-
-#[derive(Resource, Default)]
-pub struct InventoryCraftGrid {
-    pub cells: [Option<String>; 4],
-}
-
 #[derive(Resource, Default)]
 pub struct DragState {
     pub item: Option<String>,
@@ -343,9 +323,6 @@ pub struct DragState {
 
 #[derive(Component)]
 struct DragGhost;
-
-#[derive(Component)]
-struct InvCraftResultIcon;
 
 pub struct InventoryPlugin;
 
@@ -403,7 +380,7 @@ fn slot_bundle(marker: impl Component, size: f32) -> impl Bundle {
     )
 }
 
-fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: usize) {
+fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, _slot: usize) {
     parent.spawn((
         Name::new("slot-icon"),
         SlotIcon,
@@ -1051,7 +1028,15 @@ fn update_slot_tooltip(
                 return gear_tooltip(g);
             }
             let count = inv.counts.get(item.as_str()).copied().unwrap_or(0);
-            format!("{} ×{}", crate::net::forge::item_label(normalize_item_name(&item)), count)
+            let name = normalize_item_name(&item);
+            let mut label = format!("{} ×{}", crate::net::forge::item_label(name), count);
+            let uses: Vec<&str> = idlecore_core::crafting::used_in(name).map(|r| r.label).collect();
+            if !uses.is_empty() {
+                let shown = uses.iter().take(4).copied().collect::<Vec<_>>().join(", ");
+                let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
+                label.push_str(&format!("\nUsado em: {shown}{more}"));
+            }
+            label
         });
     let cursor = windows.single().ok().and_then(|w| w.cursor_position());
     match (show, cursor) {
@@ -1261,11 +1246,65 @@ fn auto_equip_weapon_on_select(
     );
 }
 
+fn layout_key(address: &str) -> String {
+    let safe: String = address.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect();
+    format!("idlebot_inventory_{safe}")
+}
+
+pub fn encode_layout(slots: &[Option<String>]) -> String {
+    serde_json::to_string(slots).unwrap_or_default()
+}
+
+pub fn decode_layout(text: &str) -> Option<[Option<String>; TOTAL_SLOTS]> {
+    let saved: Vec<Option<String>> = serde_json::from_str(text).ok()?;
+    let mut out: [Option<String>; TOTAL_SLOTS] = std::array::from_fn(|_| None);
+    let mut seen = std::collections::HashSet::new();
+    for (i, slot) in saved.into_iter().take(TOTAL_SLOTS).enumerate() {
+        if let Some(name) = slot {
+            if seen.insert(name.clone()) {
+                out[i] = Some(name);
+            }
+        }
+    }
+    Some(out)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn load_layout(address: &str) -> Option<String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    std::fs::read_to_string(std::path::Path::new(&home).join(format!(".{}.json", layout_key(address)))).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn store_layout(address: &str, text: &str) {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let _ = std::fs::write(std::path::Path::new(&home).join(format!(".{}.json", layout_key(address))), text);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn load_layout(address: &str) -> Option<String> {
+    web_sys::window()?.local_storage().ok()??.get_item(&layout_key(address)).ok()?
+}
+
+#[cfg(target_arch = "wasm32")]
+fn store_layout(address: &str, text: &str) {
+    if let Some(Ok(Some(storage))) = web_sys::window().map(|w| w.local_storage()) {
+        let _ = storage.set_item(&layout_key(address), text);
+    }
+}
+
+#[derive(Default)]
+struct LayoutMemory {
+    restored_for: Option<String>,
+    last_saved: String,
+}
+
 fn sync_inventory(
     time: Res<Time>,
     net: Res<crate::net::plugin::Net>,
     mut inv: ResMut<Inventory>,
     mut next_run: Local<f64>,
+    mut layout: Local<LayoutMemory>,
 ) {
     if time.elapsed_secs_f64() < *next_run {
         return;
@@ -1317,6 +1356,14 @@ fn sync_inventory(
 
     let mut counts = inv.counts.clone();
     counts.retain(|name, _| !inv.gear.get(name).is_some_and(|g| g.equipped));
+    let restored = layout.restored_for.as_deref() == Some(mine.as_str());
+    if !restored && !counts.is_empty() {
+        if let Some(saved) = load_layout(&mine).as_deref().and_then(decode_layout) {
+            inv.slots = saved;
+        }
+        layout.last_saved = encode_layout(&inv.slots);
+        layout.restored_for = Some(mine.clone());
+    }
     let mut placed: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut vacated: Vec<usize> = Vec::new();
     for (i, slot) in inv.slots.iter_mut().enumerate() {
@@ -1354,6 +1401,13 @@ fn sync_inventory(
         };
         if let Some(i) = target {
             inv.slots[i] = Some(name.clone());
+        }
+    }
+    if layout.restored_for.as_deref() == Some(mine.as_str()) && inv.picked.is_none() && inv.held.is_none() {
+        let text = encode_layout(&inv.slots);
+        if text != layout.last_saved {
+            store_layout(&mine, &text);
+            layout.last_saved = text;
         }
     }
 }
@@ -1771,5 +1825,23 @@ fn gear_right_click(
         send_reducer(&mut net, |r| r.unequip_gear_then(id, reducer_report("unequip", tx, 0)));
     } else {
         send_reducer(&mut net, |r| r.equip_gear_then(id, reducer_report("equip", tx, 0)));
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn layout_round_trips_and_drops_duplicates() {
+        let mut slots: [Option<String>; TOTAL_SLOTS] = std::array::from_fn(|_| None);
+        slots[3] = Some("Rope".into());
+        slots[HOTBAR_BASE] = Some("gear:7".into());
+        let back = decode_layout(&encode_layout(&slots)).unwrap();
+        assert_eq!(back, slots);
+        let dup = decode_layout(r#"["Rope","Rope",null]"#).unwrap();
+        assert_eq!(dup[0].as_deref(), Some("Rope"));
+        assert!(dup[1].is_none());
+        assert!(decode_layout("not json").is_none());
     }
 }

@@ -401,6 +401,7 @@ fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, m: &Mob, now_ms: u64)
         s.hostile_until = 0;
         s.combo_step = 0;
         spacetimedb::log::info!("PLAYER-DIED {} to {}", p.address, m.kind);
+        crate::loot::drop_on_death(ctx, &p.address, p.position_x, p.position_y, now_s);
     }
     ctx.db.player().address().update(s);
 }

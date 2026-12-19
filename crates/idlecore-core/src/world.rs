@@ -1,5 +1,5 @@
 use rand::rngs::SmallRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use std::collections::HashMap;
 use crate::grid::TileCoord;
 use crate::terrain::TerrainType;
@@ -141,7 +141,7 @@ impl EarthWorld {
 
         value = value / max_value;
 
-        value += rng.gen::<f64>() * 0.1 - 0.05;
+        value += rng.random::<f64>() * 0.1 - 0.05;
 
         value as f32
     }
@@ -192,7 +192,7 @@ impl EarthWorld {
             TerrainType::Desert => Vegetation::Cacti,
             TerrainType::TropicalRainforest => Vegetation::Trees,
             TerrainType::Grass => {
-                if rng.gen::<f32>() > 0.5 {
+                if rng.random::<f32>() > 0.5 {
                     Vegetation::Bushes
                 } else {
                     Vegetation::None

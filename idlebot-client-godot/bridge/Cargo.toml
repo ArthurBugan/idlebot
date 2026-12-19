@@ -11,7 +11,7 @@ path = "src/main.rs"
 [dependencies]
 tokio = { version = "1", features = ["full", "macros"] }
 tokio-tungstenite = "0.23"
-spacetimedb-sdk = { version = "2.14" }
+spacetimedb-sdk = { version = "2.19" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
@@ -21,4 +21,4 @@ futures-util = "0.3"
 
 # Enable serde on the SpacetimeDB SATS types so generated row structs can
 # also be serialized with serde_json (the bridge relays raw rows to Godot).
-spacetimedb-sats = { version = "=2.14.1", features = ["serde"] }
+spacetimedb-sats = { version = "=2.19.0", features = ["serde"] }

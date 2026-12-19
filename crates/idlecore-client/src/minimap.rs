@@ -64,8 +64,6 @@ impl MinimapZoom {
     }
 }
 
-const SQRT_3: f32 = 1.7320508075688772;
-
 #[derive(Resource)]
 pub struct MinimapState {
     pub zoom: MinimapZoom,

@@ -17,7 +17,8 @@ pub fn globe_fit_zoom(width: f32, height: f32) -> f32 {
     (fit_w.min(fit_h) * 0.92) as f32
 }
 
-pub fn globe_cover_zoom(width: f32, height: f32) -> f32 {
+#[cfg(test)]
+fn globe_cover_zoom(width: f32, height: f32) -> f32 {
     use idlecore_core::earth::{EARTH_HALF_H_UNITS, EARTH_HALF_W_UNITS};
     let fit_w = width as f64 / (2.0 * EARTH_HALF_W_UNITS);
     let fit_h = height as f64 / (2.0 * EARTH_HALF_H_UNITS);
@@ -323,7 +324,6 @@ fn handle_zoom(
     let min_zoom = min_zoom.max(MIN_ZOOM_FLOOR);
     let factor: f32 = if zoom.scale < crate::world_map::SHOW_BELOW_ZOOM { 1.8 } else { 1.3 };
     const PIXELS_PER_NOTCH: f32 = 100.0;
-    const ZOOM_TRACK_RATE: f32 = 3.0;
 
     let mut notch_dir = 0.0f32;
     let mut track_dir = 0.0f32;

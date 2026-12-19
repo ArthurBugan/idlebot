@@ -16,6 +16,8 @@ pub struct WorldObject {
     pub mature_at: u64,
     pub planted_by: Option<String>,
     pub hits: u8,
+    pub hex_q: i32,
+    pub hex_r: i32,
 }
 
 impl __sdk::InModule for WorldObject {
@@ -35,6 +37,8 @@ pub struct WorldObjectCols {
     pub mature_at: __sdk::__query_builder::Col<WorldObject, u64>,
     pub planted_by: __sdk::__query_builder::Col<WorldObject, Option<String>>,
     pub hits: __sdk::__query_builder::Col<WorldObject, u8>,
+    pub hex_q: __sdk::__query_builder::Col<WorldObject, i32>,
+    pub hex_r: __sdk::__query_builder::Col<WorldObject, i32>,
 }
 
 impl __sdk::__query_builder::HasCols for WorldObject {
@@ -50,6 +54,8 @@ impl __sdk::__query_builder::HasCols for WorldObject {
             mature_at: __sdk::__query_builder::Col::new(table_name, "mature_at"),
             planted_by: __sdk::__query_builder::Col::new(table_name, "planted_by"),
             hits: __sdk::__query_builder::Col::new(table_name, "hits"),
+            hex_q: __sdk::__query_builder::Col::new(table_name, "hex_q"),
+            hex_r: __sdk::__query_builder::Col::new(table_name, "hex_r"),
         }
     }
 }

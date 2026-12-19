@@ -8,10 +8,10 @@ use idlecore_core::defense_config as cfg;
 use crate::objects::add_item;
 use crate::types::{
     combat_event,
-    capital as cap_table, capital, defense_structure, hex_coords_of, hex_tile, mob, now_ms,
+    capital as cap_table, defense_structure, hex_coords_of, hex_tile, mob, now_ms,
     now_secs,
     player, tile_center, tile_distance, tile_id_of, Capital, Mob, Player, CE_MOB_WIND,
-    CE_PLAYER_DODGE, CE_PLAYER_HURT, CE_PLAYER_HIT, CE_TRAP,
+    CE_PLAYER_DODGE, CE_PLAYER_HURT, CE_PLAYER_HIT,
 };
 use idlecore_core::combat_clock as clock;
 use idlecore_core::action_combat as ac;
@@ -56,14 +56,6 @@ pub fn max_hp_of(p: &Player) -> u32 {
 
 pub fn is_alive(p: &Player, now: u64) -> bool {
     p.death_until <= now
-}
-
-fn land_at(ctx: &ReducerContext, hex_id: u64) -> bool {
-    ctx.db
-        .hex_tile()
-        .hex_id()
-        .find(hex_id)
-        .is_some_and(|t| t.terrain != "Water")
 }
 
 pub fn pick_arc_target(
@@ -604,10 +596,7 @@ fn apply_player_damage_ms(
                 .hex_id()
                 .find(tile_id_of(nq, nr))
                 .is_some_and(|t| t.terrain != "Water");
-            let walled = ctx.db.defense_structure().iter().any(|st| {
-                cfg::defense_kind(&st.kind).is_some_and(|k| k.is_wall)
-                    && hex_coords_of(st.hex_id) == (nq, nr)
-            });
+            let walled = hex_walled(ctx, nq, nr);
             if land && !walled {
                 s.hex_q = nq;
                 s.hex_r = nr;
@@ -624,273 +613,10 @@ fn apply_player_damage_ms(
         s.dodge_until_ms = 0;
         s.hostile_until = 0;
         tracing::info!("PLAYER-DIED {} at ({},{})", target.address, target.hex_q, target.hex_r);
+        crate::loot::drop_on_death(ctx, &target.address, target.position_x, target.position_y, crate::types::now_secs(ctx));
     }
     ctx.db.player().address().update(s);
     true
-}
-
-fn mob_spawner_pass(ctx: &ReducerContext, now: u64) {
-    if now % combat::ROAMER_SPAWN_PERIOD_SECS != 0 {
-        return;
-    }
-    let packs: u32 = ctx
-        .db
-        .mob()
-        .iter()
-        .filter(|m| m.capital_id == 0 && m.pack_id > 0)
-        .map(|m| m.pack_id)
-        .collect::<std::collections::HashSet<u64>>()
-        .len() as u32;
-    if packs >= combat::ROAMER_PACK_CAP {
-        return;
-    }
-    let capitals: Vec<Capital> = ctx.db.capital().iter().collect();
-    let players: Vec<Player> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online" && is_alive(p, now))
-        .collect();
-    if players.is_empty() {
-        return;
-    }
-    let candidates: Vec<(i32, i32)> = ctx
-        .db
-        .hex_tile()
-        .iter()
-        .filter(|t| t.terrain == "Grass")
-        .map(|t| {
-            let (q, r) = hex_coords_of(t.hex_id);
-            (q, r)
-        })
-        .filter(|&(q, r)| {
-            capitals
-                .iter()
-                .all(|c| tile_distance(q, r, hex_coords_of(c.hex_id).0, hex_coords_of(c.hex_id).1) >= combat::ROAMER_MIN_CAPITAL_DIST)
-                && players.iter().any(|p| {
-                    tile_distance(q, r, p.hex_q, p.hex_r) <= combat::ROAMER_MAX_PLAYER_DIST
-                        && tile_distance(q, r, p.hex_q, p.hex_r)
-                            >= combat::ROAMER_CONTACT_DIST
-                })
-        })
-        .collect();
-    if candidates.is_empty() {
-        return;
-    }
-    let pick = (now.wrapping_mul(0x9E3779B97F4A7C15)) as usize % candidates.len();
-    let (sq, sr) = candidates[pick];
-    let span = (combat::ROAMER_PACK_MAX - combat::ROAMER_PACK_MIN + 1) as u64;
-    let size = combat::ROAMER_PACK_MIN as u64
-        + ((now / combat::ROAMER_SPAWN_PERIOD_SECS + pack_tag(sq, sr)) % span);
-    let count = size as u32;
-    for _ in 0..count {
-        let (x, y) = tile_center(sq, sr);
-        ctx.db.mob().insert(Mob {
-            mob_id: 0,
-            capital_id: 0,
-            wave_id: 0,
-            kind: "Slime".to_string(),
-            hex_id: tile_id_of(sq, sr),
-            hex_q: sq,
-            hex_r: sr,
-            position_x: x,
-            position_y: y,
-            hp: cfg::mob_kind("Slime").map(|k| k.hp).unwrap_or(22),
-            step_accum_secs: 0,
-            pinned_until_secs: 0,
-            aggro_target: String::new(),
-            aggro_until_secs: 0,
-            pack_id: now,
-            born_at_secs: now,
-            spawn_at_secs: 0,
-            path_idx: 0,
-            next_strike_at: 0,
-            beat_count: 0,
-            next_strike_ms: 0,
-            ai_state: 0,
-            state_until_ms: 0,
-            attack_shape: 0,
-            aim_x: 0.0,
-            aim_y: 0.0,
-            attack_size: 0.0,
-            attack_width: 0.0,
-            windup_ms: 0,
-            goal_x: 0.0,
-            goal_y: 0.0,
-            elite: false,
-            max_hp: 0,
-            mob_level: 1,
-        });
-    }
-    tracing::info!("ROAMER-PACK #{now} slimes={count} at ({sq},{sr})");
-}
-
-fn pack_tag(q: i32, r: i32) -> u64 {
-    ((q as i64).wrapping_mul(3) ^ (r as i64).wrapping_mul(11)) as u64
-}
-
-fn roamer_pass(ctx: &ReducerContext, now: u64) {
-    let blocked: std::collections::HashSet<(i32, i32)> = ctx
-        .db
-        .defense_structure()
-        .iter()
-        .filter(|s| cfg::defense_kind(&s.kind).is_some_and(|k| k.is_wall))
-        .map(|s| hex_coords_of(s.hex_id))
-        .chain(
-            ctx.db
-                .player()
-                .iter()
-                .filter(|p| p.status == "online" && is_alive(p, now))
-                .map(|p| (p.hex_q, p.hex_r)),
-        )
-        .collect();
-
-    let targets: Vec<(String, u64, i32, i32)> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online" && is_alive(p, now) && p.grace_until <= now)
-        .map(|p| (p.address.clone(), p.hex_id, p.hex_q, p.hex_r))
-        .collect();
-
-    for m in ctx.db.mob().iter().filter(|m| m.capital_id == 0).collect::<Vec<Mob>>() {
-        let Some(kind) = cfg::mob_kind(&m.kind) else {
-            ctx.db.mob().mob_id().delete(m.mob_id);
-            continue;
-        };
-
-        if m.born_at_secs > 0 && now.saturating_sub(m.born_at_secs) >= combat::ROAMER_LIFETIME_SECS {
-            ctx.db.mob().mob_id().delete(m.mob_id);
-            continue;
-        }
-
-        if m.aggro_until_secs <= now {
-            if let Some((addr, _, pq, pr)) = targets
-                .iter()
-                .find(|(_, _, pq, pr)| tile_distance(m.hex_q, m.hex_r, *pq, *pr) <= combat::ROAMER_CONTACT_DIST)
-            {
-                let mut row = m.clone();
-                row.aggro_target = addr.clone();
-                row.aggro_until_secs = now + combat::MOB_AGGRO_SECS;
-                let half = (cfg::mob_kind(&m.kind)
-                    .map(|k| k.strike_period_secs / 2)
-                    .unwrap_or(1)
-                    .max(1)) as u64;
-                row.next_strike_at = now + half;
-                row.next_strike_ms = clock::arm_strike(
-                    now * 1000,
-                    clock::period_ms(cfg::mob_kind(&m.kind).map_or(4, |k| k.strike_period_secs) / 2),
-                    m.mob_id,
-                );
-                ctx.db.mob().mob_id().update(row);
-            }
-        }
-
-        if m.aggro_until_secs > now && m.pinned_until_secs <= now {
-            let struck = roamer_strike(ctx, &m, kind, now);
-            let mut row = m.clone();
-            if !struck {
-                row.step_accum_secs += 1;
-                if row.step_accum_secs >= kind.step_interval_secs.max(1) {
-                    row.step_accum_secs = 0;
-                    if let Some((_, _, pq, pr)) =
-                        hunted_player_pos(ctx, &row.aggro_target, now)
-                    {
-                        let cur = tile_distance(m.hex_q, m.hex_r, pq, pr);
-                        let closing = TileCoord::new(m.hex_q, m.hex_r)
-                            .neighbors()
-                            .into_iter()
-                            .filter(|&(nq, nr)| {
-                                land_at(ctx, tile_id_of(nq, nr))
-                                    && !blocked.contains(&(nq, nr))
-                                    && tile_distance(nq, nr, pq, pr) < cur
-                            })
-                            .min_by_key(|&(nq, nr)| tile_distance(nq, nr, pq, pr));
-                        if let Some((nq, nr)) = closing {
-                            let (x, y) = tile_center(nq, nr);
-                            row.hex_q = nq;
-                            row.hex_r = nr;
-                            row.hex_id = tile_id_of(nq, nr);
-                            row.position_x = x;
-                            row.position_y = y;
-                        }
-                    }
-                }
-                roamer_trap_spring(ctx, &row, now);
-            }
-            ctx.db.mob().mob_id().update(row.clone());
-            continue;
-        }
-
-        let interval = kind.step_interval_secs * combat::ROAMER_WANDER_CADENCE;
-        let mut row = m.clone();
-        row.step_accum_secs += 1;
-        if row.step_accum_secs < interval {
-            ctx.db.mob().mob_id().update(row);
-            continue;
-        }
-        row.step_accum_secs = 0;
-        let dir = combat::roamer_wander_dir(m.mob_id, now, m.hex_q, m.hex_r);
-        let (nq, nr) = TileCoord::new(m.hex_q, m.hex_r).neighbors()[dir];
-        let nid = tile_id_of(nq, nr);
-        if land_at(ctx, nid) && !blocked.contains(&(nq, nr)) {
-            let (x, y) = tile_center(nq, nr);
-            row.hex_q = nq;
-            row.hex_r = nr;
-            row.hex_id = nid;
-            row.position_x = x;
-            row.position_y = y;
-            ctx.db.mob().mob_id().update(row.clone());
-            roamer_trap_spring(ctx, &row, now);
-        } else {
-            ctx.db.mob().mob_id().update(row);
-        }
-    }
-}
-
-fn roamer_trap_spring(ctx: &ReducerContext, mob_row: &Mob, now: u64) {
-    let (mq, mr) = (mob_row.hex_q, mob_row.hex_r);
-    let trap = ctx
-        .db
-        .defense_structure()
-        .iter()
-        .map(|s| {
-            let (q, r) = hex_coords_of(s.hex_id);
-            (s, q, r)
-        })
-        .find(|(s, q, r)| {
-            (*q, *r).eq(&(mq, mr)) && cfg::defense_kind(&s.kind).is_some_and(|k| k.trap_dmg > 0 || k.pin_secs > 0)
-        });
-    let Some((t, _, _)) = trap else {
-        return;
-    };
-    let kind = cfg::defense_kind(&t.kind);
-    let owner = t.owner.clone();
-    let hex_id = t.hex_id;
-    ctx.db.defense_structure().structure_id().delete(t.structure_id);
-    emit_player_event(
-        ctx,
-        CE_TRAP,
-        hex_id,
-        0,
-        mob_row.mob_id,
-        kind.map(|k| k.name).unwrap_or("Trap"),
-        now,
-    );
-    if let Some(k) = kind {
-        if k.trap_dmg > 0 {
-            let capitals: HashMap<u64, Capital> =
-                ctx.db.capital().iter().map(|c| (c.capital_id, c)).collect();
-            let mut fallen = mob_row.clone();
-            kill_or_wound(ctx, &fallen, k.trap_dmg, &capitals, Some(&owner));
-        }
-        if k.pin_secs > 0 {
-            if let Some(mut fresh) = ctx.db.mob().mob_id().find(mob_row.mob_id) {
-                fresh.pinned_until_secs = now.saturating_add(u64::from(k.pin_secs));
-                ctx.db.mob().mob_id().update(fresh);
-            }
-        }
-    }
 }
 
 fn roamer_strike(ctx: &ReducerContext, mob_row: &Mob, kind: &cfg::MobKind, now: u64) -> bool {
@@ -1013,10 +739,7 @@ fn archetype_tail(
                 .hex_id()
                 .find(tile_id_of(nq, nr))
                 .is_some_and(|t| t.terrain != "Water");
-            let walled = ctx.db.defense_structure().iter().any(|st| {
-                cfg::defense_kind(&st.kind).is_some_and(|k| k.is_wall)
-                    && hex_coords_of(st.hex_id) == (nq, nr)
-            });
+            let walled = hex_walled(ctx, nq, nr);
             if land
                 && !walled
                 && kind.step_interval_secs > 0
@@ -1111,10 +834,7 @@ fn boss_summon_beat(ctx: &ReducerContext, mob_row: &Mob, now: u64) {
             .hex_id()
             .find(nid)
             .is_some_and(|t| t.terrain != "Water");
-        let walled = ctx.db.defense_structure().iter().any(|st| {
-            cfg::defense_kind(&st.kind).is_some_and(|k| k.is_wall)
-                && hex_coords_of(st.hex_id) == (nq, nr)
-        });
+        let walled = hex_walled(ctx, nq, nr);
         if !land || walled {
             continue;
         }
@@ -1226,10 +946,7 @@ fn apply_player_damage(
                 .hex_id()
                 .find(tile_id_of(nq, nr))
                 .is_some_and(|t| t.terrain != "Water");
-            let walled = ctx.db.defense_structure().iter().any(|st| {
-                cfg::defense_kind(&st.kind).is_some_and(|k| k.is_wall)
-                    && hex_coords_of(st.hex_id) == (nq, nr)
-            });
+            let walled = hex_walled(ctx, nq, nr);
             if land && !walled {
                 s.hex_q = nq;
                 s.hex_r = nr;
@@ -1245,13 +962,10 @@ fn apply_player_damage(
         s.dash_until = 0;
         s.hostile_until = 0;
         tracing::info!("PLAYER-DIED {} at ({},{})", target.address, target.hex_q, target.hex_r);
+        crate::loot::drop_on_death(ctx, &target.address, target.position_x, target.position_y, crate::types::now_secs(ctx));
     }
     ctx.db.player().address().update(s);
     true
-}
-
-fn hunted_player_pos(ctx: &ReducerContext, address: &str, now: u64) -> Option<(String, u64, i32, i32)> {
-    hunted_player(ctx, address, now).map(|p| (p.address.clone(), p.hex_id, p.hex_q, p.hex_r))
 }
 
 fn hunted_player(ctx: &ReducerContext, address: &str, now: u64) -> Option<Player> {
@@ -1694,6 +1408,14 @@ mod tests {
         armor_look: 0,
         }
     }
+}
+
+pub(crate) fn hex_walled(ctx: &ReducerContext, q: i32, r: i32) -> bool {
+    ctx.db
+        .defense_structure()
+        .structure_by_hex()
+        .filter(tile_id_of(q, r))
+        .any(|st| cfg::defense_kind(&st.kind).is_some_and(|k| k.is_wall))
 }
 
 pub fn player_defense(ctx: &ReducerContext, address: &str) -> u32 {

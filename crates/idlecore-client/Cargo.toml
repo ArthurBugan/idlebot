@@ -6,23 +6,21 @@ default-run = "idlecore-client"
 
 [dependencies]
 idlecore-core = { path = "../idlecore-core" }
-bevy = { workspace = true }
+bevy = { workspace = true, features = ["wav"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 spacetimedb-sdk = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-rand = { workspace = true }
 image = "0.25"
 web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Performance", "HtmlInputElement", "Event", "KeyboardEvent", "HtmlElement"] }
 virtual_joystick = { path = "../virtual_joystick" }
 
 # On web, the SpacetimeDB SDK must use its browser (wasm) transport.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-spacetimedb-sdk = { version = "2.14", default-features = false, features = ["browser"] }
+spacetimedb-sdk = { version = "2.19", default-features = false, features = ["browser"] }
 bevy = { workspace = true, features = ["webgl2"] }
-getrandom = { version = "0.2", features = ["js"] }
 wasm-bindgen-futures = "0.4"
 wasm-bindgen = "0.2.127"
 js-sys = "0.3"

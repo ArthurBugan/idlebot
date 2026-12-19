@@ -1,6 +1,5 @@
 use spacetimedb::{ReducerContext, Table};
 use idlecore_core::player_combat as combat;
-use idlecore_core::world_gen::WorldGenConfig;
 use crate::types::{tile_id_of, now_secs, player};
 use crate::player::update_hex;
 
@@ -16,8 +15,8 @@ fn displacement_cap(speed: f32, elapsed: f32) -> f32 {
 pub fn move_player(
     ctx: &ReducerContext,
     address: &str,
-    dir_x: f32,
-    dir_y: f32,
+    _dir_x: f32,
+    _dir_y: f32,
     intended_speed: f32,
     dt: f32,
     to_x: f64,

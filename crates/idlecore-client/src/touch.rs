@@ -1,11 +1,14 @@
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::asset::RenderAssetUsages;
 use virtual_joystick::{
     create_joystick, JoystickFloating, NoAction, VirtualJoystickMessage,
-    VirtualJoystickMessageType, VirtualJoystickPlugin,
+    VirtualJoystickMessageType,
 };
+#[cfg(target_arch = "wasm32")]
+use virtual_joystick::VirtualJoystickPlugin;
 
 #[derive(Resource, Default)]
 pub struct TouchControls {

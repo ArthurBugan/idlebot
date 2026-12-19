@@ -253,15 +253,10 @@ impl Net {
             })
             .on_connect_error({
                 let tx = tx.clone();
-                move |_ctx, err| {
+                move |_ctx, err, _next| {
                     let msg = err.to_string();
                     tx.send(NetEvent::ConnectError(msg.clone())).ok();
-                    if had_saved
-                        && (msg.contains("401")
-                            || msg.contains("InvalidSignature")
-                            || msg.to_lowercase().contains("invalid token")
-                            || msg.to_lowercase().contains("unauthorized"))
-                    {
+                    if had_saved && is_auth_error(&msg) {
                         clear_saved_token();
                         tx.send(NetEvent::StaleToken).ok();
                     }
@@ -269,7 +264,7 @@ impl Net {
             })
             .on_disconnect({
                 let tx = tx.clone();
-                move |_ctx, reason| {
+                move |_ctx, reason, _next| {
                     tx.send(NetEvent::Disconnected(format!("{reason:?}"))).ok();
                 }
             });
@@ -283,7 +278,12 @@ impl Net {
                 let conn = match builder.build().await {
                     Ok(c) => c,
                     Err(e) => {
-                        let _ = tx.send(NetEvent::ConnectError(e.to_string()));
+                        let msg = e.to_string();
+                        let _ = tx.send(NetEvent::ConnectError(msg.clone()));
+                        if had_saved && is_auth_error(&msg) {
+                            clear_saved_token();
+                            let _ = tx.send(NetEvent::StaleToken);
+                        }
                         return;
                     }
                 };
@@ -299,6 +299,14 @@ impl Net {
             let conn = match builder.build() {
                 Ok(c) => c,
                 Err(e) => {
+                    let msg = format!("{e:?} {e}");
+                    self.log_line(&format!("Connect error: {e}"));
+                    if had_saved && is_auth_error(&msg) {
+                        clear_saved_token();
+                        let _ = self.tx.send(NetEvent::StaleToken);
+                        self.status = NetStatus::Disconnected;
+                        return;
+                    }
                     self.status = NetStatus::Error(e.to_string());
                     return;
                 }
@@ -405,7 +413,7 @@ fn register_net_callbacks(
                 let _ = tx.send(NetEvent::ConnectError(format!("subscription: {err}")));
             }
         })
-        .subscribe_to_all_tables();
+        .subscribe(super::region::GLOBAL_QUERIES);
 }
 
 #[derive(Component)]
@@ -452,6 +460,11 @@ fn animate_remote_markers(
         let step = (interp.speed * dt).min(dist);
         transform.translation += delta / dist * step;
     }
+}
+
+pub fn is_auth_error(msg: &str) -> bool {
+    let lower = msg.to_lowercase();
+    lower.contains("401") || lower.contains("invalidsignature") || lower.contains("invalid token") || lower.contains("unauthorized")
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -560,15 +573,6 @@ pub fn save_last_username(username: &str) {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-fn clear_last_username() {
-    if let Some(window) = web_sys::window() {
-        if let Ok(Some(storage)) = window.local_storage() {
-            let _ = storage.remove_item("idlebot_last_username");
-        }
-    }
-}
-
 pub struct NetPlugin;
 
 impl Plugin for NetPlugin {
@@ -578,7 +582,7 @@ impl Plugin for NetPlugin {
             .add_plugins(super::login::LoginPlugin)
             .add_plugins(super::td::TdPlugin)
             .add_systems(Startup, auto_connect)
-            .add_systems(PreUpdate, (net_frame_tick, net_drain).chain())
+            .add_systems(PreUpdate, (net_frame_tick, net_drain, super::region::region_subscriptions).chain())
             .add_systems(
                 Update,
                 (
@@ -615,10 +619,8 @@ struct HexPlant {
 struct ClientPlotState {
     tilled: bool,
     kind: Option<String>,
-    planted_at: u64,
     watered_at: Option<u64>,
     growth_time: u64,
-    planted_by: Option<String>,
 }
 
 impl ClientPlotState {
@@ -629,7 +631,7 @@ impl ClientPlotState {
 
 fn interact_key_press(
     keyboard: Res<ButtonInput<KeyCode>>,
-    time: Res<Time>,
+    _time: Res<Time>,
     mut net: ResMut<Net>,
     mut panel: ResMut<crate::ui::panel::CommandPanel>,
     player: Option<Query<&ClientPlayer>>,
@@ -1316,6 +1318,18 @@ fn sync_remote_players(
                 if let Some(mut rs) = remote_skin {
                     if rs.look != row.armor_look {
                         rs.look = row.armor_look;
+                    }
+                    let dead = row.death_until > crate::time_ext::now_unix_secs();
+                    if rs.dead != dead {
+                        rs.dead = dead;
+                    }
+                    if row.attack_cd_until_ms > rs.attack_mark {
+                        if rs.attack_mark != 0 && !dead {
+                            let w = idlecore_core::player_combat::weapon(row.weapon)
+                                .unwrap_or(&idlecore_core::player_combat::weapons()[0]);
+                            rs.attack = Some((crate::skins::AttackAnim::of_weapon(w.anim), 0.0));
+                        }
+                        rs.attack_mark = row.attack_cd_until_ms;
                     }
                 }
                 let now = Instant::now();

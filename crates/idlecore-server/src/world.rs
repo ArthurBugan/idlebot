@@ -1,9 +1,6 @@
 use spacetimedb::{ReducerContext, Table};
 use crate::types::{tile_id_of, hex_tile, deco_hex, HexTile};
 use idlecore_core::earth;
-use idlecore_core::grid::WorldGrid;
-
-const TILE_W: f32 = idlecore_core::world_gen::WorldGenConfig::TILE_SIZE;
 
 pub const ENSURE_RADIUS: i32 = 3;
 
@@ -71,6 +68,7 @@ fn biome_for_hex(q: i32, r: i32) -> Option<idlecore_core::earth::Biome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use idlecore_core::grid::WorldGrid;
 
     #[test]
     fn known_earth_points_resolve_to_expected_terrain_strings() {

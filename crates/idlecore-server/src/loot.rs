@@ -67,6 +67,54 @@ fn put_material(ctx: &ReducerContext, m: &Mob, item: &str, qty: u32, owner: &str
     });
 }
 
+pub const DEATH_DROP_LOCK_SECS: u64 = 120;
+pub const DEATH_DROP_LIFETIME_SECS: u64 = 600;
+
+pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s: u64) {
+    use crate::types::player_item;
+    let items: Vec<(String, u64)> = ctx
+        .db
+        .player_item()
+        .items_by_player()
+        .filter(address)
+        .map(|i| (i.item.clone(), i.count))
+        .collect();
+    let mut n = 0u32;
+    for (item, count) in items {
+        let lost = count / 2;
+        if lost == 0 || !crate::objects::remove_item(ctx, address, &item, lost) {
+            continue;
+        }
+        let a = n as f64 * 2.399;
+        let r = 0.8 + 0.35 * n as f64;
+        n += 1;
+        ctx.db.ground_item().insert(GroundItem {
+            drop_id: 0,
+            position_x: x + a.cos() * r,
+            position_y: y + a.sin() * r,
+            kind: item.clone(),
+            qty: lost.min(u32::MAX as u64) as u32,
+            slot: 0,
+            weapon_id: 0,
+            base: item.clone(),
+            name: item,
+            rarity: 0,
+            item_level: 0,
+            dmg: 0,
+            def: 0,
+            hp: 0,
+            crit_pct: 0,
+            owner_lock: address.to_string(),
+            lock_until: now_s + DEATH_DROP_LOCK_SECS,
+            dropped_at: now_s,
+            expires_at: now_s + DEATH_DROP_LIFETIME_SECS,
+        });
+    }
+    if n > 0 {
+        spacetimedb::log::info!("DEATH-DROP {address}: {n} stacks at ({x:.1},{y:.1})");
+    }
+}
+
 pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer: &str, now_s: u64) {
     let boss = kind.name == "Big Slime";
     let luck = if boss { 2 } else if m.elite { 1 } else { 0 };

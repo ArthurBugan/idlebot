@@ -37,6 +37,7 @@ pub mod world_persist;
 pub mod world_nav;
 pub mod protocol;
 pub mod defense_config;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod wallet_auth;
 pub mod player_identity;
 pub mod scheduler;

@@ -517,6 +517,7 @@ pub fn tick(ctx: &ReducerContext) {
 
     let mut mob_damage: HashMap<u64, u32> = HashMap::new();
     let mut damage_credit: HashMap<u64, String> = HashMap::new();
+    let active_mobs: Vec<Mob> = ctx.db.mob().iter().filter(|m| crate::types::mob_is_active(m, now)).collect();
     for tower in towers_all.iter() {
         if cfg::defense_kind(&tower.kind).is_none_or(|k| k.dps == 0 || k.burn_secs > 0) {
             continue;
@@ -526,12 +527,9 @@ pub fn tick(ctx: &ReducerContext) {
             continue;
         }
         let (tq, tr) = hex_coords_of(tower.hex_id);
-        let target = ctx
-            .db
-            .mob()
+        let target = active_mobs
             .iter()
             .filter(|m| m.hp > mob_damage.get(&m.mob_id).copied().unwrap_or(0))
-            .filter(|m| crate::types::mob_is_active(m, now))
             .filter(|m| tile_distance(m.hex_q, m.hex_r, tq, tr) <= kind.range_hexes as i32)
             .min_by_key(|m| (tile_distance(m.hex_q, m.hex_r, tq, tr), m.mob_id));
         if let Some(target) = target {
@@ -552,10 +550,7 @@ pub fn tick(ctx: &ReducerContext) {
         let kind = cfg::defense_kind(&trap.kind).unwrap();
         let (tq, tr) = hex_coords_of(trap.hex_id);
         let dps = cfg::structure_dps(kind, trap.level);
-        for m in ctx.db.mob().iter().filter(|m| {
-            crate::types::mob_is_active(m, now)
-                && tile_distance(m.hex_q, m.hex_r, tq, tr) <= kind.range_hexes as i32
-        }) {
+        for m in active_mobs.iter().filter(|m| tile_distance(m.hex_q, m.hex_r, tq, tr) <= kind.range_hexes as i32) {
             *mob_damage.entry(m.mob_id).or_insert(0) += dps;
             damage_credit
                 .entry(m.mob_id)
@@ -999,12 +994,14 @@ pub fn tick(ctx: &ReducerContext) {
         }
     }
 
+    let waves_with_mobs: std::collections::HashSet<u64> =
+        ctx.db.mob().iter().filter(|m| m.wave_id != 0).map(|m| m.wave_id).collect();
     let cleared: Vec<RaidWave> = ctx
         .db
         .raid_wave()
         .iter()
         .filter(|w| w.ended_at.is_none())
-        .filter(|w| !ctx.db.mob().iter().any(|m| m.wave_id == w.wave_id))
+        .filter(|w| !waves_with_mobs.contains(&w.wave_id))
         .collect();
     for wave in cleared {
         let cid = wave.capital_id;
@@ -1413,7 +1410,7 @@ mod tests {
             let mut mob = path[0];
             let mut claim: u32 = 1;
             let mut steps = 0;
-            let mut on_trace = true;
+            let on_trace = true;
             while steps < 200 {
                 let (mq, mr) = mob;
                 let (idx, (tq, tr)) = raid_lane_target(mq, mr, &path, claim);

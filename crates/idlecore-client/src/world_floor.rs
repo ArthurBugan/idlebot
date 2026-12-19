@@ -181,23 +181,6 @@ fn sapling_aspect() -> f32 { 1.0 }
 fn rock_aspect() -> f32 { 1.0 }
 fn log_aspect() -> f32 { 2.0 }
 fn bench_aspect() -> f32 { 1.0 }
-fn cherry_tree_aspect() -> f32 { 112.0 / 48.0 }
-fn orange_tree_aspect() -> f32 { 112.0 / 48.0 }
-fn apple_tree_aspect() -> f32 { 112.0 / 48.0 }
-fn hay_bales_aspect() -> f32 { 1.0 }
-fn scarecrow_aspect() -> f32 { 1.0 }
-fn birdhouse_aspect() -> f32 { 1.0 }
-fn well_aspect() -> f32 { 1.0 }
-fn feed_trough_aspect() -> f32 { 1.0 }
-fn fence_wood_aspect() -> f32 { 1.0 }
-fn fence_white_aspect() -> f32 { 1.0 }
-fn fence_stone_aspect() -> f32 { 1.0 }
-fn path_tile_aspect() -> f32 { 1.0 }
-fn clouds_aspect() -> f32 { 1.0 }
-fn leaves_fall_aspect() -> f32 { 1.0 }
-fn snow_aspect() -> f32 { 1.0 }
-fn bonfire_aspect() -> f32 { 1.0 }
-fn water_edge_aspect() -> f32 { 1.0 }
 
 pub mod atlas {
     pub const GRASS: &str = "grass";
@@ -230,6 +213,8 @@ pub mod atlas {
     pub const ICON_IRON_ORE: &str = "icon_iron_ore";
     pub const ICON_COPPER_INGOT: &str = "icon_copper_ingot";
     pub const ICON_IRON_INGOT: &str = "icon_iron_ingot";
+    pub const ICON_GOLD_ORE: &str = "icon_gold_ore";
+    pub const ICON_GOLD_INGOT: &str = "icon_gold_ingot";
     pub const ICON_BANDAGE: &str = "icon_bandage";
     pub const ICON_POTION: &str = "icon_potion";
     pub const FURNACE: &str = "station_furnace";
@@ -486,6 +471,8 @@ pub fn enqueue_model_slices(
     r(atlas::ICON_IRON_ORE, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 48, 16, 16, 16);
     r(atlas::ICON_COPPER_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 0, 0, 16, 16);
     r(atlas::ICON_IRON_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 32, 0, 16, 16);
+    r(atlas::ICON_GOLD_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 0, 16, 16, 16);
+    r(atlas::ICON_GOLD_ORE, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 16, 16, 16, 16);
     r(atlas::ICON_BANDAGE, "models/Icons/RPG_icons/Extras/Cloth.png", 16, 32, 16, 16);
     r(atlas::ICON_POTION, "models/Icons/RPG_icons/Extras/Potions.png", 32, 32, 16, 16);
     r(atlas::FURNACE, "models/Objects/Work_Benches/Furnace.png", 32, 0, 32, 32);
@@ -803,7 +790,7 @@ pub fn enqueue_model_slices(
 }
 
 pub fn init_prop_textures(
-    mut commands: Commands,
+    commands: Commands,
     atlas: Res<crate::slice::SlicedAtlas>,
     mut props: ResMut<PropTextures>,
 ) {
@@ -1213,6 +1200,7 @@ fn floor_tiles_for(terrain: TerrainType) -> &'static [(&'static str, [f32; 3])] 
     }
 }
 
+#[cfg(test)]
 fn cell_variant(q: i32, r: i32, n: usize) -> usize {
     let mut x = (q as u32).wrapping_mul(0x9E37_79B9) ^ (r as u32).wrapping_mul(0x85EB_CA6B);
     x ^= x >> 13;
@@ -1224,7 +1212,7 @@ fn cell_variant(q: i32, r: i32, n: usize) -> usize {
 #[derive(Resource, Default)]
 pub struct WorldObjectState {
     pub visuals: HashMap<u64, Entity>,
-    pub rendered: HashMap<u64, (String, bool, i32, i32)>,
+    pub rendered: HashMap<u64, (String, bool, i32, i32, u8)>,
 }
 
 fn kind_height(kind: &str, mature: bool) -> f32 {
@@ -1237,6 +1225,36 @@ fn kind_height(kind: &str, mature: bool) -> f32 {
         "Log" => 1.3,
         "CraftBench" => 2.6,
         _ => 2.0,
+    }
+}
+
+pub const HIT_SHAKE_SECS: f32 = 0.28;
+
+#[derive(Component)]
+pub struct HitShake {
+    pub base_x: f32,
+    pub left: f32,
+}
+
+pub fn damage_wear(kind: &str, hits: u8) -> f32 {
+    let max = match kind {
+        "Rock" => idlecore_core::crafting::ROCK_HAND_HITS,
+        "Tree" => idlecore_core::crafting::TREE_SHAKES,
+        _ => return 0.0,
+    };
+    (hits as f32 / max.max(1) as f32).clamp(0.0, 1.0)
+}
+
+pub fn shake_hit_objects(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Transform, &mut HitShake)>) {
+    for (e, mut tf, mut shake) in &mut q {
+        shake.left -= time.delta_secs();
+        if shake.left <= 0.0 {
+            tf.translation.x = shake.base_x;
+            commands.entity(e).remove::<HitShake>();
+            continue;
+        }
+        let k = shake.left / HIT_SHAKE_SECS;
+        tf.translation.x = shake.base_x + (shake.left * 70.0).sin() * 0.18 * k;
     }
 }
 
@@ -1291,6 +1309,7 @@ pub fn update_world_object_visuals(
             mature,
             (wx * 16.0) as i32,
             (wy * 16.0) as i32,
+            row.hits,
         );
         if state.rendered.get(&row.object_id) == Some(&key) {
             continue;
@@ -1361,12 +1380,16 @@ pub fn update_world_object_visuals(
                 continue;
             }
         };
-        let size = Vec2::new(height * aspect, height);
+        let wear = damage_wear(&row.kind, row.hits);
+        let tint = tint.mix(&Color::srgb(0.45, 0.38, 0.32), wear * 0.6);
+        let size = Vec2::new(height * aspect, height) * (1.0 - wear * 0.12);
+        let was_hit = state.rendered.get(&row.object_id).is_some_and(|k| k.4 < row.hits);
         let key = (
             row.kind.clone(),
             mature,
             (wx * 16.0) as i32,
             (wy * 16.0) as i32,
+            row.hits,
         );
 
         if let Some(entity) = state.visuals.get(&row.object_id).copied() {
@@ -1388,7 +1411,11 @@ pub fn update_world_object_visuals(
             ),
             Visibility::Visible,
         ));
-        state.visuals.insert(row.object_id, sprite.id());
+        let sprite_id = sprite.id();
+        if was_hit {
+            commands.entity(sprite_id).insert(HitShake { base_x: wx, left: HIT_SHAKE_SECS });
+        }
+        state.visuals.insert(row.object_id, sprite_id);
         state.rendered.insert(row.object_id, key);
     }
 
@@ -1830,23 +1857,13 @@ pub struct PlotFloorState {
 pub struct PlotVisual;
 
 #[derive(serde::Deserialize, Clone)]
-struct ClientPlot {
+pub(crate) struct ClientPlot {
     #[serde(default)]
     tilled: bool,
     kind: Option<String>,
-    #[serde(default)]
-    planted_at: u64,
     watered_at: Option<u64>,
     #[serde(default)]
     growth_time: u64,
-    #[serde(default)]
-    planted_by: Option<String>,
-}
-
-impl ClientPlot {
-    fn mature_at(&self, watered_at: u64) -> u64 {
-        watered_at.saturating_add(self.growth_time.max(1))
-    }
 }
 
 pub fn update_plot_visuals(
@@ -2396,5 +2413,18 @@ mod tests_plants {
         assert!(alpha(0, 10) > 200 || alpha(1, 10) > 200);
         assert!(alpha(9, 0) > 200);
         assert!(alpha(0, 0) > 200);
+    }
+}
+
+#[cfg(test)]
+mod wear_tests {
+    use super::*;
+
+    #[test]
+    fn wear_grows_with_hits_and_ignores_other_kinds() {
+        assert_eq!(damage_wear("Rock", 0), 0.0);
+        assert!(damage_wear("Rock", 1) > 0.0 && damage_wear("Rock", 1) < damage_wear("Rock", 2));
+        assert_eq!(damage_wear("Tree", 200), 1.0);
+        assert_eq!(damage_wear("Grass", 3), 0.0);
     }
 }

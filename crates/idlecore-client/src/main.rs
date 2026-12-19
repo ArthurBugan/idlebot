@@ -11,6 +11,8 @@ use plugins::camera::CameraZoom;
 mod player;
 
 mod inventory;
+mod onboarding;
+mod audio;
 mod minimap;
 mod time_ext;
 mod ui;
@@ -104,6 +106,8 @@ fn main() {
         .add_plugins(net::loot::LootPlugin)
         .add_plugins(ui::panel::PanelPlugin)
         .add_plugins(inventory::InventoryPlugin)
+        .add_plugins(onboarding::OnboardingPlugin)
+        .add_plugins(audio::GameAudioPlugin)
         .add_plugins(touch::TouchPlugin)
         .insert_resource(PlayerTransform::default())
         .insert_resource(world_floor::FloorPlantState::default())
@@ -147,7 +151,7 @@ fn main() {
             minimap::save_explored_on_exit,
             world_floor::update_plant_visuals,
             world_floor::update_plot_visuals,
-            world_floor::update_world_object_visuals,
+            (world_floor::update_world_object_visuals, world_floor::shake_hit_objects),
             world_floor::update_ground_deco,
             world_floor::animate_ground_deco,
             world_floor::update_action_box,

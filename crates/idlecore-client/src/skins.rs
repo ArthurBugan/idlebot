@@ -75,7 +75,8 @@ const DIR_SELECT: [(u32, bool); DIRECTIONS] = [
     (ROW_UP, false),
 ];
 
-pub type Frame = [[Option<[u8; 4]>; FRAME_W as usize]; FRAME_H as usize];
+#[cfg(test)]
+type Frame = [[Option<[u8; 4]>; FRAME_W as usize]; FRAME_H as usize];
 
 type SizedFrame = Vec<Vec<Option<[u8; 4]>>>;
 
@@ -142,6 +143,7 @@ fn frame_to_image_at(f: &SizedFrame, fw: u32, fh: u32) -> Image {
     )
 }
 
+#[cfg(test)]
 fn slice_frame(data: &[u8], w: u32, h: u32, col: u32, row: u32, flip: bool) -> Frame {
     slice_frame_at(data, w, h, FRAME_W, FRAME_H, col, row, flip)
         .iter()
@@ -149,11 +151,6 @@ fn slice_frame(data: &[u8], w: u32, h: u32, col: u32, row: u32, flip: bool) -> F
         .collect::<Vec<_>>()
         .try_into()
         .expect("frame height stays 32")
-}
-
-fn frame_to_image(f: &Frame) -> Image {
-    let f: SizedFrame = f.iter().map(|row| row.to_vec()).collect();
-    frame_to_image_at(&f, FRAME_W, FRAME_H)
 }
 
 fn build_action_frames(
@@ -288,6 +285,19 @@ impl AttackAnim {
         }
     }
 
+    pub fn frames_of(self, c: &IsoCharacter) -> &Vec<Handle<Image>> {
+        match self {
+            AttackAnim::Sword => &c.sword,
+            AttackAnim::Bow => &c.bow,
+            AttackAnim::Axe => &c.axe,
+            AttackAnim::Sickle => &c.sickle,
+            AttackAnim::Pickaxe => &c.pickaxe,
+            AttackAnim::Hoe => &c.hoe,
+            AttackAnim::Shovel => &c.shovel,
+            AttackAnim::Fists => &c.fists,
+        }
+    }
+
     fn frames(self) -> usize {
         match self {
             AttackAnim::Sword => SWORD_FRAMES,
@@ -329,7 +339,8 @@ pub fn mount_sprite_size() -> Vec2 {
     Vec2::new(TINY_FIGURE_HEIGHT, TINY_FIGURE_HEIGHT * HORSE_FRAME_H as f32 / FRAME_H as f32)
 }
 
-pub fn movement_locked(skins: &PlayerSkins) -> bool {
+#[cfg(test)]
+fn movement_locked(skins: &PlayerSkins) -> bool {
     skins.attack.is_some()
 }
 
@@ -909,6 +920,9 @@ pub struct RemoteSkin {
     pub moving: f32,
     pub applied: bool,
     pub look: u32,
+    pub attack: Option<(AttackAnim, f32)>,
+    pub attack_mark: u64,
+    pub dead: bool,
 }
 
 impl RemoteSkin {
@@ -921,17 +935,17 @@ impl RemoteSkin {
                 let h = address.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
                 CHARACTERS[h as usize % CHARACTERS.len()].to_string()
             });
-        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0 }
+        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0, attack: None, attack_mark: 0, dead: false }
     }
 }
 
 pub fn animate_remote_skins(
     time: Res<Time>,
     skins: Res<PlayerSkins>,
-    mut q: Query<(&Transform, &mut Sprite, &mut Anchor, &mut RemoteSkin)>,
+    mut q: Query<(&mut Transform, &mut Sprite, &mut Anchor, &mut RemoteSkin)>,
 ) {
     let dt = time.delta_secs();
-    for (t, mut sprite, mut anchor, mut rs) in &mut q {
+    for (mut t, mut sprite, mut anchor, mut rs) in &mut q {
         let Some(ch) = skins.characters.get(&rs.character) else { continue };
         if !rs.applied {
             sprite.custom_size = Some(Vec2::splat(TINY_FIGURE_HEIGHT));
@@ -949,6 +963,35 @@ pub fn animate_remote_skins(
             rs.moving = (rs.moving - dt).max(0.0);
         }
         let d = direction_index(Facing::from_angle(rs.facing));
+        let dead_tint = Color::srgba(0.55, 0.55, 0.6, 0.55);
+        if rs.dead {
+            if sprite.color != dead_tint {
+                sprite.color = dead_tint;
+            }
+            t.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+            continue;
+        }
+        if sprite.color == dead_tint {
+            sprite.color = Color::WHITE;
+            t.rotation = Quat::IDENTITY;
+        }
+        if let Some((anim, at)) = rs.attack {
+            let frames = anim.frames_of(ch);
+            let per_dir = frames.len() / DIRECTIONS;
+            let at = at + dt;
+            let idx = (at / ATTACK_FRAME_TIME) as usize;
+            if per_dir == 0 || idx >= per_dir {
+                rs.attack = None;
+            } else {
+                rs.attack = Some((anim, at));
+                if let Some(h) = frames.get(d * per_dir + idx) {
+                    if sprite.image != *h {
+                        sprite.image = h.clone();
+                    }
+                }
+                continue;
+            }
+        }
         rs.time += dt;
         let armored = skins.remote_armored.get(&(rs.character.clone(), rs.look)).filter(|_| rs.look != 0);
         let (frames, count, ft) = if rs.moving > 0.0 {

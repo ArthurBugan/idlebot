@@ -54,7 +54,7 @@ async fn main() -> anyhow::Result<()> {
                 *id.lock().unwrap() = Some(ident.to_string());
                 let _ = bcast_conn.send(ServerMsg::Connected { identity: ident.to_string() });
             })
-            .on_connect_error(move |_ctx, e| {
+            .on_connect_error(move |_ctx, e, _next| {
                 let msg = e.to_string();
                 tracing::error!("SpacetimeDB connect error: {msg}");
                 *err.lock().unwrap() = Some(msg);

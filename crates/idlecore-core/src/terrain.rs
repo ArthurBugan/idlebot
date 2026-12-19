@@ -1,4 +1,4 @@
-use rand::Rng;
+use rand::{Rng, RngExt};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
 pub enum TerrainType {
@@ -18,7 +18,7 @@ pub enum TerrainType {
 
 impl TerrainType {
     pub fn from_random<R: Rng>(rng: &mut R) -> Self {
-        let roll = rng.gen_range(0..100);
+        let roll = rng.random_range(0..100);
         if roll < 50 {
             TerrainType::Grass
         } else if roll < 70 {

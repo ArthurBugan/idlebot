@@ -25,7 +25,7 @@ struct InputIcon(usize, usize);
 struct RecipeButton(usize, u32);
 
 #[derive(Component)]
-struct RecipeButtonLabel(usize, u32);
+struct RecipeButtonLabel;
 
 #[derive(Component)]
 struct StationHeader(Station);
@@ -72,6 +72,8 @@ pub fn item_label(item: &str) -> &str {
         cr::IRON_ORE => "Minério de ferro",
         cr::COPPER_INGOT => "Barra de cobre",
         cr::IRON_INGOT => "Barra de ferro",
+        cr::GOLD_ORE => "Minério de ouro",
+        cr::GOLD_INGOT => "Barra de ouro",
         cr::METAL_PART => "Peça de metal",
         cr::ARROW => "Flecha",
         cr::SEED => "Semente",
@@ -110,7 +112,7 @@ fn button(font: &Handle<Font>, i: usize, times: u32) -> impl Bundle {
         BackgroundColor(Color::srgba(0.16, 0.14, 0.10, 0.95)),
         BorderColor::all(panel::ACCENT),
         children![(
-            RecipeButtonLabel(i, times),
+            RecipeButtonLabel,
             Text::new(if times == 1 { "Craftar".to_string() } else { format!("×{times}") }),
             TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
             TextColor(Color::srgb(1.0, 0.9, 0.6)),
@@ -226,7 +228,7 @@ fn update_craft_icons(
         return;
     }
     let Some(icons) = icons else { return };
-    let mut set = |item: &str, img: &mut ImageNode, vis: &mut Visibility| {
+    let set = |item: &str, img: &mut ImageNode, vis: &mut Visibility| {
         let h = icons.by_item.get(item);
         let want = if h.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {

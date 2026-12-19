@@ -14,10 +14,12 @@ const MERIDIAN_HALF_M: f64 = 10_001_965.729;
 pub const EARTH_HALF_W_UNITS: f64 = EQUATOR_HALF_M / METERS_PER_UNIT;
 pub const EARTH_HALF_H_UNITS: f64 = MERIDIAN_HALF_M / METERS_PER_UNIT;
 
-static BIOME_RLE: &[u8] =
-    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/earth_biomes.rle"));
-static CITIES_JSON: &str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/earth_cities.json"));
+static BIOME_RLE_Z: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/earth_biomes.rle.z"));
+static CITIES_JSON_Z: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/earth_cities.json.z"));
+
+fn inflate(z: &[u8]) -> Vec<u8> {
+    miniz_oxide::inflate::decompress_to_vec_zlib(z).unwrap_or_default()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -283,7 +285,7 @@ impl BiomeRaster {
 
 fn raster() -> Option<&'static BiomeRaster> {
     static RASTER: OnceLock<Option<BiomeRaster>> = OnceLock::new();
-    RASTER.get_or_init(|| BiomeRaster::parse(BIOME_RLE)).as_ref()
+    RASTER.get_or_init(|| BiomeRaster::parse(Box::leak(inflate(BIOME_RLE_Z).into_boxed_slice()))).as_ref()
 }
 
 fn raster_biome(u: f64, v: f64) -> Biome {
@@ -478,7 +480,7 @@ pub struct EarthCity {
 }
 
 fn parse_cities() -> Vec<EarthCity> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(CITIES_JSON) else {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&inflate(CITIES_JSON_Z)) else {
         return Vec::new();
     };
     v.as_array()

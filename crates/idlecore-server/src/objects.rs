@@ -175,6 +175,8 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
             mature_at: 0,
             planted_by: None,
             hits: 0,
+            hex_q: crate::types::hex_qr(hex_id).0,
+            hex_r: crate::types::hex_qr(hex_id).1,
         });
         created += 1;
     }
@@ -414,6 +416,8 @@ pub fn ensure_deco(ctx: &ReducerContext, hex_id: u64, q: i32, r: i32, terrain: T
             slot_y: d.slot_y,
             offset_x: ox + d.jitter_x * cell,
             offset_y: oy + d.jitter_y * cell,
+            hex_q: q,
+            hex_r: r,
         });
     }
 }
@@ -520,6 +524,8 @@ pub fn plant_tree(
         mature_at: now + TREE_GROWTH_SECS,
         planted_by: Some(p.address.clone()),
         hits: 0,
+        hex_q: crate::types::hex_qr(hex_id).0,
+        hex_r: crate::types::hex_qr(hex_id).1,
     });
     add_xp(ctx, &mut p, 1, "plant_tree");
     touch(ctx, &p.address, now);
@@ -577,6 +583,8 @@ pub fn plant_grass(
         mature_at: now + GRASS_GROWTH_SECS,
         planted_by: Some(p.address.clone()),
         hits: 0,
+        hex_q: crate::types::hex_qr(hex_id).0,
+        hex_r: crate::types::hex_qr(hex_id).1,
     });
     add_xp(ctx, &mut p, 1, "plant_grass");
     touch(ctx, &p.address, now);
@@ -628,6 +636,8 @@ pub fn place_object_from_item(
         mature_at: 0,
         planted_by: Some(p.address.clone()),
         hits: 0,
+        hex_q: crate::types::hex_qr(hex_id).0,
+        hex_r: crate::types::hex_qr(hex_id).1,
     });
     add_xp(ctx, &mut p, 2, "place_station");
     touch(ctx, &p.address, now);

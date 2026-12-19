@@ -1,4 +1,4 @@
-use spacetimedb::{ReducerContext, Table};
+use spacetimedb::ReducerContext;
 use crate::economy::{add_eco_points, add_gold, add_xp, record_eco_tx, spend_gold};
 use crate::types::{player, hex_tile,
     now_secs, Plant, PlotState, HexTile, ACTION_COOLDOWN_SECS, CLEAN_COST, CLEAN_GOLD_REWARD,

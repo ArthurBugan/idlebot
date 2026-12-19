@@ -449,6 +449,10 @@ pub struct WorldObject {
     pub planted_by: Option<String>,
     #[default(0)]
     pub hits: u8,
+    #[default(0)]
+    pub hex_q: i32,
+    #[default(0)]
+    pub hex_r: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -492,6 +496,11 @@ pub struct ItemKnown {
     pub item: String,
 }
 
+pub fn hex_qr(hex_id: u64) -> (i32, i32) {
+    let c = idlecore_core::grid::TileCoord::from_id(hex_id);
+    (c.x, c.y)
+}
+
 pub fn gear_weapon_ids(ctx: &spacetimedb::ReducerContext, owner: &str) -> Vec<u8> {
     ctx.db
         .gear()
@@ -518,6 +527,10 @@ pub struct GroundDeco {
     pub slot_y: i32,
     pub offset_x: f32,
     pub offset_y: f32,
+    #[default(0)]
+    pub hex_q: i32,
+    #[default(0)]
+    pub hex_r: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -605,6 +618,10 @@ pub struct DefenseStructure {
     pub level: u8,
     #[default(0)]
     pub total_xp: u64,
+    #[default(0)]
+    pub hex_q: i32,
+    #[default(0)]
+    pub hex_r: i32,
 }
 
 #[derive(Clone, Debug)]
