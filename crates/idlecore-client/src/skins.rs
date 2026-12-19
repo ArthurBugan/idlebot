@@ -1,16 +1,3 @@
-//! Player skins — the EmanuelleDev pre-made farmers (Alex, Josh, Lyria,
-//! Manu, Tori) with 8-direction animation.
-//!
-//! The pack ships ready-to-use character sheets
-//! (`Character/Character/Pre-made/<name>/{Idle,Walk}.png`) laid out on a
-//! 32×32 frame grid: 3 rows × {4 idle | 6 walk} columns. Rows are the three
-//! canonical views (0 = facing down/front, 1 = up/back, 2 = side). Each
-//! 32×32 frame is sliced out at load time and the side view is mirrored to
-//! give west-facing directions, producing a convincing 8-way cycle.
-//! Spec 030: the same pre-made folder ships attack sheets — `Sword.png`
-//! (10 columns/frame view) and `Bow and Arrow.png` (7) — used for the
-//! one-shot strike animation whenever the player attacks.
-
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use std::collections::HashMap;
@@ -18,17 +5,13 @@ use std::f32::consts::TAU;
 use crate::player::{ClientPlayer, Player, PlayerOrientation, PLAYER_SIZE};
 use crate::plugins::player::BASE_SPEED;
 
-/// Selectable characters (the pack's ready-made farmers).
 pub const CHARACTERS: &[&str] = &["Alex", "Josh", "Lyria", "Manu", "Tori"];
 
-/// Sheet layout: directions 0=NW clockwise to 7=N (matches
-/// `direction_index`). The premade sheets only carry 3 unique views, so all
-/// 8 directions are covered by mirroring (S/E/SE/N share 3 base frames).
 pub const DIRECTIONS: usize = 8;
+pub const PLAYER_FOOT_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::new(0.0, -0.5 + 6.0 / 32.0));
 pub const IDLE_FRAMES: usize = 4;
 pub const WALK_FRAMES: usize = 6;
 pub const RUN_FRAMES: usize = 8;
-/// Attack sheets (Spec 030–033): per frame-view column counts.
 pub const SWORD_FRAMES: usize = 10;
 pub const BOW_FRAMES: usize = 7;
 pub const AXE_FRAMES: usize = 6;
@@ -36,19 +19,12 @@ pub const SICKLE_FRAMES: usize = 6;
 pub const PICKAXE_FRAMES: usize = 6;
 pub const HOE_FRAMES: usize = 6;
 pub const SHOVEL_FRAMES: usize = 5;
-/// REV (playtest): the Fists punch reuses `Throwing items.png` — a bare-arm
-/// whiff reads as a jab (5 columns per direction row).
 pub const FISTS_FRAMES: usize = 5;
-/// One-shot attack clip cadence (10 sword frames ≈ 0.70 s, 7 bow ≈ 0.49 s).
 pub const ATTACK_FRAME_TIME: f32 = 0.07;
 
-/// Frame size (art pixels) of the premade character sheets.
 pub const FRAME_W: u32 = 32;
 pub const FRAME_H: u32 = 32;
 
-/// Build the source sheet paths for a named character: idle, walk, run and
-/// the attack sheets (+ the Fists punch sheet, REV playtest), then the two
-/// Horse mount sheets (`Horse/Horse_idle|run.png`).
 fn sheet_paths(name: &str) -> [String; 13] {
     let base = format!("models/Character/Character/Pre-made/{name}/");
     [
@@ -68,63 +44,41 @@ fn sheet_paths(name: &str) -> [String; 13] {
     ]
 }
 
-/// On-screen figure height in world units — the player's normal size
-/// (art is square, 1024×1024). Kept in sync with the spawn size so the
-/// skin bake never shrinks the character below it.
 pub const TINY_FIGURE_HEIGHT: f32 = PLAYER_SIZE;
 
-/// Animation pacing (seconds per frame). The walk cycle ticks faster while
-/// sprinting; idle breathes slowly.
 const WALK_FRAME_TIME: f32 = 0.12;
 const SPRINT_FRAME_TIME: f32 = 0.08;
-const IDLE_FRAME_TIME: f32 = 0.6;
-/// Horse mount sheets (48×48 art): gallop cadence and idle breath.
+const IDLE_FRAME_TIME: f32 = 0.16;
+const BREATH_PERIOD: f32 = 1.4;
+const BREATH_AMP: f32 = 0.035;
 const HORSE_RUN_FRAME_TIME: f32 = 0.09;
 const HORSE_IDLE_FRAME_TIME: f32 = 0.4;
-/// Horse sheet layout: 32×48 frames (one pixel-per-unit row taller than the
-/// character sheets). Idle packs all three views in one row (2 frames per
-/// view: front / back / side); run is 6 columns × 3 view rows (down / up /
-/// side like the character sheets).
 pub const HORSE_FRAME_W: u32 = 32;
 pub const HORSE_FRAME_H: u32 = 48;
 pub const HORSE_IDLE_FRAMES: usize = 2;
 pub const HORSE_RUN_FRAMES: usize = 6;
-/// Above this speed the faster cadence plays.
 pub const RUN_SPEED: f32 = BASE_SPEED * 1.6;
-/// Below this speed the character stands idle.
 const MOVE_EPS: f32 = 0.5;
 
-// ============================================================================
-// Slicing the premade character sheets
-// ============================================================================
-
-/// The three unique views in the sheets' rows: 0 = down (front), 1 = up
-/// (back), 2 = side (east; west is the horizontal mirror).
 const ROW_DOWN: u32 = 0;
 const ROW_UP: u32 = 1;
 const ROW_SIDE: u32 = 2;
 
-/// Base row per facing, plus whether the view is mirrored (west side).
-/// Directions 0=NW clockwise to 7=N (matches `direction_index`).
 const DIR_SELECT: [(u32, bool); DIRECTIONS] = [
-    (ROW_UP, false),   // 0: NW  -> back
-    (ROW_SIDE, true),  // 1: W   -> mirrored side
-    (ROW_SIDE, true),  // 2: SW  -> mirrored side
-    (ROW_DOWN, false), // 3: S   -> front
-    (ROW_SIDE, false), // 4: SE  -> side
-    (ROW_SIDE, false), // 5: E   -> side
-    (ROW_UP, false),   // 6: NE  -> back
-    (ROW_UP, false),   // 7: N   -> back
+    (ROW_SIDE, true),
+    (ROW_SIDE, true),
+    (ROW_SIDE, true),
+    (ROW_DOWN, false),
+    (ROW_SIDE, false),
+    (ROW_SIDE, false),
+    (ROW_SIDE, false),
+    (ROW_UP, false),
 ];
 
-/// One RGBA frame sliced from a sheet (`None` = transparent pixel).
 pub type Frame = [[Option<[u8; 4]>; FRAME_W as usize]; FRAME_H as usize];
 
-/// Variable-size RGBA frame for the Horse sheets (48×48).
 type SizedFrame = Vec<Vec<Option<[u8; 4]>>>;
 
-/// Extract one frame from a loaded sheet at (col, row) in fw×fh cells and
-/// return it as a 2D pixel grid, optionally mirrored horizontally.
 fn slice_frame_at(
     data: &[u8],
     w: u32,
@@ -165,7 +119,6 @@ fn slice_frame_at(
     out
 }
 
-/// Convert a variable-size frame grid back to a Bevy image.
 fn frame_to_image_at(f: &SizedFrame, fw: u32, fh: u32) -> Image {
     let mut pixels = vec![0u8; (fw * fh * 4) as usize];
     for y in 0..fh as usize {
@@ -189,8 +142,6 @@ fn frame_to_image_at(f: &SizedFrame, fw: u32, fh: u32) -> Image {
     )
 }
 
-/// Extract one frame from a loaded sheet at (col, row) in FRAME_W×FRAME_H
-/// cells and return it as a 2D pixel grid, optionally mirrored horizontally.
 fn slice_frame(data: &[u8], w: u32, h: u32, col: u32, row: u32, flip: bool) -> Frame {
     slice_frame_at(data, w, h, FRAME_W, FRAME_H, col, row, flip)
         .iter()
@@ -200,15 +151,11 @@ fn slice_frame(data: &[u8], w: u32, h: u32, col: u32, row: u32, flip: bool) -> F
         .expect("frame height stays 32")
 }
 
-/// Convert a frame grid back to a Bevy image.
 fn frame_to_image(f: &Frame) -> Image {
     let f: SizedFrame = f.iter().map(|row| row.to_vec()).collect();
     frame_to_image_at(&f, FRAME_W, FRAME_H)
 }
 
-/// Gather all frames (sliced, per direction) for one action sheet. For each
-/// of the 8 directions we select the appropriate source row (down/up/side),
-/// mirroring the side view for west-facing directions.
 fn build_action_frames(
     images: &mut Assets<Image>,
     data: &[u8],
@@ -219,7 +166,6 @@ fn build_action_frames(
     build_action_frames_at(images, data, w, h, FRAME_W, FRAME_H, cols)
 }
 
-/// Variable frame-size builder (the Horse sheets run 48×48).
 fn build_action_frames_at(
     images: &mut Assets<Image>,
     data: &[u8],
@@ -239,20 +185,16 @@ fn build_action_frames_at(
     out
 }
 
-/// `Horse idle.png`: one 32×48 row packing all three views — columns 0–1
-/// front, 2–3 back, 4–5 side (east-facing; west mirrors) — 2 frames per
-/// view, sliced into the same 8-direction layout as the character sheets.
 fn build_horse_idle_frames(
     images: &mut Assets<Image>,
     data: &[u8],
     w: u32,
     h: u32,
 ) -> Vec<Handle<Image>> {
-    // View row → the idle sheet's two-column group that carries that view.
     let group = |row: u32| match row {
-        ROW_DOWN => 0u32,  // front  = cols 0–1
-        ROW_UP => 2u32,    // back   = cols 2–3
-        _ => 4u32,         // side   = cols 4–5
+        ROW_DOWN => 0u32,
+        ROW_UP => 2u32,
+        _ => 4u32,
     };
     let mut out = Vec::with_capacity(DIRECTIONS * HORSE_IDLE_FRAMES);
     for (row, flip) in DIR_SELECT {
@@ -274,8 +216,6 @@ fn build_horse_idle_frames(
     out
 }
 
-/// `Horse run.png`: 6 columns × 3 view rows (down / up / side), sliced in
-/// the same 8-direction layout as the character sheets.
 fn build_horse_run_frames(
     images: &mut Assets<Image>,
     data: &[u8],
@@ -293,43 +233,34 @@ fn build_horse_run_frames(
     )
 }
 
-// ============================================================================
-// Runtime skin state + animation
-// ============================================================================
+impl IsoCharacter {
+    pub fn all(&self) -> impl Iterator<Item = &Handle<Image>> {
+        [
+            &self.idle, &self.walk, &self.run, &self.sword, &self.bow, &self.axe, &self.sickle,
+            &self.pickaxe, &self.hoe, &self.shovel, &self.fists, &self.horse_idle, &self.horse_run,
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
 
-/// One playable character: 8 directional idles, walks and runs.
 pub struct IsoCharacter {
     pub name: String,
-    /// `idle[d * IDLE_FRAMES + f]`, d = 0..8 (0=NW clockwise to 7=N).
     pub idle: Vec<Handle<Image>>,
-    /// `walk[d * WALK_FRAMES + f]`.
     pub walk: Vec<Handle<Image>>,
-    /// `run[d * RUN_FRAMES + f]`.
     pub run: Vec<Handle<Image>>,
-    /// Sword strike clip: `sword[d * SWORD_FRAMES + f]` (Spec 030).
     pub sword: Vec<Handle<Image>>,
-    /// Bow draw+loose clip: `bow[d * BOW_FRAMES + f]` (Spec 030).
     pub bow: Vec<Handle<Image>>,
-    /// Axe chop clip: `axe[d * AXE_FRAMES + f]` (Spec 031).
     pub axe: Vec<Handle<Image>>,
-    /// Sickle hook clip: `sickle[d * SICKLE_FRAMES + f]` (Spec 031).
     pub sickle: Vec<Handle<Image>>,
-    /// Pickaxe stab clip: `pickaxe[d * PICKAXE_FRAMES + f]` (Spec 033).
     pub pickaxe: Vec<Handle<Image>>,
-    /// Hoe sweep clip: `hoe[d * HOE_FRAMES + f]` (Spec 033).
     pub hoe: Vec<Handle<Image>>,
-    /// Shovel lob clip: `shovel[d * SHOVEL_FRAMES + f]` (Spec 033).
     pub shovel: Vec<Handle<Image>>,
-    /// REV (playtest): Fists jab clip: `fists[d * FISTS_FRAMES + f]` — the
-    /// `Throwing items` sheets, arm-forward whiff.
     pub fists: Vec<Handle<Image>>,
-    /// Horse mount idle (front view, 4 frames × 8 directions).
     pub horse_idle: Vec<Handle<Image>>,
-    /// Horse mount gallop (`horse_run[d * HORSE_RUN_FRAMES + f]`).
     pub horse_run: Vec<Handle<Image>>,
 }
 
-/// One-shot attack clip selector (Spec 031/033) — which sheet a strike plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttackAnim {
     Sword,
@@ -339,13 +270,10 @@ pub enum AttackAnim {
     Pickaxe,
     Hoe,
     Shovel,
-    /// REV (playtest): bare-fist jab (`Throwing items` sheet).
     Fists,
 }
 
 impl AttackAnim {
-    /// Sheet choice for an equipped tier (Spec 033): the core tier carries
-    /// its animation; REV: Fists play their own punch, not the sword slash.
     pub fn of_weapon(core_anim: idlecore_core::player_combat::WeaponAnim) -> Self {
         use idlecore_core::player_combat::WeaponAnim as W;
         match core_anim {
@@ -374,76 +302,49 @@ impl AttackAnim {
     }
 }
 
-/// Runtime skin state.
 #[derive(Resource, Default)]
 pub struct PlayerSkins {
-    /// Character name → sliced animation set, populated once all sheets load.
     pub characters: HashMap<String, IsoCharacter>,
-    /// Currently selected character (drives which frames render).
     pub selected: Option<String>,
-    /// Set when the player sprite should switch to the selected character.
     pub need_bake: bool,
-    /// True once the sprite currently shows the selected character.
     pub applied: bool,
-    /// Animation accumulators (seconds) and current frame indices.
     pub anim_time: f32,
     pub idle_frame: usize,
+    pub breath_time: f32,
     pub run_frame: usize,
     pub walk_frame: usize,
-    /// Spec 030: one-shot attack clip — `Some(anim)` while playing, with
-    /// its elapsed seconds. Any frame advancing past the last column ends
-    /// the clip and falls back to idle/walk.
     pub attack: Option<AttackAnim>,
     pub attack_time: f32,
-    /// Spec 034 C3 (HLD lunge): set alongside a fresh `attack` start, then
-    /// consumed by `player_movement` as a single velocity impulse toward the
-    /// strike — the exp-ease recovers it inside the clip, so nothing has to
-    /// reverse it by hand.
     pub lunge_pending: bool,
-    /// Horse mount state: when true the sprite plays the 48×48 ride sheets.
-    /// Movement/attack timing keeps running so mount/unmount transitions
-    /// reset the gallop clock exactly once.
     pub mount: bool,
     pub mount_time: f32,
     pub mount_frame: usize,
     pub mount_run_frame: usize,
-    /// Combat polish: ONE queued swing (heading radians, queued-at unix).
-    /// A press during a live clip or weapon cooldown lands here and fires
-    /// the instant the clip ends and the cooldown clears. Expires fast so
-    /// a queued swing can never autostrike forever.
     pub buffered_attack: Option<(f32, f64)>,
+    pub armored: Option<crate::armor_look::ArmoredCharacter>,
+    pub remote_armored: HashMap<(String, u32), crate::armor_look::RemoteArmor>,
 }
 
-/// On-screen size of the mounted 32×48 ride frame, world units. The same
-/// pixel scale as the 32×32 character sheet describes the wider ride: 1 wu
-/// per art pixel, so the frame is the character width × 1.5× the height.
 pub fn mount_sprite_size() -> Vec2 {
     Vec2::new(TINY_FIGURE_HEIGHT, TINY_FIGURE_HEIGHT * HORSE_FRAME_H as f32 / FRAME_H as f32)
 }
 
-/// Attack-freeze rule: while a swing clip plays the player does not walk —
-/// movement resumes when the animation ends.
 pub fn movement_locked(skins: &PlayerSkins) -> bool {
     skins.attack.is_some()
 }
 
-/// Advance (and wrap) the run frame index.
 fn step_run_frame(current: usize) -> usize {
     (current + 1) % RUN_FRAMES
 }
 
-/// Advance (and wrap) the walk frame index.
 fn step_walk_frame(current: usize) -> usize {
     (current + 1) % WALK_FRAMES
 }
 
-/// Advance (and wrap) the idle frame index.
 fn step_idle_frame(current: usize) -> usize {
     (current + 1) % IDLE_FRAMES
 }
 
-/// Map the 8-way facing to the sheet's direction index (0=NW clockwise
-/// to 7=N).
 fn direction_index(facing: Facing) -> usize {
     match facing {
         Facing::NorthWest => 0,
@@ -465,15 +366,14 @@ impl Plugin for SkinsPlugin {
         app.add_systems(Update, (
             setup_skins,
             apply_skin_to_sprite,
-            animate_player_sprite.after(apply_skin_to_sprite),
+            crate::armor_look::bake_player_armor.after(setup_skins),
+            animate_player_sprite.after(apply_skin_to_sprite).after(crate::armor_look::bake_player_armor),
+            crate::armor_look::bake_remote_armor.after(setup_skins),
+            animate_remote_skins.after(crate::armor_look::bake_remote_armor),
         ));
     }
 }
 
-/// Load every pre-made character's Idle and Walk sheets, then slice each
-/// 32×32 frame into the per-direction animation array once all sheets are
-/// ready. Strong handles are kept alive in `sources` (a `Local`) so no raw
-/// sheet is ever unloaded mid-build.
 fn setup_skins(
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
@@ -483,8 +383,6 @@ fn setup_skins(
     if !skins.characters.is_empty() {
         return;
     }
-    // Load (and keep) all source sheets: Idle + Walk + Run + the four
-    // attack sheets per character.
     let handles: Vec<Handle<Image>> = if let Some(h) = sources.as_ref() {
         h.clone()
     } else {
@@ -498,7 +396,7 @@ fn setup_skins(
         h
     };
     if handles.iter().any(|h| images.get(h).is_none()) {
-        return; // sheets still streaming — retry next frame
+        return;
     }
     let mut map = HashMap::new();
     for (i, name) in CHARACTERS.iter().enumerate() {
@@ -551,7 +449,6 @@ fn setup_skins(
     info!("Pre-made skins sliced for {CHARACTERS:?}");
 }
 
-/// Switch the player sprite to the selected character.
 fn apply_skin_to_sprite(
     mut skins: ResMut<PlayerSkins>,
     mut player_query: Query<(&mut Sprite, &mut Anchor), With<Player>>,
@@ -565,9 +462,8 @@ fn apply_skin_to_sprite(
     let Some(character) = skins.characters.get(&name) else {
         return;
     };
-    let start = character.idle[3 * IDLE_FRAMES].clone(); // face the camera to start
+    let start = character.idle[3 * IDLE_FRAMES].clone();
     let Ok((mut sprite, mut anchor)) = player_query.single_mut() else {
-        // The player sprite may not exist yet — retry next frame.
         return;
     };
     sprite.image = start;
@@ -577,8 +473,7 @@ fn apply_skin_to_sprite(
     } else {
         Vec2::splat(TINY_FIGURE_HEIGHT)
     });
-    // Feet (bottom edge of the frame) on the entity transform.
-    *anchor = Anchor::BOTTOM_CENTER;
+    *anchor = PLAYER_FOOT_ANCHOR;
     skins.anim_time = 0.0;
     skins.idle_frame = 0;
     skins.run_frame = 0;
@@ -590,8 +485,6 @@ fn apply_skin_to_sprite(
     info!("Skin applied to sprite: {name}");
 }
 
-/// Play the directional idle or walk animation based on movement speed and
-/// facing direction.
 fn animate_player_sprite(
     time: Res<Time>,
     orientation: Res<PlayerOrientation>,
@@ -602,9 +495,6 @@ fn animate_player_sprite(
     let Ok((mut sprite, mut transform, player)) = player_query.single_mut() else {
         return;
     };
-    // SNES hurt blink (combat polish): the sprite dips red for one beat when
-    // YOU eat the hit — the number/logs say so, the blink makes the body
-    // flinch. Runs before every early return so a blink survives clips.
     if fx.hurt_flash > 0.0 {
         let k = (fx.hurt_flash / 0.45).clamp(0.0, 1.0);
         sprite.color = Color::srgb(1.0, 1.0 - 0.65 * k, 1.0 - 0.65 * k);
@@ -614,8 +504,6 @@ fn animate_player_sprite(
     let d = direction_index(Facing::from_angle(orientation.facing_angle));
     let speed = player.velocity.length();
 
-    // Horse mount: an equipped Horse swaps the sprite to the 32×48 ride
-    // sheets in one transition, then animates gallop/idle like the feet.
     let mounted = matches!(
         player.owned_vehicle,
         Some(idlecore_core::Vehicle::Bicycle)
@@ -636,12 +524,11 @@ fn animate_player_sprite(
         });
     }
 
-    // Snapshot this direction's frames so the animation clock can be
-    // mutated below without aliasing the borrow of the character.
     let Some(name) = skins.selected.clone() else {
         return;
     };
-    let Some(character) = skins.characters.get(&name) else {
+    let armored = skins.armored.as_ref().filter(|a| a.name == name).map(|a| &a.character);
+    let Some(character) = armored.or_else(|| skins.characters.get(&name)) else {
         return;
     };
 
@@ -650,14 +537,11 @@ fn animate_player_sprite(
             character.horse_run[d * HORSE_RUN_FRAMES..(d + 1) * HORSE_RUN_FRAMES].to_vec();
         let idle_frames: Vec<Handle<Image>> =
             character.horse_idle[d * HORSE_IDLE_FRAMES..(d + 1) * HORSE_IDLE_FRAMES].to_vec();
-        // Attack freeze: keep ticking the one-shot clip (the movement lock
-        // reads it) but the sprite holds the standing mount — the pack ships
-        // no mounted attack sheets, so the rider stands the swing out.
         if skins.attack.is_some() {
             let anim = skins.attack.unwrap_or(AttackAnim::Sword);
             let t = skins.attack_time + time.delta_secs();
             if (t / ATTACK_FRAME_TIME) as usize >= anim.frames() {
-                skins.attack = None; // clip finished
+                skins.attack = None;
                 skins.attack_time = 0.0;
             } else {
                 skins.attack_time = t;
@@ -693,7 +577,6 @@ fn animate_player_sprite(
                 sprite.image = target;
             }
         }
-        // The sheet covers all 8 directions — no mirroring, no rotation wobble.
         transform.scale = Vec3::ONE;
         transform.rotation = Quat::IDENTITY;
         return;
@@ -706,12 +589,7 @@ fn animate_player_sprite(
     let run_frames: Vec<Handle<Image>> =
         character.run[d * RUN_FRAMES..(d + 1) * RUN_FRAMES].to_vec();
 
-    // Spec 030: the one-shot attack clip outranks idle/walk/run. It is NOT
-    // looping — once past the last column it clears and normal animation
-    // resumes next frame.
     if skins.attack.is_some() {
-        // Borrow split: read the clip's sheet len through the map, then
-        // mutate the clock freely.
         let anim = skins.attack.unwrap_or(AttackAnim::Sword);
         let frame_count = anim.frames();
         let within = {
@@ -730,7 +608,7 @@ fn animate_player_sprite(
         let t = skins.attack_time + time.delta_secs();
         let idx = (t / ATTACK_FRAME_TIME) as usize;
         if idx >= within {
-            skins.attack = None; // clip finished
+            skins.attack = None;
         } else {
             let base = d * frame_count;
             let idx = idx.min(frame_count - 1);
@@ -757,10 +635,8 @@ fn animate_player_sprite(
         }
     }
 
-
     if speed > MOVE_EPS {
         if speed > RUN_SPEED {
-            // Sprinting: use the dedicated running sheet, ticking faster.
             skins.anim_time += time.delta_secs();
             while skins.anim_time >= SPRINT_FRAME_TIME {
                 skins.anim_time -= SPRINT_FRAME_TIME;
@@ -768,12 +644,12 @@ fn animate_player_sprite(
             }
             skins.idle_frame = 0;
             skins.walk_frame = 0;
-            let target = run_frames[skins.run_frame].clone();
+            let frame = if speed > BASE_SPEED * 3.0 { 3 } else { skins.run_frame };
+            let target = run_frames[frame].clone();
             if sprite.image != target {
                 sprite.image = target;
             }
         } else {
-            // Walking: use the walk sheet at a calmer cadence.
             skins.anim_time += time.delta_secs();
             while skins.anim_time >= WALK_FRAME_TIME {
                 skins.anim_time -= WALK_FRAME_TIME;
@@ -798,14 +674,16 @@ fn animate_player_sprite(
         if sprite.image != target {
             sprite.image = target;
         }
+        skins.breath_time = (skins.breath_time + time.delta_secs()) % BREATH_PERIOD;
+        let b = (skins.breath_time / BREATH_PERIOD * TAU).sin();
+        transform.scale = Vec3::new(1.0 - BREATH_AMP * 0.5 * b, 1.0 + BREATH_AMP * b, 1.0);
+        transform.rotation = Quat::IDENTITY;
+        return;
     }
-    // The sheet covers all 8 directions — no mirroring, no rotation wobble.
     transform.scale = Vec3::ONE;
     transform.rotation = Quat::IDENTITY;
 }
 
-/// Cycle the equipped skin by `dir` (±1) through `CHARACTERS`. Returns the
-/// newly selected character name (callers persist it to the server).
 pub(crate) fn cycle_skin_dir(skins: &mut PlayerSkins, dir: i32) -> Option<String> {    let cur = skins
         .selected
         .as_deref()
@@ -823,9 +701,6 @@ pub(crate) fn cycle_skin_dir(skins: &mut PlayerSkins, dir: i32) -> Option<String
     Some(name)
 }
 
-/// Persisted look: the server's `avatar` column stores a character name.
-/// Selects that character (if known) and rebakes the sprite. Returns whether
-/// a switch is pending.
 pub(crate) fn set_skin_by_name(skins: &mut PlayerSkins, name: &str) -> bool {
     if !CHARACTERS.contains(&name) {
         return false;
@@ -842,26 +717,16 @@ pub(crate) fn set_skin_by_name(skins: &mut PlayerSkins, name: &str) -> bool {
     false
 }
 
-/// Fire the one-shot attack animation (Spec 030/031). `anim` picks the
-/// sheet. Safe to call repeatedly — a retrigger restarts the clip from
-/// frame 0.
 pub fn start_attack(skins: &mut PlayerSkins, anim: AttackAnim) {
     if skins.attack != Some(anim) || skins.attack_time != 0.0 {
         skins.attack = Some(anim);
         skins.attack_time = 0.0;
-        // Spec 034 C3: every fresh swing arms a lunge impulse (HLD step.
-        // Player movement consumes + disarms it once).
         skins.lunge_pending = true;
     }
 }
 
-/// Spec 034 C3: lunge impulse size (u/s) — an exp-ease at the movement
-/// controller's rate covers ≈ 0.2 tile forward inside the recovery, then
-/// falls back under the commanded speed. Pure so the feel is unit-testable.
 pub const LUNGE_IMPULSE: f32 = 6.0;
 
-/// True when a lunge impulse should fire this frame (a fresh swing started
-/// since the last movement step).
 pub fn consume_lunge(skins: &mut PlayerSkins) -> bool {
     if skins.lunge_pending {
         skins.lunge_pending = false;
@@ -870,7 +735,6 @@ pub fn consume_lunge(skins: &mut PlayerSkins) -> bool {
     false
 }
 
-/// Eight-way facing derived from the movement angle (0 = east, +PI/2 = north).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Facing {
     North,
@@ -885,7 +749,6 @@ enum Facing {
 
 impl Facing {
     fn from_angle(angle: f32) -> Self {
-        // 0 = east, PI/2 = north, PI/-PI = west, -PI/2 = south.
         let a = angle.rem_euclid(TAU);
         let octant = ((a + std::f32::consts::FRAC_PI_8) / std::f32::consts::FRAC_PI_4) as usize % 8;
         [Facing::East, Facing::NorthEast, Facing::North, Facing::NorthWest,
@@ -898,10 +761,6 @@ mod tests {
     use super::*;
     use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_8, PI};
 
-    /// Build a synthetic sheet: `cols` identical 32×32 frames per row, each
-    /// filled with a distinct opaque tint, so slicing can be verified by
-    /// colour. Frame `(col,row)` is tagged with a unique byte so frames can
-    /// be told apart.
     fn synthetic_sheet(cols: u32) -> (Vec<u8>, u32, u32) {
         let w = cols * FRAME_W;
         let h = 3 * FRAME_H;
@@ -925,7 +784,6 @@ mod tests {
         (data, w, h)
     }
 
-    /// Colour of the top-left opaque pixel of a frame.
     fn tag_of(f: &Frame) -> u8 {
         for y in 0..FRAME_H as usize {
             for x in 0..FRAME_W as usize {
@@ -959,7 +817,6 @@ mod tests {
 
     #[test]
     fn direction_index_matches_sheet_numbering() {
-        // Sheet runs clockwise from NW: 0=NW 1=W 2=SW 3=S 4=SE 5=E 6=NE 7=N.
         assert_eq!(direction_index(Facing::NorthWest), 0);
         assert_eq!(direction_index(Facing::West), 1);
         assert_eq!(direction_index(Facing::SouthWest), 2);
@@ -972,14 +829,12 @@ mod tests {
 
     #[test]
     fn run_frame_wraps_at_eight() {
-        // RUN_FRAMES = 8: advance at 7 wraps to 0, never mid-run.
         assert_eq!(step_run_frame(0), 1);
         assert_eq!(step_run_frame(7), 0);
     }
 
     #[test]
     fn movement_locks_while_a_swing_plays() {
-        // Attack-freeze rule: the clip gates walking/dashing until it ends.
         let mut skins = PlayerSkins::default();
         assert!(!movement_locked(&skins));
         skins.attack = Some(AttackAnim::Sword);
@@ -990,8 +845,6 @@ mod tests {
 
     #[test]
     fn mount_frame_is_taller_not_wider_than_the_character() {
-        // 32×48 ride art over a 32×32 character sheet keeps the pixel scale:
-        // same world width, 1.5× the world height.
         let size = mount_sprite_size();
         assert_eq!(size.x, TINY_FIGURE_HEIGHT);
         assert_eq!(size.y, TINY_FIGURE_HEIGHT * 1.5);
@@ -1006,10 +859,8 @@ mod tests {
     #[test]
     fn slice_reads_the_right_row_and_column() {
         let (data, w, h) = synthetic_sheet(4);
-        // col 3, row 2 (side view) has tag = 2*100 + 3 = 203.
         let f = slice_frame(&data, w, h, 3, ROW_SIDE, false);
         assert_eq!(tag_of(&f), 203);
-        // col 0, row 0 (front) tag = 0.
         let f = slice_frame(&data, w, h, 0, ROW_DOWN, false);
         assert_eq!(tag_of(&f), 0);
     }
@@ -1017,8 +868,6 @@ mod tests {
     #[test]
     fn slice_mirrors_horizontally() {
         let (data, w, h) = synthetic_sheet(4);
-        // Build an asymmetric frame: only the left half opaque; mirroring
-        // must move it to the right half.
         let mut tag_left = vec![0u8; (FRAME_W * FRAME_H * 4) as usize];
         for y in 0..FRAME_H as usize {
             for x in 0..(FRAME_W as usize / 2) {
@@ -1031,7 +880,6 @@ mod tests {
         }
         let plain = slice_frame(&tag_left, FRAME_W, FRAME_H, 0, 0, false);
         let mir = slice_frame(&tag_left, FRAME_W, FRAME_H, 0, 0, true);
-        // Mirrored: right half must now be opaque (top-right pixel filled).
         assert!(plain[0][0].is_some());
         assert!(plain[0][FRAME_W as usize - 1].is_none());
         assert!(mir[0][0].is_none());
@@ -1040,16 +888,82 @@ mod tests {
 
     #[test]
     fn direction_picks_the_correct_view_row() {
-        // Each direction must map to a valid row (0..3) and the side views
-        // mirror exactly the east-facing set.
         let (data, w, h) = synthetic_sheet(6);
-        // E (d 5): col depends on action but row must be ROW_SIDE.
         let e = slice_frame(&data, w, h, 0, ROW_SIDE, false);
         let w_ = slice_frame(&data, w, h, 0, ROW_SIDE, true);
-        // Mirrored E frame should equal the W frame (same source, flipped).
         for y in 0..FRAME_H as usize {
             for x in 0..FRAME_W as usize {
                 assert_eq!(e[y][x], w_[y][FRAME_W as usize - 1 - x]);
+            }
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct RemoteSkin {
+    pub character: String,
+    pub facing: f32,
+    pub frame: usize,
+    pub time: f32,
+    pub last: Vec2,
+    pub moving: f32,
+    pub applied: bool,
+    pub look: u32,
+}
+
+impl RemoteSkin {
+    pub fn for_player(address: &str, avatar: &str) -> Self {
+        let character = CHARACTERS
+            .iter()
+            .find(|c| avatar.to_lowercase().contains(&c.to_lowercase()))
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| {
+                let h = address.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+                CHARACTERS[h as usize % CHARACTERS.len()].to_string()
+            });
+        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0 }
+    }
+}
+
+pub fn animate_remote_skins(
+    time: Res<Time>,
+    skins: Res<PlayerSkins>,
+    mut q: Query<(&Transform, &mut Sprite, &mut Anchor, &mut RemoteSkin)>,
+) {
+    let dt = time.delta_secs();
+    for (t, mut sprite, mut anchor, mut rs) in &mut q {
+        let Some(ch) = skins.characters.get(&rs.character) else { continue };
+        if !rs.applied {
+            sprite.custom_size = Some(Vec2::splat(TINY_FIGURE_HEIGHT));
+            sprite.color = Color::WHITE;
+            *anchor = PLAYER_FOOT_ANCHOR;
+            rs.applied = true;
+        }
+        let pos = t.translation.truncate();
+        let step = if rs.last.is_nan() { Vec2::ZERO } else { pos - rs.last };
+        rs.last = pos;
+        if step.length() > 0.001 {
+            rs.facing = step.y.atan2(step.x);
+            rs.moving = 0.15;
+        } else {
+            rs.moving = (rs.moving - dt).max(0.0);
+        }
+        let d = direction_index(Facing::from_angle(rs.facing));
+        rs.time += dt;
+        let armored = skins.remote_armored.get(&(rs.character.clone(), rs.look)).filter(|_| rs.look != 0);
+        let (frames, count, ft) = if rs.moving > 0.0 {
+            (armored.map(|a| &a.walk).unwrap_or(&ch.walk), WALK_FRAMES, WALK_FRAME_TIME)
+        } else {
+            (armored.map(|a| &a.idle).unwrap_or(&ch.idle), IDLE_FRAMES, IDLE_FRAME_TIME)
+        };
+        if rs.time >= ft {
+            rs.time = 0.0;
+            rs.frame = (rs.frame + 1) % count;
+        }
+        let f = rs.frame % count;
+        if let Some(h) = frames.get(d * count + f) {
+            if sprite.image != *h {
+                sprite.image = h.clone();
             }
         }
     }

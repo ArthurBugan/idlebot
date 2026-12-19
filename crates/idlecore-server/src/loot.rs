@@ -1,0 +1,391 @@
+use spacetimedb::{rand::Rng, ReducerContext, Table};
+
+use idlecore_core::action_combat as ac;
+use idlecore_core::defense_config as cfg;
+use idlecore_core::player_combat as combat;
+
+use crate::combat::{emit_player_event, is_alive};
+use crate::objects::add_item;
+use crate::types::{gear, ground_item, player, Gear, GroundItem, Mob, Player, CE_PICKUP};
+
+const BOW_DROP_ARROWS: u64 = 20;
+
+fn drop_at(ctx: &ReducerContext, m: &Mob) -> (f64, f64) {
+    let mut rng = ctx.rng();
+    let a: f64 = rng.gen_range(0.0..std::f64::consts::TAU);
+    let r: f64 = rng.gen_range(0.5..2.5);
+    (m.position_x + a.cos() * r, m.position_y + a.sin() * r)
+}
+
+fn put_gear(ctx: &ReducerContext, m: &Mob, g: &ac::GearRoll, owner: &str, now_s: u64) {
+    let (x, y) = drop_at(ctx, m);
+    ctx.db.ground_item().insert(GroundItem {
+        drop_id: 0,
+        position_x: x,
+        position_y: y,
+        kind: "gear".to_string(),
+        qty: 1,
+        slot: g.slot,
+        weapon_id: g.weapon_id,
+        base: g.base.clone(),
+        name: g.name.clone(),
+        rarity: g.rarity,
+        item_level: g.item_level,
+        dmg: g.dmg,
+        def: g.def,
+        hp: g.hp,
+        crit_pct: g.crit_pct,
+        owner_lock: owner.to_string(),
+        lock_until: now_s + ac::DROP_LOCK_SECS,
+        dropped_at: now_s,
+        expires_at: now_s + ac::DROP_LIFETIME_SECS,
+    });
+}
+
+fn put_material(ctx: &ReducerContext, m: &Mob, item: &str, qty: u32, owner: &str, now_s: u64) {
+    let (x, y) = drop_at(ctx, m);
+    ctx.db.ground_item().insert(GroundItem {
+        drop_id: 0,
+        position_x: x,
+        position_y: y,
+        kind: item.to_string(),
+        qty,
+        slot: 0,
+        weapon_id: 0,
+        base: item.to_string(),
+        name: item.to_string(),
+        rarity: 0,
+        item_level: 0,
+        dmg: 0,
+        def: 0,
+        hp: 0,
+        crit_pct: 0,
+        owner_lock: owner.to_string(),
+        lock_until: now_s + ac::DROP_LOCK_SECS,
+        dropped_at: now_s,
+        expires_at: now_s + ac::DROP_LIFETIME_SECS,
+    });
+}
+
+pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer: &str, now_s: u64) {
+    let boss = kind.name == "Big Slime";
+    let luck = if boss { 2 } else if m.elite { 1 } else { 0 };
+    let mut r = ac::Roller::new(ctx.random::<u64>());
+    let gear_drops = if boss {
+        2
+    } else if m.elite || r.below(100) < 8 {
+        1
+    } else {
+        0
+    };
+    for _ in 0..gear_drops {
+        let g = ac::roll_gear(&mut r, m.mob_level.max(1), luck);
+        put_gear(ctx, m, &g, killer, now_s);
+    }
+    for (item, qty) in idlecore_core::crafting::roll_drops(kind.name, || r.below(1_000_000)) {
+        put_material(ctx, m, item, qty, killer, now_s);
+    }
+    let xp = combat::ROAMER_XP * if boss { 6 } else if m.elite { 3 } else { 1 };
+    if let Some(mut p) = crate::economy::find_player(ctx, killer) {
+        crate::economy::add_xp(ctx, &mut p, xp, "roamer_kill");
+    }
+}
+
+pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
+    let now_s = now_ms / 1000;
+    let drops: Vec<GroundItem> = ctx.db.ground_item().iter().collect();
+    if drops.is_empty() {
+        return;
+    }
+    let players: Vec<Player> = ctx
+        .db
+        .player()
+        .iter()
+        .filter(|p| p.status == "online" && is_alive(p, now_s))
+        .collect();
+    for d in drops {
+        if d.expires_at <= now_s {
+            ctx.db.ground_item().drop_id().delete(d.drop_id);
+            continue;
+        }
+        let taker = players
+            .iter()
+            .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || d.owner_lock == p.address)
+            .filter(|p| {
+                let (dx, dy) = (p.position_x - d.position_x, p.position_y - d.position_y);
+                (dx * dx + dy * dy).sqrt() <= ac::PICKUP_RADIUS
+            })
+            .min_by(|a, b| {
+                let da = (a.position_x - d.position_x).powi(2) + (a.position_y - d.position_y).powi(2);
+                let db = (b.position_x - d.position_x).powi(2) + (b.position_y - d.position_y).powi(2);
+                da.total_cmp(&db)
+            });
+        let Some(p) = taker else { continue };
+        if d.kind == "gear" {
+            let bag = ctx.db.gear().gear_by_owner().filter(&p.address).filter(|g| !g.equipped).count();
+            if bag >= ac::GEAR_BAG_CAP {
+                continue;
+            }
+            let better = is_upgrade(ctx, &p.address, d.slot, ac::gear_score(d.dmg, d.def, d.hp, d.crit_pct));
+            ctx.db.gear().insert(Gear {
+                gear_id: 0,
+                owner: p.address.clone(),
+                slot: d.slot,
+                weapon_id: d.weapon_id,
+                base: d.base.clone(),
+                name: d.name.clone(),
+                rarity: d.rarity,
+                item_level: d.item_level,
+                dmg: d.dmg,
+                def: d.def,
+                hp: d.hp,
+                crit_pct: d.crit_pct,
+                equipped: false,
+                found_at: now_s,
+            });
+            if d.slot == ac::SLOT_WEAPON {
+                if let Some(ammo) = combat::weapon(d.weapon_id).and_then(|w| w.ammo) {
+                    add_item(ctx, &p.address, ammo, BOW_DROP_ARROWS);
+                }
+            }
+            emit_player_event(
+                ctx,
+                CE_PICKUP,
+                p.hex_id,
+                0,
+                0,
+                &format!("{}|{}|{}|{}|{}", d.name, d.rarity, d.qty, p.address, if better { "up" } else { "" }),
+                now_s,
+            );
+            ctx.db.ground_item().drop_id().delete(d.drop_id);
+            continue;
+        } else {
+            add_item(ctx, &p.address, &d.kind, u64::from(d.qty));
+        }
+        emit_player_event(
+            ctx,
+            CE_PICKUP,
+            p.hex_id,
+            0,
+            0,
+            &format!("{}|{}|{}|{}|", d.name, d.rarity, d.qty, p.address),
+            now_s,
+        );
+        ctx.db.ground_item().drop_id().delete(d.drop_id);
+    }
+}
+
+fn score(g: &Gear) -> u32 {
+    ac::gear_score(g.dmg, g.def, g.hp, g.crit_pct)
+}
+
+fn is_upgrade(ctx: &ReducerContext, owner: &str, slot: u8, candidate: u32) -> bool {
+    let current = ctx
+        .db
+        .gear()
+        .gear_by_owner()
+        .filter(owner)
+        .find(|o| o.equipped && o.slot == slot);
+    current.as_ref().is_none_or(|c| candidate > score(c))
+}
+
+pub fn grant_common(ctx: &ReducerContext, owner: &str, slot: u8, weapon_id: u8, name: &str, def: u32) -> Gear {
+    ctx.db.gear().insert(Gear {
+        gear_id: 0,
+        owner: owner.to_string(),
+        slot,
+        weapon_id,
+        base: name.to_string(),
+        name: name.to_string(),
+        rarity: ac::RARITY_COMMON,
+        item_level: 1,
+        dmg: 0,
+        def,
+        hp: 0,
+        crit_pct: 0,
+        equipped: false,
+        found_at: crate::types::now_secs(ctx),
+    })
+}
+
+pub fn best_of_weapon(ctx: &ReducerContext, owner: &str, tier: u8) -> Option<Gear> {
+    ctx.db
+        .gear()
+        .gear_by_owner()
+        .filter(owner)
+        .filter(|g| g.slot == ac::SLOT_WEAPON && g.weapon_id == tier)
+        .max_by_key(score)
+}
+
+pub fn owns_base(ctx: &ReducerContext, owner: &str, base: &str) -> bool {
+    ctx.db.gear().gear_by_owner().filter(owner).any(|g| g.base == base)
+}
+
+pub fn owns_tool(ctx: &ReducerContext, owner: &str, kind: &str) -> bool {
+    let suffix = format!(" {kind}");
+    ctx.db
+        .gear()
+        .gear_by_owner()
+        .filter(owner)
+        .any(|g| g.slot == ac::SLOT_WEAPON && (g.base == kind || g.base.ends_with(&suffix)))
+}
+
+pub fn migrate_legacy(ctx: &ReducerContext, owner: &str) {
+    use crate::objects::{count_item, remove_item};
+    let Some(p) = ctx.db.player().address().find(owner.to_string()) else { return };
+
+    for mut g in ctx.db.gear().gear_by_owner().filter(owner).collect::<Vec<_>>() {
+        if g.slot == ac::SLOT_ARMOR {
+            let want = ac::armor_slot(&g.base);
+            if want != g.slot {
+                g.slot = want;
+                ctx.db.gear().gear_id().update(g);
+            }
+        }
+    }
+    for w in combat::weapons().iter().filter(|w| w.id != 0) {
+        let n = count_item(ctx, owner, &w.name);
+        if n == 0 {
+            continue;
+        }
+        remove_item(ctx, owner, &w.name, n);
+        if best_of_weapon(ctx, owner, w.id).is_none() {
+            grant_common(ctx, owner, ac::SLOT_WEAPON, w.id, &w.name, 0);
+        }
+    }
+    let mut fresh_armor: Vec<u64> = Vec::new();
+    for a in combat::armors() {
+        let n = count_item(ctx, owner, &a.name);
+        if n == 0 {
+            continue;
+        }
+        remove_item(ctx, owner, &a.name, n);
+        if !owns_base(ctx, owner, &a.name) {
+            let g = grant_common(ctx, owner, ac::armor_slot(&a.name), 0, &a.name, a.def);
+            fresh_armor.push(g.gear_id);
+        }
+    }
+
+    let rows: Vec<Gear> = ctx.db.gear().gear_by_owner().filter(owner).collect();
+    let weapon_on = rows.iter().any(|g| g.equipped && g.slot == ac::SLOT_WEAPON);
+    if !weapon_on && p.weapon != 0 && combat::weapon(p.weapon).is_some() {
+        let g = match best_of_weapon(ctx, owner, p.weapon) {
+            Some(g) => g,
+            None => {
+                let name = combat::weapon(p.weapon).map(|w| w.name.clone()).unwrap_or_default();
+                grant_common(ctx, owner, ac::SLOT_WEAPON, p.weapon, &name, 0)
+            }
+        };
+        set_equipped(ctx, g, true);
+    }
+    for slot in [ac::SLOT_HELMET, ac::SLOT_ARMOR, ac::SLOT_LEGS, ac::SLOT_BOOTS] {
+        let rows: Vec<Gear> = ctx.db.gear().gear_by_owner().filter(owner).filter(|g| g.slot == slot).collect();
+        let on: Vec<&Gear> = rows.iter().filter(|g| g.equipped).collect();
+        if on.len() > 1 {
+            let keep = on.iter().max_by_key(|g| score(g)).map(|g| g.gear_id);
+            for g in on.iter().filter(|g| Some(g.gear_id) != keep) {
+                set_equipped(ctx, (*g).clone(), false);
+            }
+        } else if on.is_empty() {
+            if let Some(best) = rows.iter().filter(|g| fresh_armor.contains(&g.gear_id)).max_by_key(|g| score(g)) {
+                set_equipped(ctx, best.clone(), true);
+            }
+        }
+    }
+    refresh_stats(ctx, owner);
+}
+
+fn set_equipped(ctx: &ReducerContext, mut g: Gear, on: bool) {
+    if g.equipped != on {
+        g.equipped = on;
+        ctx.db.gear().gear_id().update(g);
+    }
+}
+
+pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
+    let Some(mut p) = ctx.db.player().address().find(owner.to_string()) else { return };
+    let (mut dmg, mut def, mut hp, mut crit) = (0u32, 0u32, 0u32, 0u32);
+    let mut weapon = None;
+    let mut look = 0u32;
+    for g in ctx.db.gear().gear_by_owner().filter(owner).filter(|g| g.equipped) {
+        if let (Some(shift), Some(mat)) = (ac::armor_look_shift(g.slot), ac::armor_material(&g.base)) {
+            look |= (mat as u32 + 1) << shift;
+        }
+        dmg += g.dmg;
+        def += g.def;
+        hp += g.hp;
+        crit += g.crit_pct;
+        if g.slot == ac::SLOT_WEAPON {
+            weapon = Some(g.weapon_id);
+        }
+    }
+    p.gear_dmg = dmg;
+    p.gear_def = def;
+    p.gear_hp = hp;
+    p.gear_crit = crit.min(60);
+    p.armor_look = look;
+    p.weapon = weapon.filter(|w| combat::weapon(*w).is_some()).unwrap_or(0);
+    ctx.db.player().address().update(p);
+}
+
+pub fn equip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
+    let g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
+    if g.owner != owner {
+        return Err("Not your item".to_string());
+    }
+    for mut o in ctx.db.gear().gear_by_owner().filter(owner).filter(|o| o.equipped && o.slot == g.slot) {
+        if o.gear_id != g.gear_id {
+            o.equipped = false;
+            ctx.db.gear().gear_id().update(o);
+        }
+    }
+    if !g.equipped {
+        let mut g = g;
+        g.equipped = true;
+        ctx.db.gear().gear_id().update(g);
+    }
+    refresh_stats(ctx, owner);
+    Ok(())
+}
+
+pub fn unequip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
+    let mut g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
+    if g.owner != owner {
+        return Err("Not your item".to_string());
+    }
+    if g.equipped {
+        let slot = g.slot;
+        g.equipped = false;
+        ctx.db.gear().gear_id().update(g);
+        if slot == ac::SLOT_WEAPON {
+            if let Some(mut p) = ctx.db.player().address().find(owner.to_string()) {
+                p.weapon = 0;
+                ctx.db.player().address().update(p);
+            }
+        }
+    }
+    refresh_stats(ctx, owner);
+    Ok(())
+}
+
+pub fn salvage(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
+    let g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
+    if g.owner != owner {
+        return Err("Not your item".to_string());
+    }
+    let was_weapon = g.equipped && g.slot == ac::SLOT_WEAPON;
+    ctx.db.gear().gear_id().delete(gear_id);
+    let n = 1 + u64::from(g.rarity) * 2 + u64::from(g.item_level / 4);
+    add_item(ctx, owner, cfg::ITEM_BONE, n);
+    if g.rarity >= ac::RARITY_RARE {
+        add_item(ctx, owner, cfg::ITEM_METAL_PART, u64::from(g.rarity));
+    }
+    if was_weapon {
+        if let Some(mut p) = ctx.db.player().address().find(owner.to_string()) {
+            p.weapon = 0;
+            ctx.db.player().address().update(p);
+        }
+    }
+    refresh_stats(ctx, owner);
+    Ok(())
+}

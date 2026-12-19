@@ -1,17 +1,11 @@
-//! World generation — legacy procedural module; the live map is the
-//! real-Earth replica in `earth` (1:100 scale).
-//! Uses proper continental shapes and latitude-based biomes.
-
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use std::collections::HashMap;
 use crate::grid::TileCoord;
 use crate::terrain::TerrainType;
 
-/// Hex world size constant (10x original 10-unit hexes = 100 units)
 pub const HEX_SIZE: f32 = 150.0;
 
-/// A single tile in the world.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WorldTile {
     pub coord: TileCoord,
@@ -25,7 +19,6 @@ pub struct WorldTile {
 }
 
 impl WorldTile {
-    /// Create a new world tile.
     pub fn new(coord: TileCoord, hex_id: u64, terrain: TerrainType, elevation: f32, vegetation: Vegetation) -> Self {
         let (x, y) = crate::grid::WorldGrid::tile_center(coord.x, coord.y, crate::world_gen::WorldGenConfig::TILE_SIZE);
 
@@ -42,7 +35,6 @@ impl WorldTile {
     }
 }
 
-/// Vegetation type for a tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Vegetation {
     None,
@@ -52,21 +44,16 @@ pub enum Vegetation {
     Snow,
 }
 
-/// The entire world.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EarthWorld {
     pub tiles: HashMap<u64, WorldTile>,
     pub radius: i32,
-    /// Loaded chunks (keyed by chunk coordinate).
     pub loaded_chunks: HashMap<(i32, i32), Vec<u64>>,
-    /// Chunk size in hexes.
     pub chunk_size: i32,
-    /// Pre-built index of ALL chunks (for efficient loading).
     pub all_chunks: HashMap<(i32, i32), Vec<u64>>,
 }
 
 impl EarthWorld {
-    /// Generate a new world with Earth-like continental shapes.
     pub fn generate(seed: u64, radius: i32) -> Self {
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut world = Self {
@@ -77,7 +64,6 @@ impl EarthWorld {
             all_chunks: HashMap::new(),
         };
 
-        // Generate all tiles
         for q in -radius..=radius {
             for r in -radius..=radius {
                 let s = -q - r;
@@ -89,7 +75,6 @@ impl EarthWorld {
                     let lat_normalized = r as f64 / radius as f64;
                     let latitude = lat_normalized * 90.0;
 
-                    // Multi-octave continental noise for realistic shapes
                     let elevation = Self::generate_continental_elevation(&mut rng, q, r, radius);
 
                     let terrain = Self::determine_terrain(latitude, elevation);
@@ -108,13 +93,11 @@ impl EarthWorld {
             }
         }
 
-        // Build chunk indexes
         world.build_chunks();
 
         world
     }
 
-    /// Build a complete chunk index of ALL tiles (for efficient spatial queries).
     fn build_chunks(&mut self) {
         self.all_chunks.clear();
         for tile in self.tiles.values() {
@@ -127,7 +110,6 @@ impl EarthWorld {
         }
     }
 
-    /// Generate continental elevation using multi-octave noise for Earth-like landmasses.
     fn generate_continental_elevation(
         rng: &mut SmallRng,
         q: i32,
@@ -164,7 +146,6 @@ impl EarthWorld {
         value as f32
     }
 
-    /// Determine terrain type based on latitude and elevation (Earth-like distribution).
     fn determine_terrain(latitude: f64, elevation: f32) -> TerrainType {
         let abs_lat = latitude.abs();
 
@@ -203,7 +184,6 @@ impl EarthWorld {
         }
     }
 
-    /// Determine vegetation based on terrain and elevation.
     fn determine_vegetation(rng: &mut SmallRng, terrain: TerrainType, _elevation: f32) -> Vegetation {
         match terrain {
             TerrainType::Tundra => Vegetation::Snow,
@@ -222,28 +202,23 @@ impl EarthWorld {
         }
     }
 
-    /// Get a tile by hex coordinates.
     pub fn get_tile(&self, q: i32, r: i32) -> Option<&WorldTile> {
         let hex_id = ((q as u32) as u64) << 32 | (r as u32) as u64;
         self.tiles.get(&hex_id)
     }
 
-    /// Get a tile by id.
     pub fn get_tile_by_id(&self, hex_id: u64) -> Option<&WorldTile> {
         self.tiles.get(&hex_id)
     }
 
-    /// Get the number of tiles in the world.
     pub fn tile_count(&self) -> usize {
         self.tiles.len()
     }
 
-    /// Get the radius of the world.
     pub fn world_radius(&self) -> i32 {
         self.radius
     }
 
-    /// Get tiles in a specific chunk.
     pub fn get_chunk_tiles(&self, chunk_x: i32, chunk_y: i32) -> Vec<&WorldTile> {
         self.loaded_chunks
             .get(&(chunk_x, chunk_y))
@@ -251,13 +226,10 @@ impl EarthWorld {
             .unwrap_or_default()
     }
 
-    /// Get the number of loaded chunks.
     pub fn loaded_chunk_count(&self) -> usize {
         self.loaded_chunks.len()
     }
 
-    /// Load chunks around a position (for minimap display).
-    /// Copies from the pre-built `all_chunks` index for O(1) per chunk lookup.
     pub fn load_chunks_around(&mut self, center_q: i32, center_r: i32, view_radius: i32) {
         let chunk_radius = (view_radius / self.chunk_size) + 1;
         let start_cq = (center_q / self.chunk_size) - chunk_radius;
@@ -274,7 +246,6 @@ impl EarthWorld {
         }
     }
 
-    /// Unload chunks outside the view radius (for performance).
     pub fn unload_chunks_around(&mut self, center_q: i32, center_r: i32, view_radius: i32) {
         let chunk_radius = (view_radius / self.chunk_size) + 1;
         let start_cq = (center_q / self.chunk_size) - chunk_radius;
@@ -364,7 +335,6 @@ mod tests {
     fn test_all_chunks_populated() {
         let world = EarthWorld::generate(42, 50);
         assert!(world.all_chunks.len() > 0);
-        // all_chunks should cover all tiles
         let total_in_chunks: usize = world.all_chunks.values().map(|v| v.len()).sum();
         assert_eq!(total_in_chunks, world.tiles.len());
     }
@@ -372,9 +342,7 @@ mod tests {
     #[test]
     fn test_load_chunks_around_uses_index() {
         let mut world = EarthWorld::generate(42, 50);
-        // Before loading, loaded_chunks is empty
         assert_eq!(world.loaded_chunk_count(), 0);
-        // Load chunks around origin
         world.load_chunks_around(0, 0, 20);
         assert!(world.loaded_chunk_count() > 0);
     }
@@ -385,10 +353,8 @@ mod tests {
         world.load_chunks_around(0, 0, 8);
         let count_before = world.loaded_chunk_count();
         assert!(count_before > 0);
-        // Move far away — should unload old chunks
         world.load_chunks_around(500, 500, 8);
         world.unload_chunks_around(500, 500, 8);
-        // Chunks near origin should be unloaded
         assert!(world.loaded_chunk_count() <= count_before);
     }
 }

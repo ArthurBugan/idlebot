@@ -1,19 +1,3 @@
-//! Headless replication + reducer integration smoke (Spec 019 T4.3) — no Bevy
-//! needed.
-//!
-//! Connects to a running local SpacetimeDB and verifies, against throwaway
-//! wallets:
-//!   [1-4] wallet A: login replication, teleport round trip (018 T6.2).
-//!   [5-8] wallet B: plant (10 G), profile avatar, move_player position.
-//!   [9]   reconnect: a NEW connection with wallet B's SAVED TOKEN sees the
-//!         persisted avatar, position and planted hex (server persistence).
-//!
-//! Each wallet logs in from its own connection/identity, matching the real
-//! client flow (the server resolves `address_of` from the caller identity).
-//!
-//! Run:  cargo run -p idlecore-client --bin e2e -- [wallet-tag]
-//! Exit: 0 = PASS, 1 = FAIL, 2 = server not reachable (skip).
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -31,7 +15,6 @@ use gen::update_profile;
 use spacetimedb_sdk::__codegen::TableLike;
 use spacetimedb_sdk::DbContext;
 
-// Spec 023 (T5.1): tower-defense table + reducer access traits.
 use gen::capital_table::CapitalTableAccess;
 use gen::player_item_table::PlayerItemTableAccess;
 use gen::place_capital_reducer::place_capital;
@@ -54,11 +37,9 @@ fn main() {
 
     let mut failures: Vec<String> = Vec::new();
 
-    // --- Wallet A connection (own identity) --------------------------------
     let conn = connect();
     conn.subscription_builder().subscribe_to_all_tables();
 
-    // --- Phase 1: connect handshake ---------------------------------------
     println!("[1] connecting to {URI} db={DB}");
     if !await_active(&conn) {
         println!("FAIL: connect handshake did not complete");
@@ -66,10 +47,8 @@ fn main() {
     }
     println!("[1] PASS: handshake complete");
 
-    // --- Phase 2: login creates the player row server-side -----------------
     login_phase(&conn, &wallet_a, "2", &mut failures);
 
-    // --- Phase 3: replication — row created by the server reaches us -------
     println!("[3] waiting for replicated player row (gold, level)");
     let replicated = wait_until(&conn, TIMEOUT, || {
         conn.db
@@ -83,9 +62,6 @@ fn main() {
         println!("[3] PASS: player row replicated (gold=100, level=1)");
     }
 
-    // --- Phase 4: teleport round trip replicates position ------------------
-    // Target hex is unique per tag: repeat runs land on fresh hexes, never
-    // colliding with earlier static wallets (hex-occupancy arbitration).
     let (tq, tr) = unique_teleport_target(&wallet_a);
     println!("[4] teleport({tq},{tr}) round trip");
     let sent = Instant::now();
@@ -110,7 +86,6 @@ fn main() {
         } else {
             println!("[4] PASS: teleport replicated");
             let ms = rtt.unwrap().as_secs_f64() * 1000.0;
-            // Remote self-hosted budget: 100 ms local / 250 ms production.
             let budget = 250.0;
             if ms <= budget {
                 println!("[4] PASS: teleport RTT {ms:.0} ms <= {budget} ms (018 T6.2)");
@@ -120,7 +95,6 @@ fn main() {
         }
     }
 
-    // --- Wallet B connection (own identity, token captured) ----------------
     println!("[5] opening wallet B connection");
     let token_b = Arc::new(Mutex::new(None::<String>));
     let conn_b = {
@@ -148,7 +122,6 @@ fn main() {
     }
     let (planted_hex, avatar, (x, y)) = economy_phases(&conn_b, &wallet_b, &mut failures);
 
-    // --- Phase 9: reconnect with wallet B's SAVED TOKEN --------------------
     println!("[9] reconnecting with wallet B's saved token");
     let token_b = token_b.lock().unwrap().clone();
     if let Some(token) = token_b {
@@ -214,12 +187,6 @@ fn main() {
         failures.push("reconnect: no token captured from wallet B connection".to_string());
     }
 
-    // --- Spec 023 (T5.1): tower-defense loop --------------------------------
-    // [10] the spawn kit was granted (1× CapitalCore)
-    // [11] place_capital founds the capital on a legal land hex
-    // [12] the capital hex is territory (auto-claimed)
-    // [13] claim_land without resources → graceful cost-gate error
-    // [14] build_defense without resources → graceful cost-gate error
     println!("[10] waiting for spawn kit: 1× CapitalCore");
     let kit = wait_until(&conn, TIMEOUT, || {
         conn.db
@@ -234,16 +201,10 @@ fn main() {
     }
 
     println!("[11] place_capital on a legal land hex near the Earth spawn");
-    // Candidates come straight from the deterministic Earth raster
-    // (idlecore-core) — the spawn area is guaranteed land, so no teleport
-    // and no dependence on replicated hex_tile rows. The search rings widen
-    // so repeated e2e runs still find a hex 8+ from every earlier capital.
     let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
     let player_hex = idlecore_core::grid::TileCoord::new(sq, sr);
     let mut cap_hex: Option<(i32, i32)> = None;
     let mut cap_err = String::new();
-    // Probe land hexes ring by ring (deterministic Earth raster), skipping
-    // any hex closer than 8 to an existing capital (spacing rule).
     'outer: for ring in 1..=14 {
         for dq in -ring..=ring {
             for dr in -ring..=ring {
@@ -251,12 +212,8 @@ fn main() {
                 if player_hex.distance(&coord) != ring {
                     continue;
                 }
-                let (lx, ly) = idlecore_core::grid::WorldGrid::tile_center(
-                    coord.x,
-                    coord.y,
-                    idlecore_core::world_gen::WorldGenConfig::TILE_SIZE,
-                );
-                if !idlecore_core::earth::is_land_at(lx, ly) {
+                let (lx, ly) = idlecore_core::grid::tile_center_global(coord.x, coord.y);
+                if !idlecore_core::earth::is_land_global(lx, ly) {
                     continue;
                 }
                 if !conn.db.capital().iter().all(|c| {
@@ -308,12 +265,6 @@ fn main() {
     if let Some((q, r)) = cap_hex {
         println!("[11] PASS: capital placed at ({q},{r})");
         println!("[12] starter square territory appears around the capital");
-        // Spec 024 placement grants the STARTER SQUARE around the capital
-        // (the capital hex itself is excluded by design — see
-        // `starter_square_tiles`' pin in capital.rs). The old assertion
-        // here checked the capital hex itself and failed for everyone
-        // post-024; the real contract is: at least one starter-square tile
-        // is owned by the placer.
         let starter_r = idlecore_core::defense_config::CAPITAL_STARTER_RADIUS;
         let terr = wait_until(&conn, TIMEOUT, || {
             conn.db.territory().iter().any(|t| {
@@ -337,8 +288,6 @@ fn main() {
     }
 
     println!("[13] claim_land without 5 Wood + 3 Stone → cost gate");
-    // The capital placement just stamped the 5s action cooldown; wait it out
-    // so the probe trips the resource gate (the gate this phase tests).
     std::thread::sleep(Duration::from_secs(6));
     match gate_probe(&conn, |r, cb| r.claim_land_then(7, cb)) {
         Some(msg) => println!("[13] note: gate tripped ({msg})"),
@@ -349,12 +298,10 @@ fn main() {
     match gate_probe(&conn, |r, cb| {
         r.build_defense_then(7, 0, 0, "ArrowTower".to_string(), cb)
     }) {
-        // Slot/terrain/material gates are all valid headless outcomes.
         Some(_) => println!("[14] PASS: build rejected by a server gate"),
         None => failures.push("build_defense: free build succeeded?!".to_string()),
     }
 
-    // --- Summary ------------------------------------------------------------
     if failures.is_empty() {
         println!(
             "PASS: integration smoke complete (teleport RTT ~{} ms)",
@@ -368,10 +315,8 @@ fn main() {
     }
 }
 
-/// Deterministic teleport target unique to a wallet tag (hash spread over a
-/// wide hex band far from the spawn area, so no two e2e runs collide).
 fn unique_teleport_target(tag: &str) -> (i32, i32) {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325; // FNV-1a offset basis
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in tag.bytes() {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
@@ -381,7 +326,6 @@ fn unique_teleport_target(tag: &str) -> (i32, i32) {
     (q, r)
 }
 
-/// Build a connection; exit(2) when the server is unreachable.
 fn connect() -> gen::DbConnection {
     match gen::DbConnection::builder()
         .with_uri(URI)
@@ -396,8 +340,6 @@ fn connect() -> gen::DbConnection {
     }
 }
 
-/// Invoke a reducer and return the server's error text, or `None` when the
-/// reducer succeeded (spec-023 gate probe: everything should error here).
 fn gate_probe(
     conn: &gen::DbConnection,
     call: impl FnOnce(
@@ -424,15 +366,14 @@ fn gate_probe(
         let _ = conn.frame_tick();
         std::thread::sleep(Duration::from_millis(50));
         match got.lock().unwrap().take() {
-            Some(msg) if msg.is_empty() => return None, // succeeded: bad
-            Some(msg) => return Some(msg),              // rejected: gate OK
+            Some(msg) if msg.is_empty() => return None,
+            Some(msg) => return Some(msg),
             None => {}
         }
     }
     None
 }
 
-/// Drive frames until the connection is active or the timeout elapses.
 fn await_active(conn: &gen::DbConnection) -> bool {
     let deadline = Instant::now() + TIMEOUT;
     while Instant::now() < deadline {
@@ -445,14 +386,11 @@ fn await_active(conn: &gen::DbConnection) -> bool {
     false
 }
 
-/// Phases 6-8: wallet B moves, plants and sets an avatar. Returns
-/// (planted_hex_id, avatar_name, final_position).
 fn economy_phases(
     conn: &gen::DbConnection,
     wallet: &str,
     failures: &mut Vec<String>,
-) -> (Option<u64>, String, (f32, f32)) {
-    // --- Phase 5: login wallet B ------------------------------------------
+) -> (Option<u64>, String, (f64, f64)) {
     login_phase(conn, wallet, "5", failures);
     let replicated = wait_until(conn, TIMEOUT, || {
         conn.db
@@ -466,7 +404,6 @@ fn economy_phases(
     }
     println!("[5] PASS: wallet B row replicated (gold=100)");
 
-    // --- Phase 6: move_player moves the row --------------------------------
     println!("[6] move_player(1,0) at speed 5");
     let prev = conn
         .db
@@ -494,7 +431,7 @@ fn economy_phases(
             .map(|p| {
                 let dx = p.position_x - prev.0;
                 let dy = p.position_y - prev.1;
-                dx * dx + dy * dy > 0.25 // more than half a unit
+                dx * dx + dy * dy > 0.25
             })
             .unwrap_or(false)
     });
@@ -514,13 +451,6 @@ fn economy_phases(
         failures.push("move_player position never replicated".to_string());
     }
 
-    // --- Phase 7: plant Wheat on the player's current hex -------------------
-    // New players spawn in the Earth-replica spawn forest (plantable land),
-    // so the current hex should be free terrain. Retry with RING-aware
-    // candidates: walk to the nearest free farmable KNOWN hex (via replicated
-    // rows), one hop at a time; if the whole neighborhood is exhausted by
-    // past runs (this server accumulates planted hexes), degrade to a NOTE:
-    // that is world crowding, not a regression.
     let start = std::time::Instant::now();
     println!("[7] plant Wheat on current hex (10 G)");
     let mut planted: Option<u64> = None;
@@ -544,8 +474,6 @@ fn economy_phases(
                     && h.plant.is_none()
             })
             .unwrap_or(false);
-        // The nearest free farmable neighbor (hex distance ≤ 2) from the
-        // replicated rows around the spawn area — not a fixed east line.
         let free_tile = {
             let here = idlecore_core::grid::TileCoord::from_id(hex_id);
             conn.db
@@ -591,13 +519,8 @@ fn economy_phases(
         }
         neighbor_exhausted = false;
         if !free {
-            // Walk one ring-step toward the free farmable neighbor.
             let Some((nq, nr)) = free_tile else { continue };
-            let (nx, ny) = idlecore_core::grid::WorldGrid::tile_center(
-                nq,
-                nr,
-                idlecore_core::world_gen::WorldGenConfig::TILE_SIZE,
-            );
+            let (nx, ny) = idlecore_core::grid::tile_center_global(nq, nr);
             let (dx, dy) = (nx - pos.0, ny - pos.1);
             let dist = (dx * dx + dy * dy).sqrt().max(0.001);
             let target = (
@@ -611,8 +534,8 @@ fn economy_phases(
             if conn
                 .reducers()
                 .move_player_then(
-                    dx / dist,
-                    dy / dist,
+                    (dx / dist) as f32,
+                    (dy / dist) as f32,
                     10.0,
                     1.0,
                     target.0,
@@ -682,7 +605,6 @@ fn economy_phases(
     }
     if planted.is_none() && failures.iter().all(|f| !f.starts_with("plant")) {
         if neighbor_exhausted {
-            // World crowding around the shared spawn: a NOTE, not a regression.
             println!(
                 "[7] NOTE: no free farmable hex near spawn after retries — \
                  prior e2e runs already planted the neighborhood"
@@ -692,7 +614,6 @@ fn economy_phases(
         }
     }
 
-    // --- Phase 8: profile avatar -------------------------------------------
     let avatar = "zombieA".to_string();
     println!("[8] update_profile avatar={avatar}");
     if let Err(e) =
@@ -723,7 +644,6 @@ fn economy_phases(
     (planted, avatar, final_pos)
 }
 
-/// Phase 2/5: login reducer acks with Ok.
 fn login_phase(conn: &gen::DbConnection, wallet: &str, label: &str, failures: &mut Vec<String>) {
     println!("[{label}] login({wallet}) via reducer");
     let reducer_acked = std::sync::Arc::new(AtomicBool::new(false));
@@ -748,12 +668,10 @@ fn login_phase(conn: &gen::DbConnection, wallet: &str, label: &str, failures: &m
     println!("[{label}] PASS: login reducer acked");
 }
 
-/// Drives the connection until `cond` is true or the timeout elapses.
 fn wait_until(conn: &gen::DbConnection, timeout: Duration, cond: impl Fn() -> bool) -> bool {
     wait_until_fine(conn, timeout, cond)
 }
 
-/// Same as [`wait_until`] but with 10 ms polling for finer latency samples.
 fn wait_until_fine(conn: &gen::DbConnection, timeout: Duration, cond: impl Fn() -> bool) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -766,7 +684,6 @@ fn wait_until_fine(conn: &gen::DbConnection, timeout: Duration, cond: impl Fn() 
     false
 }
 
-/// Connect, await the handshake, then login. Returns success.
 fn connect_and_login(conn: &gen::DbConnection, wallet: &str) -> bool {
     if !await_active(conn) {
         return false;

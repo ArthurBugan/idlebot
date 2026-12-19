@@ -1,8 +1,3 @@
-//! Defense structures (Spec 023 §3.4): building and removing towers/walls
-//! on claimed land. Structures occupy free world slots, share the per-hex
-//! object budget with natural nodes, and live in their own replicated table
-//! so raid damage can be applied server-side every second.
-
 use spacetimedb::{ReducerContext, Table};
 use idlecore_core::defense_config as cfg;
 
@@ -32,11 +27,6 @@ fn cooldown_left(p: &crate::types::Player, now: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Pure multiset check removed — the build reducer verifies each ingredient
-/// directly against the inventory before spending anything.
-
-/// Build a defense structure on an owned, in-range hex at the selected
-/// ground slot, paying the full item cost (Spec 023 §3.4).
 pub fn build_defense(
     ctx: &ReducerContext,
     address: &str,
@@ -68,7 +58,6 @@ pub fn build_defense(
     if tile.terrain == "Water" {
         return Err("Cannot build on water".to_string());
     }
-    // Territory: the builder must own the hex (capital hex included).
     let owns = ctx
         .db
         .territory()
@@ -83,14 +72,10 @@ pub fn build_defense(
         return Err("Out of range (1 hex)".to_string());
     }
 
-    // The slot cell must belong to this hex and be free (of nodes and
-    // of other structures — the world slot budget is shared).
     if idlecore_core::slots::slot_tile(slot_x, slot_y) != (hq, hr) {
         return Err("Slot is outside the selected hex".to_string());
     }
-    let (hx, hy) = tile_center_of(hq, hr);
-    let (cx, cy) = idlecore_core::slots::slot_center(slot_x, slot_y);
-    let (ox, oy) = (cx - hx, cy - hy);
+    let (ox, oy) = idlecore_core::slots::slot_offset_in_tile(slot_x, slot_y);
     for o in ctx.db.world_object().object_by_hex().filter(hex_id) {
         if (o.offset_x - ox).abs() < 0.1 && (o.offset_y - oy).abs() < 0.1 {
             return Err("That spot is already taken".to_string());
@@ -106,11 +91,10 @@ pub fn build_defense(
     if used >= MAX_OBJECTS_PER_HEX as usize {
         return Err("Hex is full".to_string());
     }
+    crate::objects::clear_deco_at(ctx, hex_id, slot_x, slot_y);
 
-    // Pay only after every check passed.
     for (item, qty) in def.cost {
         if count_item(ctx, &p.address, item) < *qty {
-            // Can-afford returned none above; nothing was spent yet.
             return Err("Not enough materials".to_string());
         }
     }
@@ -123,7 +107,7 @@ pub fn build_defense(
         capital_id: capital.capital_id,
         owner: p.address.clone(),
         hex_id,
-        slot: 0, // numbering lives in the separate table's own space
+        slot: 0,
         slot_x,
         slot_y,
         offset_x: ox,
@@ -131,7 +115,6 @@ pub fn build_defense(
         kind: def.name.to_string(),
         hp: def.hp,
         built_at: now,
-        // Fresh towers start at level 1 with an empty XP bucket (Spec 024).
         level: 1,
         total_xp: 0,
     });
@@ -142,8 +125,6 @@ pub fn build_defense(
     Ok(())
 }
 
-/// Remove one of your own structures, refunding 50% of the cost (rounded
-/// down per ingredient) so relocation hurts a bit but is not punishing.
 pub fn remove_defense(ctx: &ReducerContext, address: &str, structure_id: u64) -> Result<(), String> {
     let now = now_secs(ctx);
     let p = find_player(ctx, &address.to_lowercase())
@@ -171,7 +152,7 @@ pub fn remove_defense(ctx: &ReducerContext, address: &str, structure_id: u64) ->
     Ok(())
 }
 
-fn tile_center_of(q: i32, r: i32) -> (f32, f32) {
+fn tile_center_of(q: i32, r: i32) -> (f64, f64) {
     crate::types::tile_center(q, r)
 }
 
@@ -182,8 +163,6 @@ mod tests {
 
     #[test]
     fn costs_are_paid_atomically() {
-        // Every cost ingredient must exist before any deduction runs — the
-        // build path verifies the full bundle before spending.
         let tower = defense_kind(ITEM_ARROW_TOWER).unwrap();
         let items: Vec<&str> = tower.cost.iter().map(|(i, _)| *i).collect();
         assert!(items.contains(&"Wood") && items.contains(&"Stone"));

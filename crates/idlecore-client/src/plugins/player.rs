@@ -1,9 +1,3 @@
-//! Player system plugin — 2D world.
-//!
-//! WASD moves the player sprite directly (no physics engine: the transform is
-//! the source of truth and the server clamps reported speeds). Also drives
-//! the vehicle indicator (colored diamond + label) and the eco aura glow.
-
 use bevy::prelude::*;
 use idlecore_core::grid::world_pos_to_tile;
 use idlecore_core::world_gen::{hex_to_chunk_coord, WorldGenConfig};
@@ -26,46 +20,26 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-/// Base walk speed (world units/s) — matches the server's BASE_SPEED so
-/// persisted positions stay close to local movement.
 pub const BASE_SPEED: f32 = 10.0;
 
-/// Sprint multiplier (local only; the server caps reported speed).
 pub const SPRINT_MULTIPLIER: f32 = 2.0;
 
-/// Acceleration/deceleration rate (1/s): the actual velocity converges on the
-/// commanded speed with a 1/k time constant. REV polish: 16 instead of 12 —
-/// starts bite ~30% sooner, stops still glide as intended.
 const ACCELERATION: f32 = 16.0;
 
-/// Below this speed (u/s) with no input, snap to zero instead of gliding —
-/// long exponential tails read as laggy input, especially on web where frame
-/// pacing is uneven.
 const STOP_EPSILON: f32 = 0.6;
 
-/// Max simulated delta per frame: web tabs can stall for hundreds of ms
-/// between frames; without a clamp one catch-up step would teleport the
-/// player through walkability checks and feel like a lag spike.
 const MAX_FRAME_DT: f32 = 1.0 / 20.0;
 
-/// Marker for the player's sprite entity. Kept as the "player body" marker so
-/// shared systems (net sync, VFX) query one concept regardless of rendering.
 #[derive(Component)]
 pub struct PhysicsBody;
 
-/// Draw-order offset for the player: above all tiles, plants and remote
-/// players. Tiles are z = 1000 - y (see `world_floor`), so the player rides
-/// 50 units above its own tile.
 const PLAYER_DEPTH_OFFSET: f32 = 50.0;
-const TILE_DEPTH_BASE: f32 = 130_000.0; // prop band base (world_floor::prop_depth)
+const TILE_DEPTH_BASE: f32 = 130_000.0;
 
 fn register_player_orientation(mut commands: Commands) {
     commands.insert_resource(PlayerOrientation::default());
 }
 
-/// One controller integration step: ease `velocity` toward the commanded
-/// `dir * speed`, snapping to a stop when input is released and the glide
-/// falls under `STOP_EPSILON`. Pure so the feel is unit-testable.
 fn step_velocity(velocity: Vec2, dir: Vec2, speed: f32, dt: f32) -> Vec2 {
     let blend = 1.0 - (-ACCELERATION * dt.min(MAX_FRAME_DT)).exp();
     let v = velocity.lerp(dir * speed, blend);
@@ -76,7 +50,6 @@ fn step_velocity(velocity: Vec2, dir: Vec2, speed: f32, dt: f32) -> Vec2 {
     }
 }
 
-/// Move the player sprite from WASD input; y = north.
 #[allow(clippy::too_many_arguments)]
 fn player_movement(
     keyboard: Res<ButtonInput<KeyCode>>,
@@ -90,8 +63,6 @@ fn player_movement(
     name_edit: Option<Res<crate::net::hud::NameEdit>>,
     touch: Res<crate::touch::TouchControls>,
 ) {
-    // UI owns the keyboard while the login page is up (pre-login) or a text
-    // field is being edited — WASD must not move the player then.
     let ui_focus = net.as_ref().map(|n| n.address.is_none()).unwrap_or(false)
         || name_edit.as_ref().map(|e| e.editing).unwrap_or(false);
     if ui_focus {
@@ -99,20 +70,18 @@ fn player_movement(
     }
     let Ok((mut transform, mut player)) = player_query.single_mut() else { return };
 
-    // Attack-freeze: while a swing clip plays the player stands it out —
-    // no walking, no dashing until the animation ends (Rev feedback).
-    let attack_playing = skins
-        .as_ref()
-        .map(|s| crate::skins::movement_locked(s))
-        .unwrap_or(false);
+    let attack_playing = player.move_lock_until_ms > crate::time_ext::now_unix_ms();
 
     let mut input = Vec2::ZERO;
     if !attack_playing {
-        if keyboard.pressed(KeyCode::KeyW) { input.y += 1.0; } // north
-        if keyboard.pressed(KeyCode::KeyS) { input.y -= 1.0; } // south
-        if keyboard.pressed(KeyCode::KeyA) { input.x -= 1.0; } // west
-        if keyboard.pressed(KeyCode::KeyD) { input.x += 1.0; } // east
-        // Virtual joystick adds analog movement (magnitude <= 1).
+        let up = keyboard.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]);
+        let down = keyboard.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]);
+        let left = keyboard.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]);
+        let right = keyboard.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]);
+        if up { input.y += 1.0; }
+        if down { input.y -= 1.0; }
+        if left { input.x -= 1.0; }
+        if right { input.x += 1.0; }
         input += touch.move_vec;
     }
 
@@ -124,13 +93,10 @@ fn player_movement(
     if keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint {
         speed *= SPRINT_MULTIPLIER;
     }
-    // Spec 037 P2 — THE DODGE on the fine clock: the local gate reads the
-    // 900 ms mirror; the burst stays 0.6 s (the server i-frame = exactly
-    // that window now). One press = dodge trip; chains pace at 0.9 s.
     {
-        let now = crate::time_ext::now_unix_secs() as f64;
+        let now = crate::time_ext::now_unix_ms() as f64 / 1000.0;
         let now_ms = crate::time_ext::now_unix_ms();
-        if keyboard.just_pressed(KeyCode::Space) && !attack_playing {
+        if keyboard.just_pressed(KeyCode::Space) {
             let heading = if dir != Vec2::ZERO {
                 idlecore_core::player_combat::heading_index(dir.y.atan2(dir.x))
             } else {
@@ -139,10 +105,7 @@ fn player_movement(
             if let Some(mut net) = net {
                 if net.address.is_some()
                     && player.death_until_utc <= now as u64
-                    // Fine cd: the ms mirror, validated locally with the
-                    // same number the server writes (900 ms).
-                    && player.attack_cd_until_ms <= now_ms
-                    && player.dash_cd_until_utc <= now as u64
+                    && player.dodge_cd_until_ms <= now_ms
                 {
                     let tx = net.sender();
                     use crate::net::gen::player_dash;
@@ -152,29 +115,33 @@ fn player_movement(
                             crate::net::hud::reducer_report("dodge", tx.clone(), 0),
                         )
                     });
-                    // LOCAL PREDICTION: stamp the fine dodge windows now —
-                    // i-frames 0.6 s + the 900 ms chain cd. The server row
-                    // arrives a beat later and re-stamps the truth.
-                    player.dodge_until_ms = now_ms + idlecore_core::combat_clock::DODGE_IFRAME_MS;
-                    player.attack_cd_until_ms = now_ms + idlecore_core::combat_clock::DODGE_CD_MS;
-                    // Immediate burst: the server row confirms a beat later.
+                    player.dodge_until_ms = now_ms + idlecore_core::action_combat::DODGE_IFRAME_MS;
+                    player.dodge_cd_until_ms = now_ms + idlecore_core::action_combat::DODGE_CD_MS;
+                    player.move_lock_until_ms = 0;
+                    player.combo_step = 0;
+                    player.combo_until_ms = 0;
+                    if let Some(s) = skins.as_mut() {
+                        s.attack = None;
+                        s.buffered_attack = None;
+                    }
                     player.dash_burst_secs = now
-                        + idlecore_core::player_combat::DASH_DURATION_SECS as f64
-                        + 0.1;
+                        + idlecore_core::player_combat::DASH_DURATION_SECS as f64;
+                    player.dash_dir = if dir != Vec2::ZERO {
+                        dir
+                    } else {
+                        Vec2::from_angle(orientation.facing_angle)
+                    };
                 }
             }
         }
         if player.death_until_utc > now as u64 {
-            speed = 0.0; // dead: stand still until respawn
+            speed = 0.0;
         } else if player.dashing(now) {
             speed *= idlecore_core::player_combat::DASH_SPEED_MULT as f32;
         }
     }
-    // Partial joystick tilt scales speed for precise analog movement.
     speed *= input.length().min(1.0);
 
-    // Spec 034 C3 (HLD lunge): a fresh attack start pushes the body toward
-    // the strike heading. The exp-ease recovers the impulse inside the clip.
     if let Some(mut skins) = skins.as_mut() {
         if crate::skins::consume_lunge(&mut skins) {
             let rad = orientation.facing_angle;
@@ -183,18 +150,16 @@ fn player_movement(
         }
     }
 
-    // Exp-lerp the actual velocity toward the commanded one; the player
-    // accelerates on key press and decelerates to a stop on release. dt is
-    // clamped so a stalled web frame can't teleport the player.
     let dt = time.delta_secs().min(MAX_FRAME_DT);
-    player.velocity = step_velocity(player.velocity, dir, speed, time.delta_secs());
+    let dash_now = player.dashing(crate::time_ext::now_unix_ms() as f64 / 1000.0);
+    player.velocity = if dash_now && player.death_until_utc <= crate::time_ext::now_unix_secs() {
+        player.dash_dir * BASE_SPEED * idlecore_core::player_combat::DASH_SPEED_MULT as f32
+    } else {
+        step_velocity(player.velocity, dir, speed, time.delta_secs())
+    };
     let next_x = transform.translation.x + player.velocity.x * dt;
     let next_y = transform.translation.y + player.velocity.y * dt;
 
-    // Client-side walkability clamp: never step into a non-walkable hex
-    // (water). Slide along the free axis instead. Standing inside blocked
-    // terrain stays allowed so a bad spawn can always walk out, and
-    // unloaded hexes count as walkable so streaming gaps never trap us.
     let Some(world) = streaming_world.as_ref() else {
         transform.translation.x = next_x;
         transform.translation.y = next_y;
@@ -217,7 +182,6 @@ fn player_movement(
     finish_movement(transform, player, player_transform, orientation, dir)
 }
 
-/// Shared tail of `player_movement`: facing, depth ordering, mirror sync.
 fn finish_movement(
     mut transform: Mut<Transform>,
     mut player: Mut<ClientPlayer>,
@@ -226,18 +190,14 @@ fn finish_movement(
     dir: Vec2,
 ) {
     if dir != Vec2::ZERO {
-        // Facing tracks the commanded direction (instant), not the lagging
-        // velocity, so the character turns on key press.
         orientation.facing_angle = dir.y.atan2(dir.x);
     }
-    // Isometric draw order: south (smaller y) rows draw over north rows.
     transform.translation.z = TILE_DEPTH_BASE - transform.translation.y + PLAYER_DEPTH_OFFSET;
 
     player.position = transform.translation;
     player_transform.translation = transform.translation;
 }
 
-/// True if the hex at world `(x, y)` is known and walkable.
 fn walkable_at(world: &StreamingWorldResource, x: f32, y: f32) -> bool {
     let (hq, hr) = world_pos_to_tile(x, y, WorldGenConfig::TILE_SIZE);
     let (cq, cr) = hex_to_chunk_coord(hq, hr, WorldGenConfig::CHUNK_SIZE);
@@ -250,20 +210,12 @@ fn walkable_at(world: &StreamingWorldResource, x: f32, y: f32) -> bool {
     true
 }
 
-// ============================================================================
-// Vehicle Indicator (Spec 006 T5.1/T5.2)
-// ============================================================================
-
-/// Colored ground diamond + floating label rendered while a vehicle is
-/// equipped.
 #[derive(Resource, Default)]
 pub struct VehicleIndicator {
     pub plate: Option<Entity>,
     pub label: Option<Entity>,
 }
 
-/// Vehicle art from the Tiny* packs: real sprites where the packs have them
-/// (Tiny Battle boats/planes/cars), tinted diamonds as a fallback.
 #[derive(Resource, Default)]
 pub struct VehicleSprites {
     pub white: Option<Handle<Image>>,
@@ -295,8 +247,6 @@ fn spawn_vehicle_indicator(
         bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         bevy::asset::RenderAssetUsages::default(),
     ));
-    // Vehicle indicators render as tinted diamonds over the player; the old
-    // Tiny Battle art is gone, so no dedicated sprites are loaded.
     commands.insert_resource(VehicleSprites {
         white: Some(white),
         boat: None,
@@ -348,8 +298,6 @@ fn update_vehicle_indicator(
 
     if let Some(entity) = indicator.plate {
         if let Ok((mut t, mut vis, mut sprite)) = entities.p0().get_mut(entity) {
-            // The Horse mount is the skin itself (the rider rides in the
-            // sprite sheet); only the other vehicles get the plate art.
             if let Some(m) = &vehicle {
                 if matches!(m, idlecore_core::Vehicle::Bicycle) {
                     t.translation.y = -1000.0;
@@ -361,8 +309,6 @@ fn update_vehicle_indicator(
                 Some(v) => {
                     t.translation = Vec3::new(body_t.translation.x, body_t.translation.y, TILE_DEPTH_BASE - body_t.translation.y + PLAYER_DEPTH_OFFSET - 1.0);
                     *vis = Visibility::Visible;
-                    // Real art where the packs have it (boats, planes, cars);
-                    // tinted diamond otherwise.
                     let art = match v {
                         idlecore_core::Vehicle::Bicycle => sprites.car.clone(),
                         idlecore_core::Vehicle::Boat => sprites.boat.clone(),
@@ -397,8 +343,6 @@ fn update_vehicle_indicator(
             }
         }
     }
-    // The vehicle name now lives in the inventory/hotbar UI; the big world-
-    // space label is intentionally not shown (Spec feedback).
     if let Some(entity) = indicator.label {
         if let Ok((mut t, mut vis, _text)) = entities.p1().get_mut(entity) {
             t.translation.y = -1000.0;
@@ -407,17 +351,11 @@ fn update_vehicle_indicator(
     }
 }
 
-// ============================================================================
-// Aura Glow (Spec 016 T5.4) — 2D glow diamond gated by eco rank
-// ============================================================================
-
-/// The spawned aura entity (child of the player).
 #[derive(Resource, Default)]
 pub struct AuraLight {
     pub entity: Option<Entity>,
 }
 
-/// Pure eco-rank → aura mapping: (color, alpha), None below Enthusiast.
 pub fn aura_config(ep: u64) -> Option<(Color, f32)> {
     if ep >= 1000 {
         Some((Color::srgb(1.0, 0.85, 0.3), 0.35))
@@ -430,7 +368,6 @@ pub fn aura_config(ep: u64) -> Option<(Color, f32)> {
     }
 }
 
-/// Spawn (once) and drive the aura diamond from the eco rank.
 fn update_aura_light(
     mut commands: Commands,
     mut light: ResMut<AuraLight>,
@@ -467,74 +404,43 @@ fn update_aura_light(
         }
     }
 }
-// ==========================================================================
-// Dodge ghost trail (Spec 036 P3 — the HLD afterimages, restored)
-// ==========================================================================
 
-/// A fading afterimage stamped behind the dodging player.
 #[derive(Component)]
 pub struct DashGhost {
     pub t: f32,
 }
 
-/// Spawn cadence while the burst lives (seconds between afterimages).
-const GHOST_EVERY: f32 = 0.06;
+const GHOST_EVERY: f32 = 0.03;
+const GHOST_LIFE: f32 = 0.22;
 
-/// Drive the dodge trail: stamp a translucent diamond every 60 ms while
-/// the burst is live, fade it over 0.25 s. The afterimage reads by
-/// silhouette — the skin pose a frame stamped is not knowable here
-/// without duplicating the skins state machine.
 #[allow(clippy::type_complexity)]
 fn dash_ghosts(
     mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
     time: Res<Time>,
     mut next: Local<f32>,
-    player_query: Query<(&Transform, &ClientPlayer), With<PhysicsBody>>,
-    mut ghosts: Query<(Entity, &mut DashGhost, &mut Sprite)>,
+    player_query: Query<(&Transform, &ClientPlayer, &Sprite), (With<PhysicsBody>, Without<DashGhost>)>,
+    mut ghosts: Query<(Entity, &mut DashGhost, &mut Sprite), Without<PhysicsBody>>,
 ) {
-    let unix_now = crate::time_ext::now_unix_secs() as f64;
-    let Ok((t, player)) = player_query.single() else { return };
-
-    // Fading pass first (runs even between spawns).
+    let unix_now = crate::time_ext::now_unix_ms() as f64 / 1000.0;
+    let Ok((t, player, body)) = player_query.single() else { return };
     for (entity, mut ghost, mut sprite) in ghosts.iter_mut() {
         ghost.t += time.delta_secs();
-        if ghost.t >= 0.25 {
+        if ghost.t >= GHOST_LIFE {
             commands.entity(entity).despawn();
             continue;
         }
-        // The stamp stores its own alpha; re-read the sRGB tint and drop it.
-        let base = sprite.color.to_srgba();
-        sprite.color = bevy::color::Color::Srgba(
-            base.with_alpha(0.35 * (1.0 - ghost.t / 0.25)),
-        );
+        sprite.color = Color::srgba(0.45, 0.85, 1.0, 0.55 * (1.0 - ghost.t / GHOST_LIFE));
     }
-
-    // Stamp pass.
     *next -= time.delta_secs();
     if player.dashing(unix_now) && *next <= 0.0 {
         *next = GHOST_EVERY;
-        let img = images.add(bevy::image::Image::new_fill(
-            bevy::render::render_resource::Extent3d {
-                width: 2,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
-            bevy::render::render_resource::TextureDimension::D2,
-            &[255, 255, 255, 255],
-            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
-            bevy::asset::RenderAssetUsages::default(),
-        ));
+        let mut ghost = body.clone();
+        ghost.color = Color::srgba(0.45, 0.85, 1.0, 0.55);
         commands.spawn((
             DashGhost { t: 0.0 },
-            Sprite {
-                color: Color::srgba(1.0, 1.0, 1.0, 0.35),
-                custom_size: Some(Vec2::splat(1.4)),
-                image: img,
-                ..default()
-            },
-            Transform::from_xyz(t.translation.x, t.translation.y - 0.9, t.translation.z - 2.0)
-                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
+            ghost,
+            crate::skins::PLAYER_FOOT_ANCHOR,
+            Transform::from_xyz(t.translation.x, t.translation.y, t.translation.z - 1.0),
         ));
     }
 }
@@ -563,8 +469,6 @@ mod tests {
 
     #[test]
     fn stalled_frame_dt_is_clamped() {
-        // A 500 ms web stall must not exceed the clamped step: the velocity
-        // after one huge frame equals the velocity after a 50 ms frame.
         let huge = step_velocity(Vec2::ZERO, Vec2::X, BASE_SPEED, 0.5);
         let clamped = step_velocity(Vec2::ZERO, Vec2::X, BASE_SPEED, MAX_FRAME_DT);
         assert_eq!(huge, clamped);

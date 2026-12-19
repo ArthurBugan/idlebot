@@ -1,17 +1,5 @@
-//! Tower-defense client layer (Spec 023) — renders what the server simulates:
-//! claimed-land overlays, mob markers with HP bars, defense structures, the
-//! capital, and raid/capital HUD alerts.
-//!
-//! The server owns every fact; this module only projects replicated rows
-//! (`capital`, `territory`, `defense_structure`, `mob`, `raid_wave`) into
-//! sprites and UI. Every row change bumps `Net::td_dirty`, and
-//! `sync_td_entities` diff-rebuilds the TD world layer when it advances
-//! (the same dirty-flag pattern as `sync_remote_players`).
-
 use bevy::prelude::*;
 use std::collections::{HashMap, HashSet};
-// Spec 034: unix time now resolves through `crate::time_ext` (SystemTime
-// panics on wasm; the js Date bridge is the only web-safe path).
 
 use idlecore_core::defense_config as cfg;
 use idlecore_core::grid::TileCoord;
@@ -21,32 +9,21 @@ use idlecore_core::world_gen::WorldGenConfig;
 use super::gen::*;
 use spacetimedb_sdk::__codegen::TableLike;
 use super::plugin::{Net, NetEvent};
-// 0.20: the old `bevy::ui::Button` is a deprecated type alias; the menu rows
-// use the headless `ui_widgets::Button` widget like the rest of the HUD.
 use bevy::ui_widgets::Button;
 use crate::player::PlayerTransform;
 use crate::player::ClientPlayer;
 use crate::ui::panel::{CommandPanel, Tab, TabContent};
 use crate::world_floor::{atlas, prop_depth};
 use super::hud::{reducer_report, send_reducer};
-// Procedural hexagon sprite textures (buildable-area / ownership overlays).
 use bevy::asset::RenderAssetUsages;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-/// Shared HUD text tint (same value as `net::hud`, kept local for privacy).
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
 
-/// View radius (world units) beyond which TD markers aren't drawn; a floor
-/// that grows with zoom (the zoomed-out viewport must keep seeing markers).
 const VIEW_RADIUS: f32 = 90.0;
-/// Cap for the zoom-expanded radii (world units): territory discs max at
-/// radius-34 hexes × 17.3 wu ≈ 590, but 340 keeps entity counts sane.
 const MAX_CULL_RADIUS: f32 = 340.0;
-/// How far (world radius) ownership overlays stretch around the player.
 const TERRITORY_RADIUS: f32 = 120.0;
 
-/// Squared cull radii for the current zoom: fixed floors grown to cover the
-/// zoomed-out viewport (the black-at-zoom-out fix) when it's wider.
 fn cull_radii(extent: &crate::plugins::camera::ViewExtent) -> (f32, f32) {
     let view = VIEW_RADIUS.max((extent.half_diagonal * 1.1).min(MAX_CULL_RADIUS));
     let terr = TERRITORY_RADIUS.max((extent.half_diagonal * 1.15).min(MAX_CULL_RADIUS));
@@ -67,12 +44,10 @@ impl Plugin for TdPlugin {
             .init_resource::<TdStructRows>()
             .init_resource::<TdHexTex>()
             .add_systems(Startup, spawn_td_hud)
+            .add_systems(Startup, load_td_mob_anims)
             .add_systems(Startup, spawn_td_wellness)
-            // Bevy's system-tuple variadics cap at 20 — the tail splits out.
             .add_systems(
                 Update,
-                // Spec 037 P3: the telegraph reader runs BEFORE the input
-                // and mob animation both read fx.winding.
                 (
                     init_td_textures,
                     init_td_hex_tex,
@@ -116,46 +91,25 @@ impl Plugin for TdPlugin {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Resources
-// ---------------------------------------------------------------------------
-
-/// Claimed-hex owners mirrored from the `territory` table, refreshed on TD
-/// table changes; consumed by the floor overlays and the minimap tint.
 #[derive(Resource, Default)]
 pub struct TdTerritory {
-    /// `hex_id → owner address`.
     pub owners: HashMap<u64, String>,
-    /// Hex ids of every LIVE capital on the map (capital-placement spacing).
     pub capitals: Vec<u64>,
-    /// Hex ids of capitals (any owner) with an open raid wave — the minimap
-    /// capital markers flash red while a siege is live.
     pub wave_targets: HashSet<u64>,
 }
 
-/// My capital + raid state for the HUD and minimap, refreshed with the sync.
 #[derive(Resource, Default)]
 pub struct TdView {
-    /// My placed, non-destroyed capital (if any).
     pub capital: Option<TdCapitalSnapshot>,
-    /// Open wave against my capital, with its living raider count.
     pub incoming: Option<u32>,
-    /// Seconds until the server may roll the next wave (grace / reattack).
     pub next_wave_in: Option<u64>,
-    /// The length of the window `next_wave_in` counts down from (grace or
-    /// reattack), for the countdown bar's full-width ratio.
     pub next_wave_total: u64,
-    /// Client unix seconds when `next_wave_in` was captured — the widget
-    /// drains the countdown locally between server syncs.
     pub next_wave_sync_utc: u64,
-    /// REV3 §14: open wave's 0-based index + pattern name ("Wave 3: Sap
-    /// Team") for the raid banner. `None` when no open wave/pattern.
     pub wave_banner: Option<(u64, &'static str)>,
 }
 
 #[derive(Clone)]
 pub struct TdCapitalSnapshot {
-    /// Kept for the next pass: locating open-wave rows by capital id.
     #[allow(dead_code)]
     pub capital_id: u64,
     pub hex_id: u64,
@@ -163,18 +117,15 @@ pub struct TdCapitalSnapshot {
     pub level: u32,
 }
 
-/// Cropped sprites for mobs/structures/capital + defense item icons.
 #[derive(Resource, Default)]
 pub struct TdTextures {
     pub ready: bool,
-    /// One entry per enemy-kind name (Spec 025 §3): idle frame + two walk
-    /// frames + art aspect for the marker's `custom_size`.
     pub mobs: HashMap<String, MobSprite>,
+    pub anims: super::mob_anim::MobAnimLib,
     pub capital: (Handle<Image>, f32),
     pub barricade: (Handle<Image>, f32),
     pub arrow_tower: (Handle<Image>, f32),
     pub ballista: (Handle<Image>, f32),
-    // REV4 buildables.
     pub wood_wall: (Handle<Image>, f32),
     pub iron_wall: (Handle<Image>, f32),
     pub lantern: (Handle<Image>, f32),
@@ -186,12 +137,10 @@ pub struct TdTextures {
     pub icon_core: Handle<Image>,
     pub icon_part: Handle<Image>,
     pub icon_bone: Handle<Image>,
-    /// REV (drop icons): slime gel — green potion vial slice.
     pub icon_gel: Handle<Image>,
     pub icon_barricade: Handle<Image>,
     pub icon_arrow: Handle<Image>,
     pub icon_ballista: Handle<Image>,
-    // REV4 build-menu icons.
     pub icon_wood_wall: Handle<Image>,
     pub icon_iron_wall: Handle<Image>,
     pub icon_lantern: Handle<Image>,
@@ -200,12 +149,8 @@ pub struct TdTextures {
     pub icon_spike: Handle<Image>,
     pub icon_web: Handle<Image>,
     pub icon_fire: Handle<Image>,
-    // Spec 035: lane crops dropped — the path is painted by the floor
-    // builder itself (RaidPathSlots), no overlay sprites.
 }
 
-/// A raider kind's sprite set (Spec 025 §5). `walk` frames alternate while
-/// the marker glides; rooted kinds point walk frames at the idle crop.
 #[derive(Clone, Debug)]
 pub struct MobSprite {
     pub idle: Handle<Image>,
@@ -213,64 +158,30 @@ pub struct MobSprite {
     pub aspect: f32,
 }
 
-/// Mob-side tracker: damage-flash timers per mob_id. Persisted markers
-/// make the glide system responsible for motion (REV5 §18), so no position
-/// history is needed here anymore.
 #[derive(Resource, Default)]
 pub struct TdTracker {
-    /// Last replicated HP per mob — a drop arms the red damage flash.
     pub last_hp: HashMap<u64, u32>,
-    /// Seconds left on each mob's damage flash (spec 025 §5).
     pub flash: HashMap<u64, f32>,
-    /// Spec 035: capital_id → (hex, spawn) the dirt lane was last drawn
-    /// for — rebuilt only when a capital row changes, never per frame.
     pub paths: HashMap<u64, (u64, i32, i32)>,
 }
 
-// ---------------------------------------------------------------------------
-// Combat fx (Spec 025 REV3 §10/§13) — client reactions to combat_event rows
-// ---------------------------------------------------------------------------
-
-/// Transient state for combat fx: what the last snapshot already consumed
-/// and what is still animating.
-/// Spec 036 P2 — the windup pose windows + boss swell (pinned by test).
 pub const WIND_POSE_SECS: f32 = 0.9;
 pub const WIND_POSE_BOSS_SECS: f32 = 1.8;
 pub const WIND_BOSS_SWELL: f32 = 1.35;
 
 #[derive(Resource)]
 pub struct TdFx {
-    /// Highest combat_event id consumed (dedup across rebuilds).
     pub last_event_id: u64,
-    /// mob_id → seconds left posing (attack cursor, §13 wiring).
     pub posing: HashMap<u64, f32>,
-    /// Spec 036 P2 — mob_id → seconds left of the WINDUP telegraph
-    /// (mob_wind rows; the mob flashes/poses while a strike is incoming).
-    /// Big Slime winds `WIND_POSE_BOSS_SECS` + swells `WIND_BOSS_SWELL` —
-    /// keyed here too.
     pub winding: HashMap<u64, f32>,
-    /// capital_id → seconds left on hit flash + shake.
     pub capital_hit: HashMap<u64, f32>,
-    /// Waves whose "under attack" toast already fired (first hit only).
     pub toasted_waves: HashSet<u64>,
-    /// Player weapon-swing pose timer (Spec 027 §9, set by player_hit rows).
     pub player_swing: f32,
-    /// Spec 034 C5: seconds of hitstop left (whole-loop 0.3× time dip).
     pub hitstop_left: f32,
-    /// Spec 034 C1: unix secs the last strike attempt was sent (hold-to-swing
-    /// cadence is estimated locally; the server still re-checks authoritatively).
     pub last_attack_sent: f64,
-    /// REV (Cabal numbers): rolling salt for the per-hit jitter — back-to-back
-    /// hits scatter left/right so rapid strikes stack a readable column.
     pub dmg_salt: u32,
-    /// REV (Zelda numbers): the bold game font for the pop numbers.
     pub font_dmg: Option<Handle<Font>>,
-    /// combat polish: seconds left of the hurt blink on YOUR sprite (set by
-    /// the player_hurt fx, consumed + decayed by the skins animation).
     pub hurt_flash: f32,
-    /// REV12 — mob_id → the live ground telegraph ring entity. Spawned the
-    /// first frame a mob enters the wind window, despawned the frame it
-    /// leaves; the follow pass glides the ring with the marker.
     pub wind_rings: HashMap<u64, Entity>,
 }
 
@@ -293,7 +204,26 @@ impl Default for TdFx {
     }
 }
 
-/// One fx sprite in flight — the ballistic tracer (arrow/bomb/spore).
+pub(crate) fn shift_origin_caches(
+    mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
+    mut moves: Query<&mut TdMove>,
+    mut bolts: Query<&mut TdBolt>,
+    mut floats: Query<&mut TdFloatText>,
+) {
+    for crate::floating_origin::OriginShifted { delta } in shifted.read().copied() {
+        for mut m in &mut moves {
+            m.target += delta;
+        }
+        for mut b in &mut bolts {
+            b.from += delta;
+            b.to += delta;
+        }
+        for mut f in &mut floats {
+            f.base += delta;
+        }
+    }
+}
+
 #[derive(Component)]
 pub struct TdBolt {
     pub t: f32,
@@ -302,7 +232,6 @@ pub struct TdBolt {
     pub to: Vec2,
 }
 
-/// A short-lived pop: impact star, splash echo, dust puff.
 #[derive(Component)]
 pub struct TdImpact {
     pub t: f32,
@@ -310,14 +239,11 @@ pub struct TdImpact {
     pub size: f32,
 }
 
-/// A floating world-space notice (e.g. "Capital under attack!").
 #[derive(Component)]
 pub struct TdWorldToast {
     pub t: f32,
 }
 
-/// Pure fx plan (unit-pinned exhaustively §13): every server event kind gets
-/// exactly one visual treatment. `None` = unknown kind → no fx.
 fn fx_plan(kind: &str) -> Option<FxBirth> {
     match kind {
         "shot" => Some(FxBirth::Bolt([0.95, 0.95, 1.0])),
@@ -327,107 +253,81 @@ fn fx_plan(kind: &str) -> Option<FxBirth> {
         "splash" => Some(FxBirth::Impact([1.0, 0.55, 0.1])),
         "struct_fell" => Some(FxBirth::Impact([0.7, 0.7, 0.7])),
         "capital_hit" => Some(FxBirth::CapitalHit),
-        // REV4 traps: a spike/web spring or fire-tick blooms on its hex.
         "trap" => Some(FxBirth::Impact([1.0, 0.4, 0.3])),
-        // Spec 027 §8: the player threat rides the same stream — a weapon
-        // swing reads as an arc + impact on the hit mob's hex; taking
-        // damage blooms red on YOUR hex.
         "player_hit" => Some(FxBirth::PlayerHit),
         "player_hurt" => Some(FxBirth::PlayerHurt),
-        // Spec 034 C8 (S4): the slain mob pops bigger — kills read as kills.
         "mob_fell" => Some(FxBirth::MobFall),
-        // Spec 036 P2: THE BEAT arms — white wind-pulse on the winder.
         "mob_wind" => Some(FxBirth::MobWind),
         "player_dodge" => Some(FxBirth::PlayerDodge),
         _ => None,
     }
 }
 
-/// What a processed event births.
 enum FxBirth {
     Bolt([f32; 3]),
     Impact([f32; 3]),
-    /// Capital flash + shake + wave toast, no sprite.
     CapitalHit,
-    /// Player weapon swing: impact on the victim's hex (tile row), plus a
-    /// slim swing arc on the attacker's own spot handled client-side already
-    /// through the mob pose arm (`attacker_mob` is 0 for player swings).
     PlayerHit,
-    /// REV (damage numbers): the PLAYER takes a hit — red impact + a small
-    /// red number popping at your hex.
     PlayerHurt,
-    /// Spec 034: the mob died — big burst + shake + hitstop.
     MobFall,
-    /// Spec 036 P2: the mob is WINDING UP — the strike lands next beat.
-    /// White ring/pulse on the mob's hex; no shake, no hitstop (it hasn't
-    /// hit anything yet — the absence reads as "you still have a beat").
     MobWind,
-    /// Spec 036 P2: your dodge ATE the strike — gray "DODGED!" float on
-    /// the missed strike hex + no shake (neutral, not red).
     PlayerDodge,
 }
 
-// ---------------------------------------------------------------------------
-// Components
-// ---------------------------------------------------------------------------
-
-/// World marker for one raider (child: HP bar).
 #[derive(Component)]
 pub struct TdMobMarker;
 
-/// Per-raider animation state: replicated id (flash lookup) + roster kind
-/// (sprite lookup). Carried by the marker entity, driven by [`animate_mobs`].
 #[derive(Component)]
 pub struct TdMobAnim {
     pub mob_id: u64,
     pub kind: String,
+    pub elite: bool,
+    pub row: usize,
+    pub t: f32,
+    pub strike_left: f32,
+    pub was_winding: bool,
+    pub walk_hold: f32,
 }
 
-/// World marker for one tower/wall (child: HP bar).
+pub(crate) fn mob_body_scale(kind: &str, elite: bool) -> f32 {
+    if kind == "Big Slime" {
+        1.6
+    } else if elite {
+        1.3
+    } else {
+        1.0
+    }
+}
+
 #[derive(Component)]
 pub struct TdStructureMarker;
 
-/// World marker for a placed capital (owner address + capital id, for the
-/// REV3 §13 hit flash keyed by capital).
 #[derive(Component)]
 pub struct TdCapitalMarker(pub String, pub u64);
 
-/// Claimed-hex ownership overlay (gold = mine, violet = another player).
 #[derive(Component)]
 pub struct TdOverlay;
 
-/// Interpolated glide target — mobs march one hex every `step_interval`
-/// seconds server-side (pinned to tile centers). REV5 §18: markers are
-/// PERSISTENT per `mob_id`, so this target is an update, not a re-spawn —
-/// the body glides the full hex between server steps instead of popping.
 #[derive(Component, Clone)]
-struct TdMove {
+pub(crate) struct TdMove {
     target: Vec2,
     speed: f32,
 }
 
-/// Fresh mob enter fx (REV5 §18): a short scale pop instead of a glide; the
-/// system removes the component when it settles.
 #[derive(Component)]
 struct TdSpawnPop {
     left: f32,
 }
 
-/// Death fx (REV5 §18): a mob row that leaves the snapshot dies at its last
-/// client position with a 0.25 s red shrink, never pops out mid-glide.
 #[derive(Component)]
 struct TdMobFade {
     secs: f32,
     total: f32,
+    clip: Option<(super::mob_anim::Clip, usize)>,
 }
 
-// ---------------------------------------------------------------------------
-// Textures
-// ---------------------------------------------------------------------------
+const MOB_DEATH_FRAME: f32 = 0.11;
 
-/// Spec 025 §5: roster name → (idle, walk0, walk1) atlas crops. The
-/// rooted Venom Bloom reuses its idle frame for both walk slots.
-/// REV2: +7 recolor elite tiers.
 const MOB_ATLAS: [(&str, &str, &str, &str); 15] = [
     ("Slime", atlas::TD_SLIME, atlas::TD_SLIME_W0, atlas::TD_SLIME_W1),
     ("Blue Slime", atlas::TD_SLIME_BLUE, atlas::TD_SLIME_BLUE_W0, atlas::TD_SLIME_BLUE_W1),
@@ -446,13 +346,19 @@ const MOB_ATLAS: [(&str, &str, &str, &str); 15] = [
     ("Venom Bloom", atlas::TD_VENOM_BLOOM, atlas::TD_VENOM_BLOOM, atlas::TD_VENOM_BLOOM),
 ];
 
+fn load_td_mob_anims(
+    mut td: ResMut<TdTextures>,
+    assets: Res<AssetServer>,
+    layouts: ResMut<Assets<TextureAtlasLayout>>,
+) {
+    td.anims = super::mob_anim::load_mob_anims(&assets, layouts);
+}
+
 fn init_td_textures(atlas: Res<crate::slice::SlicedAtlas>, mut td: ResMut<TdTextures>) {
     if td.ready {
         return;
     }
     let g = |k: &str| atlas.items.get(k).cloned();
-    // Art aspects (crop width ÷ height) — the tower/capital are tall, mobs
-    // and walls square.
     let with_aspect = |key: &str, aspect: f32| g(key).map(|h| (h, aspect));
     let (Some(capital), Some(barricade), Some(arrow_tower), Some(ballista)) = (
         with_aspect(atlas::TD_CAPITAL, 128.0 / 112.0),
@@ -462,7 +368,6 @@ fn init_td_textures(atlas: Res<crate::slice::SlicedAtlas>, mut td: ResMut<TdText
     ) else {
         return;
     };
-    // Spec 025 roster map — built from MOB_ATLAS so tests can pin coverage.
     let mut mobs = HashMap::new();
     for (kind, idle, w0, w1) in MOB_ATLAS {
         let (Some(idle), Some(w0), Some(w1)) = (g(idle), g(w0), g(w1)) else {
@@ -484,7 +389,6 @@ fn init_td_textures(atlas: Res<crate::slice::SlicedAtlas>, mut td: ResMut<TdText
     ) else {
         return;
     };
-    // REV (drop icons): every mob drop must render a real sprite.
     let Some(icon_gel) = g(atlas::ICON_SLIME_GEL) else {
         return;
     };
@@ -495,8 +399,6 @@ fn init_td_textures(atlas: Res<crate::slice::SlicedAtlas>, mut td: ResMut<TdText
     ) else {
         return;
     };
-    // REV4 buildables — sprites + icons must ALL be present or the menu
-    // would mix placeholders with real arts.
     let (Some(wood_wall), Some(iron_wall), Some(lantern), Some(coconut)) = (
         with_aspect(atlas::TD_WOOD_WALL, 1.0),
         with_aspect(atlas::TD_IRON_WALL, 16.0 / 32.0),
@@ -553,8 +455,6 @@ fn init_td_textures(atlas: Res<crate::slice::SlicedAtlas>, mut td: ResMut<TdText
     info!("TD textures ready (Spec 023)");
 }
 
-/// Sprite lookup by roster name; unknown rows fall back to the Slime set
-/// so a stale/renamed kind still renders something visible.
 fn mob_sprite_kind<'a>(td: &'a TdTextures, kind: &str) -> &'a MobSprite {
     td.mobs
         .get(kind)
@@ -562,17 +462,6 @@ fn mob_sprite_kind<'a>(td: &'a TdTextures, kind: &str) -> &'a MobSprite {
         .expect("Slime is in the Spec 025 roster map")
 }
 
-// ---------------------------------------------------------------------------
-// The fixed raid path (Spec 035 C1/C2) — floor-grid slot set
-// ---------------------------------------------------------------------------
-
-/// Compute the lane's SLOT keys for every live capital. The lane is a
-/// smooth ribbon of floor slots around the segment chain through the line
-/// hex centers (half-width ~1.2 slots): NOT full 4×4 tile blocks, which
-/// read as a fat staircase band (playtest REV). i == 0 → round spawn pad
-/// blob at the spawn hex center. Sets `dirty` when the set changed — the
-/// floor builder rebuilds its ring on that flag, painting the lane
-/// ground-style (same cells as the floor).
 fn sync_path_slots(
     capitals: &[CapRow],
     paths: &mut crate::world_floor::RaidPathSlots,
@@ -580,8 +469,6 @@ fn sync_path_slots(
     let mut lane = std::collections::HashSet::new();
     let mut pad = std::collections::HashSet::new();
     for row in capitals.iter().filter(|c| !c.destroyed) {
-        // REV: the lane is the SERVER-stamped curved trace (spawn hex
-        // first, capital hex last) — not a client-recomputed straight line.
         let pts: Vec<(f32, f32)> = row
             .path_hexes
             .iter()
@@ -595,9 +482,8 @@ fn sync_path_slots(
             continue;
         }
         let s = idlecore_core::slots::SLOT_SIZE;
-        let half_lane = s * 1.2; // ribbon half-width (~2.4 slots wide)
-        let pad_r = s * 2.1; // spawn pad radius (~4 slots wide blob)
-        // Slot bounding box: path hex extents + one tile of slack.
+        let half_lane = s * 1.2;
+        let pad_r = s * 2.1;
         let path_tiles: Vec<TileCoord> = row
             .path_hexes
             .iter()
@@ -613,7 +499,6 @@ fn sync_path_slots(
                     for gy in 0..4 {
                         let key = (q * 4 + gx, r * 4 + gy);
                         let (x, y) = idlecore_core::slots::slot_center(q * 4 + gx, r * 4 + gy);
-                        // Min distance from the slot center to any segment.
                         let mut best = f32::MAX;
                         for w in pts.windows(2) {
                             let (ax, ay) = w[0];
@@ -631,7 +516,6 @@ fn sync_path_slots(
                         if best <= half_lane {
                             lane.insert(key);
                         }
-                        // Pad: blobs on slots near the spawn hex center.
                         let (px, py) = (pts[0].0 - x, pts[0].1 - y);
                         if (px * px + py * py).sqrt() <= pad_r + half_lane {
                             pad.insert(key);
@@ -648,9 +532,6 @@ fn sync_path_slots(
     }
 }
 
-
-/// Sprite art + art aspect + tint + world height (wu) per structure kind.
-/// REV4 arts mostly render untinted (real colors); placeholders keep tints.
 fn structure_sprite(td: &TdTextures, kind: &str) -> (Handle<Image>, f32, Color, f32) {
     match kind {
         cfg::ITEM_BONE_BARRICADE => (
@@ -665,21 +546,17 @@ fn structure_sprite(td: &TdTextures, kind: &str) -> (Handle<Image>, f32, Color, 
             Color::srgb(0.55, 0.8, 1.0),
             2.2,
         ),
-        // The chest borrows the barricade art, warm brown crate tone.
         cfg::ITEM_STORAGE_CHEST => (
             td.barricade.0.clone(),
             td.barricade.1,
             Color::srgb(0.65, 0.45, 0.25),
             2.2,
         ),
-        // ---- REV4 walls ----
         cfg::ITEM_WOOD_WALL => (td.wood_wall.0.clone(), td.wood_wall.1, Color::WHITE, 2.4),
         cfg::ITEM_IRON_WALL => (td.iron_wall.0.clone(), td.iron_wall.1, Color::WHITE, 2.4),
-        // ---- REV4 towers ----
         cfg::ITEM_LANTERN_TOWER => (td.lantern.0.clone(), td.lantern.1, Color::WHITE, 3.0),
         cfg::ITEM_COCONUT_TOWER => (td.coconut.0.clone(), td.coconut.1, Color::WHITE, 3.2),
         cfg::ITEM_FROST_TOWER => (td.snowman.0.clone(), td.snowman.1, Color::WHITE, 2.0),
-        // ---- REV4 traps: ground-level consumables ----
         cfg::ITEM_SPIKE_TRAP => (td.spike.0.clone(), td.spike.1, Color::WHITE, 1.3),
         cfg::ITEM_WEB_TRAP => (td.web.0.clone(), td.web.1, Color::WHITE, 1.1),
         cfg::ITEM_FIRE_TRAP => (td.fire.0.clone(), td.fire.1, Color::WHITE, 1.5),
@@ -687,14 +564,6 @@ fn structure_sprite(td: &TdTextures, kind: &str) -> (Handle<Image>, f32, Color, 
     }
 }
 
-// ---------------------------------------------------------------------------
-// Snapshots (cloned inside the conn lock, processed after release)
-// ---------------------------------------------------------------------------
-
-/// Spec 037 P3 — the Resource wrapper so fine-beat systems read the live
-/// beats without a conn param; rebuilt every sync pass. A Mutex keeps the
-/// writer (sync) and readers (telegraph systems) decoupled from the
-/// param-count cap.
 static TD_SNAPSHOT: std::sync::Mutex<Option<TdSnapshot>> = std::sync::Mutex::new(None);
 
 #[derive(Clone)]
@@ -708,8 +577,6 @@ struct CapRow {
     last_raid: u64,
     placed_at: u64,
     destroyed: bool,
-    // Spec 035: the stamped march trace (spawn hex first, capital hex
-    // last). Empty = legacy free march. REV: curved, random per placement.
     spawn_q: i32,
     spawn_r: i32,
     path_hexes: Vec<u64>,
@@ -722,8 +589,6 @@ struct WaveRow {
     open: bool,
 }
 
-/// One defense-structure row mirrored client-side (Spec 026 §3.1 rows;
-/// Clone + PartialEq for the throttled `TdStructRows` mirror).
 #[derive(Clone, PartialEq)]
 struct StructRow {
     structure_id: u64,
@@ -731,9 +596,7 @@ struct StructRow {
     y: f32,
     kind: String,
     hp: u32,
-    /// 0 = legacy row (client treats as L1); pip shows from L2.
     level: u8,
-    /// Spec 026: selection panel ownership gate + XP bucket display.
     owner: String,
     total_xp: u64,
 }
@@ -742,22 +605,67 @@ struct StructRow {
 struct MobRow {
     mob_id: u64,
     wave_id: u64,
-    // REV (line spawn): the launch timestamp — unborn mobs are invisible.
     spawn_at: u64,
     x: f32,
     y: f32,
     kind: String,
     hp: u32,
-    /// Spec 037 P3 — the mob's fine strike beat (unix ms, 0 = unarmed).
-    /// The renderer telegraphs DIRECTLY off this: the wind pose is the
-    /// 900 ms before the beat, no fx row needed (the row still fires for
-    /// the WIND ring sprite; this drives the pose/timing).
     next_strike_ms: u64,
+    roamer: bool,
+    ai_state: u8,
+    state_until_ms: u64,
+    elite: bool,
+    max_hp: u32,
+    shape: u8,
+    aim: Vec2,
+    attack_size: f32,
+    attack_width: f32,
+    windup_ms: u32,
 }
 
-// Spec 037 P3 — the live snapshot rides as a Resource so fine-beat
-// systems (telegraph language) can read the ms strike beats without a
-// direct conn param. Rebuilt every sync pass.
+#[derive(Clone, Debug)]
+pub(crate) struct Telegraph {
+    pub mob_id: u64,
+    pub shape: u8,
+    pub origin: Vec2,
+    pub aim: Vec2,
+    pub size: f32,
+    pub width: f32,
+    pub state_until_ms: u64,
+    pub windup_ms: u32,
+}
+
+pub(crate) fn mob_positions() -> Vec<Vec2> {
+    let Ok(guard) = TD_SNAPSHOT.lock() else { return Vec::new() };
+    let Some(snap) = guard.as_ref() else { return Vec::new() };
+    snap.mobs.iter().map(|m| Vec2::new(m.x, m.y)).collect()
+}
+
+pub(crate) fn roamer_states() -> HashMap<u64, u8> {
+    let Ok(guard) = TD_SNAPSHOT.lock() else { return HashMap::new() };
+    let Some(snap) = guard.as_ref() else { return HashMap::new() };
+    snap.mobs.iter().filter(|m| m.roamer).map(|m| (m.mob_id, m.ai_state)).collect()
+}
+
+pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
+    let Ok(guard) = TD_SNAPSHOT.lock() else { return Vec::new() };
+    let Some(snap) = guard.as_ref() else { return Vec::new() };
+    snap.mobs
+        .iter()
+        .filter(|m| m.roamer && m.ai_state == idlecore_core::action_combat::AI_WINDUP && m.shape != 0)
+        .map(|m| Telegraph {
+            mob_id: m.mob_id,
+            shape: m.shape,
+            origin: Vec2::new(m.x, m.y),
+            aim: m.aim,
+            size: m.attack_size,
+            width: m.attack_width,
+            state_until_ms: m.state_until_ms,
+            windup_ms: m.windup_ms,
+        })
+        .collect()
+}
+
 #[derive(Clone, Default)]
 struct TdSnapshot {
     territory: HashMap<u64, String>,
@@ -765,11 +673,8 @@ struct TdSnapshot {
     waves: Vec<WaveRow>,
     structures: Vec<StructRow>,
     mobs: Vec<MobRow>,
-    /// REV3 §10: combat events since `TdFx::last_event_id` — the fx feed.
     events: Vec<FxEventRow>,
     now: u64,
-    /// The snapshot build instant in ms (the fine clock) — beats read
-    /// against THIS to stay consistent within one frame.
     now_ms: u64,
 }
 
@@ -783,12 +688,10 @@ struct FxEventRow {
     target_hex_id: u64,
     slot_x: i32,
     slot_y: i32,
-    /// Spec 034 C8: `player_hit`/`mob_fell` carry `"<weapon>|<dmg>"`.
     detail: String,
 }
 
 fn unix_now_secs() -> u64 {
-    // Web-safe: SystemTime panics on wasm — time_ext bridges js Date.
     crate::time_ext::now_unix_secs()
 }
 
@@ -803,13 +706,10 @@ fn clamp_ratio(hp: f32, max: f32) -> f32 {
     (hp / max).clamp(0.0, 1.0)
 }
 
-/// "L2" text above a structure's HP bar from level 2; None hides the pip
-/// for level-1/legacy rows (Spec 024).
 fn structure_level_label(level: u8) -> Option<String> {
     (level >= 2).then(|| format!("L{}", level.min(cfg::STRUCTURE_LEVEL_MAX)))
 }
 
-/// Structure health-bar tint from an HP ratio (green → amber → red).
 fn bar_color(ratio: f32) -> Color {
     if ratio > 0.6 {
         Color::srgb(0.25, 0.9, 0.3)
@@ -820,14 +720,6 @@ fn bar_color(ratio: f32) -> Color {
     }
 }
 
-// ---------------------------------------------------------------------------
-// World sync
-// ---------------------------------------------------------------------------
-
-/// Spec 026: defense-row mirror for selection/hover/panel reads, throttled
-/// 0.2 s (rows are few; equality-check keeps coalescing churn low). Lives
-/// outside `sync_td_entities` because that system already sits at Bevy's
-/// 16-SystemParam cap — its 17th param can't fit.
 fn sync_struct_rows(
     net: Res<Net>,
     mut rows: ResMut<TdStructRows>,
@@ -880,9 +772,6 @@ fn sync_td_entities(
     mode: Res<TdBuildMode>,
     panel: Res<CommandPanel>,
     mut mobs: Query<(Entity, &TdMobAnim, &mut TdMove, &mut Transform), With<TdMobMarker>>,
-    // Spec 034: merged so CameraShake fits the 16-SystemParam cap — the
-    // structures/capitals/overlays trio respawns wholesale every sync
-    // anyway (note below).
     mut respawn: Query<
         Entity,
         Or<(
@@ -891,8 +780,6 @@ fn sync_td_entities(
             With<TdOverlay>,
         )>,
     >,
-    // Spec 035: extent + the raid-path slot set share one param slot — both
-    // single-use, and the 16-SystemParam cap is loaded.
     mut extent_paths: ParamSet<(
         Res<crate::plugins::camera::ViewExtent>,
         ResMut<crate::world_floor::RaidPathSlots>,
@@ -902,7 +789,6 @@ fn sync_td_entities(
     if !td_tex.ready || !hex_tex.ready || !net.poll_td_dirty() {
         return;
     }
-    // Snapshot inside the lock; leave owning plain values out.
     let (address, snap) = {
         let guard = net.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };
@@ -955,7 +841,6 @@ fn sync_td_entities(
                     y: hy + s.offset_y,
                     kind: s.kind.clone(),
                     hp: s.hp,
-                    // 0/absent = L1 for the HUD pip logic.
                     level: s.level,
                     owner: s.owner.clone(),
                     total_xp: s.total_xp,
@@ -966,17 +851,28 @@ fn sync_td_entities(
             .db
             .mob()
             .iter()
-            .map(|m| MobRow {
+            .map(|m| {
+                let local = crate::floating_origin::server_to_local(m.position_x, m.position_y);
+                MobRow {
                 mob_id: m.mob_id,
                 wave_id: m.wave_id,
                 spawn_at: m.spawn_at_secs,
-                x: m.position_x,
-                y: m.position_y,
+                x: local.x,
+                y: local.y,
                 kind: m.kind.clone(),
                 hp: m.hp,
-                // Spec 037 P3: the fine beat rides the row — the
-                // renderer telegraphs off it directly.
                 next_strike_ms: m.next_strike_ms,
+                roamer: m.capital_id == 0,
+                ai_state: m.ai_state,
+                state_until_ms: m.state_until_ms,
+                elite: m.elite,
+                max_hp: m.max_hp,
+                shape: m.attack_shape,
+                aim: crate::floating_origin::server_to_local(m.aim_x, m.aim_y),
+                attack_size: m.attack_size,
+                attack_width: m.attack_width,
+                windup_ms: m.windup_ms,
+                }
             })
             .collect();
         let events: Vec<FxEventRow> = conn
@@ -1009,13 +905,10 @@ fn sync_td_entities(
             },
         )
     };
-    // Spec 037 P3 — publish the snapshot for the fine-beat systems
-    // (kept inside the same conn guard closure scope it was built in).
     if let Ok(mut res) = TD_SNAPSHOT.lock() {
         *res = Some(snap.clone());
     }
 
-    // ---- territory cache (also consumed by the minimap) ----
     territory.owners = snap.territory.clone();
     territory.capitals = snap
         .capitals
@@ -1023,7 +916,6 @@ fn sync_td_entities(
         .filter(|c| !c.destroyed)
         .map(|c| c.hex_id)
         .collect();
-    // Capitals with an open wave, keyed by hex id (minimap marker flash).
     territory.wave_targets = snap
         .waves
         .iter()
@@ -1032,7 +924,6 @@ fn sync_td_entities(
         .map(|c| c.hex_id)
         .collect();
 
-    // ---- my capital + raid state for HUD / minimap ----
     let mine = |owner: &str| Some(owner) == address.as_deref();
     let my_capital_row = snap
         .capitals
@@ -1049,7 +940,6 @@ fn sync_td_entities(
     tdview.next_wave_sync_utc = unix_now_secs();
     tdview.wave_banner = None;
     if let Some(cap) = my_capital_row {
-        // Open wave on my capital → count its living raiders.
         if let Some(wave) = snap
             .waves
             .iter()
@@ -1061,9 +951,6 @@ fn sync_td_entities(
                 .filter(|m| m.wave_id == wave.wave_id)
                 .count() as u32;
             tdview.incoming = Some(count);
-            // REV3 §14 banner: 0-based wave index = how many waves this
-            // capital already fought; pattern name from the same integer
-            // cadence the server spawns from (size-independent).
             let index = snap
                 .waves
                 .iter()
@@ -1078,41 +965,24 @@ fn sync_td_entities(
             };
             tdview.wave_banner = Some((index + 1, name));
         } else {
-            // Next wave clock only counts while no wave is open.
             let reattack = cap.last_raid.saturating_add(cfg::WAVE_REATTACK_SECS);
             let horizon = cap.grace_until.max(reattack);
             tdview.next_wave_in = Some(horizon.saturating_sub(snap.now));
-            // Bar total = the length of the window we're counting down:
-            // the reattack window when that dominates, else the placement
-            // grace window (first raid 30 min / rebuild 24 h).
             tdview.next_wave_total = if horizon == reattack {
                 cfg::WAVE_REATTACK_SECS
             } else {
-                // Grace window start: first placement, or (for rebuilt
-                // capitals, whose grace anchors at the destroying raid) the
-                // last raid's open time — whichever is later.
                 let start = cap.placed_at.max(cap.last_raid);
                 horizon.saturating_sub(start).max(cfg::WAVE_REATTACK_SECS)
             };
         }
     }
 
-        // ---- rebuild: TD entities (REV5 §18) ----
-        // Structures/capitals/overlays stay respawn-on-sync (they don't
-        // move). MOB markers persist per mob_id: the mob section below
-        // updates glides in place and despawns only mobs whose row left
-        // the snapshot — a re-spawn would hard-cut every march (the
-        // playtest "mobs kind of teleport" report).
     for e in respawn.iter() {
         commands.entity(e).despawn();
     }
 
     let (px, py) = (player_xf.translation.x, player_xf.translation.y);
     let (view_r2, terr_r2) = cull_radii(&extent_paths.p0());
-    // ---- ownership overlays ----
-    // REV3 UX pass: territory is inked only while building (build mode armed
-    // or the build menu open) and only MY land is lit — the map stays clean
-    // otherwise, and "where can I build?" answers itself in build mode.
     let show_overlays = mode.kind.is_some() || panel.is_open(Tab::Build);
     if show_overlays {
         for (hex_id, owner) in &snap.territory {
@@ -1133,9 +1003,6 @@ fn sync_td_entities(
             commands.spawn((
                 TdOverlay,
                 Sprite {
-                    // Square territory fill (no hex art) — a tile-wide colored
-                    // rect so territory reads as land, not pinhead dots; slightly
-                    // inset + fainter so the map shows through the claimed mass.
                     color: Color::srgba(1.0, 0.86, 0.35, 0.3),
                     custom_size: Some(Vec2::splat(WorldGenConfig::TILE_SIZE * 0.92)),
                     ..default()
@@ -1145,7 +1012,6 @@ fn sync_td_entities(
         }
     }
 
-    // ---- capitals ----
     sync_path_slots(&snap.capitals, &mut extent_paths.p1());
     for row in &snap.capitals {
         if row.destroyed {
@@ -1159,9 +1025,6 @@ fn sync_td_entities(
         }
         let max = cfg::capital_max_hp(row.level);
         let ratio = clamp_ratio(row.hp as f32, max as f32);
-        // The house is 128×112 — bottom-anchored so the base sits inside the
-        // hex instead of floating. ~11 wu tall = twice a person (5.5), the
-        // size a city hall reads at hex scale (17.3 wu wide).
         let aspect = td_tex.capital.1;
         let height = 11.0;
         let pos = Vec3::new(cx, cy + 0.8, prop_depth(cy) + 18.0);
@@ -1186,7 +1049,6 @@ fn sync_td_entities(
         ));
     }
 
-    // ---- defense structures ----
     for row in &snap.structures {
         let (dx, dy) = (row.x - px, row.y - py);
         if dx * dx + dy * dy > view_r2 {
@@ -1194,10 +1056,7 @@ fn sync_td_entities(
         }
         let Some(def) = cfg::defense_kind(&row.kind) else { continue };
         let (image, aspect, color, height) = structure_sprite(&td_tex, &row.kind);
-        // Leveled structures fill their bar against their own max HP.
         let ratio = clamp_ratio(row.hp as f32, cfg::structure_max_hp(def, row.level) as f32);
-        // Bottom-anchored so walls/towers stand on the ground slot
-        // (height comes from `structure_sprite` per kind).
         let pos = Vec3::new(row.x, row.y + 0.4, prop_depth(row.y) + 12.0);
         commands.spawn((
             TdStructureMarker,
@@ -1218,59 +1077,47 @@ fn sync_td_entities(
             },
             Transform::from_xyz(0.0, height + 0.3, 0.04),
         ));
-        // The always-on green level pip (Spec 024) is gone per playtest —
-        // floating text over grounded buildables never reads cleanly. Level
-        // now shows only in the hover nameplate.
         let _ = row.structure_id;
     }
 
-    // ---- mobs (REV5 §18): persistent bodies keyed mob_id ----
     let mut alive: HashMap<u64, Entity> = mobs
         .iter()
         .map(|(e, anim, _, _)| (anim.mob_id, e))
         .collect();
     for row in &snap.mobs {
-        // Line spawn REV: unborn raiders are invisible to the world — their
-        // entity only pops in once `spawn_at` arrives (spawn-pop fx rides the
-        // fresh-marker branch below).
         if row.spawn_at > snap.now {
             alive.remove(&row.mob_id);
             continue;
         }
         let Some(mob) = cfg::mob_kind(&row.kind) else { continue };
-        let ms = mob_sprite_kind(&td_tex, &row.kind);
-        let aspect = ms.aspect;
-        // Spec 025 §5: HP drop since the last snapshot arms a 0.15 s red
-        // flash; the animate system ticks the remainder down.
+        let Some(anims) = td_tex.anims.get(&row.kind) else { continue };
+        let body = anims.size_wu() * mob_body_scale(&row.kind, row.elite);
+        let bar_y = body * anims.top_above_feet() + 0.35;
         match tracker.last_hp.get(&row.mob_id) {
             Some(prev) if row.hp < *prev => {
-                tracker.flash.insert(row.mob_id, 0.15);
+                tracker.flash.insert(row.mob_id, 0.25);
             }
             _ => {}
         }
         tracker.last_hp.insert(row.mob_id, row.hp);
-        let ratio = clamp_ratio(row.hp as f32, mob.hp as f32);
-        // Playtest polish: the bar only exists once the mob is wounded, sits
-        // on a dark slot backplate and FILLS FROM THE LEFT (a shrink-eating
-        // centered bar never reads as health).
+        let full_hp = if row.max_hp > 0 { row.max_hp } else { mob.hp };
+        let ratio = clamp_ratio(row.hp as f32, full_hp as f32);
         let bar = (ratio < 0.995).then(|| (1.6 * ratio + 0.14, -(0.8 * (1.0 - ratio))));
         let target = Vec2::new(row.x, row.y);
-        // Glide speed from the KIND's server step cadence (REV5 §18): one
-        // hex (TILE_SIZE wu) per `step_interval_secs`, not from snapshot
-        // deltas — replications arrive far faster than steps, so observed
-        // deltas read as instant hops.
         let speed = mob_glide_speed(mob.step_interval_secs);
         if let Some(ent) = alive.remove(&row.mob_id) {
             let Ok((_, _, mut mv, mut xf)) = mobs.get_mut(ent) else { continue };
-            // Desync guard: a snapshot jump bigger than two hexes snaps
-            // instantly instead of gliding half the map.
+            let speed = if row.roamer {
+                let gap = Vec2::new(xf.translation.x, xf.translation.y).distance(target);
+                (gap / 0.26).max(0.5)
+            } else {
+                speed
+            };
             if mob_should_snap(mv.target.distance(target)) {
                 xf.translation = Vec3::new(row.x, row.y, prop_depth(row.y) + 40.0);
             }
             mv.target = target;
             mv.speed = speed;
-            // Rate-limited bar: children are transient like markers' other
-            // overlays — clear + re-add keeps the ratio fresh for ~free.
             let mut entity = commands.entity(ent);
             entity.despawn_children();
             if let Some((fill_w, fill_x)) = bar {
@@ -1280,7 +1127,7 @@ fn sync_td_entities(
                         custom_size: Some(Vec2::new(1.74, 0.32)),
                         ..default()
                     },
-                    Transform::from_xyz(0.0, 1.1, 0.03),
+                    Transform::from_xyz(0.0, bar_y, 0.03),
                 ));
             }
             if let Some((fill_w, fill_x)) = bar {
@@ -1290,12 +1137,10 @@ fn sync_td_entities(
                         custom_size: Some(Vec2::new(fill_w, 0.24)),
                         ..default()
                     },
-                    Transform::from_xyz(fill_x, 1.1, 0.04),
+                    Transform::from_xyz(fill_x, bar_y, 0.04),
                 ));
             }
         } else {
-            // Fresh marker: enters with a 0.3 s spawn pop at the server
-            // position (no glide — there is no prior position to come from).
             let pos = Vec3::new(row.x, row.y, prop_depth(row.y) + 40.0);
             let spawned = commands
                 .spawn((
@@ -1303,6 +1148,12 @@ fn sync_td_entities(
                     TdMobAnim {
                         mob_id: row.mob_id,
                         kind: row.kind.clone(),
+                        elite: row.elite,
+                        row: 0,
+                        t: (row.mob_id % 97) as f32 * 0.013,
+                        strike_left: 0.0,
+                        was_winding: false,
+                        walk_hold: 0.0,
                     },
                     TdMove {
                         target,
@@ -1312,11 +1163,16 @@ fn sync_td_entities(
                         left: 0.3,
                     },
                     Sprite {
-                        image: ms.idle.clone(),
+                        image: anims.idle.image.clone(),
+                        texture_atlas: Some(TextureAtlas {
+                            layout: anims.idle.layout.clone(),
+                            index: 0,
+                        }),
                         color: Color::WHITE,
-                        custom_size: Some(Vec2::new(1.8 * aspect, 1.8)),
+                        custom_size: Some(Vec2::splat(body)),
                         ..default()
                     },
+                    anims.foot_anchor(),
                     Transform::from_translation(pos),
                 ))
                 .id();
@@ -1327,7 +1183,7 @@ fn sync_td_entities(
                         custom_size: Some(Vec2::new(1.74, 0.32)),
                         ..default()
                     },
-                    Transform::from_xyz(0.0, 1.1, 0.03),
+                    Transform::from_xyz(0.0, bar_y, 0.03),
                 ));
                 commands.entity(spawned).with_child((
                     Sprite {
@@ -1335,65 +1191,51 @@ fn sync_td_entities(
                         custom_size: Some(Vec2::new(fill_w, 0.24)),
                         ..default()
                     },
-                    Transform::from_xyz(fill_x, 1.1, 0.04),
+                    Transform::from_xyz(fill_x, bar_y, 0.04),
                 ));
             }
         }
     }
-    // Funeral pass: rows that left the snapshot die at their last client
-    // position (red shrink 0.25 s) instead of popping out mid-glide.
     for (mob_id, ent) in alive {
         let Ok((_, anim, _, xf)) = mobs.get(ent) else { continue };
-        let ms = mob_sprite_kind(&td_tex, &anim.kind);
-        let aspect = ms.aspect;
         commands.entity(ent).despawn();
-        commands.spawn((
-            TdMobFade {
-                secs: 0.25,
-                total: 0.25,
-            },
-            Sprite {
-                image: ms.idle.clone(),
-                color: Color::srgba(1.0, 0.3, 0.25, 1.0),
-                custom_size: Some(Vec2::new(1.8 * aspect, 1.8)),
-                ..default()
-            },
-            Transform::from_translation(xf.translation),
-        ));
+        if let Some(anims) = td_tex.anims.get(&anim.kind) {
+            let clip = anims.dead.clone();
+            let total = clip.cols as f32 * MOB_DEATH_FRAME + 0.35;
+            commands.spawn((
+                TdMobFade {
+                    secs: total,
+                    total,
+                    clip: Some((clip.clone(), anim.row)),
+                },
+                Sprite {
+                    image: clip.image.clone(),
+                    texture_atlas: Some(TextureAtlas { layout: clip.layout.clone(), index: clip.index(0, anim.row) }),
+                    color: if anim.elite { Color::srgb(1.25, 1.05, 0.45) } else { Color::WHITE },
+                    custom_size: Some(Vec2::splat(anims.size_wu() * mob_body_scale(&anim.kind, anim.elite))),
+                    ..default()
+                },
+                anims.foot_anchor(),
+                Transform::from_translation(xf.translation),
+            ));
+        }
         tracker.last_hp.remove(&mob_id);
         tracker.flash.remove(&mob_id);
     }
     let live_ids: HashSet<u64> = snap.mobs.iter().map(|m| m.mob_id).collect();
     tracker.last_hp.retain(|id, _| live_ids.contains(id));
 
-    // ---- combat fx feed (REV3 §10/§13 + Spec 034 juice) ----
     process_combat_events(&snap, &mut fx, &mut commands, &player_xf, &mut shake, &mobs);
 }
 
-/// REV5 §18: one-hex glide speed from the server's own step cadence — the
-/// server marches exactly one lattice tile (TILE_SIZE wu, pinned to the
-/// destination center) per `step_interval_secs`, so a marker gliding at
-/// `TILE_SIZE / interval` arrives roughly when the next step lands. This
-/// replaces the dead snapshot-delta derivation (deltas read as hops because
-/// replications arrive much faster than steps).
 fn mob_glide_speed(step_interval_secs: u32) -> f32 {
     WorldGenConfig::TILE_SIZE / step_interval_secs.max(1) as f32
 }
 
-/// Desync guard (REV5 §18): a snapshot displacement bigger than two hexes
-/// snaps instantly instead of gliding half the map after a laggy stream.
 fn mob_should_snap(jump_wu: f32) -> bool {
     jump_wu > 2.0 * WorldGenConfig::TILE_SIZE
 }
 
-// ---------------------------------------------------------------------------
-// Spec 026 — structure selection, attack area, upgrade/remove panel
-// ---------------------------------------------------------------------------
-
-/// Pure cursor-hit test for placement/selection (§3.1): a structure is
-/// picked by its bottom-anchored sprite rect (ground-slot leniency below),
-/// with a whole-hex Chebyshev footprint fallback — the natural click zone
-/// for ground traps whose art is tiny.
 fn structure_cursor_hit(
     cursor: Vec2,
     sx: f32,
@@ -1411,23 +1253,15 @@ fn structure_cursor_hit(
     rect || structure_hex_hit(cursor, sx, sy)
 }
 
-/// Whole-hex fallback hit: Chebyshev (the lattice metric the server's
-/// `tile_distance` uses) within a half tile of the structure center.
 fn structure_hex_hit(cursor: Vec2, sx: f32, sy: f32) -> bool {
     (cursor.x - sx).abs() <= WorldGenConfig::TILE_SIZE * 0.5
         && (cursor.y - sy).abs() <= WorldGenConfig::TILE_SIZE * 0.5
 }
 
-/// Side (wu) of the square that covers every hex the server counts inside
-/// `tile_distance ≤ range` (Chebyshev on the square lattice): it IS a
-/// square, `(2r+1)·TILE` — not a disc. Same shape the territory overlays
-/// and the farming floor already render.
 fn range_square_side(range_hexes: i32) -> f32 {
     (2 * range_hexes.max(0) + 1) as f32 * WorldGenConfig::TILE_SIZE
 }
 
-/// Neutral ring-text (§3.1) driving both the selected-structure ring and
-/// the non-owner color: teal = mine, dimmed ice = someone else's.
 fn selection_ring_color(owner: Option<&str>, address: Option<&str>) -> Color {
     let mine = owner.is_some() && owner == address;
     if mine {
@@ -1437,9 +1271,6 @@ fn selection_ring_color(owner: Option<&str>, address: Option<&str>) -> Color {
     }
 }
 
-/// Human refund preview for the Remove button (§3.3/§D2): half of every
-/// ingredient, floor-rounded exactly like the server's `remove_refunds…`
-/// (`qty / 2` integer division), "—" when everything floors to 0.
 fn remove_refund_preview(kind: &cfg::DefenseKind) -> String {
     let parts: Vec<String> = kind
         .cost
@@ -1456,9 +1287,6 @@ fn remove_refund_preview(kind: &cfg::DefenseKind) -> String {
     }
 }
 
-/// Spec 026 §3.1 picking: LMB on a structure selects it (toggle); ESC,
-/// terrain clicks and armed build mode/menu deselect. UI clicks (any widget
-/// hovered/pressed — minimap, hotbar, panels) never touch the world pick.
 fn td_structure_pick(
     mut mouse: Res<ButtonInput<MouseButton>>,
     mut keys: Res<ButtonInput<KeyCode>>,
@@ -1477,8 +1305,6 @@ fn td_structure_pick(
         select.confirm_remove = false;
         return;
     }
-    // Armed building (or the Build tab) deselects the structure — one
-    // task at a time.
     if mode.kind.is_some() || panel.is_open(Tab::Build) {
         if select.sid.is_some() {
             select.sid = None;
@@ -1486,17 +1312,11 @@ fn td_structure_pick(
         }
         return;
     }
-    // Left-click on a structure picks it. (The old `rows.is_changed()`
-    // gate made this go dead once replication settled — the cached rows
-    // only flip `changed` when the list itself diffs. The widget guard
-    // below keeps UI clicks out.)
     if !(mouse.just_pressed(MouseButton::Left)) || net.address.is_none() {
         return;
     }
     let Ok(window) = windows.single() else { return };
     let Some(cursor) = window.cursor_position() else { return };
-    // UI guard: a hovered/pressed widget (button, panel, minimap) keeps the
-    // click out of the world.
     if widgets.iter().any(|i| {
         matches!(i, Interaction::Hovered | Interaction::Pressed)
     }) {
@@ -1532,10 +1352,6 @@ fn td_structure_pick(
     }
 }
 
-/// Hover glance (§3.4): a nameplate above the cursor-hovered structure
-/// Per-kind tint for the attack-area square (§3.2 palette; the world arts
-/// render untinted, areas get one tint each so tower footprint stays
-/// distinct from the ring).
 fn area_tint(kind: &cfg::DefenseKind) -> Color {
     match kind.name {
         cfg::ITEM_ARROW_TOWER => Color::srgba(0.5, 0.72, 1.0, 0.16),
@@ -1543,7 +1359,6 @@ fn area_tint(kind: &cfg::DefenseKind) -> Color {
         cfg::ITEM_LANTERN_TOWER => Color::srgba(1.0, 0.74, 0.35, 0.18),
         cfg::ITEM_COCONUT_TOWER => Color::srgba(0.45, 0.85, 0.42, 0.16),
         cfg::ITEM_FROST_TOWER => Color::srgba(0.55, 0.85, 1.0, 0.18),
-        // Burn zones read fire-amber; consumable footprints stay red/icy.
         cfg::ITEM_FIRE_TRAP => Color::srgba(1.0, 0.55, 0.2, 0.2),
         cfg::ITEM_SPIKE_TRAP => Color::srgba(1.0, 0.35, 0.25, 0.2),
         cfg::ITEM_WEB_TRAP => Color::srgba(0.6, 0.9, 1.0, 0.14),
@@ -1551,7 +1366,6 @@ fn area_tint(kind: &cfg::DefenseKind) -> Color {
     }
 }
 
-/// One square overlay `TdSelectFx`.
 fn spawn_area(commands: &mut Commands, cx: f32, cy: f32, side: f32, color: Color, z: f32) {
     commands.spawn((
         TdSelectFx,
@@ -1564,7 +1378,6 @@ fn spawn_area(commands: &mut Commands, cx: f32, cy: f32, side: f32, color: Color
     ));
 }
 
-/// A square OUTLINE (4 thin bars) — the frost slow ring + selection ring.
 fn spawn_ring(
     commands: &mut Commands,
     cx: f32,
@@ -1592,9 +1405,6 @@ fn spawn_ring(
     spark(commands, cx - half, cy, thickness, side);
 }
 
-/// Spec 026 §3.2: attack area for the selected structure, plus the build
-/// mode's armed-kind preview over the hovered hex (§3.2 / phase E).
-/// 0.25 s spawn/despawn sweep — same cheap pattern as place hints.
 fn td_selection_fx(
     mut commands: Commands,
     time: Res<Time>,
@@ -1618,13 +1428,11 @@ fn td_selection_fx(
         commands.entity(e).despawn();
     }
 
-    // ---- 1) selected structure: ring + attack area ----
     if let Some(sid) = select.sid {
         let Some(row) = rows.rows.iter().find(|r| r.structure_id == sid) else {
             return;
         };
         let z = prop_depth(row.y) + 7.0;
-        // Selection ring around the occupying hex (teal mine / ice other).
         spawn_ring(
             &mut commands,
             row.x,
@@ -1635,10 +1443,6 @@ fn td_selection_fx(
             z,
         );
         if let Some(def) = cfg::defense_kind(&row.kind) {
-            // Attack area: the square the server actually covers
-            // (`tile_distance ≤ range` = Chebyshev square), pulsing only on
-            // consumable traps so the footprint feels armed (§3.2).
-            // Traps pulse (consumable = armed), towers hold the alpha.
             let pulse = if cfg::is_trap(def) {
                 0.10 + 0.06 * (time.elapsed_secs() * 2.2).sin().abs()
             } else {
@@ -1658,13 +1462,10 @@ fn td_selection_fx(
                     z,
                 );
             }
-            // Frost tower's slow ring: a *second* ring outside the range
-            // square only when radius > range so it reads as layered ice.
             if def.slow_radius > 0 {
                 let side = range_square_side(def.slow_radius as i32);
                 spawn_ring(&mut commands, row.x, row.y, side, 0.55, Color::srgba(0.6, 0.92, 1.0, 0.6), z);
             }
-            // Consumable trap: the footprint quad IS the area.
             if def.range_hexes == 0 && cfg::is_trap(def) {
                 let mut tint = area_tint(def);
                 if pulse > 0.0 {
@@ -1675,8 +1476,6 @@ fn td_selection_fx(
         }
     }
 
-    // ---- 2) build-mode preview: armed kind's attack area on the hovered
-    //      hex (biggest spec win: "will that reach?" answers before E) ----
     let building = mode.kind.filter(|k| BUILDABLES.contains(k));
     let Some(kind) = building else { return };
     let cursor = windows
@@ -1694,12 +1493,10 @@ fn td_selection_fx(
             let (cx, cy) = hex_center(q, r);
             Vec2::new(cx, cy)
         }
-        // Touch devices (no cursor): preview at the player's hex.
         None => Vec2::new(player_xf.translation.x, player_xf.translation.y),
     };
     let Some(def) = cfg::defense_kind(&kind) else { return };
     let z = prop_depth(placed_at.y) + 7.0;
-    // Preview ring (the "you'd build here" hex) matches place hints.
     spawn_ring(
         &mut commands,
         placed_at.x,
@@ -1742,10 +1539,6 @@ fn td_selection_fx(
     }
 }
 
-/// Panel content (§3.3): header/hp/stats/XP bucket + action row gating.
-/// One system writes every text piece (ParamSet caps the sibling writers
-/// at 8 — the refund line is its own system below), 0.4 s throttle like
-/// `update_td_hud`.
 fn update_select_panel(
     mut throttle: Local<f32>,
     time: Res<Time>,
@@ -1768,8 +1561,6 @@ fn update_select_panel(
     if *throttle < 0.4 {
         return;
     }
-    // Selection row lift (e.g. the row vanished between syncs): keep it
-    // dark until a new pick.
     let Some(sid) = select.sid else {
         if let Ok(mut node) = ps.p0().single_mut() {
             node.display = Display::None;
@@ -1802,10 +1593,8 @@ fn update_select_panel(
     if let Ok(mut node) = ps.p2().single_mut() {
         node.width = Val::Percent(ratio * 100.0);
     }
-    // Stat line's HP head, shared by every branch.
     let hp_txt = format!("HP {}/{}", row.hp, max);
     let stat = if def.dps > 0 && def.burn_secs > 0 {
-        // Its HP doubles as burn fuel — surface that in the same line.
         format!(
             "{hp_txt} · burn {}dps×{}s (fuel = HP)",
             cfg::structure_dps(def, row.level),
@@ -1827,10 +1616,6 @@ fn update_select_panel(
     if let Ok(mut text) = ps.p4().single_mut() {
         text.0 = stat;
     }
-    // XP bucket (own rows only). Server math mirrored: bucket fills against
-    // `100·L²`, spendable = current level's surplus (`level_progress`). The
-    // panel shows the delta so the disabled reasons read before the reducer
-    // round-trips (§3.3).
     let spendable = player
         .single()
         .ok()
@@ -1853,7 +1638,6 @@ fn update_select_panel(
             )
         };
     }
-    // Button labels carry the gate reason (§D1): non-owner / MAX / cooldown.
     let cooling = player
         .single()
         .ok()
@@ -1873,15 +1657,11 @@ fn update_select_panel(
     if let Ok(mut text) = ps.p7().single_mut() {
         text.0 = if select.confirm_remove { "Sure?".to_string() } else { "Remove".to_string() };
     }
-    // Action row only exists for your own rows (§3.1 — you may LOOK at any
-    // structure, but the buttons show for yours).
     if let Ok(mut node) = ps.p1().single_mut() {
         node.display = if is_mine { Display::Flex } else { Display::None };
     }
 }
 
-/// Refund preview (§3.3) — its own writer system (ParamSet slots are for
-/// the main panel texts, max 8).
 fn update_select_refund(
     select: Res<TdSelect>,
     rows: Res<TdStructRows>,
@@ -1906,8 +1686,6 @@ fn update_select_refund(
     };
 }
 
-/// One-line "what L{level+1} buys" for the panel (§3.3): hp always, dps on
-/// attackers; None at the level cap. Pure — unit-tested.
 fn upgrade_delta_line(def: &cfg::DefenseKind, level: u8) -> Option<String> {
     if level >= cfg::STRUCTURE_LEVEL_MAX {
         return None;
@@ -1934,9 +1712,6 @@ fn upgrade_delta_line(def: &cfg::DefenseKind, level: u8) -> Option<String> {
     Some(parts.join(" "))
 }
 
-/// Upgrade / Remove button presses (§3.3): the client re-validates what
-/// the server would enforce (owner, L5, cooldown) and sends the existing
-/// reducers `transfer_building_xp` / `remove_defense`.
 fn td_select_buttons(
     mut upg: Query<&Interaction, (Changed<Interaction>, With<TdSelUpgrade>)>,
     mut rem: Query<&Interaction, (Changed<Interaction>, With<TdSelRemove>)>,
@@ -1948,8 +1723,6 @@ fn td_select_buttons(
     let upgrade = upg.iter_mut().any(|i| *i == Interaction::Pressed);
     let remove = rem.iter_mut().any(|i| *i == Interaction::Pressed);
     if !upgrade && !remove {
-        // A stale confirm gate decays as soon as the cursor leaves the
-        // button (fresh interaction frames only keep it hot).
         if select.confirm_remove {
             if rem.iter().all(|i| *i != Interaction::Pressed)
                 && upg.iter().all(|i| *i != Interaction::Pressed)
@@ -1991,14 +1764,12 @@ fn td_select_buttons(
             send_reducer(&mut net, |r| {
                 r.remove_defense_then(target, reducer_report("remove_defense", tx.clone(), 0))
             });
-            // The row vanishes at the next sync; close the panel now.
             select.sid = None;
             select.confirm_remove = false;
         }
     }
 }
 
-/// Glide every TD marker toward its replicated server position.
 fn glide_td_markers(time: Res<Time>, mut markers: Query<(&mut Transform, &mut TdMove)>) {
     let dt = time.delta_secs();
     for (mut transform, interp) in &mut markers {
@@ -2018,14 +1789,6 @@ fn glide_td_markers(time: Res<Time>, mut markers: Query<(&mut Transform, &mut Td
     }
 }
 
-/// Fresh mob enter fx (REV5 §18): scale from +0.3× over 0.3 s, then the
-/// component drops and transforms stop being touched.
-///
-/// Spec 037 P3 — THE TELEGRAPH (ms beat): every armed mob whose fine beat
-/// lies inside the windup window RIGHT NOW holds its pose for EXACTLY the
-/// remaining ms — no constant-length pose, no fudge. The white pulse in
-/// `animate_mobs` + the boss swell read `fx.winding`, so this map is the
-/// whole contract. Runs every frame (cheap: armed mobs only).
 pub fn mob_beat_telegraph(mut fx: ResMut<TdFx>) {
     let guard = match TD_SNAPSHOT.lock() {
         Ok(g) => g,
@@ -2035,15 +1798,20 @@ pub fn mob_beat_telegraph(mut fx: ResMut<TdFx>) {
     let now_ms = snap.now_ms;
     let windup = idlecore_core::combat_clock::WINDUP_MS;
     for m in &snap.mobs {
+        if m.roamer {
+            if m.ai_state == idlecore_core::action_combat::AI_WINDUP {
+                let left = m.state_until_ms.saturating_sub(crate::time_ext::now_unix_ms());
+                if left > 0 {
+                    fx.winding.insert(m.mob_id, left as f32 / 1000.0);
+                }
+            }
+            continue;
+        }
         if m.next_strike_ms == 0 {
             continue;
         }
-        // Inside the window: the pose lasts exactly (beat − now).
         let remaining_ms = m.next_strike_ms.saturating_sub(now_ms);
         if remaining_ms > 0 && remaining_ms <= windup {
-            // The decay pass in combat_fx_tick subtracts dt each frame; we
-            // re-authoritative every frame, so the pose NEVER clips the
-            // telegraph (the fx-row path still fires for the ring sprite).
             fx.winding.insert(
                 m.mob_id,
                 remaining_ms as f32 / 1000.0,
@@ -2052,34 +1820,30 @@ pub fn mob_beat_telegraph(mut fx: ResMut<TdFx>) {
     }
 }
 
-/// One-shot wind ring component: spawned under a winding mob, life-bound
-/// to the beat (despawned when the mob leaves the window).
 #[derive(Component)]
 pub struct TdWindRing {
     pub mob_id: u64,
 }
 
-/// REV12 READABILITY pass — the mob telegraph was a white↔slightly-white
-/// body tint the eye never caught. Two changes:
-/// 1. CONTRAST BLINK: the body now flashes bright white ↔ deep slate, a
-///    blink you catch in peripheral vision (red stays reserved for damage).
-/// 2. PERSISTENT GROUND RING: a flat ember ring sits UNDER the mob for the
-///    whole wind window — Zelda telegraph language: danger lives on the
-///    ground beneath the threat, position first, timing second. The ring
-///    brightens as the beat closes (the same urgency ramp the blink uses),
-///    shrinks toward the strike, and dies exactly on the beat.
 pub fn wind_ring_pass(
     mut commands: Commands,
     mut fx: ResMut<TdFx>,
     time: Res<Time>,
     markers: Query<(&TdMobAnim, &Transform), With<TdMobMarker>>,
-    // Transform conflict with the marker query — rings never carry the
-    // marker component (B0001 disjointness).
     mut rings: Query<(&TdWindRing, &mut Transform, &mut Sprite), Without<TdMobMarker>>,
+    rings_all: Query<(Entity, &TdWindRing)>,
 ) {
-    // 1. lifecycle: spawn under every winding mob, despawn on window exit.
-    let winding_ids: std::collections::HashSet<u64> =
-        fx.winding.keys().copied().collect();
+    let roamers: std::collections::HashSet<u64> = TD_SNAPSHOT
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.mobs.iter().filter(|m| m.roamer).map(|m| m.mob_id).collect()))
+        .unwrap_or_default();
+    let winding_ids: std::collections::HashSet<u64> = fx
+        .winding
+        .keys()
+        .copied()
+        .filter(|id| !roamers.contains(id))
+        .collect();
     for id in winding_ids.iter().copied() {
         if fx.wind_rings.contains_key(&id) {
             continue;
@@ -2092,7 +1856,7 @@ pub fn wind_ring_pass(
             .spawn((
                 TdWindRing { mob_id: id },
                 Sprite {
-                    color: Color::srgba(1.0, 0.45, 0.12, 0.0), // alpha authored below
+                    color: Color::srgba(1.0, 0.45, 0.12, 0.0),
                     custom_size: Some(Vec2::new(1.5, 0.55)),
                     ..default()
                 },
@@ -2102,14 +1866,18 @@ pub fn wind_ring_pass(
         fx.wind_rings.insert(id, ring);
     }
     fx.wind_rings.retain(|id, ent| {
-        let alive = winding_ids.contains(id) && rings.contains(*ent);
-        if !alive && rings.contains(*ent) {
-            commands.entity(*ent).despawn();
+        let keep = winding_ids.contains(id);
+        if !keep {
+            commands.entity(*ent).try_despawn();
         }
-        alive
+        keep
     });
-    // 2. follow + urgency: glide with the marker, brighten + tighten as the
-    //    beat closes.
+    let tracked: std::collections::HashSet<Entity> = fx.wind_rings.values().copied().collect();
+    for (ent, _ring) in rings_all.iter() {
+        if !tracked.contains(&ent) {
+            commands.entity(ent).try_despawn();
+        }
+    }
     for (ring, mut xf, mut sprite) in rings.iter_mut() {
         let Some((_, mxf)) = markers.iter().find(|(a, _)| a.mob_id == ring.mob_id) else {
             continue;
@@ -2118,7 +1886,7 @@ pub fn wind_ring_pass(
         xf.translation.x = mxf.translation.x;
         xf.translation.y = y + 0.34;
         if let Some(left) = fx.winding.get(&ring.mob_id) {
-            let closeness = 1.0 - (left / 0.9).clamp(0.0, 1.0); // 0 wind start → 1 beat
+            let closeness = 1.0 - (left / 0.9).clamp(0.0, 1.0);
             let blink = (time.elapsed_secs() * (2.0 + closeness * 8.0)).sin();
             let a = 0.32 + closeness * 0.38 + 0.08 * blink;
             sprite
@@ -2148,9 +1916,6 @@ fn mob_spawn_pop(
     }
 }
 
-/// Death fx (REV5 §18): 0.25 s red shrink+sink, then despawn. Runs on its
-/// own transient sprites (no marker component → no query conflicts with
-/// the persistent mob systems).
 fn mob_fade_tick(
     time: Res<Time>,
     mut commands: Commands,
@@ -2163,6 +1928,15 @@ fn mob_fade_tick(
             commands.entity(ent).despawn();
             continue;
         }
+        if let Some((clip, row)) = &fade.clip {
+            let elapsed = fade.total - fade.secs;
+            let col = (elapsed / MOB_DEATH_FRAME) as usize;
+            if let Some(atlas) = sprite.texture_atlas.as_mut() {
+                atlas.index = clip.index(col.min(clip.cols - 1), *row);
+            }
+            sprite.color.set_alpha((fade.secs / 0.35).clamp(0.0, 1.0));
+            continue;
+        }
         let k = (fade.secs / fade.total).clamp(0.0, 1.0);
         if let Some(size) = sprite.custom_size {
             sprite.custom_size = Some(size * (0.4 + 0.6 * k));
@@ -2171,92 +1945,115 @@ fn mob_fade_tick(
     }
 }
 
-/// Per-raider animation (Spec 025 §5, REV5 §18): the idle frame when
-/// standing, one of two walk frames (0.25 s cadence) ONLY while actually
-/// gliding (dist > 0.05 wu — was speed-gated, which churned frames on
-/// standing mobs), a heading flip while moving, and a 0.15 s red tint when
-/// the tracker says this mob just took a hit. HP bars are children without
-/// the marker component, so this query only reaches the body.
 fn animate_mobs(
     time: Res<Time>,
     td_tex: Res<TdTextures>,
     mut tracker: ResMut<TdTracker>,
     fx: Res<TdFx>,
-    mut mobs: Query<(&TdMobAnim, &TdMove, &mut Sprite, &mut Transform), With<TdMobMarker>>,
+    mut mobs: Query<(&mut TdMobAnim, &TdMove, &mut Sprite, &mut Transform), With<TdMobMarker>>,
 ) {
     let dt = time.delta_secs();
     tracker.flash.retain(|_, left| {
         *left -= dt;
         *left > 0.0
     });
-    let walk_flip = (time.elapsed_secs() / 0.25) as usize % 2;
-    for (anim, mv, mut sprite, mut xf) in &mut mobs {
-        let ms = mob_sprite_kind(&td_tex, &anim.kind);
-        // REV5 §18: movement gate on ACTUAL distance to the glide target.
-        let (tdx, tdy) = (mv.target.x - xf.translation.x, mv.target.y - xf.translation.y);
-        let remaining = (tdx * tdx + tdy * tdy).sqrt();
-        let image = if remaining > 0.05 {
-            ms.walk[walk_flip].clone()
+    let aims: HashMap<u64, Vec2> = roamer_telegraphs().into_iter().map(|t| (t.mob_id, t.aim)).collect();
+    let states = roamer_states();
+    let wall = time.elapsed_secs();
+    for (mut anim, mv, mut sprite, mut xf) in &mut mobs {
+        let Some(set) = td_tex.anims.get(&anim.kind) else { continue };
+        let here = Vec2::new(xf.translation.x, xf.translation.y);
+        let to_target = mv.target - here;
+        if to_target.length() > 0.05 {
+            anim.walk_hold = 0.2;
         } else {
-            ms.idle.clone()
-        };
-        // Heading flip (REV5): face the glide direction while moving.
-        if remaining > 0.05 {
-            let flip = tdx < 0.0;
-            if sprite.flip_x != flip {
-                sprite.flip_x = flip;
-            }
+            anim.walk_hold = (anim.walk_hold - dt).max(0.0);
         }
-        if sprite.image.id() != image.id() {
-            sprite.image = image;
-        }
-        // REV3 §13 attack cursor: while the fx timer is hot, the mob flashes
-        // between its idle frame and a bright pose tint, so every hit it
-        // lands on a structure/capital visibly reads as *its* act.
-        // Spec 036 P2 — THE WINDUP: a mob armed `mob_wind` telegraphs with
-        // a clean WHITE pulse (distinct from the warm attack tint); the
-        // boss also swells 1.35× while winding so small sprites read.
+        let moving = anim.walk_hold > 0.0;
         let winding = fx.winding.get(&anim.mob_id).copied();
-        let attacking = fx.posing.contains_key(&anim.mob_id);
-        let flash_on = tracker.flash.contains_key(&anim.mob_id);
+        let flash_on = tracker.flash.get(&anim.mob_id).copied();
+
+        if let Some(aim) = aims.get(&anim.mob_id) {
+            let d = *aim - here;
+            if d.length() > 0.05 {
+                anim.row = super::mob_anim::facing_row(d);
+            }
+        } else if to_target.length() > 0.12 {
+            anim.row = super::mob_anim::facing_row(to_target);
+        }
+        if anim.was_winding && winding.is_none() {
+            anim.strike_left = 0.3;
+            anim.t = 0.0;
+        }
+        anim.was_winding = winding.is_some();
+        anim.t += dt;
+        anim.strike_left = (anim.strike_left - dt).max(0.0);
+
+        let ai = states.get(&anim.mob_id).copied().unwrap_or(0);
+        let staggered = ai == idlecore_core::action_combat::AI_STAGGER;
+        let vulnerable = ai == idlecore_core::action_combat::AI_RECOVER;
+        let (clip, col) = if staggered && flash_on.is_none() {
+            let c = &set.hurt;
+            (c, c.cols.saturating_sub(1))
+        } else if let Some(left) = flash_on {
+            let c = &set.hurt;
+            let k = 1.0 - (left / 0.25).clamp(0.0, 1.0);
+            (c, (k * c.cols as f32) as usize)
+        } else if anim.strike_left > 0.0 {
+            let c = &set.attack;
+            let span = c.cols.saturating_sub(set.strike_col).max(1);
+            let k = 1.0 - anim.strike_left / 0.3;
+            (c, set.strike_col + (k * span as f32) as usize)
+        } else if winding.is_some() {
+            let c = &set.attack;
+            let hold = set.strike_col.max(1);
+            (c, ((anim.t / 0.12) as usize) % hold)
+        } else if moving {
+            let c = &set.walk;
+            let frame = if ai == idlecore_core::action_combat::AI_IDLE { 0.16 } else { 0.1 };
+            (c, ((anim.t / frame) as usize) % c.cols)
+        } else {
+            let c = &set.idle;
+            (c, ((anim.t / 0.16) as usize) % c.cols)
+        };
+        if sprite.image.id() != clip.image.id() {
+            sprite.image = clip.image.clone();
+        }
+        let index = clip.index(col.min(clip.cols - 1), anim.row);
+        match sprite.texture_atlas.as_mut() {
+            Some(a) if a.layout == clip.layout => a.index = index,
+            _ => sprite.texture_atlas = Some(TextureAtlas { layout: clip.layout.clone(), index }),
+        }
+        if sprite.flip_x {
+            sprite.flip_x = false;
+        }
+
         let is_boss = anim.kind == "Big Slime";
-        let color = if flash_on {
-            Color::srgb(1.0, 0.3, 0.25)
+        let color = if flash_on.is_some() {
+            Color::srgb(1.0, 0.45, 0.4)
         } else if let Some(left) = winding {
-            // Spec 037 P5 — the URGENCY RAMP: the pulse period tightens as
-            // the beat closes (900→150 ms), so the last quarter reads as
-            // imminent without a new sprite. `left` is seconds to the beat
-            // (mob_beat_telegraph writes the true ms remainder).
-            // REV12 READABILITY: white↔white was invisible on small
-            // sprites — the blink now goes bright white ↔ deep slate, a
-            // contrast cycle the eye catches in peripheral vision (the
-            // ground ring under the mob carries the positional read).
             let urgency = 1.0 + (1.0 - (left / 0.9).clamp(0.0, 1.0)) * 5.0;
             let period = (0.45 / urgency).clamp(0.03, 0.45);
-            let pulse = (time.elapsed_secs() / period) as usize % 2 == 0;
-            if pulse {
-                Color::srgb(1.6, 1.6, 1.6)
+            if (time.elapsed_secs() / period) as usize % 2 == 0 {
+                Color::srgb(1.6, 1.5, 1.5)
+            } else if anim.elite {
+                Color::srgb(1.25, 1.05, 0.45)
             } else {
-                Color::srgb(0.38, 0.38, 0.46)
+                Color::WHITE
             }
-        } else if attacking {
-            // 0.12 s white pulse while attacking (the sheet ships no attack
-            // frames; the bright pulse is the agreed fallback, §13).
-            let pulse = (time.elapsed_secs() / 0.12) as usize % 2 == 0;
-            if pulse {
-                Color::srgb(1.5, 1.35, 0.9)
-            } else {
-                Color::srgb(1.0, 0.78, 0.5)
-            }
+        } else if vulnerable {
+            let k = 0.5 + 0.5 * (wall * 9.0).sin();
+            Color::srgb(0.8 + 0.1 * k, 0.9 + 0.1 * k, 1.25 + 0.25 * k)
+        } else if anim.elite {
+            Color::srgb(1.25, 1.05, 0.45)
         } else {
             Color::WHITE
         };
+        let want_rot = if staggered { (wall * 38.0).sin() * 0.14 } else { 0.0 };
+        xf.rotation = Quat::from_rotation_z(want_rot);
         if sprite.color != color {
             sprite.color = color;
         }
-        // Spec 036 P2 — boss body swell: 1.35× while the wind is live,
-        // back to the row scale when the beat resolves (spawn-pop keeps
-        // its own scale — this pass only clamps back to 1.0 for the swell).
         if is_boss {
             let want = if winding.is_some() { WIND_BOSS_SWELL } else { 1.0 };
             let s = xf.scale.x;
@@ -2266,13 +2063,6 @@ fn animate_mobs(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Combat fx systems (REV3 §13) — consume combat_event rows, animate visuals
-// ---------------------------------------------------------------------------
-
-/// Where a damage number anchors: the victim's LIVE marker transform when
-/// the event names a mob (the marker glides — a hex-center anchor trails
-/// behind), else the event's own hex/position.
 fn mob_anchor_pos(
     mobs_live: &Query<(Entity, &TdMobAnim, &mut TdMove, &mut Transform), With<TdMobMarker>>,
     mob_id: u64,
@@ -2283,9 +2073,6 @@ fn mob_anchor_pos(
         .map(|(_, _, _, t)| (t.translation.x, t.translation.y))
 }
 
-/// Consume fresh `combat_event` rows once each and birth visuals: tracers
-/// fly from the shooter, impacts pop on the target, capitals flash, the
-/// wave's first capital hit toasts "under attack".
 fn process_combat_events(
     snap: &TdSnapshot,
     fx: &mut TdFx,
@@ -2300,15 +2087,9 @@ fn process_combat_events(
         }
         fx.last_event_id = fx.last_event_id.max(row.event_id);
         let Some(plan) = fx_plan(&row.kind) else { continue };
-        // Attack cursor: any mob-sourced event arms the attack pose (§13).
-        // `player_hit` carries the VICTIM mob id — a hit never poses the
-        // one that got struck.
         if row.attacker_mob > 0 && row.kind != "player_hit" {
             fx.posing.insert(row.attacker_mob, 0.55);
         }
-        // Spec 036 P2: a wind arms the longer telegraph window (0.9 s —
-        // the client beats the pose past the wind event until the strike
-        // beat). Big Slime's slam telegraph is bigger + longer (1.8 s).
         if row.kind == "mob_wind" && row.attacker_mob > 0 {
             let boss = snap
                 .mobs
@@ -2320,15 +2101,9 @@ fn process_combat_events(
                 if boss { WIND_POSE_BOSS_SECS } else { WIND_POSE_SECS },
             );
         }
-        // The wind's pose rides the SAME posing map (inserted above for
-        // mob_wind too) — the attack tint and wind tint are the same
-        // white-pulse op; the WIND ring sprite below is the telegraph.
-        // Player swings arm the attacker pose at home too (attacker_mob is
-        // 0 — pose goes on the player fx slot below).
         if row.kind == "player_hit" {
             fx.player_swing = 0.35;
         }
-        // Spec 034: taking a hit shakes + freezes a beat too.
         if row.kind == "player_hurt" {
             shake.shake(0.3);
             fx.hitstop_left = fx.hitstop_left.max(0.05);
@@ -2337,9 +2112,6 @@ fn process_combat_events(
         let (tx, ty) = fx_target_pos(row);
         match plan {
             FxBirth::Bolt(color) => {
-                // From the shooter when known (mob rows); tower shots (attacker
-                // 0) get an impact flash on the target instead — the cause is
-                // still attached to the right hex.
                 let from = (row.attacker_mob != 0)
                     .then(|| snap.mobs.iter().find(|m| m.mob_id == row.attacker_mob))
                     .flatten()
@@ -2360,7 +2132,6 @@ fn process_combat_events(
                         },
                         Transform::from_xyz(from.x, from.y, prop_depth(ty) + 41.0),
                     ));
-                    // Impact lands a beat after the bolt.
                     commands.spawn((
                         TdImpact { t: -0.3, ttl: 0.3, size: 0.9 },
                         Sprite {
@@ -2372,10 +2143,6 @@ fn process_combat_events(
                     ));
                 } else {
                     impact_sprite(commands, color, tx, ty, 0.9);
-                    // REV12: a TOWER shot (attacker 0) carrying damage in
-                    // detail (`tower|<dmg>`) ticks the pale number on the
-                    // raider that ate it. Mob-sourced shots (kind.name only)
-                    // parse to None — they never tick numbers.
                     if let Some(dmg) = strike_damage(&row.detail) {
                         let jitter = dmg_jitter(fx.dmg_salt);
                         fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
@@ -2398,11 +2165,6 @@ fn process_combat_events(
             FxBirth::Impact(color) => {
                 let size = if row.kind == "struct_fell" { 1.6 } else { 1.0 };
                 impact_sprite(commands, color, tx, ty, size);
-                // REV12 SUBTLETY pass: any impact event whose detail carries
-                // a damage number ticks a small pale figure near the victim
-                // — burn-trap fire ticks (`fire|<dmg>`) and mob-melee
-                // nicks land here. Details without a pipe (mob kind names
-                // on wind rows, struct_fell names) parse to None: no number.
                 if let Some(dmg) = strike_damage(&row.detail) {
                     let jitter = dmg_jitter(fx.dmg_salt);
                     fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
@@ -2422,22 +2184,13 @@ fn process_combat_events(
                 }
             }
             FxBirth::PlayerHurt => {
-                // REV: red impact on YOUR hex + the hot-red damage number
-                // pops on YOU (the live transform, not the hex anchor —
-                // you glide too). Shake/hitstop run in the pre-match block.
                 impact_sprite(commands, [1.0, 0.2, 0.15], tx, ty, 1.0);
-                if let Some(dmg) = strike_damage(&row.detail) {
-                    let jitter = dmg_jitter(fx.dmg_salt);
-                    fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
-                    spawn_zelda_number(
-                        commands,
-                        zelda_font(fx),
+                {
+                    let (sx, sy) = crate::floating_origin::local_to_server(Vec2::new(
                         player_xf.translation.x,
                         player_xf.translation.y,
-                        &dmg.to_string(),
-                        Color::srgb(1.0, 0.28, 0.18),
-                        jitter,
-                    );
+                    ));
+                    info!("HURT-CLIENT {} screen_srv=({sx:.2},{sy:.2}) event={}", row.detail, row.event_id);
                 }
             }
             FxBirth::CapitalHit => {                fx.capital_hit.insert(row.capital_id, 0.5);
@@ -2455,17 +2208,7 @@ fn process_combat_events(
                     ));
                 }
             }
-            // Spec 027 + 034: player weapon swing — a gold tracer from YOU to
-            // the victim's hex + offset impact bloom + damage number; a kill
-            // (mob_fell) pops a bigger burst and shakes harder (kills must
-            // read as kills).
             FxBirth::PlayerHit => {
-                // REV (playtest, golden-era discipline): only the BOW fires
-                // a projectile — melee families (Sword/Axe/Sickle/Hoe/Pick-
-                // axe/Shovel/Fists) hit by DIRECT CONTACT: the bloom pops
-                // ON the victim, no tracer streak. The event row carries
-                // "<weapon>|<dmg>" (Spec 034 C8), so the classifier is
-                // event-driven with no client weapon state needed.
                 let to = Vec2::new(tx, ty);
                 let ranged = event_weapon_is_ranged(&row.detail);
                 if ranged {
@@ -2487,8 +2230,6 @@ fn process_combat_events(
                             },
                             Transform::from_xyz(from.x, from.y, prop_depth(ty) + 43.0),
                         ));
-                        // C9: the bloom lands smeared TOWARD the strike,
-                        // not dead-center on the victim.
                         impact_sprite(
                             commands,
                             [1.0, 0.9, 0.5],
@@ -2500,49 +2241,20 @@ fn process_combat_events(
                         impact_sprite(commands, [1.0, 0.9, 0.5], tx, ty, 0.9);
                     }
                 } else {
-                    // Contact hit: the swing READS the hit — bloom on the
-                    // victim's slot, same warm gold, sized to the ring.
                     impact_sprite(commands, [1.0, 0.9, 0.5], tx, ty, 0.9);
                 }
-                // C8 + REV (Zelda numbers): ember pop pinned to the VICTIM'S
-                // live marker (row.attacker_mob carries the mob id) so the
-                // number glides with the mob — a hex anchor trails behind.
-                // REV12 SUBTLETY pass: the mob-side number shrinks to the
-                // 0.72 hairline-shadow tick — readable, never shouty.
                 let (nx, ny) = mob_anchor_pos(mobs_live, row.attacker_mob)
                     .unwrap_or((tx, ty));
-                if let Some(dmg) = strike_damage(&row.detail) {
-                    let jitter = dmg_jitter(fx.dmg_salt);
-                    fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
-                    spawn_float_number(
-                        commands,
-                        zelda_font(fx),
-                        nx,
-                        ny,
-                        &dmg.to_string(),
-                        Color::srgb(1.0, 0.62, 0.34),
-                        jitter,
-                        0.72,
-                        0.6,
-                        0.02,
-                        Color::srgba(0.12, 0.07, 0.04, 0.9),
-                    );
-                }
+                let _ = (nx, ny);
                 fx.hitstop_left = fx.hitstop_left.max(0.07);
                 shake.shake(0.18);
             }
             FxBirth::MobFall => {
                 impact_sprite(commands, [1.0, 0.85, 0.4], tx, ty, 1.7);
-                // A second white ring reads as the "pop".
                 impact_sprite(commands, [1.0, 1.0, 1.0], tx, ty + 0.1, 1.1);
                 fx.hitstop_left = fx.hitstop_left.max(0.09);
                 shake.shake(0.32);
             }
-            // Spec 036 P2 — the windup: a calm white ring on the WINDER'S
-            // hex (the telegraph is on the attacker, not the victim — the
-            // wind row's target hex is the player's, but the ring anchors
-            // the attacking mob via its live marker). Big Slime's ring is
-            // bigger (the 1.35× body swell lives on the mob marker pass).
             FxBirth::MobWind => {
                 let (wx, wy) = mob_anchor_pos(mobs_live, row.attacker_mob).unwrap_or((tx, ty));
                 let boss = snap
@@ -2552,9 +2264,6 @@ fn process_combat_events(
                     .is_some_and(|m| m.kind == "Big Slime");
                 impact_sprite(commands, [0.95, 0.95, 0.95], wx, wy, if boss { 1.6 } else { 1.0 });
             }
-            // Spec 036 P2 — the dodged strike: a gray "DODGED!" float at
-            // the missed strike (the event is row.target = the dodger's
-            // hex, which is YOUR hex — anchor the player transform).
             FxBirth::PlayerDodge => {
                 spawn_zelda_number(
                     commands,
@@ -2570,7 +2279,6 @@ fn process_combat_events(
     }
 }
 
-/// Spawn one standard impact bloom at a world position.
 fn impact_sprite(commands: &mut Commands, color: [f32; 3], x: f32, y: f32, size: f32) {
     commands.spawn((
         TdImpact { t: 0.0, ttl: 0.38, size },
@@ -2583,53 +2291,38 @@ fn impact_sprite(commands: &mut Commands, color: [f32; 3], x: f32, y: f32, size:
     ));
 }
 
-/// Spec 034 C8 — parse the S3 strike payload `"<weapon>|<dmg>"`. Any other
-/// detail (kind names on mob_sourced events) parses to None.
 fn strike_damage(detail: &str) -> Option<u32> {
-    detail.rsplit_once('|')?.1.trim().parse::<u32>().ok()
+    strip_actor(detail).rsplit_once('|')?.1.trim().parse::<u32>().ok()
 }
 
-/// REV (playtest) — which `player_hit` rows read as PROJECTILE fire:
-/// only the bow family (WeaponAnim::Bow, the ammo-consuming tier). Every
-/// row detail is "<weapon>|<dmg>" (Spec 034 C8), e.g. "Iron Bow|10";
-/// melee tiers ("Gold Sword|16", "Fists|4") read as direct contact:
-/// bloom pops on the victim, no tracer streak. Unknown/garbage details
-/// fall back to CONTACT (a broken bow name must not invent a projectile).
+pub(crate) fn event_actor(detail: &str) -> Option<&str> {
+    detail.rsplit_once("|@").map(|(_, a)| a)
+}
+
+fn strip_actor(detail: &str) -> &str {
+    detail.rsplit_once("|@").map(|(d, _)| d).unwrap_or(detail)
+}
+
 fn event_weapon_is_ranged(detail: &str) -> bool {
     let Some(name) = detail.split_once('|').map(|(w, _)| w.trim()) else {
         return false;
     };
-    // The bow family is the ONLY ammo-consuming tier; its kind name is
-    // every "<material> Bow" row (WEA_KINDS carries exactly one "Bow").
     name.rsplit(' ').next().is_some_and(|last| last.eq_ignore_ascii_case("Bow"))
 }
 
-/// REV (Zelda numbers) — a hurt-number pop rebuilt from scratch after two
-/// rejected drafts (20 wu billboard, 7 wu seed). The units trap: Text2d
-/// `font_size` is WORLD units, and a raider sprite is 1.8 wu — glyphs must
-/// live in the 0.6–1.0 band. Motion mirrors Breath of the Wild: spawn
-/// zero-scale, an overshoot pop to 1.18, an ease-out rise, alpha solid in
-/// the first 65% so fast strikes stack before they fade.
 #[derive(Component)]
-struct TdFloatText {
+pub(crate) struct TdFloatText {
     t: f32,
-    /// Spawn anchor (head of the victim, jitter already applied).
     base: Vec2,
-    /// Total rise budget in wu.
     rise: f32,
 }
 
-/// REV (Zelda numbers): per-hit lateral scatter in ±0.35 world units —
-/// rapid strikes land as a jittered column.
 fn dmg_jitter(salt: u32) -> f32 {
-    // golden-ratio mix, deterministic.
     let h = salt.wrapping_mul(0x9E37_79B9).wrapping_mul(0x9E37_79B9);
     let tap = (h >> 16) % 9;
     (tap as f32 - 4.0) * 0.088
 }
 
-/// REV (Zelda numbers): a bold caption with a warm ember fill and a dark
-/// outline, spawned zero-scale (the pop-in lives in `combat_fx_tick`).
 fn spawn_zelda_number(
     commands: &mut Commands,
     font: Option<&Handle<Font>>,
@@ -2654,11 +2347,6 @@ fn spawn_zelda_number(
     );
 }
 
-/// REV12 (playtest) — the general damage-indicator spawner: every enemy
-/// (and player) damage event threads through one call, with size/rise/
-/// shadow tuned per channel. The SUBTLE mob ticks use the small variant:
-/// 0.72 font, 0.6 rise, hairline shadow — they whisper, the player's own
-/// numbers shout.
 #[allow(clippy::too_many_arguments)]
 fn spawn_float_number(
     commands: &mut Commands,
@@ -2692,21 +2380,16 @@ fn spawn_float_number(
     ));
 }
 
-/// Lazily loads the bold game font once so the pop numbers can thread it
-/// through `TdFx`.
 fn load_dmg_font(mut fx: ResMut<TdFx>, asset: Res<AssetServer>) {
     if fx.font_dmg.is_none() {
         fx.font_dmg = Some(asset.load("fonts/FiraSans-Bold.ttf"));
     }
 }
 
-/// Font accessor: the fx birth path reads the handle through `TdFx`.
 fn zelda_font(fx: &TdFx) -> Option<&Handle<Font>> {
     fx.font_dmg.as_ref()
 }
 
-/// World position where one event's fx lands: the target hex center, or the
-/// exact slot cell when the event names one.
 fn fx_target_pos(row: &FxEventRow) -> (f32, f32) {
     if row.slot_x >= 0 && row.slot_y >= 0 {
         let (x, y) = idlecore_core::slots::slot_center(row.slot_x, row.slot_y);
@@ -2716,9 +2399,6 @@ fn fx_target_pos(row: &FxEventRow) -> (f32, f32) {
     hex_center(c.x, c.y)
 }
 
-/// Per-frame fx animation: bolt flight, impact bloom + fade, capital hit
-/// flash, mob attack-pose timers, world toast float, damage numbers
-/// (Spec 034 C8) + the hitstop dip driver (C5).
 #[allow(clippy::type_complexity)]
 fn combat_fx_tick(
     time: Res<Time>,
@@ -2734,8 +2414,6 @@ fn combat_fx_tick(
     >,
     mut capitals: Query<(Entity, &TdCapitalMarker, &mut Sprite), (Without<TdMobMarker>, Without<TdImpact>)>,
 ) {
-    // Spec 034 C5 hitstop: while the dip is live the whole virtual loop runs
-    // at 0.3×; movement dt stays clamped so nothing teleports out of it.
     if fx.hitstop_left > 0.0 {
         fx.hitstop_left -= ftime.delta_secs();
         ftime.set_relative_speed(0.3);
@@ -2747,21 +2425,16 @@ fn combat_fx_tick(
         *left -= dt;
         *left > 0.0
     });
-    // Spec 036 P2 windup telegraph decay (mob_wind arms; see wind swell in
-    // `animate_mobs`).
     fx.winding.retain(|_, left| {
         *left -= dt;
         *left > 0.0
     });
-    // Hurt blink decay: the skins system reads the timer each frame.
     fx.hurt_flash = (fx.hurt_flash - dt).max(0.0);
     fx.capital_hit.retain(|_, left| {
         *left -= dt;
         *left > 0.0
     });
 
-    // Tracers: fly from → to with a slight arc, then die (the impact sprite
-    // they left behind carries the landing).
     for (entity, mut bolt, mut transform) in bolts.iter_mut() {
         bolt.t += dt;
         if bolt.t >= bolt.ttl {
@@ -2774,7 +2447,6 @@ fn combat_fx_tick(
         transform.translation.y = pos.y + 0.25 * (k * std::f32::consts::PI).sin();
     }
 
-    // Impacts: bloom out, fade, die.
     for (entity, mut impact, mut sprite) in impacts.iter_mut() {
         impact.t += dt;
         if impact.t < 0.0 {
@@ -2792,7 +2464,6 @@ fn combat_fx_tick(
         let _ = base;
     }
 
-    // World toasts: fade over ~2 s (the text static-up is enough).
     for (entity, mut toast, mut text_color) in toasts.iter_mut() {
         toast.t += dt;
         if toast.t >= 2.0 {
@@ -2802,8 +2473,6 @@ fn combat_fx_tick(
         text_color.0.set_alpha((1.0 - toast.t / 2.0).max(0.0));
     }
 
-    // REV (Zelda numbers): zero-scale spawn → overshoot pop → ease-out rise
-    // → fade only in the tail, so rapid strikes stack as a solid column.
     for (entity, mut float, mut transform, mut text_color) in floats.iter_mut() {
         float.t += dt;
         const T_POP: f32 = 0.14;
@@ -2813,11 +2482,9 @@ fn combat_fx_tick(
             continue;
         }
         let k = (float.t / T_LIFE).clamp(0.0, 1.0);
-        // Ease-out quad rise off the base anchor.
         let eased = 1.0 - (1.0 - k) * (1.0 - k);
         transform.translation.x = float.base.x;
         transform.translation.y = float.base.y + float.rise * eased;
-        // Overshoot scale-in: 0 → ~1.18 → 1.0 inside T_POP.
         let scale = if float.t < T_POP {
             let p = float.t / T_POP;
             p * (1.0 + 0.18 * (p * std::f32::consts::PI).sin())
@@ -2825,12 +2492,10 @@ fn combat_fx_tick(
             1.0
         };
         transform.scale = Vec3::splat(scale);
-        // Fade only in the final 35% of the life.
         let fade_k = ((k - 0.65) / 0.35).clamp(0.0, 1.0);
         text_color.0.set_alpha(1.0 - fade_k);
     }
 
-    // Capital hit: red flicker while the timer runs, idle gold otherwise.
     for (_entity, marker, mut sprite) in capitals.iter_mut() {
         let flash = fx.capital_hit.get(&marker.1).copied().unwrap_or(0.0);
         let color = if flash > 0.0 && (flash * 18.0) as usize % 2 == 0 {
@@ -2846,7 +2511,6 @@ fn combat_fx_tick(
     }
 }
 
-/// While a wave targets me, breathe the ownership overlays for emphasis.
 fn td_pulse(
     time: Res<Time>,
     tdview: Res<TdView>,
@@ -2857,34 +2521,20 @@ fn td_pulse(
     }
     let alpha = 0.10 + 0.10 * (time.elapsed_secs() * 2.5).sin().abs();
     for mut sprite in &mut overlays {
-        // Only pulse tinted overlay sprites (the base alpha is 0.10-0.12).
         if sprite.color.alpha() > 0.05 {
             sprite.color.set_alpha(alpha);
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Placement hints (Spec 023 rev3): floor glows showing WHERE building works
-// ---------------------------------------------------------------------------
-
-/// Per-hex highlight spawned by `td_place_hints` while a buildable/claimable
-/// action is armed.
 #[derive(Component)]
 pub struct TdHint;
 
-/// The armed tower being placed with E (Spec 023 §3.4). Cycled with B,
-/// cleared with ESC; nothing needs to be *held* — raw materials
-/// (Wood/Stone/Metal Part/Bone) are consumed directly on placement.
 #[derive(Resource, Default)]
 pub struct TdBuildMode {
-    /// `Some(kind name)` while a build is armed.
     pub kind: Option<&'static str>,
 }
 
-/// The const proxy kinds the build menu lists, with cost lines. Spec 024
-/// adds the storage chest as a fourth buildable; REV4 expands to 12 named
-/// kinds grouped walls / towers / traps (utility + flavor pending).
 pub const BUILDABLES: [&str; 12] = [
     cfg::ITEM_BONE_BARRICADE,
     cfg::ITEM_WOOD_WALL,
@@ -2900,8 +2550,6 @@ pub const BUILDABLES: [&str; 12] = [
     cfg::ITEM_STORAGE_CHEST,
 ];
 
-/// Build-menu sections (REV4 "separated by category"): label + kinds in
-/// list order. The chest rides with Structures — no dedicated group yet.
 pub const BUILD_GROUPS: [(&str, &[&str]); 3] = [
     (
         "WALLS",
@@ -2927,39 +2575,27 @@ pub const BUILD_GROUPS: [(&str, &[&str]); 3] = [
             cfg::ITEM_SPIKE_TRAP,
             cfg::ITEM_WEB_TRAP,
             cfg::ITEM_FIRE_TRAP,
-            // Utility for now: the vault lives at the end of the list.
             cfg::ITEM_STORAGE_CHEST,
         ],
     ),
 ];
 
-/// Spec 029: the build menu is the Build tab of the shared command panel
-/// (`ui::panel::CommandPanel` owns open/tab); no local open flag.
-
-/// Spec 026: selected structure + the double-click confirm gate for its
-/// Remove button. Terrain clicks, ESC and armed build mode/menu deselect.
 #[derive(Resource, Default)]
 pub struct TdSelect {
     pub sid: Option<u64>,
     pub confirm_remove: bool,
 }
 
-/// Mirror of the snapshot's defense-structure rows for selection, hover and
-/// the panel (refreshed whenever any TD table changes).
 #[derive(Resource, Default)]
 pub struct TdStructRows {
     pub rows: Vec<StructRow>,
 }
 
-/// Floor hint color per armed action. Tone-picked so the tint pops against
-/// the pale-green grass tiles (teal = build, gold = capital, azure = claim).
 fn hint_color(held: &str, claim_ready: bool) -> Option<Color> {
     match held {
         cfg::ITEM_ARROW_TOWER | cfg::ITEM_BALLISTA | cfg::ITEM_BONE_BARRICADE => {
-            // Teal: "build here" (owned land).
             Some(Color::srgba(0.25, 0.95, 0.65, 0.9))
         }
-        // REV4 expansion: every buildable rows under the same teal build hint.
         cfg::ITEM_STORAGE_CHEST
         | cfg::ITEM_WOOD_WALL
         | cfg::ITEM_IRON_WALL
@@ -2972,26 +2608,21 @@ fn hint_color(held: &str, claim_ready: bool) -> Option<Color> {
             Some(Color::srgba(0.25, 0.95, 0.65, 0.9))
         }
         "" if claim_ready => {
-            // Azure: "claim this hex" (adjacent-to-owned, unowned, 5W+3S ready).
             Some(Color::srgba(0.35, 0.72, 1.0, 0.85))
         }
         _ => None,
     }
 }
 
-/// Procedural buildable-area texture (Spec 023 rev7): a pointy-top hexagon
-/// sprite whose soft tinted fill (α≈0.3) carries a bright rim (α≈0.95), so
-/// each hex reads as a *shaped cell* instead of the old pinhead squares.
 #[derive(Resource, Default)]
 struct TdHexTex {
     ready: bool,
     hex: Handle<Image>,
 }
 
-/// White texels — the world-space `Sprite` tint supplies the color.
 fn make_td_hex_image() -> Image {
     let w = 128u32;
-    let h = 148u32; // 2/√3 · 128 → pointy-top aspect matches the world hexes
+    let h = 148u32;
     let cx = w as f32 / 2.0;
     let cy = h as f32 / 2.0;
     let rpx = h as f32 / 2.0;
@@ -3008,7 +2639,6 @@ fn make_td_hex_image() -> Image {
             if !point_in_hex(tx, ty, &outer) {
                 continue;
             }
-            // Rim: hex-shaped shell between the outer and inner polygons.
             let idx = ((y * w + x) * 4) as usize;
             let a = if point_in_hex(tx, ty, &inner) { 78 } else { 242 };
             pixels[idx] = 255;
@@ -3026,7 +2656,6 @@ fn make_td_hex_image() -> Image {
     )
 }
 
-/// Even-odd ray-cast, same geometry as the minimap hex tiles.
 fn point_in_hex(tx: f32, ty: f32, corners: &[(f32, f32); 6]) -> bool {
     let mut inside = false;
     let mut j = 5;
@@ -3050,12 +2679,6 @@ fn init_td_hex_tex(mut td: ResMut<TdHexTex>, mut images: ResMut<Assets<Image>>) 
     info!("TD hex hint texture ready");
 }
 
-/// Show WHERE each tower-defense action will work (0.25 s rebuild):
-/// - Build mode armed (B) → owned hexes glow green; the armed kind builds
-///   on E regardless of what is held.
-/// - holding a structure item → owned hexes glow green ("build here").
-/// - empty hand (no build mode) + 5 Wood + 3 Stone → the claimable ring
-///   glows blue.
 fn td_place_hints(
     mut commands: Commands,
     time: Res<Time>,
@@ -3101,7 +2724,6 @@ fn td_place_hints(
         && inventory.counts.get(cfg::ITEM_STONE).copied().unwrap_or(0)
             >= cfg::CLAIM_STONE_COST;
 
-    // Build mode wins the hint layer; else held-item semantics.
     let color = if building.is_some() {
         Some(Color::srgba(0.3, 1.0, 0.55, 0.30))
     } else {
@@ -3119,7 +2741,6 @@ fn td_place_hints(
 
     let spawn_hint = |commands: &mut Commands, q: i32, r: i32| {
         let (cx, cy) = hex_center(q, r);
-        // Square tile overlay: TILE_SIZE per side.
         commands.spawn((
             TdHint,
             Sprite {
@@ -3132,7 +2753,6 @@ fn td_place_hints(
     };
 
     match held.as_str() {
-        // Build mode: structures on any owned hex.
         _ if building.is_some() => {
             for (&hex_id, owner) in &td.owners {
                 if !mine(owner) {
@@ -3146,7 +2766,6 @@ fn td_place_hints(
                 spawn_hint(&mut commands, c.x, c.y);
             }
         }
-        // Capital placement: legal = land + unowned + ≥8 from every capital.
         cfg::ITEM_CAPITAL_CORE => {
             for dq in -9..=9 {
                 for dr in -9..=9 {
@@ -3172,7 +2791,6 @@ fn td_place_hints(
                 }
             }
         }
-        // Structures: anywhere on my own territory.
         cfg::ITEM_ARROW_TOWER | cfg::ITEM_BALLISTA | cfg::ITEM_BONE_BARRICADE => {
             for (&hex_id, owner) in &td.owners {
                 if !mine(owner) {
@@ -3186,7 +2804,6 @@ fn td_place_hints(
                 spawn_hint(&mut commands, c.x, c.y);
             }
         }
-        // Claim: the ring around my owned hexes (unowned land only).
         "" if claim_ready => {
             let owned: Vec<TileCoord> = td
                 .owners
@@ -3212,9 +2829,6 @@ fn td_place_hints(
     }
 }
 
-/// Build-mode keys (Spec 023 §3.4, rev7): **B** opens/closes the buildings/// menu (no more blind cycling); **ESC** closes it and disarms. Armed mode
-/// turns the owned hexes teal and every **E** books a build there
-/// (materials consumed server-side — no tower item is needed).
 fn td_build_keys(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut mode: ResMut<TdBuildMode>,
@@ -3222,10 +2836,6 @@ fn td_build_keys(
     mut net: ResMut<Net>,
     mut was_build_open: Local<bool>,
 ) {
-    // Spec 029: B moved to `ui::panel` (it toggles the Build tab of the
-    // shared shell). This system keeps only the world-side semantics:
-    // ESC disarms an armed build kind, and Build-tab show/hide pokes the
-    // territory overlay re-render (same trigger the old menu toggle used).
     if keyboard.just_pressed(KeyCode::Escape) {
         if mode.kind.take().is_some() {
             net.push(NetEvent::ServerMessage("build mode off".to_string()));
@@ -3234,20 +2844,14 @@ fn td_build_keys(
     let build_open = panel.is_open(Tab::Build);
     if build_open != *was_build_open {
         *was_build_open = build_open;
-        // NOTE (Spec 029): closing the tab never disarms an armed kind —
-        // the row-click flow closes the shell right after arming, and B
-        // simply re-reveals the lit hexes. ESC is the disarm key (023 rule,
-        // handled above); switching away from the Build tab keeps it armed.
         net.mark_td_dirty();
     }
 }
 
-/// Pure pick of the XP-transfer target: the nearest OWN structure within 1
-/// hex of the player (Spec 024 "transfer XP into your buildings").
 fn choose_upgrade_target(
     owner: &str,
     player_hex: TileCoord,
-    rows: &[(u64, String, i32, i32)], // (structure_id, owner, q, r)
+    rows: &[(u64, String, i32, i32)],
 ) -> Option<u64> {
     rows.iter()
         .filter(|(_, o, _, _)| o == owner)
@@ -3257,9 +2861,6 @@ fn choose_upgrade_target(
         .map(|(_, id)| id)
 }
 
-/// **U** — invest spare player XP into the structure standing next to you
-/// (Spec 024 §2.2). The server answers through the HUD log with the fresh
-/// level/bucket state.
 fn td_upgrade_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut net: ResMut<Net>,
@@ -3305,7 +2906,6 @@ fn td_upgrade_keys(
     });
 }
 
-/// Click a building row → arm that kind, close the panel, report costs.
 fn td_build_row_clicks(
     rows: Query<(&Interaction, &TdBuildRow), Changed<Interaction>>,
     mut mode: ResMut<TdBuildMode>,
@@ -3324,15 +2924,11 @@ fn td_build_row_clicks(
         net.push(NetEvent::ServerMessage(format!(
             "BUILD MODE: {kind} ({cost}) — E on a lit hex; ESC cancels"
         )));
-        // Old flow closed the menu so the lit hexes are visible; the shell
-        // is told to close the same way.
         panel.close();
         net.mark_td_dirty();
     }
 }
 
-/// Highlight the armed row and dim rows you can't afford; armed/inventory
-/// changes rect immediately, costs otherwise refresh on a lazy 0.25 s.
 fn td_build_row_tint(
     mode: Res<TdBuildMode>,
     inventory: Res<crate::inventory::Inventory>,
@@ -3396,8 +2992,6 @@ fn td_build_row_tint(
     }
 }
 
-/// Fill the row icons once the atlas crops are ready; each icon keeps its
-/// art's aspect inside the 26×26 slot (UI stretches otherwise).
 fn td_build_icons(td: Res<TdTextures>, mut rows: Query<(&TdBuildRow, &mut ImageNode, &mut Node)>) {
     if !td.ready {
         return;
@@ -3408,10 +3002,7 @@ fn td_build_icons(td: Res<TdTextures>, mut rows: Query<(&TdBuildRow, &mut ImageN
             cfg::ITEM_BONE_BARRICADE => &td.icon_barricade,
             cfg::ITEM_ARROW_TOWER => &td.icon_arrow,
             cfg::ITEM_BALLISTA => &td.icon_ballista,
-            // No dedicated chest crop in the atlas yet — reuse the Metal
-            // Part icon tinted crate-brown (Spec 024 §2.3 placeholder).
             cfg::ITEM_STORAGE_CHEST => &td.icon_part,
-            // REV4 expansion.
             cfg::ITEM_WOOD_WALL => &td.icon_wood_wall,
             cfg::ITEM_IRON_WALL => &td.icon_iron_wall,
             cfg::ITEM_LANTERN_TOWER => &td.icon_lantern,
@@ -3424,8 +3015,6 @@ fn td_build_icons(td: Res<TdTextures>, mut rows: Query<(&TdBuildRow, &mut ImageN
         };
         if icon.image != *handle {
             icon.image = handle.clone();
-            // Fit the slot box around the art's aspect (32×18 barricade is
-            // wide, 24×32 tower is tall, the rest square).
             let (w, h) = match kind {
                 cfg::ITEM_BONE_BARRICADE => (26.0, 26.0 * 18.0 / 32.0),
                 cfg::ITEM_ARROW_TOWER => (26.0 * 24.0 / 32.0, 26.0),
@@ -3445,14 +3034,9 @@ fn td_build_icons(td: Res<TdTextures>, mut rows: Query<(&TdBuildRow, &mut ImageN
     }
 }
 
-// ---------------------------------------------------------------------------
-// Spec 027 — player combat HUD (wellness chip + death veil) and combat input
-// ---------------------------------------------------------------------------
-
 #[derive(Component)]
 pub struct TdWellnessRoot;
 
-/// HP bar fill (Spec 027 §9: wellness chip style).
 #[derive(Component)]
 pub struct TdHpFill;
 
@@ -3465,26 +3049,17 @@ pub struct TdWeaponTxt;
 #[derive(Component)]
 pub struct TdDashTxt;
 
-/// Full-screen death veil + respawn countdown (Spec 027 §9).
 #[derive(Component)]
 pub struct TdVeilRoot;
 
 #[derive(Component)]
 pub struct TdVeilTxt;
 
-/// Pure dash-cooldown chip text (unit-tested): ready / draining.
-
-/// Pure hp bar fill for attacks (unit-tested): full → green, mid → amber,
-/// low → red — the mirror of the capital chip's server-side HP math.
 fn combat_hp_ratio(hp: u32, max: u32) -> f32 {
     clamp_ratio(hp as f32, max as f32)
 }
 
-/// Pure owned-tier cycle (Spec 027 §4, unit-tested): the next tier above
-/// `current` inside the bitmask (bit i = tier i owned), wrapping to the
-/// lowest owned; fists (tier 0) are implicit.
 fn next_owned_tier(current: u8, owned_mask: u16) -> u8 {
-    // Top tier now includes the bow (§14 addendum: tier 5).
     let owned = owned_mask | 0b1;
     if (current + 1..=5).find(|&t| owned & (1 << t) != 0).is_none() {
         (0..current).find(|&t| owned & (1 << t) != 0).unwrap_or(current)
@@ -3496,22 +3071,19 @@ fn next_owned_tier(current: u8, owned_mask: u16) -> u8 {
 fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: bevy::text::FontSource = asset_server.load("fonts/FiraSans-Bold.ttf").into();
 
-    // Wellness chip — bottom-right: weapon label, hp bar, dash row. Shown
-    // only once a combat column carries a real stamp (`update_combat_hud`).
     commands
         .spawn((
             Name::new("td_wellness"),
             TdWellnessRoot,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(96.0),
-                right: Val::Px(20.0),
+                bottom: Val::Px(16.0),
+                right: Val::Px(16.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexEnd,
-                row_gap: Val::Px(5.0),
-                padding: UiRect::all(Val::Px(10.0)),
-                border_radius: BorderRadius::all(Val::Px(10.0)),
-                display: Display::None,
+                row_gap: Val::Px(4.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.05, 0.05, 0.09, 0.85)),
@@ -3524,13 +3096,11 @@ fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
                 TextFont { font: font.clone(), font_size: 12.0.into(), ..default() },
                 TextColor(Color::srgb(1.0, 0.9, 0.5)),
             ));
-            // HP bar: dark trough + ratio fill (green→amber→red), like the
-            // capital's.
             parent
                 .spawn((
                     Node {
-                        width: Val::Px(190.0),
-                        height: Val::Px(11.0),
+                        width: Val::Px(260.0),
+                        height: Val::Px(16.0),
                         border_radius: BorderRadius::all(Val::Px(3.0)),
                         ..default()
                     },
@@ -3540,7 +3110,7 @@ fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
                     TdHpFill,
                     Node {
                         width: Val::Percent(100.0),
-                        height: Val::Px(11.0),
+                        height: Val::Px(16.0),
                         border_radius: BorderRadius::all(Val::Px(3.0)),
                         ..default()
                     },
@@ -3549,7 +3119,7 @@ fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
             parent.spawn((
                 TdHpTxt,
                 Text::default(),
-                TextFont { font: font.clone(), font_size: 12.0.into(), ..default() },
+                TextFont { font: font.clone(), font_size: 15.0.into(), ..default() },
                 TextColor(Color::WHITE),
             ));
             parent.spawn((
@@ -3560,7 +3130,6 @@ fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
             ));
         });
 
-    // Death veil — full-screen dim, hidden while alive (§9).
     commands
         .spawn((
             Name::new("td_death_veil"),
@@ -3590,8 +3159,6 @@ fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
         });
 }
 
-/// Wellness chip + death veil content. One ParamSet (6 sibling writers):
-/// 0 hp fill, 1 veil root, 2 hp text, 3 weapon, 4 dash, 5 veil text.
 fn update_combat_hud(
     time: Res<Time>,
     inv: Res<crate::inventory::Inventory>,
@@ -3608,16 +3175,13 @@ fn update_combat_hud(
     )>,
 ) {
     *throttle += time.delta_secs();
-    if *throttle < 0.4 {
+    if *throttle < 0.1 {
         return;
     }
     *throttle = 0.0;
     let Ok(p) = player.single() else { return };
     let now = unix_now_secs();
 
-    // REV (hp bar): show as soon as we are CONNECTED — the old gate needed
-    // a dash/aggro stamp first, so a fresh player never saw the bar until
-    // they fought. Unseeded hp renders full (server `hp_of` mirror).
     let known = net
         .as_ref()
         .map(|n| n.address.is_some())
@@ -3635,7 +3199,6 @@ fn update_combat_hud(
         return;
     }
 
-    // Death: veil up + countdown (§6).
     if p.death_until_utc > now {
         if let Ok(mut node) = ps.p1().single_mut() {
             node.display = Display::Flex;
@@ -3649,9 +3212,7 @@ fn update_combat_hud(
         node.display = Display::None;
     }
 
-    // HP = 0 without a death stamp is the server's unseeded encoding —
-    // render full (mirrors `hp_of` on the server).
-    let max = idlecore_core::player_combat::player_max_hp(p.level);
+    let max = idlecore_core::player_combat::player_max_hp(p.level) + p.gear_hp;
     let hp = if p.hp == 0 { max } else { p.hp };
     let ratio = combat_hp_ratio(hp, max);
     if let Ok((mut node, mut bg)) = ps.p0().single_mut() {
@@ -3660,15 +3221,12 @@ fn update_combat_hud(
     }
     let in_combat = p.hostile_until_utc > now;
     if let Ok(mut text) = ps.p2().single_mut() {
-        // The lone `+` is the out-of-combat regen shimmer (§6).
         **text = format!(
-            "{hp} / {max} hp{}",
-            if in_combat { " (fighting!)" } else { " +" }
+            "Vida {hp} / {max}{}",
+            if in_combat { "  (em combate)" } else { "  +" }
         );
     }
     if let Ok(mut text) = ps.p3().single_mut() {
-        // §14: the bow reads its Arrow stack on the chip — firing dry is
-        // impossible in UI terms once the count is visible.
         let arrows = match p.weapon_def().ammo {
             Some(ammo) => inv.counts.get(ammo).copied().unwrap_or(0).to_string(),
             None => String::new(),
@@ -3681,26 +3239,15 @@ fn update_combat_hud(
         **text = format!("Wpn: {}{}", p.weapon_def().name, ammo_note);
     }
     if let Ok(mut text) = ps.p4().single_mut() {
-        // Spec 036 P3: the dodge chip is back — the cooldown drains it
-        // ("Dodge [Space]" when ready, countdown while provisioning).
-        // Spec 037: the FINE cd (900 ms) reads in ms; legacy 1 s gate reads
-        // in seconds. Either being hot keeps the chip honest.
-        let fine_left = p.attack_cd_until_ms.saturating_sub(unix_ms());
-        let cd_left = p.dash_cd_until_utc.saturating_sub(now);
+        let fine_left = p.dodge_cd_until_ms.saturating_sub(unix_ms());
         **text = if fine_left > 0 {
-            format!("Dodge [Space] · {}ms", fine_left)
-        } else if cd_left > 0 {
-            format!("Dodge [Space] · {}s", cd_left)
+            format!("Esquiva [Espaço] · {}ms", fine_left)
         } else {
-            "Dodge [Space]".to_string()
+            "Esquiva [Espaço]".to_string()
         };
     }
 }
 
-/// Spec 027 §5.1 + Spec 034 C1: `KeyF` strikes the facing arc; clicking (or
-/// HOLDING) LMB strikes toward the cursor — Terraria auto-swing on hold, HLD
-/// step-in lunge (skins.rs). Space dashes — fired in `player_movement` where
-/// the ×3 local burst already lives.
 #[allow(clippy::type_complexity)]
 fn td_combat_input(
     mut keys: Res<ButtonInput<KeyCode>>,
@@ -3708,8 +3255,7 @@ fn td_combat_input(
     windows: Query<&Window>,
     cameras: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
     widgets: Query<&Interaction>,
-    // Mode + panel merged into one param: the 16-SystemParam cap.
-    mut mode_panel: ParamSet<(Res<TdBuildMode>, Res<CommandPanel>)>,
+    mut mode_panel: ParamSet<(Res<TdBuildMode>, Res<CommandPanel>, Res<crate::plugins::camera::CameraZoom>)>,
     mobs: Query<(&TdMobAnim, &Transform), With<TdMobMarker>>,
     mut net: ResMut<Net>,
     player_xf: Res<PlayerTransform>,
@@ -3729,21 +3275,16 @@ fn td_combat_input(
     let Ok(mut player) = p.single_mut() else { return };
     let now = unix_now_secs();
     if player.death_until_utc > now {
-        return; // dead: reducers reject anyway — save the trip
+        return;
     }
 
-    // ---- Buffered strike (combat polish): a press during a live swing or
-    // cooldown queues ONE swing; it fires the instant the clip ends and the
-    // cooldown clears, so spamming reads as continuous combat instead of
-    // dead clicks. Expires quickly — never autostrikes forever.
+    let ground_zoom = mode_panel.p2().scale >= crate::world_map::SHOW_BELOW_ZOOM;
+    let now_ms = unix_ms();
+    let swing_busy = now_ms < player.attack_cd_until_ms;
     if let Some((angle, queued_at)) = skins.buffered_attack {
-        if (now as f64) - queued_at > 0.9 {
+        if (now_ms as f64 / 1000.0) - queued_at > 0.5 {
             skins.buffered_attack = None;
-        } else if !armed_build
-            && !panel_open
-            && skins.attack.is_none()
-            && player.attack_cd_until_utc <= now
-        {
+        } else if !armed_build && !panel_open && !swing_busy {
             skins.buffered_attack = None;
             fire_player_strike(
                 &mut skins,
@@ -3755,11 +3296,17 @@ fn td_combat_input(
         }
     }
 
-    // ---- KeyF: strike the facing arc ----
+    let special_pressed = keys.just_pressed(KeyCode::KeyQ)
+        || (ground_zoom && mouse.just_pressed(MouseButton::Right));
+    if special_pressed && !armed_build && !panel_open && player.special_cd_until_ms <= now_ms {
+        let angle = cursor_angle(&windows, &cameras, &player_xf).unwrap_or(orientation.facing_angle);
+        fire_player_special(&mut skins, &mut orientation, &mut net, &mut player, angle);
+    }
+
     if keys.just_pressed(KeyCode::KeyF) && !armed_build {
         let angle = orientation.facing_angle;
-        if skins.attack.is_some() || player.attack_cd_until_utc > now {
-            skins.buffered_attack = Some((angle, now as f64));
+        if swing_busy {
+            skins.buffered_attack = Some((angle, now_ms as f64 / 1000.0));
         } else {
             fire_player_strike(
                 &mut skins,
@@ -3771,10 +3318,8 @@ fn td_combat_input(
         }
     }
 
-    // ---- KeyC: cycle the OWNED tier upward; KeyV: attempt to buy/equip
-    // the next tier up (first equip consumes its materials — server checks).
     if keys.just_pressed(KeyCode::KeyC) {
-        let owned = player.weapons_owned | 0b1; // fists always owned (tier 0)
+        let owned = player.weapons_owned | 0b1;
         let next = next_owned_tier(player.weapon, owned);
         let tx = net.sender();
         send_reducer(&mut net, |r| {
@@ -3782,7 +3327,6 @@ fn td_combat_input(
         });
     }
     if keys.just_pressed(KeyCode::KeyV) && player.weapon < 5 {
-        // Buying the next rung: Fists → Club → Spear → Sword → Blade → Bow.
         let next = player.weapon + 1;
         let tx = net.sender();
         send_reducer(&mut net, |r| {
@@ -3790,24 +3334,15 @@ fn td_combat_input(
         });
     }
 
-    // ---- Click: strike toward the cursor (mob under cursor → strike at
-    // it; structure → the 026 selection). Spec 034 rev: hold-to-swing was
-    // PLAY-TEST REJECTED — a held button read as endless sliding + machine
-    // swings; only a real click strikes.
     if armed_build || !mouse.just_pressed(MouseButton::Left) {
         return;
     }
     if panel_open {
-        // The shared command panel is up — clicks belong to its widgets
-        // (the panel background carries no Interaction, so guard here too).
         return;
     }
-    // UI guard: a hovered/pressed widget keeps the click out of the world.
     if widgets.iter().any(|i| matches!(i, Interaction::Hovered | Interaction::Pressed)) {
         return;
     }
-    // Clicks on the minimap live on the minimap (select/teleport) — never
-    // strike through it.
     if crate::minimap::cursor_on_minimap(&windows, &minimap_state) {
         return;
     }
@@ -3817,7 +3352,6 @@ fn td_combat_input(
     let Ok(world) = camera.viewport_to_world_2d(cam_xf, cursor) else { return };
     let world = Vec2::new(world.x, world.y);
     let me = Vec2::new(player_xf.translation.x, player_xf.translation.y);
-    // Structure hit → the selection system owns this click (Spec 026).
     let structure_hit = rows.rows.iter().any(|row| {
         cfg::defense_kind(&row.kind).is_some()
             && {
@@ -3828,12 +3362,11 @@ fn td_combat_input(
     if structure_hit {
         return;
     }
-    // Closest mob within the strike footprints; else strike the ground point.
     let reach =
         (player.weapon_def().range_hexes.max(1) as f32) * WorldGenConfig::TILE_SIZE * 1.6;
     let target = mobs
         .iter()
-        .map(|(a, t)| (a.mob_id, Vec2::new(t.translation.x, t.translation.y)))
+        .map(|(a, t)| (a.mob_id, Vec2::new(t.translation.x, t.translation.y + 1.6)))
         .min_by(|a, b| (a.1 - world).length().total_cmp(&(b.1 - world).length()))
         .filter(|(_, mob_pos)| {
             (mob_pos - world).length() < 2.4
@@ -3842,9 +3375,9 @@ fn td_combat_input(
         .map(|(_, pos)| pos)
         .unwrap_or(world);
     let angle = (target - me).y.atan2((target - me).x);
-    orientation.facing_angle = angle; // the clip + weapon overlay face the strike
-    if skins.attack.is_some() || player.attack_cd_until_utc > now {
-        skins.buffered_attack = Some((angle, now as f64));
+    orientation.facing_angle = angle;
+    if swing_busy {
+        skins.buffered_attack = Some((angle, now_ms as f64 / 1000.0));
     } else {
         fire_player_strike(
             &mut skins,
@@ -3856,12 +3389,6 @@ fn td_combat_input(
     }
 }
 
-/// One shared strike fire (Spec 027 §5.1 + playtest polish): arms the clip
-/// and sends the reducer. The buffered-release path reuses it verbatim.
-/// Spec 037: the fire also stamps the LOCAL prediction of the two fine
-/// windows — the move-lock (the clip length, exactly what the swing
-/// animates) and the ms attack cadence — so input feels instant; the
-/// server's authoritative stamps arrive a beat later and overwrite them.
 fn fire_player_strike(
     skins: &mut crate::skins::PlayerSkins,
     orientation: &mut crate::player::PlayerOrientation,
@@ -3869,28 +3396,90 @@ fn fire_player_strike(
     player: &mut crate::player::ClientPlayer,
     angle: f32,
 ) {
+    if out_of_ammo(net, player) {
+        return;
+    }
     orientation.facing_angle = angle;
     crate::skins::start_attack(
         skins,
         crate::skins::AttackAnim::of_weapon(player.weapon_def().anim),
     );
-    // Spec 037 P2 — LOCAL PREDICTION: the fine windows stamp NOW so the
-    // input is instant (the clip itself is the move-lock feel; the mirrors
-    // keep the buffered-strike gate + dodge chip honest between the press
-    // and the authoritative row ~0.15 s later. Server stamps overwrite).
     let now_ms = unix_ms();
     let w = player.weapon_def();
-    player.move_lock_until_ms = now_ms + idlecore_core::combat_clock::weapon_commit_ms(w.anim);
-    player.attack_cd_until_ms = now_ms + w.cd_secs * 1000;
-    let dir = idlecore_core::player_combat::heading_index(angle);
+    let class = idlecore_core::action_combat::weapon_class(w.anim);
+    let step = idlecore_core::action_combat::next_combo_step(player.combo_step, player.combo_until_ms, now_ms);
+    let sw = idlecore_core::action_combat::combo_swing(class, step, w.cd_secs >= 2);
+    player.combo_step = step;
+    player.move_lock_until_ms = now_ms + sw.commit_ms;
+    player.attack_cd_until_ms = now_ms + sw.recovery_ms;
+    player.combo_until_ms = now_ms + sw.recovery_ms + idlecore_core::action_combat::COMBO_WINDOW_MS;
+    crate::net::telegraph::queue_swing(Vec2::new(player.position.x, player.position.y), angle, sw, step);
     let tx = net.sender();
     send_reducer(net, |r| {
-        r.player_attack_then(dir, reducer_report("attack", tx, 0))
+        r.player_strike_then(angle, reducer_report("attack", tx, 0))
     });
 }
 
-/// Current unix MILLISECONDS (the fine combat clock client-side). Local
-/// prediction only — the server's stamps rule.
+fn out_of_ammo(net: &mut Net, player: &crate::player::ClientPlayer) -> bool {
+    let Some(ammo) = player.weapon_def().ammo else { return false };
+    if crate::inventory::ammo_count(ammo) > 0 {
+        return false;
+    }
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = unix_ms();
+    if now.saturating_sub(LAST.load(std::sync::atomic::Ordering::Relaxed)) > 1500 {
+        LAST.store(now, std::sync::atomic::Ordering::Relaxed);
+        net.push(crate::net::plugin::NetEvent::ServerMessage(format!(
+            "Sem {ammo}s! Crie na forja (G) ou troque de arma na hotbar."
+        )));
+    }
+    true
+}
+
+fn fire_player_special(
+    skins: &mut crate::skins::PlayerSkins,
+    orientation: &mut crate::player::PlayerOrientation,
+    net: &mut Net,
+    player: &mut crate::player::ClientPlayer,
+    angle: f32,
+) {
+    if out_of_ammo(net, player) {
+        return;
+    }
+    orientation.facing_angle = angle;
+    crate::skins::start_attack(
+        skins,
+        crate::skins::AttackAnim::of_weapon(player.weapon_def().anim),
+    );
+    let now_ms = unix_ms();
+    let class = idlecore_core::action_combat::weapon_class(player.weapon_def().anim);
+    let sw = idlecore_core::action_combat::special_swing(class);
+    player.special_cd_until_ms = now_ms + idlecore_core::action_combat::SPECIAL_CD_MS;
+    player.attack_cd_until_ms = now_ms + sw.recovery_ms;
+    player.move_lock_until_ms = now_ms + sw.commit_ms;
+    player.dodge_until_ms = player.dodge_until_ms.max(now_ms + idlecore_core::action_combat::SPECIAL_IFRAME_MS);
+    player.combo_step = 0;
+    player.combo_until_ms = 0;
+    crate::net::telegraph::queue_swing(Vec2::new(player.position.x, player.position.y), angle, sw, 9);
+    let tx = net.sender();
+    send_reducer(net, |r| {
+        r.player_special_then(angle, reducer_report("special", tx, 0))
+    });
+}
+
+fn cursor_angle(
+    windows: &Query<&Window>,
+    cameras: &Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    player_xf: &PlayerTransform,
+) -> Option<f32> {
+    let window = windows.single().ok()?;
+    let cursor = window.cursor_position()?;
+    let (camera, cam_xf) = cameras.single().ok()?;
+    let world = camera.viewport_to_world_2d(cam_xf, cursor).ok()?;
+    let d = world - Vec2::new(player_xf.translation.x, player_xf.translation.y);
+    (d.length() > 0.01).then(|| d.y.atan2(d.x))
+}
+
 fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -3898,29 +3487,21 @@ fn unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-// ---------------------------------------------------------------------------
-// HUD
-// ---------------------------------------------------------------------------
-
 #[derive(Component)]
 struct TdBannerRoot;
 
 #[derive(Component)]
 struct TdBannerText;
 
-/// One selectable building row (`'static str` = the server kind name).
 #[derive(Component)]
 pub struct TdBuildRow(pub &'static str);
 
-/// Row icon (ImageNode image filled once TD textures are ready).
 #[derive(Component)]
 struct TdBuildRowIcon;
 
-/// Per-row cost text (red when the inventory can't pay, Spec 024).
 #[derive(Component)]
 struct TdBuildCost;
 
-// --- Spec 026: selection panel markers -------------------------------------
 #[derive(Component)]
 struct TdSelPanelRoot;
 #[derive(Component)]
@@ -3944,51 +3525,38 @@ struct TdSelRemoveTxt;
 #[derive(Component)]
 struct TdSelRefund;
 
-/// Transient overlay sprites: selection ring, attack area, build preview.
 #[derive(Component)]
 struct TdSelectFx;
 
-/// Root of the top-left status cluster: next-raid countdown widget +
-/// player stats (gold / XP / capital level-HP).
 #[derive(Component)]
 struct TdNextRaidRoot;
 
-/// Big mm:ss countdown inside the widget.
 #[derive(Component)]
 struct TdNextRaidText;
 
-/// Draining bar fill inside the widget (width = window fraction).
 #[derive(Component)]
 struct TdNextRaidBar;
 
-/// Root of the gold/XP/capital stats panel under the raid widget.
 #[derive(Component)]
 struct TdStatsRoot;
 
-/// Gold value TextSpan in the stats panel.
 #[derive(Component)]
 struct TdStatGoldVal;
 
-/// Capital level TextSpan in the stats panel.
 #[derive(Component)]
 struct TdCapLevelVal;
 
-/// Capital HP bar fill (width = hp ratio, tinted like the health bars).
 #[derive(Component)]
 struct TdCapHpBar;
 
-/// Capital HP numeric readout.
 #[derive(Component)]
 struct TdCapHpVal;
 
 const NEXT_RAID_BAR_W: f32 = 132.0;
 
-/// Absolute HUD: raid banner (top center) + the top-left status cluster
-/// (next-raid countdown widget + gold/XP/capital stats panel).
 fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: bevy::text::FontSource = asset_server.load("fonts/FiraSans-Bold.ttf").into();
 
-    // Raid banner — display:none until a wave targets my capital (T3.3).
     commands
         .spawn((
             Name::new("td_banner"),
@@ -4025,8 +3593,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ));
         });
 
-    // Next-raid countdown widget — top-right corner, gold "NEXT RAID" label,
-    // bold mm:ss countdown, thin drain bar. Hidden until a capital exists.
     commands
         .spawn((
             Name::new("td_next_raid_widget"),
@@ -4075,7 +3641,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 },
                 TdNextRaidText,
             ));
-            // The drain bar: dark trough + gold fill.
             parent
                 .spawn((
                     Node {
@@ -4098,8 +3663,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ));
         });
 
-    // Stats cluster — top-left under the raid widget: Gold, XP, capital
-    // level + HP bar (server-synced values, 0.4s refresh like the HUD).
     commands
         .spawn((
             Name::new("td_stats_panel"),
@@ -4122,7 +3685,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             BorderColor::all(Color::srgb(0.35, 0.33, 0.6)),
         ))
         .with_children(|parent| {
-            // --- Gold row ---
             parent
                 .spawn(Node {
                     width: Val::Percent(100.0),
@@ -4159,8 +3721,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                         TdStatGoldVal,
                     ));
                 });
-            // (XP lives on the hotbar's Minecraft-style bar — no duplicate here.)
-            // --- Capital row: level chip + HP bar + count ---
             parent
                 .spawn(Node {
                     width: Val::Percent(100.0),
@@ -4207,7 +3767,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 TdCapHpVal,
                             ));
                         });
-                    // HP bar: dark trough + ratio fill (green→amber→red).
                     cap_row
                         .spawn((
                             Node {
@@ -4231,9 +3790,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 });
         });
 
-    // Buildings menu — Spec 029: the Build tab of the shared command panel.
-    // No own wrapper/root; visibility + frame chrome are owned by ui::panel.
-    // Rows re-skin to the shared tokens below.
     commands
         .spawn((
             Name::new("td_build_tab"),
@@ -4335,8 +3891,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 }
             });
 
-    // Spec 026 §3.3 — selection panel. Hidden until a structure is picked;
-    // content is maintained by `update_select_panel`.
     commands
         .spawn((
             Name::new("td_select_panel_root"),
@@ -4370,7 +3924,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
                 TdSelHeader,
             ));
-            // HP bar trough + ratio fill.
             panel
                 .spawn((
                     Node {
@@ -4411,7 +3964,6 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 TextColor(Color::srgb(0.65, 0.95, 0.7)),
                 TdSelXp,
             ));
-            // Action row: Upgrade + Remove buttons side by side.
             panel
                 .spawn((Node { width: Val::Percent(100.0), flex_direction: FlexDirection::Row, justify_content: JustifyContent::SpaceBetween, display: Display::None, ..default() }, TdSelActions))
                 .with_children(|actions| {
@@ -4487,14 +4039,12 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         });
 }
 
-/// Human row label for a buildable kind ("BoneBarricade" → "Barricade").
 fn kind_display(kind: &str) -> &'static str {
     match kind {
         cfg::ITEM_BONE_BARRICADE => "Barricade",
         cfg::ITEM_ARROW_TOWER => "Arrow Tower",
         cfg::ITEM_BALLISTA => "Ballista",
         cfg::ITEM_STORAGE_CHEST => "Chest",
-        // REV4 expansion.
         cfg::ITEM_WOOD_WALL => "Wood Wall",
         cfg::ITEM_IRON_WALL => "Iron Wall",
         cfg::ITEM_LANTERN_TOWER => "Lantern Tower",
@@ -4507,18 +4057,12 @@ fn kind_display(kind: &str) -> &'static str {
     }
 }
 
-/// Refresh banner, countdown widget + stats cluster from the cached
-/// [`TdView`] every 0.4s (constant UI churn kills frames — idle panel's
-/// throttle pattern). The countdown drains locally between server syncs.
-#[allow(clippy::too_many_arguments)] // ParamSets keep queries unambiguous
+#[allow(clippy::too_many_arguments)]
 fn update_td_hud(
     tdview: Res<TdView>,
     time: Res<Time>,
     player: Query<&crate::player::ClientPlayer>,
     mut throttle: Local<f32>,
-    // Five sibling `Node` writers — ParamSet sidesteps the Without matrix.
-    // 0 banner root, 1 raid widget root, 2 raid bar, 3 stats root,
-    // 4 capital HP bar.
     mut nodes: ParamSet<(
         Query<&mut Node, With<TdBannerRoot>>,
         Query<(&mut Node, &mut BorderColor), With<TdNextRaidRoot>>,
@@ -4526,11 +4070,6 @@ fn update_td_hud(
         Query<&mut Node, With<TdStatsRoot>>,
         Query<(&mut Node, &mut BackgroundColor), With<TdCapHpBar>>,
     )>,
-    // Five sibling Text writers + the countdown's TextColor. These HUD bits
-    // are root `Text` nodes (rev6d+), so writers mutate `Text`, not
-    // `TextSpan`.
-    // 0 banner, 1 raid countdown, 2 gold, 3 capital level, 4 capital HP
-    // count. (XP lives on the hotbar bar, not here.)
     mut spans: ParamSet<(
         Query<&mut TextSpan, With<TdBannerText>>,
         Query<(&mut Text, &mut TextColor), With<TdNextRaidText>>,
@@ -4545,7 +4084,6 @@ fn update_td_hud(
     }
     *throttle = 0.0;
 
-    // Raid banner on/off + message.
     if let Ok(mut node) = nodes.p0().single_mut() {
         node.display = if tdview.incoming.is_some() {
             Display::Flex
@@ -4565,9 +4103,7 @@ fn update_td_hud(
         }
     }
 
-    // Next-raid countdown widget: drains locally from the synced clock.
     let (countdown, bar_fill, accent) = {
-        // Local drain: sync time + elapsed real seconds since the snapshot.
         let elapsed = unix_now_secs().saturating_sub(tdview.next_wave_sync_utc);
         let remaining = tdview
             .next_wave_in
@@ -4613,8 +4149,6 @@ fn update_td_hud(
         bar_color.0 = accent;
     }
 
-    // ---- Stats cluster: gold, capital level + HP bar ----
-    // Gold/XP panel is always visible once logged in (works before capital).
     if let Ok(mut root) = nodes.p3().single_mut() {
         root.display = Display::Flex;
     }
@@ -4641,8 +4175,6 @@ fn update_td_hud(
     }
 }
 
-/// Short number format for the stats cluster: `1.2k`, `3.4M`, full digits
-/// below 10 000 (HUD numbers must survive the 176 px panel).
 fn fmt_short(n: u64) -> String {
     if n >= 10_000_000 {
         format!("{:.1}M", n as f64 / 1_000_000.0)
@@ -4653,7 +4185,6 @@ fn fmt_short(n: u64) -> String {
     }
 }
 
-/// Health-bar tint from an HP ratio (green → amber → red).
 fn hp_bar_color(ratio: f32) -> Color {
     if ratio > 0.6 {
         Color::srgb(0.25, 0.9, 0.3)
@@ -4664,8 +4195,6 @@ fn hp_bar_color(ratio: f32) -> Color {
     }
 }
 
-/// Countdown label scaled to the window: `mm:ss` under 10 min, `12m04`
-/// up to 2 h, `22h12m` for the long rebuild grace.
 fn fmt_countdown(secs: u64) -> String {
     if secs < 600 {
         format!("{}:{:02}", secs / 60, secs % 60)
@@ -4712,12 +4241,11 @@ mod stat_tests {
 
     #[test]
     fn upgrade_target_only_picks_own_neighbor_structures() {
-        // Player on (0,0): own structure there, an enemy one next door.
         let rows = vec![
             (7u64, "other".to_string(), 0, 1),
-            (11u64, "me".to_string(), 0, 1),       // 1 hex north
-            (12u64, "me".to_string(), 3, 0),       // 3 hexes east — out of reach
-            (13u64, "me".to_string(), 1, 0),       // 1 hex east — nearest
+            (11u64, "me".to_string(), 0, 1),
+            (12u64, "me".to_string(), 3, 0),
+            (13u64, "me".to_string(), 1, 0),
         ];
         let me = TileCoord::new(0, 0);
         assert_eq!(
@@ -4725,21 +4253,17 @@ mod stat_tests {
             Some(11),
             "nearest own neighbor wins (tie → lowest id), enemies ignored"
         );
-        // No own structure in reach → nothing to transfer into.
         assert_eq!(choose_upgrade_target("me", TileCoord::new(9, 9), &rows), None);
         assert_eq!(choose_upgrade_target("nobody", me, &rows), None);
     }
 
     #[test]
     fn every_roster_kind_has_a_sprite_map_entry() {
-        // The client atlas map covers the full server roster, byte-for-byte
-        // on the names (Spec 025 §5 — `Unknown` fallback covers stale rows).
         let mut names: Vec<&str> = MOB_ATLAS.iter().map(|(name, ..)| *name).collect();
         names.sort_unstable();
         let mut roster: Vec<&str> = cfg::MOB_KINDS.iter().map(|k| k.name).collect();
         roster.sort_unstable();
         assert_eq!(names, roster);
-        // Rooted blooms animate idle-only: walk slots share the idle crop.
         let (_, venom_idle, venom_w0, venom_w1) = mob_atlas_row("Venom Bloom");
         assert_eq!(venom_idle, venom_w0);
         assert_eq!(venom_w0, venom_w1);
@@ -4747,13 +4271,11 @@ mod stat_tests {
 
     #[test]
     fn walk_flip_cadence_alternates_two_frames() {
-        // The animate system flips every 0.25 s: sample the cadence math.
         for (elapsed, want) in [(0.0, 0), (0.24, 0), (0.25, 1), (0.49, 1), (0.52, 0), (1.0, 0)] {
             assert_eq!((elapsed / 0.25) as usize % 2, want, "at {elapsed}s");
         }
     }
 
-    /// The MOB_ATLAS row for one kind name (test helper).
     fn mob_atlas_row(name: &str) -> (&'static str, &'static str, &'static str, &'static str) {
         *MOB_ATLAS.iter().find(|(n, ..)| *n == name).unwrap()
     }
@@ -4763,7 +4285,6 @@ mod stat_tests {
         assert_eq!(fmt_countdown(0), "0:00");
         assert_eq!(fmt_countdown(45), "0:45");
         assert_eq!(fmt_countdown(599), "9:59");
-        // Reattack window reads as minutes+m:ss.
         assert_eq!(fmt_countdown(600), "10m00");
         assert_eq!(fmt_countdown(7199), "119m59");
         assert_eq!(fmt_countdown(7200), "2h00m");
@@ -4777,7 +4298,6 @@ mod tests_spec026_select {
 
     #[test]
     fn cursor_hits_the_sprite_rect_with_hex_fallback() {
-        // Arrow Tower at (10, 10): rect w = 2.2·(24/32) ≈ 1.65, base y 10.4.
         let (hx, hy) = (10.0f32, 10.0f32);
         assert!(structure_cursor_hit(
             Vec2::new(hx, hy + 1.0),
@@ -4826,13 +4346,11 @@ mod tests_spec026_select {
             0.0,
             0.0
         ), "outside is another hex");
-        // Chebyshev: square, matching the server's tile_distance.
         assert!(structure_hex_hit(Vec2::new(half, half), 0.0, 0.0));
     }
 
     #[test]
     fn range_square_sides_cover_the_full_chebyshev_window() {
-        // `tile_distance ≤ r` is a (2r+1)·T square on the lattice.
         assert_eq!(range_square_side(0), WorldGenConfig::TILE_SIZE);
         assert_eq!(range_square_side(2), 5.0 * WorldGenConfig::TILE_SIZE);
         assert_eq!(range_square_side(3), 7.0 * WorldGenConfig::TILE_SIZE);
@@ -4848,12 +4366,10 @@ mod tests_spec026_select {
 
     #[test]
     fn remove_refund_preview_matches_half_of_every_ingredient() {
-        // Arrow Tower: (8W, 4S, 1MP) → halves 4W 2S 0MP — 0MP hidden.
         let tower = cfg::defense_kind(cfg::ITEM_ARROW_TOWER).unwrap();
         assert_eq!(remove_refund_preview(tower), "Refund: Wood×4, Stone×2");
         let band = cfg::defense_kind(cfg::ITEM_BONE_BARRICADE).unwrap();
         assert_eq!(remove_refund_preview(band), "Refund: Bone×3");
-        // Iron Wall: (6MP, 4S) → 3MP 2S.
         let iron = cfg::defense_kind(cfg::ITEM_IRON_WALL).unwrap();
         assert_eq!(remove_refund_preview(iron), "Refund: MetalPart×3, Stone×2");
     }
@@ -4867,7 +4383,6 @@ mod tests_spec026_select {
             "L2: +30% hp over base (10·L), +25% dps floored"
         );
         assert_eq!(upgrade_delta_line(tower, 5), None, "cap hides the row");
-        // Walls show hp only (no dps at all).
         let wall = cfg::defense_kind(cfg::ITEM_WOOD_WALL).unwrap();
         assert_eq!(
             upgrade_delta_line(wall, 1).as_deref(),
@@ -4883,8 +4398,6 @@ mod tests_rev5_glide {
 
     #[test]
     fn glide_speed_matches_each_kind_step_cadence() {
-        // One lattice hex (TILE_SIZE wu) per step interval: Slime marches
-        // every 2 s, Spear Goblin 3 s, Myconid 4 s, boss 5 s.
         for (secs, name) in [(2u32, "Slime"), (3, "Spear Goblin"), (4, "Myconid"), (5, "Big Slime")] {
             let kind = cfg::mob_kind(name).expect("roster kind");
             assert_eq!(kind.step_interval_secs, secs, "{name} cadence pinned");
@@ -4894,7 +4407,6 @@ mod tests_rev5_glide {
                 "{name} glide speed"
             );
         }
-        // Degenerate interval clamps to 1 — no zero/div-by-none speed.
         assert!(mob_glide_speed(0) > 0.0);
     }
 
@@ -4909,8 +4421,6 @@ mod tests_rev5_glide {
 
     #[test]
     fn walk_gate_threshold_distinguishes_standing_from_gliding() {
-        // The gate lives inline in animate_mobs (`remaining > 0.05 wu`);
-        // pin the bound so idle-frame churn cannot regress silently.
         assert!(Vec2::new(0.2, 0.0).length() > 0.05);
         assert!(Vec2::new(0.01, 0.0).length() <= 0.05);
     }
@@ -4922,12 +4432,9 @@ mod tests_cull_radii {
 
     #[test]
     fn cull_radii_cover_the_zoomed_out_viewport() {
-        // Default extents: the historical fixed radii win.
         let (v, t) = cull_radii(&crate::plugins::camera::ViewExtent { half_diagonal: 40.0 });
         assert_eq!(v, VIEW_RADIUS * VIEW_RADIUS);
         assert_eq!(t, TERRITORY_RADIUS * TERRITORY_RADIUS);
-        // Zoomed out (half-diagonal 133 ≈ 1600px window at MIN_ZOOM): the
-        // radii grow to cover the viewport, never beyond the cap.
         let (v, t) = cull_radii(&crate::plugins::camera::ViewExtent { half_diagonal: 133.0 });
         assert!(v >= 133.0 * 133.0, "view must cover the viewport: {v}");
         assert!(t >= 133.0 * 133.0, "territory must cover the viewport: {t}");
@@ -4940,9 +4447,6 @@ mod tests_cull_radii {
 mod tests_fx {
     use super::*;
 
-    /// REV3 §13 (exhaustive): every combat_event kind the server can write
-    /// (types.rs CE_* set) maps to exactly one fx plan — unknown kinds are
-    /// dropped, never crash the client.
     #[test]
     fn fx_plan_covers_every_server_event_kind() {
         let server_kinds = [
@@ -4953,12 +4457,12 @@ mod tests_fx {
             "splash",
             "struct_fell",
             "capital_hit",
-            "trap", // REV4 spike/web/fire traps
-            "player_hit", // Spec 027 §8: my swing lands
-            "player_hurt", // I take damage
-            "mob_fell", // Spec 034 S4: a mob was slain
-            "mob_wind", // Spec 036 P2: the beat telegraph
-            "player_dodge", // Spec 036 P2: my dodge ate the strike
+            "trap",
+            "player_hit",
+            "player_hurt",
+            "mob_fell",
+            "mob_wind",
+            "player_dodge",
         ];
         for kind in server_kinds {
             assert!(
@@ -4980,8 +4484,6 @@ mod tests_fx {
         }
         assert!(matches!(fx_plan("player_hit"), Some(FxBirth::PlayerHit)));
         assert!(matches!(fx_plan("mob_fell"), Some(FxBirth::MobFall)));
-        // Spec 036 P2: the wind is a calm white telegraph (no shake), the
-        // dodge a gray float (no red, no shake) — neither reads as damage.
         assert!(matches!(fx_plan("mob_wind"), Some(FxBirth::MobWind)));
         assert!(matches!(
             fx_plan("player_dodge"),
@@ -4989,38 +4491,30 @@ mod tests_fx {
         ));
     }
 
-    /// Spec 036 P2: the windup window beats longer than the attack pose —
-    /// 0.9 s for regular kinds, 1.8 s for the boss (slams read BIG).
-    /// Spec 037 P3: these are now the fx-row RING fallbacks; the pose
-    /// itself is ms-authoritative (mob_beat_telegraph reads the live
-    /// beat). The core clock must agree with the regular fallback.
     #[test]
     fn wind_pose_windows_beat_the_spec() {
         assert_eq!(WIND_POSE_SECS, 0.9);
         assert_eq!(WIND_POSE_BOSS_SECS, 1.8);
         assert_eq!(WIND_BOSS_SWELL, 1.35);
-        // The ms telegraph == the regular ring fallback (one telegraph,
-        // two renderers read the same number).
         assert_eq!(
             idlecore_core::combat_clock::WINDUP_MS as f32 / 1000.0,
             WIND_POSE_SECS
         );
     }
 
-    /// Spec 034 C8: the S3 strike payload `"<weapon>|<dmg>"` parses; every
-    /// other detail shape (mob kind names) parses to None.
     #[test]
     fn strike_damage_parses_the_pipe_payload() {
         assert_eq!(strike_damage("Gold Sword|16"), Some(16));
         assert_eq!(strike_damage("Wood Sickle|8"), Some(8));
         assert_eq!(strike_damage("Slime"), None, "mob kinds have no pipe");
         assert_eq!(strike_damage("kind|notanumber"), None);
+        assert_eq!(strike_damage("Slime|7|@arthur"), Some(7));
+        assert_eq!(strike_damage("Iron Bow!|12|@arthur"), Some(12));
+        assert_eq!(event_actor("Slime|7|@arthur"), Some("arthur"));
+        assert_eq!(event_actor("Slime|7"), None);
         assert_eq!(strike_damage(""), None);
     }
 
-    /// REV12 — the new payload shapes for the universal damage ticks:
-    /// tower shots (`tower|<dmg>`) and burn traps (`fire|<dmg>`) parse,
-    /// while mob-fired shots (plain kind names) stay numberless.
     #[test]
     fn tower_and_fire_ticks_carry_damage() {
         assert_eq!(strike_damage("tower|12"), Some(12));
@@ -5029,15 +4523,9 @@ mod tests_fx {
         assert_eq!(strike_damage("fire"), None);
     }
 
-    /// REV (playtest) — every weapon name in the matrix classify correctly:
-    /// only bow-family rows read as projectile fire; melee rows (and any
-    /// garbage) read as direct contact.
     #[test]
     fn only_bow_events_fire_projectile_fx() {
         use idlecore_core::player_combat::{weapons, WEA_KINDS};
-        // Ground truth: the detail weapon name is the server's `<kind>` in
-        // "<material> <kind>" — so classify EVERY ladder row through the
-        // same string the fx feed will see.
         for w in weapons() {
             let rngd = event_weapon_is_ranged(&format!("{}|9", w.name));
             assert_eq!(
@@ -5048,18 +4536,15 @@ mod tests_fx {
                 if rngd { "projectile" } else { "contact" }
             );
         }
-        // And the kind-name spellings in WEA_KINDS pin the tail-match:
         for k in WEA_KINDS {
             let matches_kind = event_weapon_is_ranged(&format!("Gold {}|9", k.name));
             assert_eq!(matches_kind, k.name == "Bow", "kind {}", k.name);
         }
-        // Garbage / missing pipe falls back to CONTACT (no phantom bolts).
         assert!(!event_weapon_is_ranged(""));
         assert!(!event_weapon_is_ranged("Bow"));
         assert!(!event_weapon_is_ranged("|12"));
     }
 
-    /// REV (Cabal numbers): the per-hit jitter hugs the head and varies.
     #[test]
     fn cabal_jitter_stays_near_the_head_and_varies() {
         let base = dmg_jitter(0);
@@ -5073,7 +4558,6 @@ mod tests_fx {
         assert!(varied, "back-to-back hits should scatter");
     }
 
-    /// REV polish: dash cadence — 2 s (was 3, before that 6).
     #[test]
     fn dash_cd_is_two_secs() {
         assert_eq!(
@@ -5093,7 +4577,6 @@ mod tests_fx {
 
     #[test]
     fn next_owned_tier_cycles_owned_masks() {
-        // bit i = tier i owned; fists (tier 0) implicit.
         assert_eq!(next_owned_tier(0, 0), 0, "only fists owned → stay fists");
         assert_eq!(next_owned_tier(4, 0), 0, "reads normalize to owned set");
         assert_eq!(next_owned_tier(0, 0b1_0010), 1, "next owned above current");
@@ -5102,11 +4585,8 @@ mod tests_fx {
         assert_eq!(next_owned_tier(1, 0), 0, "no owned tiers → fists");
     }
 
-    /// REV3 §14: the banner name derivable on the client matches the
-    /// server's pattern pick cadence (size-independent).
     #[test]
     fn wave_banner_names_follow_the_server_cadence() {
-        // Same integer inputs → same names as the server spawn.
         for level in 1..=5u32 {
             for idx in 0..24u64 {
                 let client = if cfg::boss_wave(idx, level) {

@@ -1,15 +1,3 @@
-//! `idlebot-godot-bridge` — Rust sidecar for the IdleBot Godot client.
-//!
-//! Godot has no built-in SpacetimeDB client, so it talks to this bridge over a
-//! local WebSocket. The bridge forwards the client's commands to the
-//! SpacetimeDB `nestfeed` module (via the SpacetimeDB SDK) and relays the
-//! authoritative `player` table changes + reducer results back to the
-//! client(s).
-//!
-//! The SpacetimeDB connection is pumped on a dedicated background thread
-//! (`run_threaded`), kept separate from the tokio runtime that serves the
-//! WebSocket, so the two runtimes never share a thread.
-
 mod gen;
 mod protocol;
 
@@ -26,11 +14,8 @@ use spacetimedb_sdk::DbContext;
 use crate::gen::*;
 use crate::protocol::{ClientMsg, PlayerSnapshot, RawRow, ServerMsg};
 
-/// Where SpacetimeDB lives (override with `SPACETIMEDB_URI`).
 const DEFAULT_SERVER_URI: &str = "https://db.nestfeed.app";
-/// Module (database) name published by `idlecore-server`.
 const DEFAULT_MODULE_NAME: &str = "nestfeed";
-/// Local WebSocket the Godot client connects to (override with `BRIDGE_WS_ADDR`).
 const DEFAULT_WS_ADDR: &str = "127.0.0.1:9400";
 
 fn server_uri() -> String {
@@ -43,14 +28,9 @@ fn ws_addr() -> String {
     std::env::var("BRIDGE_WS_ADDR").unwrap_or_else(|_| DEFAULT_WS_ADDR.into())
 }
 
-/// Shared handle to the live SpacetimeDB connection. `Mutex` guards it so the
-/// tokio WS tasks can take exclusive access to send reducers.
 type ConnSlot = Arc<Mutex<DbConnection>>;
 
-/// Identity issued by the server on connect (set by the `on_connect` callback
-/// on the pump thread; read by the WS tasks once established).
 type IdentitySlot = Arc<Mutex<Option<String>>>;
-/// Connection error message (set by the `on_connect_error` callback).
 type ConnErrorSlot = Arc<Mutex<Option<String>>>;
 
 #[tokio::main]
@@ -60,8 +40,6 @@ async fn main() -> anyhow::Result<()> {
     let identity = Arc::new(Mutex::new(None::<String>));
     let conn_err = Arc::new(Mutex::new(None::<String>));
 
-    // Build the SpacetimeDB connection synchronously (on the main thread, NOT
-    // inside a tokio runtime) so the SDK allocates its own background runtime.
     let (broadcast_tx, broadcast_rx) = tokio::sync::broadcast::channel::<ServerMsg>(1024);
     let conn = {
         let id = identity.clone();
@@ -83,8 +61,6 @@ async fn main() -> anyhow::Result<()> {
             });
         let conn = builder.build().map_err(|e| anyhow!("{e:?}"))?;
 
-        // Register the authoritative `player` table callbacks; broadcast each
-        // row change to every connected client.
         conn.db.player().on_insert({
             let bcast = bcast.clone();
             move |_ctx, row| {
@@ -119,8 +95,6 @@ async fn main() -> anyhow::Result<()> {
             }
         });
 
-        // Raw-row tables the Godot client renders/uses wholesale. Each change
-        // is relayed as a `raw_row` message with the row serialized to JSON.
         macro_rules! raw_table {
             ($table:ident, $name:literal) => {{
                 let bcast_ins = bcast.clone();
@@ -157,9 +131,6 @@ async fn main() -> anyhow::Result<()> {
         raw_table!(defense_structure, "defense_structure");
         raw_table!(combat_event, "combat_event");
 
-        // Drive the replicated tables: without an active subscription the
-        // SDK client cache stays empty and none of the row callbacks above
-        // ever fire (this was the bug where Godot clients saw no world).
         conn.subscription_builder()
             .on_error(|_ctx, err| {
                 tracing::error!("SpacetimeDB subscription error: {err}");
@@ -180,7 +151,6 @@ async fn main() -> anyhow::Result<()> {
     let identity_slot = identity;
     let conn_err_slot = conn_err;
 
-    // Temporary debug: confirm the bridge-side client cache is filling.
     tokio::spawn(cache_count_logger(conn_slot.clone()));
 
     run_ws_server(&conn_slot, &broadcast_rx, &identity_slot, &conn_err_slot, &ws_addr()).await?;
@@ -204,8 +174,6 @@ async fn run_ws_server(
     loop {
         let (tcp, _addr) = listener.accept().await?;
         let peer = tcp.peer_addr().map(|a| a.to_string()).unwrap_or("<unknown>".into());
-        // Handshake failure (e.g. a health check or a stray TCP probe) must
-        // not take down the whole bridge; log it and keep accepting.
         let ws = match accept_async(tcp).await {
             Ok(ws) => ws,
             Err(e) => {
@@ -227,8 +195,6 @@ async fn run_ws_server(
     }
 }
 
-/// Build a reducer result reporter: converts the SDK reducer callback result
-/// into a `Reducer` `ServerMsg` sent to this specific client.
 fn reducer_cb(
     name: &'static str,
     tx: tokio::sync::mpsc::UnboundedSender<ServerMsg>,
@@ -257,16 +223,8 @@ async fn handle_client(
     identity_slot: IdentitySlot,
     conn_err_slot: ConnErrorSlot,
 ) -> anyhow::Result<()> {
-    // Per-client channel for messages that only this client cares about
-    // (reducer results + the initial cache snapshot). Broadcast row events go
-    // through `bcast_rx`.
     let (client_tx, mut client_rx) = tokio::sync::mpsc::unbounded_channel::<ServerMsg>();
 
-    // Initial snapshot: the subscription already lives on the shared bridge
-    // connection and was applied (possibly long) before this client showed
-    // up, so replay every cached row as an insert. Without this, a client
-    // that connects after startup sees an empty world until a row happens
-    // to change.
     {
         let conn = conn_slot.lock().unwrap();
         use spacetimedb_sdk::__codegen::TableLike;
@@ -344,8 +302,6 @@ async fn handle_client(
         });
     }
 
-    // Wait for the SpacetimeDB connection to finish (built before this task,
-    // so the callback may already have fired; otherwise wait up to 30s).
     let connect = {
         let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(30);
         loop {
@@ -369,7 +325,6 @@ async fn handle_client(
 
     loop {
         tokio::select! {
-            // Incoming command from the Godot client.
             next = ws.next() => {
                 match next {
                     None => return Ok(()),
@@ -392,7 +347,7 @@ async fn handle_client(
                             let _ = ws.send(Message::Pong(vec![])).await;
                         }
                         Ok(Message::Close(_)) => return Ok(()),
-                        Ok(_) => { /* ignore other frame types */ }
+                        Ok(_) => {  }
                         Err(e) => {
                             tracing::debug!("ws recv error: {e:?}");
                             return Ok(());
@@ -400,7 +355,6 @@ async fn handle_client(
                     },
                 }
             }
-            // A message addressed to this client (reducer result).
             res = client_rx.recv() => {
                 match res {
                     Some(msg) => {
@@ -411,7 +365,6 @@ async fn handle_client(
                     None => return Ok(()),
                 }
             }
-            // A row change broadcast to all clients.
             ev = bcast_sub.recv() => {
                 match ev {
                     Ok(msg) => {
@@ -419,14 +372,13 @@ async fn handle_client(
                             return Ok(());
                         }
                     }
-                    Err(_) => { /* broadcast closed; keep going */ }
+                    Err(_) => {  }
                 }
             }
         }
     }
 }
 
-/// Send a `ServerMsg` as a JSON text frame.
 async fn send_json(ws: &mut WebSocketStream<tokio::net::TcpStream>, msg: &ServerMsg) -> anyhow::Result<()> {
     let s = serde_json::to_string(msg).map_err(|e| anyhow!("{e:?}"))?;
     ws.send(Message::Text(s.into()))
@@ -434,9 +386,6 @@ async fn send_json(ws: &mut WebSocketStream<tokio::net::TcpStream>, msg: &Server
         .map_err(|e| anyhow!("{e:?}"))
 }
 
-/// Dispatch one `ClientMsg` to the SpacetimeDB connection. Locks the shared
-/// connection and forwards the command as a SpacetimeDB reducer; the reducer
-/// result is relayed back to the requesting client via `tx`.
 async fn dispatch(
     conn_slot: &ConnSlot,
     tx: tokio::sync::mpsc::UnboundedSender<ServerMsg>,
@@ -471,6 +420,12 @@ async fn dispatch(
             ClientMsg::ClaimIdle => {
                 reducers.claim_idle_gains_then(reducer_cb("claim_idle", tx.clone()))
             }
+            ClientMsg::Gather { object_id } => {
+                reducers.gather_object_then(object_id, reducer_cb("gather", tx.clone()))
+            }
+            ClientMsg::Attack { direction } => {
+                reducers.player_attack_then(direction, reducer_cb("attack", tx.clone()))
+            }
             ClientMsg::Teleport { q, r } => {
                 let tx2 = tx.clone();
                 let tq = q;
@@ -492,8 +447,6 @@ async fn dispatch(
     result.map_err(|e| anyhow!("{e:?}"))
 }
 
-/// Debug helper: log bridge-side client-cache counts every 30s (temporary;
-/// remove once the raw-row relay is verified end to end).
 async fn cache_count_logger(conn_slot: ConnSlot) {
     let mut i = 0usize;
     loop {

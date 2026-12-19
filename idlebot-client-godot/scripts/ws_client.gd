@@ -1,15 +1,4 @@
 extends Node
-## Low-level WebSocket client for the `idlebot-godot-bridge`.
-##
-## The bridge protocol is JSON over WebSocket: every message is an object
-## with a `type` field (snake_case). This node wraps the raw socket, parses
-## the JSON, and emits typed signals so callers never touch the wire format.
-##
-## Uses the standard Godot 4.x `WebSocketPeer` (polled every frame).
-##
-## Client -> bridge: connect, login, update_profile, move, heartbeat,
-## plant, harvest, clean, claim_idle, teleport.
-## Bridge -> client: connected, error, row, reducer, teleport.
 
 signal socket_connected()
 signal connected(identity: String)
@@ -23,15 +12,12 @@ const URL_ENV_HINT := "BRIDGE_WS_ADDR"
 
 var ws: WebSocketPeer = null
 var _json := JSON.new()
-var _pending_url := ""   # set when open() is called before the socket exists
+var _pending_url := ""
 
 func _init(url: String = "") -> void:
 	if url != "":
 		_pending_url = url
 
-## Open a WebSocket connection to the bridge. Returns false on immediate
-## failure (only if the URL is malformed; real connect errors surface
-## later via the `error` signal).
 func open(url: String = DEFAULT_URL) -> bool:
 	if ws != null:
 		return true
@@ -43,12 +29,9 @@ func open(url: String = DEFAULT_URL) -> bool:
 		return false
 	return true
 
-## Is the underlying socket connected? (Not necessarily to the bridge; see
-## the `connected` signal for the bridge-level round-trip.)
 func get_is_connected() -> bool:
 	return ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
-## Send a JSON object to the bridge. Returns true if the frame was queued.
 func send_message(dict: Dictionary) -> bool:
 	if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return false

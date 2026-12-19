@@ -1,15 +1,3 @@
-//! Minimap system — Minecraft-style fog-of-war exploration map.
-//!
-//! Features:
-//! - Player-centered camera (player marker stays fixed at center)
-//! - Current-vision fog of war (terrain hides when player moves away)
-//! - Zoom levels via mouse wheel (Local, Area, World)
-//! - Rotation modes via N key (NorthUp, PlayerUp)
-//! - Waypoints via right-click on minimap
-//! - Navigation markers (POI, objectives)
-//! - Toggle expanded/compact with M key
-//! - Toggle visibility with M key (when not expanded)
-
 use bevy::prelude::*;
 use bevy::asset::RenderAssetUsages;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -29,36 +17,22 @@ use crate::time_ext::Instant;
 
 use crate::net::plugin::Net;
 
-// ============================================================================
-// Constants
-// ============================================================================
-
 const COMPACT_SIZE: f32 = 200.0;
 const EXPANDED_SIZE: f32 = 400.0;
 const MINIMAP_PADDING: f32 = 10.0;
 const HEX_SIZE: f32 = WorldGenConfig::TILE_SIZE;
 
-// ============================================================================
-// Zoom
-// ============================================================================
-
-/// Zoom level controlling pixel density on the minimap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MinimapZoom {
     #[default]
     Local,
     Area,
     World,
-    /// First added zoom-in level (2× local).
     Close,
-    /// Second added zoom-in level (4× local).
     Max,
 }
 
 impl MinimapZoom {
-    /// Pixels per world unit. Tuned for hex radius 10 (server scale): the
-    /// World level shows a ~5300-unit region (~300+ hexes) of the planet
-    /// in the 200px minimap; at 1:100 scale no zoom level fits the globe.
     pub fn pixel_scale(&self) -> f32 {
         match self {
             MinimapZoom::Local => 0.15,
@@ -88,16 +62,10 @@ impl MinimapZoom {
             MinimapZoom::Max => Some(MinimapZoom::Close),
         }
     }
-
 }
 
 const SQRT_3: f32 = 1.7320508075688772;
 
-// ============================================================================
-// Configuration & State Resources
-// ============================================================================
-
-/// Runtime minimap state.
 #[derive(Resource)]
 pub struct MinimapState {
     pub zoom: MinimapZoom,
@@ -105,18 +73,10 @@ pub struct MinimapState {
     pub expanded: bool,
     pub player_pos: Option<Vec2>,
     pub facing_angle: f32,
-    /// Click-to-teleport target: axial (q, r) of the last left-clicked hex.
     pub selected_hex: Option<(i32, i32)>,
-    /// Pixel position (minimap-space) at which to draw the selection ring.
     pub selected_px: Option<(f32, f32)>,
-    /// Last rendered selection ring position; respawn is skipped when equal.
     pub last_selection_px: Option<(f32, f32)>,
-    /// Key of the last tile render; `render_visible_tiles` skips a frame when
-    /// nothing about the view (position/zoom/rotation/discovery/streaming)
-    /// changed, so standing still costs nothing.
     pub last_tiles_key: Option<(f32, f32, f32, f32, u8, bool, usize, usize, u64)>,
-    /// True while the merged-terrain bitmap replaces the per-hex tile nodes
-    /// (Area/World zooms). Toggles node despawn/respawn on the transition.
     pub merged_active: bool,
 }
 
@@ -138,65 +98,41 @@ impl Default for MinimapState {
 }
 
 impl MinimapState {
-    /// Current minimap size in pixels.
     pub fn mm_size(&self) -> f32 {
         if self.expanded { EXPANDED_SIZE } else { COMPACT_SIZE }
     }
 
-    /// Pixels per world unit at current zoom.
     pub fn pixel_scale(&self) -> f32 {
         self.zoom.pixel_scale()
     }
 
-    /// Render radius (vision + soft border) in world units, scaled to
-    /// minimap pixels. Vision is ~1.5 hexes (hex radius 10).
     pub fn render_radius_px(&self) -> f32 {
         (15.0 + 3.0) * self.pixel_scale()
     }
 }
 
-/// One merged "zoomed-out" map image (Spec 025 fix): the per-hex tile grid
-/// can't paint Area/World zooms (thousands of 3px nodes, sub-pixel hexes), so
-/// far zooms render the streamed terrain into a single texture instead.
 #[derive(Resource, Default)]
 pub struct MergedMapImage {
     pub handle: Option<Handle<Image>>,
-    /// Sample-grid size the texture was built for (w, h).
     pub grid: u32,
 }
 
 #[derive(Component)]
 pub struct MergedMapNode;
 
-/// Above this tile count a zoom level uses the merged bitmap instead of
-/// per-tile UI nodes. Local ≈ 5.9k tiles < budget; Area and the expanded
-/// (M) Local ≈ 23.5k flip to the bitmap; Close ≈ 1.5k and Max ≈ 1.0k stay
-/// nodes. (REV10 square grid: cells are 17.32 wu on a side, ~3.5× denser
-/// than the old hex pitch, so the budget scaled with the cell count.)
 const FAR_TILES_BUDGET: usize = 12_000;
 
-/// Estimated explored-hex count the visible minimap box would need as
-/// per-hex UI tiles. Pure so the budget split is unit-testable.
 fn estimated_tile_count(mm_size: f32, pixel_scale: f32) -> usize {
-    let half_w = mm_size * 0.5 / pixel_scale; // world units (split across)
+    let half_w = mm_size * 0.5 / pixel_scale;
     let half_h = mm_size * 0.5 / pixel_scale;
     let tile = WorldGenConfig::TILE_SIZE;
     ((2.0 * half_w / tile) * (2.0 * half_h / tile)) as usize
 }
 
-/// Image row → the map-space y it samples. Bevy `Image` row 0 paints the
-/// TOP of the node and map space is y-down, so both grow together — no
-/// additional flip. A mistake here mirrors the zoomed-out map N/S (the
-/// "top and bottom inverted" report).
 fn merged_row_y(ry: u32, step: f32) -> f32 {
     (ry as f32 + 0.5) * step
 }
 
-/// Paint the zoomed-out map: one texture covering the whole minimap box,
-/// refreshed only on key change (~10 Hz max), sampling the streamed chunk
-/// cells through the same pixel↔world math as the tiles. Fog semantics:
-/// explored hexes render bright, streamed-but-unexplored dim, unstreamed
-/// transparent (the box edge around the prefetch ring).
 #[allow(clippy::too_many_arguments)]
 fn render_merged_map(
     commands: &mut Commands,
@@ -210,7 +146,6 @@ fn render_merged_map(
     player_pos: Vec2,
 ) {
     let mm = minimap_state.mm_size();
-    // Sample every 2 px — ~10k samples for the compact box, ~40k expanded.
     let step = 2.0_f32.max((mm / 128.0).ceil());
     let grid = (mm / step).ceil() as u32;
     let rotation = minimap_state.rotation.map_rotation(minimap_state.facing_angle);
@@ -219,10 +154,6 @@ fn render_merged_map(
     let mut pixels = vec![0u8; (grid * grid * 4) as usize];
     for ry in 0..grid {
         for rx in 0..grid {
-            // Sample each grid cell's center. Bevy Image row 0 paints the
-            // TOP of the node, so row ry samples map y = ry·step (map space
-            // is y-down — the same convention the tile nodes and markers
-            // share). A flip here mirrors the whole zoomed-out map N/S.
             let sample_x = (rx as f32 + 0.5) * step;
             let sample_y = merged_row_y(ry, step);
             let (world_x, world_y) = map_pixel_to_world(
@@ -238,8 +169,6 @@ fn render_merged_map(
                 continue;
             };
             let hex_id = TileCoord::new(q, r).to_id();
-            // Fog: visited hexes paint full terrain; streamed-but-unexplored
-            // stays a dim silhouette.
             let visited = explored.explored.contains_key(&hex_id);
             let alpha: f32 = if visited { 255.0 } else { 80.0 };
             let dim = if visited { 1.0 } else { 0.5 };
@@ -254,8 +183,6 @@ fn render_merged_map(
     merged_texture(merged, images, grid, pixels, commands, map_content_entity, mm);
 }
 
-/// Replace the merged-map texture (rebuild on size change) and show its
-/// ImageNode as the bottom layer of the map content.
 fn merged_texture(
     merged: &mut MergedMapImage,
     images: &mut Assets<Image>,
@@ -304,14 +231,29 @@ fn merged_texture(
     }
 }
 
-
-
-
-/// Track of placed waypoints.
 #[derive(Resource, Default)]
 pub struct MinimapWaypoints {
     pub waypoints: Vec<Waypoint>,
     pub next_id: u64,
+}
+
+pub fn shift_origin_caches(
+    mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
+    mut state: ResMut<MinimapState>,
+    mut waypoints: ResMut<MinimapWaypoints>,
+    mut markers: ResMut<MinimapMarkers>,
+) {
+    for crate::floating_origin::OriginShifted { delta } in shifted.read().copied() {
+        if let Some(p) = state.player_pos.as_mut() {
+            *p += delta;
+        }
+        for w in &mut waypoints.waypoints {
+            w.position += delta;
+        }
+        for m in &mut markers.markers {
+            m.position += delta;
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -320,7 +262,6 @@ pub struct Waypoint {
     pub position: Vec2,
 }
 
-/// Navigation POI markers (objectives, landmarks, etc.).
 #[derive(Resource, Default)]
 pub struct MinimapMarkers {
     pub markers: Vec<NavMarker>,
@@ -332,21 +273,17 @@ pub struct NavMarker {
     pub color: Color,
 }
 
-/// Cached image handles for minimap textures.
 #[derive(Resource)]
 pub struct MinimapAssets {
     pub dot_texture: Handle<Image>,
-    /// Cached hexagon tile textures: (width_px, height_px, terrain) → image.
     pub hex_tiles: HashMap<(u32, u32, idlecore_core::terrain::TerrainType), Handle<Image>>,
 }
 
-/// Track tile entities for proper despawn lifecycle.
 #[derive(Resource, Default)]
 pub struct HexEntityMap {
     pub hex_entities: HashMap<u64, Entity>,
 }
 
-/// Data needed to render an explored minimap tile even after its chunk is unloaded.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct ExploredCell {
     pub center_x: f32,
@@ -354,26 +291,17 @@ pub struct ExploredCell {
     pub terrain: idlecore_core::terrain::TerrainType,
 }
 
-/// Tracks which hexes have been discovered by the player (persistent fog-of-war).
 #[derive(Resource, Default)]
 pub struct ExploredHexes {
     pub explored: HashMap<u64, ExploredCell>,
 }
 
-// ============================================================================
-// Discovery persistence (logout → next launch restores the fog-of-war map)
-// ============================================================================
-
-/// Disk path for one wallet's discovered-hex cache (native only; on wasm the
-/// discovery set is kept in memory since there is no filesystem).
 #[cfg(not(target_arch = "wasm32"))]
 fn explored_path(address: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
         .join(format!(".idlebot_discovered_{address}.json"))
 }
 
-/// Persist discovered hexes for `address` (best effort, like the token cache).
-/// No-op on wasm (no filesystem); discoveries live in memory for the session.
 #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
 pub fn save_explored(address: &str, explored: &ExploredHexes) {
     #[cfg(not(target_arch = "wasm32"))]
@@ -384,16 +312,12 @@ pub fn save_explored(address: &str, explored: &ExploredHexes) {
     }
 }
 
-/// Load previously discovered hexes for `address`, if any.
 #[cfg(not(target_arch = "wasm32"))]
 fn load_explored(address: &str) -> Option<HashMap<u64, ExploredCell>> {
     let text = std::fs::read_to_string(explored_path(address)).ok()?;
     serde_json::from_str(&text).ok()
 }
 
-/// Restore the persisted discovery set once the wallet binds (once per
-/// session). Merge-only: fresh discoveries this session always win.
-/// Native only — on wasm there is no filesystem to restore from.
 #[cfg_attr(target_arch = "wasm32", allow(unused_variables, unused_mut))]
 pub fn restore_explored_on_login(
     net: Res<crate::net::plugin::Net>,
@@ -419,8 +343,6 @@ pub fn restore_explored_on_login(
     }
 }
 
-/// Autosave discoveries every 10 s while exploring, so logout or a crash
-/// keeps the fog-of-war map for the next session.
 pub fn autosave_explored(
     net: Res<crate::net::plugin::Net>,
     explored_hexes: Res<ExploredHexes>,
@@ -438,8 +360,6 @@ pub fn autosave_explored(
     *last_count = explored_hexes.explored.len();
 }
 
-/// Final flush of discovered tiles when the game quits (logout), closing the
-/// gap the periodic autosave would otherwise leave behind.
 pub fn save_explored_on_exit(
     net: Res<crate::net::plugin::Net>,
     explored_hexes: Res<ExploredHexes>,
@@ -452,74 +372,50 @@ pub fn save_explored_on_exit(
     }
 }
 
-/// Track waypoint entities for proper despawn lifecycle.
 #[derive(Resource, Default)]
 pub struct WaypointEntityMap {
     pub entities: HashMap<u64, Entity>,
 }
 
-/// Track the last streamed player hex (avoid redundant chunk operations).
 #[derive(Resource, Default)]
 pub struct ChunkLoadState {
     pub last_chunk: Option<(i32, i32)>,
 }
 
-// ============================================================================
-// Components
-// ============================================================================
-
 #[derive(Component)]
 pub struct MinimapRoot;
 
-/// Container for all map elements (tiles, waypoints, markers).
 #[derive(Component)]
 pub struct MapContent;
 
-/// Player direction marker at the center of the minimap.
 #[derive(Component)]
 pub struct PlayerArrow;
 
-/// A single hex tile rendered in the minimap.
 #[derive(Component)]
 pub struct MapTileNode;
 
-/// A waypoint marker node.
 #[derive(Component)]
 pub struct WaypointNode;
 
-/// A navigation marker node.
 #[derive(Component)]
 pub struct NavMarkerNode;
 
-/// A diamond marker for a placed capital (Spec 023); entity map keys it by
-/// capital hex id.
 #[derive(Component)]
 pub struct CapitalMarkerNode;
 
-/// Track capital-marker entities by capital hex id for in-place updates.
 #[derive(Resource, Default)]
 pub struct CapitalMarkerEntityMap {
     pub entities: HashMap<u64, Entity>,
 }
 
-/// A dot representing a remote player on the minimap.
 #[derive(Component)]
 pub struct RemotePlayerDot {
     pub address: String,
 }
 
-/// Selection ring marking the click-to-teleport target hex.
 #[derive(Component)]
 pub struct SelectionMarker;
 
-// ============================================================================
-// Texture Generation
-// ============================================================================
-
-/// Create a fog overlay texture: circular gradient transparent at center,
-/// opaque at edges, with a soft transition at the vision boundary.
-
-/// Create a triangle texture pointing upward, for the player marker.
 fn create_arrow_image(size: u32, color: Color) -> Image {
     let mut pixels = vec![0u8; (size * size * 4) as usize];
     let s = size as f32;
@@ -531,7 +427,6 @@ fn create_arrow_image(size: u32, color: Color) -> Image {
         255u8,
     ];
 
-    // Triangle vertices (pointing up)
     let ax = s * 0.5;
     let ay = s * 0.25;
     let bx = s * 0.2;
@@ -570,14 +465,11 @@ fn create_arrow_image(size: u32, color: Color) -> Image {
     )
 }
 
-/// Convert a TerrainType to a Bevy Color.
 fn terrain_color(terrain: &idlecore_core::terrain::TerrainType) -> Color {
     let [r, g, b] = terrain.minimap_color();
     Color::srgb(r, g, b)
 }
 
-/// Create a filled hexagon texture with a ±2px transparent padding, so
-/// adjacent hex tiles on the minimap fit edge-to-edge with no gaps.
 fn create_square_tile_image(width: u32, height: u32, color: Color) -> Image {
     let pad = 2u32;
     let cw = width + pad * 2;
@@ -589,7 +481,6 @@ fn create_square_tile_image(width: u32, height: u32, color: Color) -> Image {
     let pz = (srgba.blue * 255.0) as u8;
     let alpha = (srgba.alpha * 255.0) as u8;
 
-    // Square tile: the full interior rect, alpha only in the padding ring.
     for y in 0..ch {
         for x in 0..cw {
             let idx = ((y * cw + x) * 4) as usize;
@@ -612,8 +503,6 @@ fn create_square_tile_image(width: u32, height: u32, color: Color) -> Image {
     )
 }
 
-/// Get (or create) a square tile texture matching the current zoom, so tile
-/// node sizes and textures stay consistent when the minimap zooms.
 fn hex_tile_handle(
     minimap_assets: &mut MinimapAssets,
     images: &mut Assets<Image>,
@@ -630,9 +519,6 @@ fn hex_tile_handle(
     handle
 }
 
-/// Get (or create) a fog-colored hexagon tile texture for the current zoom.
-
-/// Create a filled-circle texture for remote player dots.
 fn create_dot_image(size: u32, color: Color) -> Image {
     let mut pixels = vec![0u8; (size * size * 4) as usize];
     let srgba = color.to_srgba();
@@ -664,11 +550,6 @@ fn create_dot_image(size: u32, color: Color) -> Image {
     )
 }
 
-// ============================================================================
-// Startup / Spawn
-// ============================================================================
-
-/// Spawn the minimap UI at the top-right corner of the screen.
 pub fn spawn_minimap_ui(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -705,7 +586,6 @@ pub fn spawn_minimap_ui(
         },
     ))
     .with_children(|parent| {
-        // Background
         parent.spawn((
             Name::new("minimap-bg"),
             Node {
@@ -719,7 +599,6 @@ pub fn spawn_minimap_ui(
             BackgroundColor(Color::srgba(0.04, 0.05, 0.065, 0.95)),
         ));
 
-        // Map content container (parent of tile/waypoint/marker nodes)
         parent.spawn((
             Name::new("map-content"),
             MapContent,
@@ -734,8 +613,6 @@ pub fn spawn_minimap_ui(
             UiTransform::IDENTITY,
         ));
 
-
-        // Player marker (fixed at center)
         parent.spawn((
             Name::new("player-marker"),
             PlayerArrow,
@@ -751,7 +628,6 @@ pub fn spawn_minimap_ui(
             ImageNode::new(arrow_texture),
         ));
 
-        // Coords label (bottom-left)
         parent.spawn((
             Name::new("coords-label"),
             Node {
@@ -768,7 +644,6 @@ pub fn spawn_minimap_ui(
         ))
         .with_child(TextSpan::new("0, 0"));
 
-        // Zoom indicator (top-left)
         parent.spawn((
             Name::new("zoom-indicator"),
             Node {
@@ -785,7 +660,6 @@ pub fn spawn_minimap_ui(
         ))
         .with_child(TextSpan::new("Zoom: Local"));
 
-        // FPS counter — bottom-right of minimap
         parent.spawn((
             Name::new("minimap-fps"),
             Node {
@@ -813,18 +687,11 @@ pub fn spawn_minimap_ui(
     });
 }
 
-// ============================================================================
-// Player State Sync
-// ============================================================================
-
-/// Sync player position and facing into MinimapState.
 pub fn sync_player_state(
     player_query: Query<&Transform, With<Player>>,
     orientation: Res<crate::player::PlayerOrientation>,
     mut minimap_state: ResMut<MinimapState>,
 ) {
-    // Perf: only write when the value changed, so downstream systems that
-    // run off `ResMut::is_changed` (resize, render gates) skip idle frames.
     let new_pos = player_query
         .iter()
         .next()
@@ -837,11 +704,6 @@ pub fn sync_player_state(
     }
 }
 
-// ============================================================================
-// Chunk Loading
-// ============================================================================
-
-/// Load/unload world chunks around the player position.
 pub fn load_nearby_chunks(
     mut streaming_world: ResMut<StreamingWorldResource>,
     minimap_state: Res<MinimapState>,
@@ -852,9 +714,6 @@ pub fn load_nearby_chunks(
     let (q, r) = world_pos_to_tile(player_pos.x, player_pos.y, HEX_SIZE);
     let chunk_size = WorldGenConfig::CHUNK_SIZE;
 
-    // Perf: re-stream once the player has moved half a chunk (16 hexes) from
-    // the last center — frequent enough that the cache keeps up with the
-    // render radius, rare enough to be cheap (generation is idempotent).
     let re_stream = match chunk_state.last_chunk {
         None => true,
         Some((cq, cr)) => (q - cq).abs() >= chunk_size / 2 || (r - cr).abs() >= chunk_size / 2,
@@ -869,15 +728,6 @@ pub fn load_nearby_chunks(
     chunk_state.last_chunk = Some((q, r));
 }
 
-// ============================================================================
-// Input Handling
-// ============================================================================
-
-/// Handle minimap input: zoom (mouse wheel), rotation (N), expand (M),
-/// waypoints (right-click). Left-click on the MINIMAP selects a hex for
-/// teleporting (double-click fires immediately). Spec 030: world-floor
-/// left clicks no longer select/teleport — they strike with the equipped
-/// weapon (net::td::td_combat_input).
 pub fn handle_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut scroll: MessageReader<MouseWheel>,
@@ -899,7 +749,6 @@ pub fn handle_input(
         minimap_state.expanded = !minimap_state.expanded;
     }
 
-    // Spec 009 T1.12: +/- keyboard zoom.
     if keyboard.just_pressed(KeyCode::Equal) || keyboard.just_pressed(KeyCode::NumpadAdd) {
         if let Some(new_zoom) = minimap_state.zoom.zoom_in() {
             minimap_state.zoom = new_zoom;
@@ -912,10 +761,6 @@ pub fn handle_input(
     }
 
     let on_minimap = get_minimap_mouse_pos(&windows, minimap_state.mm_size()).is_some();
-    // Spec 025 fix: zoom by scroll travel, not event count — the OS streams
-    // coalesced/tail events (trackpad momentum) that used to flip every zoom
-    // level in one flick. Line notches stay discrete; pixel gestures budget
-    // one level per ~0.35 s at full tilt.
     const ZOOM_TRACK_RATE: f32 = 3.0;
     let mut line_notches = 0.0f32;
     let mut track_vel = 0.0f32;
@@ -952,7 +797,6 @@ pub fn handle_input(
                 minimap_state.zoom = new_zoom;
             }
         }
-        // Idle drift decays so a long pause never carries stale budget.
         *zoom_budget *= (1.0 - time.delta_secs()).max(0.0);
     }
 
@@ -988,7 +832,6 @@ pub fn handle_input(
         if let (Some(player_pos), Some(mm_pos)) =
             (minimap_state.player_pos, get_minimap_mouse_pos(&windows, minimap_state.mm_size()))
         {
-            // Click on the minimap: select the hex under the cursor.
             let pixel_scale = minimap_state.pixel_scale();
             let mm_center = minimap_state.mm_size() / 2.0;
             let rotation = minimap_state.rotation.map_rotation(minimap_state.facing_angle);
@@ -1004,10 +847,6 @@ pub fn handle_input(
             minimap_state.selected_px = Some(mm_pos);
             selected = true;
         }
-        // Spec 030: clicks on the world floor belong to combat now — they
-        // never create a teleport selection here.
-        // A fresh selection on the minimap: a second click within 450 ms
-        // and ~14 px of the first fires the teleport immediately.
         if selected {
             let now = Instant::now();
             let at = cursor.unwrap_or_default();
@@ -1020,16 +859,11 @@ pub fn handle_input(
                 *last_click = Some((now, at));
             }
         } else {
-            // UI/empty-space clicks reset the double-click chain.
             *last_click = None;
         }
     }
 }
 
-/// Convert screen cursor position to minimap-local pixel coordinates.
-/// Is the cursor over the minimap rect? (Publishes the private helper for
-/// combat input — Spec 030: world clicks vs minimap clicks must not both
-/// fire.)
 pub fn cursor_on_minimap(windows: &Query<&Window>, state: &MinimapState) -> bool {
     get_minimap_mouse_pos(windows, state.mm_size()).is_some()
 }
@@ -1051,11 +885,6 @@ fn get_minimap_mouse_pos(windows: &Query<&Window>, mm_size: f32) -> Option<(f32,
     }
 }
 
-// ============================================================================
-// Tile Rendering
-// ============================================================================
-
-/// Spawn/despawn/update minimap tile nodes based on loaded chunks and player position.
 pub fn render_visible_tiles(
     mut commands: Commands,
     mut minimap_state: ResMut<MinimapState>,
@@ -1070,16 +899,12 @@ pub fn render_visible_tiles(
     time: Res<Time>,
     mut merged: ResMut<MergedMapImage>,
     merged_q: Query<Entity, With<MergedMapNode>>,
-    // Spec 023: claimed-land tint + raid pulse (net::td cache).
     net_td: Res<crate::net::td::TdTerritory>,
 td_view: Res<crate::net::td::TdView>,
     net: Res<Net>,
 ) {
     let Some(player_pos) = minimap_state.player_pos else { return };
 
-    // Perf: while moving, the view key changes every frame and this pass
-    // relayouts every visible minimap node. Gate to ~10 Hz; the skip-key
-    // below still avoids all work when standing still.
     if time.elapsed_secs_f64() < *next_render {
         return;
     }
@@ -1095,14 +920,9 @@ td_view: Res<crate::net::td::TdView>,
     let rotation = minimap_state.rotation.map_rotation(minimap_state.facing_angle);
     let render_radius_world = minimap_state.render_radius_px() / pixel_scale;
 
-    // Square tile bounding box: TILE_SIZE per side in world units, scaled
-    // to pixels.
     let tile_w = (WorldGenConfig::TILE_SIZE * pixel_scale).ceil().max(3.0);
     let tile_h = tile_w;
 
-    // Perf: skip the whole pass when the view is unchanged since last frame
-    // (standing still → zero work; any movement/zoom/rotation/discovery
-    // changes the key and re-renders everything correctly).
     let td_owners_len = net_td.owners.len() as u64;
     let key = (
         player_pos.x,
@@ -1120,9 +940,6 @@ td_view: Res<crate::net::td::TdView>,
     }
     minimap_state.last_tiles_key = Some(key);
 
-    // Spec 025 fix: the per-hex tile grid can't paint far zooms (thousands
-    // of 3px nodes; hexes sub-pixel) — those levels render one merged
-    // terrain bitmap instead. Near zooms keep the crisp tile nodes.
     let far = estimated_tile_count(minimap_state.mm_size(), pixel_scale) > FAR_TILES_BUDGET;
     if far {
         render_merged_map(
@@ -1137,8 +954,6 @@ td_view: Res<crate::net::td::TdView>,
             player_pos,
         );
         if !minimap_state.merged_active {
-            // Entering the bitmap mode: wipe the stale per-hex nodes; they
-            // respawn fresh when the player zooms back in.
             for entity in hex_entity_map.hex_entities.values() {
                 commands.entity(*entity).despawn();
             }
@@ -1156,9 +971,6 @@ td_view: Res<crate::net::td::TdView>,
         minimap_state.merged_active = false;
     }
 
-    // ---- Phase 1: discover hexes from currently-streamed chunks ----
-
-    // ---- Phase 2: render every explored hex (persistent, even past streaming) ----
     let mm_w = minimap_state.mm_size() + 64.0;
     let mut explored_to_despawn: Vec<u64> = Vec::new();
 
@@ -1194,11 +1006,7 @@ td_view: Res<crate::net::td::TdView>,
                 node.width = Val::Px(tile_w);
                 node.height = Val::Px(tile_h);
                 image.image = handle.clone();
-                // Spec 023: claimed hexes tint (gold = mine, violet = other);
-                // the capital hex flashes red while a wave is open.
                 image.color = td_tile_tint(hex_id, &net_td, &td_view, net.address.clone());
-                // Spec 023 §3.9: territory edges get an outline so borders
-                // read at a glance on 200+-hex discs.
                 *border = BorderColor::all(
                     td_tile_border(hex_id, &net_td, net.address.as_deref())
                         .unwrap_or(Color::NONE),
@@ -1231,14 +1039,12 @@ td_view: Res<crate::net::td::TdView>,
         }
     }
 
-    // Despawn tile entities whose hexes are off-screen (data stays in `explored`).
     for hex_id in explored_to_despawn {
         if let Some(entity) = hex_entity_map.hex_entities.remove(&hex_id) {
             commands.entity(entity).despawn();
         }
     }
 
-    // ---- Phase 1: discover & per-frame fog on visible chunk hexes ----
     for chunk in streaming_world.chunks.chunks.values() {
         for cell in &chunk.cells {
             let hex_id = WorldCell::id_of(cell.x, cell.y);
@@ -1252,22 +1058,15 @@ td_view: Res<crate::net::td::TdView>,
                 continue;
             }
 
-            // Any hex within the rendered area shows on the map immediately —
-            // no small vision radius gate, so there's no pop-in delay after
-            // walking onto a new hex.
             explored_hexes.explored.entry(hex_id).or_insert(ExploredCell {
                 center_x,
                 center_y,
                 terrain: cell.terrain,
             });
-
         }
     }
 }
 
-/// Spec 023 helper: multiply-tint for the minimap hex of `hex_id` —
-/// gold for my territory, violet for other players', red on the capital
-/// hex while a wave targets it. `Color::WHITE` = no tint.
 fn td_tile_tint(
     hex_id: u64,
     net_td: &crate::net::td::TdTerritory,
@@ -1291,9 +1090,6 @@ fn td_tile_tint(
     }
 }
 
-/// Spec 023 §3.9: the territory border — an owned hex that touches an
-/// unowned hex (or a rival's) draws an outline, dark mine-gold or dark
-/// rival-violet. `None` = no border (interior hexes / unowned hexes).
 fn td_tile_border(
     hex_id: u64,
     net_td: &crate::net::td::TdTerritory,
@@ -1324,9 +1120,6 @@ fn td_tile_border(
     })
 }
 
-/// Create or update the fog-of-war overlay texture.
-
-/// Rotate the player arrow marker to indicate facing direction.
 pub fn update_player_marker(
     minimap_state: Res<MinimapState>,
     mut arrow_query: Query<&mut UiTransform, With<PlayerArrow>>,
@@ -1340,11 +1133,6 @@ pub fn update_player_marker(
     }
 }
 
-// ============================================================================
-// Waypoint Rendering
-// ============================================================================
-
-/// Spawn/update/despawn waypoint marker nodes.
 pub fn render_waypoints(
     minimap_state: Res<MinimapState>,
     minimap_waypoints: Res<MinimapWaypoints>,
@@ -1421,11 +1209,6 @@ pub fn render_waypoints(
     }
 }
 
-// ============================================================================
-// Nav Marker Rendering
-// ============================================================================
-
-/// Render navigation POI markers on the minimap.
 pub fn render_nav_markers(
     minimap_state: Res<MinimapState>,
     minimap_markers: Res<MinimapMarkers>,
@@ -1475,13 +1258,6 @@ pub fn render_nav_markers(
     }
 }
 
-// ============================================================================
-// Capital Marker Rendering
-// ============================================================================
-
-/// Spec 023 markers on the map: a diamond per placed capital.
-/// Colors — gold = my capital, violet = another player's; red flash while
-/// any wave is open against it. Returns `(fill, border)`.
 pub fn capital_marker_color(is_mine: bool, raided: bool) -> (Color, Color) {
     if raided {
         (
@@ -1501,8 +1277,6 @@ pub fn capital_marker_color(is_mine: bool, raided: bool) -> (Color, Color) {
     }
 }
 
-/// Spawn/update/despawn capital markers (one diamond per live capital).
-/// In-place diff keyed by capital hex id, mirroring `render_waypoints`.
 pub fn render_capital_markers(
     mut commands: Commands,
     minimap_state: Res<MinimapState>,
@@ -1524,7 +1298,6 @@ pub fn render_capital_markers(
     let rotation = minimap_state.rotation.map_rotation(minimap_state.facing_angle);
     let mm_w = minimap_state.mm_size() + 64.0;
 
-    // Live capitals visible on the map, with ownership + raid flags.
     let active: HashMap<u64, (Color, Color)> = td
         .capitals
         .iter()
@@ -1551,7 +1324,7 @@ pub fn render_capital_markers(
             rotation,
         );
         if x < -64.0 || x > mm_w || y < -64.0 || y > mm_w {
-            continue; // off-map: keep the spot in `entity_map` for re-entry
+            continue;
         }
 
         if let Some(&entity) = entity_map.entities.get(&hex_id) {
@@ -1575,7 +1348,6 @@ pub fn render_capital_markers(
                         border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    // 45° tilt turns the node into a diamond.
                     UiTransform::from_rotation(Rot2::radians(std::f32::consts::FRAC_PI_4)),
                     BackgroundColor(fill),
                     BorderColor::all(border_color),
@@ -1586,7 +1358,6 @@ pub fn render_capital_markers(
         }
     }
 
-    // Destroyed / vacated capitals lose their marker.
     let removed: Vec<u64> = entity_map
         .entities
         .keys()
@@ -1600,14 +1371,8 @@ pub fn render_capital_markers(
     }
 }
 
-/// Approximate marker width; the diamond reads at every zoom level.
 const MARKER_SIZE: f32 = 12.0;
 
-// ============================================================================
-// Resize / Visibility
-// ============================================================================
-
-/// Resize minimap container and reposition center-fixed elements when size changes.
 pub fn resize_minimap_container(
     minimap_state: Res<MinimapState>,
     mut query: Query<
@@ -1639,13 +1404,6 @@ pub fn resize_minimap_container(
     }
 }
 
-// ============================================================================
-// Remote Player Dots
-// ============================================================================
-
-/// Spawn/despawn dots for other players on the minimap (Spec 009 T2.3/T4.3).
-/// In-place diff: existing dots are repositioned, only new players spawn and
-/// only gone players despawn (replaces the per-frame rebuild).
 pub fn render_remote_players(
     minimap_state: Res<MinimapState>,
     net: Res<crate::net::plugin::Net>,
@@ -1724,12 +1482,6 @@ pub fn render_remote_players(
     }
 }
 
-// ============================================================================
-// Teleport Selection Marker
-// ============================================================================
-
-/// Render a ring around the last left-clicked hex (Spec 009 T3.1).
-/// Only respawns when the selection actually changed.
 pub fn render_selection_marker(
     mut minimap_state: ResMut<MinimapState>,
     mut commands: Commands,
@@ -1775,9 +1527,6 @@ mod tests_zoom_budget {
 
     #[test]
     fn merged_rows_sample_top_down_in_one_direction() {
-        // Row 0 samples the very TOP of the map box; the LAST row samples
-        // just above the bottom. Every row increases downward — a flip
-        // here mirrored the whole zoomed-out map N/S (fixed once).
         assert!(merged_row_y(0, 2.0) < merged_row_y(1, 2.0));
         assert!((merged_row_y(0, 2.0) - 1.0).abs() < 1e-4);
         let last = merged_row_y(99, 2.0);
@@ -1786,10 +1535,6 @@ mod tests_zoom_budget {
 
     #[test]
     fn merged_map_world_north_is_map_top() {
-        // World N of the player (y greater) must land ABOVE the center of
-        // the map: mm-space y (down-positive) shrinks below mm/2, and the
-        // image row for that map y (merged_row_y) sits in the image's top
-        // half. With the old bottom-first row order this was inverted.
         let player = (0.0_f32, 0.0);
         let scale: f32 = MinimapZoom::World.pixel_scale();
         let mm = 200.0_f32;
@@ -1797,19 +1542,16 @@ mod tests_zoom_budget {
             idlecore_core::minimap::world_to_map_pixel((0.0, 200.0), player, scale, mm / 2.0, 0.0);
         assert_eq!(map_x, mm / 2.0, "straight north stays on the centerline");
         assert!(map_y < mm / 2.0, "north paints above center: {map_y}");
-        // The bitmap row that paints map_y: row = map_y / step - 0.5.
         let row = (map_y - 0.5) / 2.0;
         assert!(row < mm / 2.0 / 2.0, "north row sits in the image top half");
     }
 
     #[test]
     fn near_zooms_keep_tiles_far_zooms_go_bitmap() {
-        // Local (0.15): ~0.9k hexes < budget → crisp per-hex nodes.
         assert!(
             estimated_tile_count(200.0, MinimapZoom::Local.pixel_scale())
                 <= FAR_TILES_BUDGET
         );
-        // Area/World far exceed the budget → merged bitmap.
         assert!(
             estimated_tile_count(200.0, MinimapZoom::Area.pixel_scale())
                 > FAR_TILES_BUDGET
@@ -1818,7 +1560,6 @@ mod tests_zoom_budget {
             estimated_tile_count(200.0, MinimapZoom::World.pixel_scale())
                 > FAR_TILES_BUDGET
         );
-        // Zoom-in levels stay node-priced: Close ~1.0k, Max ~0.3k.
         assert!(
             estimated_tile_count(200.0, MinimapZoom::Close.pixel_scale())
                 <= FAR_TILES_BUDGET
@@ -1827,8 +1568,6 @@ mod tests_zoom_budget {
             estimated_tile_count(200.0, MinimapZoom::Max.pixel_scale())
                 <= FAR_TILES_BUDGET
         );
-        // Expanded (M) doubles the box: compact-Local fits nodes, but the
-        // expanded box at Local needs >4.6k hexes → merged bitmap there too.
         assert!(
             estimated_tile_count(400.0, MinimapZoom::Local.pixel_scale())
                 > FAR_TILES_BUDGET

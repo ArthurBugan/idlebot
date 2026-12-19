@@ -1,8 +1,5 @@
 use anyhow::Result;
 
-/// Types for contract interactions
-
-/// Builder for contract call data
 #[derive(Debug, Clone)]
 pub struct ContractCall {
     pub contract_address: String,
@@ -11,7 +8,6 @@ pub struct ContractCall {
 }
 
 impl ContractCall {
-    /// Create a new contract call
     pub fn new(contract_address: &str, method: &str) -> Self {
         Self {
             contract_address: contract_address.to_string(),
@@ -20,20 +16,16 @@ impl ContractCall {
         }
     }
 
-    /// Add a parameter
     pub fn param(mut self, param: &str) -> Self {
         self.params.push(param.to_string());
         self
     }
 
-    /// Encode the call data (placeholder — will use alloy-contract ABI encoding)
     pub fn encode(&self) -> Result<Vec<u8>> {
-        // TODO: implement ABI encoding in phase 2
         Ok(Vec::new())
     }
 }
 
-/// Struct for representing a blockchain transaction
 #[derive(Debug, Clone)]
 pub struct Transaction {
     pub tx_hash: String,
@@ -45,7 +37,6 @@ pub struct Transaction {
     pub status: TxStatus,
 }
 
-/// Transaction lifecycle status
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TxStatus {
     Pending,
@@ -53,7 +44,6 @@ pub enum TxStatus {
     Failed,
 }
 
-/// A contract event emitted on-chain
 #[derive(Debug, Clone)]
 pub struct ContractEvent {
     pub contract_address: String,

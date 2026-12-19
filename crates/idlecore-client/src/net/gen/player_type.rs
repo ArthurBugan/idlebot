@@ -20,8 +20,8 @@ pub struct Player {
     pub eco_points: u32,
     pub lifetime_gold_earned: u64,
     pub lifetime_gold_spent: u64,
-    pub position_x: f32,
-    pub position_y: f32,
+    pub position_x: f64,
+    pub position_y: f64,
     pub hex_q: i32,
     pub hex_r: i32,
     pub hex_id: u64,
@@ -53,6 +53,15 @@ pub struct Player {
     pub move_lock_until_ms: u64,
     pub dodge_until_ms: u64,
     pub attack_cd_until_ms: u64,
+    pub combo_step: u8,
+    pub combo_until_ms: u64,
+    pub special_cd_until_ms: u64,
+    pub dodge_cd_until_ms: u64,
+    pub gear_dmg: u32,
+    pub gear_def: u32,
+    pub gear_hp: u32,
+    pub gear_crit: u32,
+    pub armor_look: u32,
 }
 
 impl __sdk::InModule for Player {
@@ -76,8 +85,8 @@ pub struct PlayerCols {
     pub eco_points: __sdk::__query_builder::Col<Player, u32>,
     pub lifetime_gold_earned: __sdk::__query_builder::Col<Player, u64>,
     pub lifetime_gold_spent: __sdk::__query_builder::Col<Player, u64>,
-    pub position_x: __sdk::__query_builder::Col<Player, f32>,
-    pub position_y: __sdk::__query_builder::Col<Player, f32>,
+    pub position_x: __sdk::__query_builder::Col<Player, f64>,
+    pub position_y: __sdk::__query_builder::Col<Player, f64>,
     pub hex_q: __sdk::__query_builder::Col<Player, i32>,
     pub hex_r: __sdk::__query_builder::Col<Player, i32>,
     pub hex_id: __sdk::__query_builder::Col<Player, u64>,
@@ -109,6 +118,15 @@ pub struct PlayerCols {
     pub move_lock_until_ms: __sdk::__query_builder::Col<Player, u64>,
     pub dodge_until_ms: __sdk::__query_builder::Col<Player, u64>,
     pub attack_cd_until_ms: __sdk::__query_builder::Col<Player, u64>,
+    pub combo_step: __sdk::__query_builder::Col<Player, u8>,
+    pub combo_until_ms: __sdk::__query_builder::Col<Player, u64>,
+    pub special_cd_until_ms: __sdk::__query_builder::Col<Player, u64>,
+    pub dodge_cd_until_ms: __sdk::__query_builder::Col<Player, u64>,
+    pub gear_dmg: __sdk::__query_builder::Col<Player, u32>,
+    pub gear_def: __sdk::__query_builder::Col<Player, u32>,
+    pub gear_hp: __sdk::__query_builder::Col<Player, u32>,
+    pub gear_crit: __sdk::__query_builder::Col<Player, u32>,
+    pub armor_look: __sdk::__query_builder::Col<Player, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for Player {
@@ -176,6 +194,18 @@ impl __sdk::__query_builder::HasCols for Player {
             move_lock_until_ms: __sdk::__query_builder::Col::new(table_name, "move_lock_until_ms"),
             dodge_until_ms: __sdk::__query_builder::Col::new(table_name, "dodge_until_ms"),
             attack_cd_until_ms: __sdk::__query_builder::Col::new(table_name, "attack_cd_until_ms"),
+            combo_step: __sdk::__query_builder::Col::new(table_name, "combo_step"),
+            combo_until_ms: __sdk::__query_builder::Col::new(table_name, "combo_until_ms"),
+            special_cd_until_ms: __sdk::__query_builder::Col::new(
+                table_name,
+                "special_cd_until_ms",
+            ),
+            dodge_cd_until_ms: __sdk::__query_builder::Col::new(table_name, "dodge_cd_until_ms"),
+            gear_dmg: __sdk::__query_builder::Col::new(table_name, "gear_dmg"),
+            gear_def: __sdk::__query_builder::Col::new(table_name, "gear_def"),
+            gear_hp: __sdk::__query_builder::Col::new(table_name, "gear_hp"),
+            gear_crit: __sdk::__query_builder::Col::new(table_name, "gear_crit"),
+            armor_look: __sdk::__query_builder::Col::new(table_name, "armor_look"),
         }
     }
 }

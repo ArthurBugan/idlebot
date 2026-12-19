@@ -1,10 +1,3 @@
-//! SpacetimeDB connection plugin.
-//!
-//! Owns the `DbConnection` (idlebot module, local node), advances it every
-//! frame via `frame_tick`, mirrors the authoritative `player` table into
-//! [`Net`], renders other players as markers, and exposes reducer actions to
-//! the rest of the client.
-
 use super::hud::{reducer_report, send_reducer};
 use crate::plugins::player::PhysicsBody;
 use bevy::prelude::*;
@@ -20,21 +13,14 @@ use idlecore_core::world_gen::WorldGenConfig;
 use super::gen::*;
 use crate::time_ext::{Instant, now_unix_secs};
 
-/// Shared handle to the live `DbConnection`. Wrapped so the wasm connection
-/// (established inside an async `spawn_local` that outlives `connect`) can
-/// publish the connection back into the [`Net`] resource.
 type ConnSlot = std::sync::Arc<std::sync::Mutex<Option<DbConnection>>>;
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::spawn_local;
 
-/// Node address of the local SpacetimeDB instance.
 pub const SERVER_URI: &str = "https://db.nestfeed.app";
-/// Module (database) name published by `idlecore-server`.
 pub const MODULE_NAME: &str = "nestfeed";
 
-/// One-way messages from the SDK callbacks (network thread) to the main
-/// thread, drained by [`Net::drain`] each frame.
 #[derive(Debug, Clone)]
 pub enum NetEvent {
     Connected {
@@ -42,16 +28,12 @@ pub enum NetEvent {
     },
     ConnectError(String),
     Disconnected(String),
-    /// The server rejected our saved identity token (401/InvalidSignature —
-    /// happens after the server re-keys). The token file has been cleared;
-    /// reconnect once without it.
     StaleToken,
     ReducerResult {
         name: &'static str,
         ok: bool,
         msg: String,
     },
-    /// A teleport confirmed by the server; the sim must move the player.
     Teleported {
         q: i32,
         r: i32,
@@ -59,7 +41,6 @@ pub enum NetEvent {
     ServerMessage(String),
 }
 
-/// Connection lifecycle.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum NetStatus {
     #[default]
@@ -69,7 +50,6 @@ pub enum NetStatus {
     Error(String),
 }
 
-/// Snapshot of another player's authoritative state (for markers/HUD).
 #[derive(Debug, Clone, Default)]
 pub struct ServerPlayerSnapshot {
     pub x: f32,
@@ -77,30 +57,21 @@ pub struct ServerPlayerSnapshot {
     pub online: bool,
 }
 
-/// World-level network state resource.
+pub const LOG_HISTORY: usize = 80;
+
 #[derive(Resource)]
 pub struct Net {
     pub status: NetStatus,
     pub conn: ConnSlot,
-    /// Our bound wallet address (set after a successful `login`).
     pub address: Option<String>,
-    /// Name picked on the login page, awaiting the login reducer result.
     pub pending_name: Option<String>,
-    /// Our identity as issued by the server.
     pub identity: String,
-    /// Snapshot of every player row we know about (including ourselves).
     pub players: HashMap<String, ServerPlayerSnapshot>,
-    /// Recent server/connection messages for the HUD log.
     pub log: VecDeque<String>,
-    /// One-shot guard: after a stale-token reconnect we never auto-retry
-    /// again (prevents loops if even the anonymous connect fails).
+    pub log_times: VecDeque<u64>,
     auth_retried: bool,
-    /// Version counter bumped by SDK row callbacks; the per-frame
-    /// `sync_remote_players` rebuild early-outs while it is unchanged.
     players_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
     players_dirty_last: u64,
-    /// Spec 023: tower-defense tables (`capital`, `territory`,
-    /// `defense_structure`, `mob`, `raid_wave`) bump this; `net::td` consumes it.
     pub td_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
     td_dirty_last: u64,
     tx: Sender<NetEvent>,
@@ -118,6 +89,7 @@ impl Default for Net {
             identity: String::new(),
             players: HashMap::new(),
             log: VecDeque::new(),
+            log_times: VecDeque::new(),
             auth_retried: false,
             players_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             players_dirty_last: 0,
@@ -130,17 +102,14 @@ impl Default for Net {
 }
 
 impl Net {
-    /// Push an event onto the main-thread queue (called from SDK callbacks).
     pub fn push(&self, ev: NetEvent) {
         let _ = self.tx.send(ev);
     }
 
-    /// Clone of the event sender, captured by reducer callbacks.
     pub fn sender(&self) -> Sender<NetEvent> {
         self.tx.clone()
     }
 
-    /// Drain pending events and apply them to this resource.
     pub fn drain(&mut self) -> Vec<(i32, i32)> {
         let mut teleports = Vec::new();
         let mut pending = Vec::new();
@@ -156,9 +125,6 @@ impl Net {
                     self.identity = identity;
                     self.status = NetStatus::Connected;
                     self.log_line("Connected to SpacetimeDB");
-                    // Reducers can only be sent once the handshake is done.
-                    // The login itself waits for the name picked on the
-                    // login page (no auto-demo-login anymore).
                     match self.pending_name.clone() {
                         Some(name) => self.send_login(&name),
                         None => self.log_line("enter a name to join the world"),
@@ -186,10 +152,8 @@ impl Net {
                 NetEvent::ReducerResult { name, ok, msg } => {
                     if name == "login" {
                         if ok {
-                            // Bind the account only on server confirmation.
                             if self.address.is_none() {
                                 self.address = self.pending_name.clone();
-                                // Persist the username for next time.
                                 if let Some(ref name) = self.address {
                                     save_last_username(name);
                                 }
@@ -197,8 +161,6 @@ impl Net {
                             self.pending_name = None;
                             self.log_line(&format!("login: {msg}"));
                         } else {
-                            // Free the name so the player can retry on the
-                            // login page (e.g. rapid-login ban).
                             self.pending_name = None;
                             self.log_line(&format!("login FAILED: {msg}"));
                         }
@@ -220,19 +182,14 @@ impl Net {
 
     fn log_line(&mut self, line: &str) {
         self.log.push_back(line.to_string());
-        while self.log.len() > 6 {
+        self.log_times.push_back(now_unix_secs());
+        while self.log.len() > LOG_HISTORY {
             self.log.pop_front();
+            self.log_times.pop_front();
         }
     }
 
-    /// Queue a login for `name` — the account key until wallet auth lands
-    /// (Spec 013 chain SDK). Sanitized to ≤20 alphanumeric/`_` chars (the
-    /// server lowercases). Fires immediately when already connected,
-    /// otherwise on the next successful handshake.
     pub fn request_login(&mut self, raw: String) {
-        // The server lowercases the address into the player row — normalize
-        // here too, or our own row would look "remote" to the sync pass
-        // (stray marker + name label chasing the player).
         let name: String = raw
             .trim()
             .chars()
@@ -252,7 +209,6 @@ impl Net {
         }
     }
 
-    /// Send the `login` reducer for `name` (requires an open connection).
     fn send_login(&mut self, name: &str) {
         let guard = self.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };
@@ -272,7 +228,6 @@ impl Net {
         });
     }
 
-    /// Open the connection and start receiving (call once).
     pub fn connect(&mut self) {
         if !matches!(self.status, NetStatus::Disconnected) {
             return;
@@ -301,9 +256,6 @@ impl Net {
                 move |_ctx, err| {
                     let msg = err.to_string();
                     tx.send(NetEvent::ConnectError(msg.clone())).ok();
-                    // A re-keyed server invalidates every old token
-                    // (401 / InvalidSignature). Drop the stale file and let
-                    // the drain loop reconnect anonymously once.
                     if had_saved
                         && (msg.contains("401")
                             || msg.contains("InvalidSignature")
@@ -322,9 +274,6 @@ impl Net {
                 }
             });
 
-        // The connection must be driven differently per platform: native pumps
-        // it from `net_frame_tick` (frame_tick); wasm has no threads, so the
-        // browser SDK spawns its own background task via `run_background_task`.
         let dirty = self.players_dirty.clone();
         let td_dirty = self.td_dirty.clone();
         let conn_slot = self.conn.clone();
@@ -359,14 +308,11 @@ impl Net {
         }
     }
 
-    /// Mark the replicated `player` set as changed (called after any reducer
-    /// we send that mutates player rows; SDK row-insert/delete also bump it).
     pub fn mark_players_dirty(&mut self) {
         self.players_dirty
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// True if the replicated `player` table changed since the last poll.
     pub fn poll_players_dirty(&mut self) -> bool {
         let version = self
             .players_dirty
@@ -376,14 +322,11 @@ impl Net {
         changed
     }
 
-    /// Mark the tower-defense tables as changed (Spec 023). SDK row
-    /// callbacks bump this; reducers that mutate TD tables can too.
     pub fn mark_td_dirty(&mut self) {
         self.td_dirty
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// True if any TD table changed since the last poll.
     pub fn poll_td_dirty(&mut self) -> bool {
         let version = self.td_dirty.load(std::sync::atomic::Ordering::Relaxed);
         let changed = version != self.td_dirty_last;
@@ -391,17 +334,12 @@ impl Net {
         changed
     }
 
-    /// The hex id (server encoding) at a world position.
     pub fn hex_id_at(x: f32, z: f32) -> u64 {
         let (q, r) = world_pos_to_tile(x, z, WorldGenConfig::TILE_SIZE);
         TileCoord::new(q, r).to_id()
     }
 }
 
-/// Register the table/subscription callbacks that mirror the authoritative
-/// `player` table into [`Net`] and bump the dirty counter. Shared by the
-/// native and wasm connect paths (the latter registers inside the async
-/// `spawn_local` once the future resolves).
 fn register_net_callbacks(
     conn: &DbConnection,
     tx: Sender<NetEvent>,
@@ -437,7 +375,6 @@ fn register_net_callbacks(
         }
     });
 
-    // Spec 023: tower-defense tables — any row change re-syncs the TD layer.
     macro_rules! td_bump {
         ($table:ident) => {{
             let dirty = td_dirty.clone();
@@ -471,21 +408,36 @@ fn register_net_callbacks(
         .subscribe_to_all_tables();
 }
 
-/// Marker component for spawned remote-player markers.
 #[derive(Component)]
 pub struct RemotePlayerMarker(pub String);
 
-/// Interpolation state for a remote marker gliding toward its last replicated
-/// position (remote rows update every ~2 s).
 #[derive(Component, Clone)]
-struct MarkerMove {
+pub(crate) struct MarkerMove {
     target: Vec3,
     speed: f32,
     last_seen: Instant,
 }
 
-/// Each frame, glide every remote marker toward its replicated target at the
-/// speed it was last observed moving, so players don't teleport every ~2 s.
+pub(crate) fn shift_origin_caches(
+    mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
+    mut net: ResMut<Net>,
+    mut pos_sync: ResMut<PositionSync>,
+    mut markers: Query<&mut MarkerMove>,
+) {
+    for crate::floating_origin::OriginShifted { delta } in shifted.read().copied() {
+        if let Some(p) = pos_sync.last_pos.as_mut() {
+            *p += delta;
+        }
+        for snap in net.players.values_mut() {
+            snap.x += delta.x;
+            snap.y += delta.y;
+        }
+        for mut m in &mut markers {
+            m.target += delta.extend(0.0);
+        }
+    }
+}
+
 fn animate_remote_markers(
     time: Res<Time>,
     mut markers: Query<(&mut Transform, &mut MarkerMove), With<RemotePlayerMarker>>,
@@ -502,14 +454,12 @@ fn animate_remote_markers(
     }
 }
 
-/// Path of the persisted identity token (same identity across restarts).
 #[cfg(not(target_arch = "wasm32"))]
 fn identity_token_path() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
         .join(".idlebot_client_identity")
 }
 
-/// Load the saved access token, if any.
 #[cfg(not(target_arch = "wasm32"))]
 fn load_saved_token() -> Option<String> {
     let p = identity_token_path();
@@ -523,14 +473,11 @@ fn load_saved_token() -> Option<String> {
     Some(token)
 }
 
-/// Persist `identity` + `token` so reconnects keep the same identity
-/// (the server rejects re-binding a wallet to a new identity).
 #[cfg(not(target_arch = "wasm32"))]
 fn save_token(identity: &str, token: &str) {
     let _ = std::fs::write(identity_token_path(), format!("{identity}\n{token}\n"));
 }
 
-/// Delete the saved identity pair (stale after a server re-key).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn clear_saved_token() {
     let _ = std::fs::remove_file(identity_token_path());
@@ -547,14 +494,13 @@ pub fn clear_saved_token() {
     }
 }
 
-// --- Last username persistence (native) ---
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_last_username() -> Option<String> {
     let p = identity_token_path();
     let content = std::fs::read_to_string(&p).ok()?;
     let mut lines = content.lines();
-    lines.next(); // identity
-    lines.next(); // token
+    lines.next();
+    lines.next();
     lines.next().map(|s| s.to_string()).filter(|s| !s.is_empty())
 }
 
@@ -563,11 +509,9 @@ pub fn save_last_username(username: &str) {
     let p = identity_token_path();
     let content = std::fs::read_to_string(&p).unwrap_or_default();
     let mut lines: Vec<&str> = content.lines().collect();
-    // Ensure we have at least 2 lines (identity, token)
     while lines.len() < 2 {
         lines.push("");
     }
-    // Set 3rd line as username
     if lines.len() >= 3 {
         lines[2] = username;
     } else {
@@ -576,7 +520,6 @@ pub fn save_last_username(username: &str) {
     let _ = std::fs::write(identity_token_path(), lines.join("\n") + "\n");
 }
 
-// --- wasm: persist the token in the browser's localStorage ---
 #[cfg(target_arch = "wasm32")]
 fn load_saved_token() -> Option<String> {
     let storage = web_sys::window()?.local_storage().ok()??;
@@ -650,9 +593,6 @@ impl Plugin for NetPlugin {
     }
 }
 
-/// Keep the server's online window alive while the game is running: standing
-/// still without a heartbeat would let `ONLINE_WINDOW_SECS` expire the player
-/// and release their hex to other players.
 fn send_heartbeat(time: Res<Time>, net: Res<Net>, mut last: Local<f64>) {
     let now = time.elapsed_secs_f64();
     if now - *last < 30.0 {
@@ -664,7 +604,6 @@ fn send_heartbeat(time: Res<Time>, net: Res<Net>, mut last: Local<f64>) {
     }
 }
 
-/// Server-side `Plant` serialised on the hex row (mirror of `types.rs`).
 #[derive(serde::Deserialize)]
 struct HexPlant {
     plant_type: String,
@@ -672,8 +611,6 @@ struct HexPlant {
     growth_time: u64,
 }
 
-/// Server-side per-slot plot state mirrored on the hex `plots` JSON
-/// (mirror of `types::PlotState`).
 #[derive(serde::Deserialize, Clone)]
 struct ClientPlotState {
     tilled: bool,
@@ -685,26 +622,16 @@ struct ClientPlotState {
 }
 
 impl ClientPlotState {
-    /// The instant (unix secs) a watered plot matures.
     fn mature_at(&self, watered_at: u64) -> u64 {
         watered_at.saturating_add(self.growth_time.max(1))
     }
 }
 
-/// Spec 004 T5.1 / Spec 022 §5 — `E` acts on the selected slot, routed by
-/// held item + slot contents:
-///   1. held tool → tool action (Pickaxe→Rock, Axe→Tree, Shovel→Grass tuft,
-///      Hoe→till Wheat into the empty plot)
-///   2. craft bench on the slot → open the craft menu
-///   3. gather node nearest the slot (grass/rock/log/mature tree)
-///   4. harvest crop → clean pollution
-///   5. plant by held item: Seed → tree, Grass → grass tuft, else carrying
-///      4+ logs → build a craft bench
 fn interact_key_press(
     keyboard: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
     mut net: ResMut<Net>,
-    mut craft_menu: ResMut<crate::net::craft::CraftMenu>,
+    mut panel: ResMut<crate::ui::panel::CommandPanel>,
     player: Option<Query<&ClientPlayer>>,
     target: Res<crate::world_floor::ActionTarget>,
     inventory: Res<crate::inventory::Inventory>,
@@ -720,22 +647,15 @@ fn interact_key_press(
     if touch_used {
         touch.interact = false;
     }
-    // With the craft menu open, E toggles it closed instead of acting on the
-    // ground (the station's own input system handles Esc too). This prevents
-    // the closing E press from immediately re-opening the menu or firing a
-    // ground action on the same frame.
-    if craft_menu.open {
-        craft_menu.close();
+    if panel.is_open(crate::ui::panel::Tab::Forge) {
+        panel.open = false;
         return;
     }
-    // Ground actions aim at the Stardew-style targeting box, not the feet.
     let hex_id = idlecore_core::grid::TileCoord::new(target.x, target.y).to_id();
-    if let Some(_p) = player.as_ref().and_then(|q| q.single().ok()) {
+    if let Some(me) = player.as_ref().and_then(|q| q.single().ok()) {
         let tx = net.sender();
         let now = now_unix_secs();
 
-        // Every replicated node on the hex, ranked by distance to the
-        // targeted slot (Stardew-style aiming).
         let (hex_cx, hex_cy) = idlecore_core::grid::WorldGrid::tile_center(
             target.x,
             target.y,
@@ -743,8 +663,6 @@ fn interact_key_press(
         );
         let slot_dx = idlecore_core::slots::slot_center(target.slot_x, target.slot_y).0 - hex_cx;
         let slot_dy = idlecore_core::slots::slot_center(target.slot_x, target.slot_y).1 - hex_cy;
-        // Scope the connection lock to just the read so later `&mut net`
-        // reducer sends don't conflict with a held guard.
         let nodes: Vec<(f32, u64, String, bool)> = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
@@ -758,17 +676,13 @@ fn interact_key_press(
                 let dist2 = dx * dx + dy * dy;
                 let mature = obj.mature_at == 0 || now >= obj.mature_at;
                 let kind = match &obj.kind[..] {
-                    k @ ("Grass" | "Rock" | "Tree" | "Log" | "CraftBench") => k,
+                    k @ ("Grass" | "Rock" | "Tree" | "Log" | "CraftBench" | "Furnace" | "Anvil") => k,
                     _ => continue,
                 };
                 nodes.push((dist2, obj.object_id, kind.to_string(), mature));
             }
             nodes
         };
-        // A node is "on the selected slot" only if it sits inside the targeted
-        // cell — this keeps gather/harvest honoured to the plot you aim at
-        // (Spec 022 §5 selected-plot invariant), so planting an empty slot
-        // never gets hijacked by a nearby growing node.
         let half_slot = idlecore_core::slots::SLOT_SIZE * 0.5;
         let nearest = |kind: &str| -> Option<(u64, bool)> {
             nodes
@@ -778,8 +692,14 @@ fn interact_key_press(
                 .map(|(_, id, _, m)| (*id, *m))
         };
 
-        // --- 1. Held tools act on the selected slot's contents (Spec 022 §5).
         let held = inventory.active_item().cloned();
+        if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::heal_of(i).is_some()) {
+            let item = item.to_string();
+            super::hud::send_reducer(&mut net, |r| {
+                r.use_item_then(item.clone(), super::hud::reducer_report("use", tx.clone(), hex_id))
+            });
+            return;
+        }
         match held.as_deref() {
             Some("Pickaxe") => {
                 match nearest("Rock") {
@@ -824,7 +744,6 @@ fn interact_key_press(
                 return;
             }
             Some("Hoe") => {
-                // Till the empty plot: the targeted cell must hold no node.
                 let cell_free = !nodes.iter().any(|(d, _, _, _)| *d < half_slot * half_slot);
                 if cell_free {
                     super::hud::send_reducer(&mut net, |r| {
@@ -841,7 +760,6 @@ fn interact_key_press(
                 return;
             }
             Some("WateringCan") => {
-                // Water the planted plot so it can grow (needs no seed).
                 super::hud::send_reducer(&mut net, |r| {
                     r.water_plot_then(
                         hex_id,
@@ -855,18 +773,13 @@ fn interact_key_press(
             _ => {}
         }
 
-        // --- 2. A craft bench on the targeted slot opens the craft menu.
-        if nodes
-            .iter()
-            .any(|(d, _, k, _)| k == "CraftBench" && *d < half_slot * half_slot)
-        {
-            craft_menu.open_at(hex_id, target.slot_x, target.slot_y, time.elapsed_secs_f64());
-            net.push(NetEvent::ServerMessage("E: craft bench — fill the grid".to_string()));
+        let is_station = |k: &str| idlecore_core::crafting::Station::of_object(k).is_some();
+        if nodes.iter().any(|(d, _, k, _)| is_station(k) && *d < half_slot * half_slot) {
+            panel.open = true;
+            panel.tab = crate::ui::panel::Tab::Forge;
             return;
         }
 
-        // --- 3. Gather the node on the selected slot (never another cell).
-        //        Priority within the cell: mature tree > grass/rock/log.
         let rank = |kind: &str, mature: bool| match (kind, mature) {
             ("Tree", true) => 0,
             ("Tree", false) => 2,
@@ -874,7 +787,7 @@ fn interact_key_press(
         };
         let node = nodes
             .iter()
-            .filter(|(d, _, k, _)| *k != "CraftBench" && *d < half_slot * half_slot)
+            .filter(|(d, _, k, _)| !is_station(k) && *d < half_slot * half_slot)
             .min_by(|a, b| {
                 let ka = rank(&a.2, a.3);
                 let kb = rank(&b.2, b.3);
@@ -882,12 +795,6 @@ fn interact_key_press(
             })
             .map(|(_, id, kind, mature)| (*id, kind.clone(), *mature));
         if let Some((object_id, kind, mature)) = node {
-            if kind == "Tree" && inventory.counts.get("Axe").copied().unwrap_or(0) == 0 {
-                net.push(NetEvent::ServerMessage(
-                    "E: need an Axe to chop — gather logs, build a bench, then craft one".to_string(),
-                ));
-                return;
-            }
             if !mature {
                 net.push(NetEvent::ServerMessage(format!("E: {kind} still growing")));
                 return;
@@ -906,6 +813,32 @@ fn interact_key_press(
             });
             return;
         }
+        let deco = {
+            let guard = net.conn.lock().unwrap();
+            guard.as_ref().and_then(|conn| {
+                use crate::net::gen::GroundDecoTableAccess;
+                let mine = Vec2::new(me.position.x, me.position.y);
+                conn.db
+                    .ground_deco()
+                    .iter()
+                    .filter(|d| idlecore_core::crafting::deco_yield(&d.kind).is_some())
+                    .filter_map(|d| {
+                        let c = idlecore_core::grid::TileCoord::from_id(d.hex_id);
+                        let (cx, cy) = idlecore_core::grid::tile_center_global(c.x, c.y);
+                        let at = crate::floating_origin::server_to_local(cx + d.offset_x as f64, cy + d.offset_y as f64);
+                        let dist = at.distance(mine);
+                        (dist <= 2.3).then_some((dist, d.deco_id))
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .map(|(_, id)| id)
+            })
+        };
+        if let Some(deco_id) = deco {
+            super::hud::send_reducer(&mut net, |r| {
+                r.gather_deco_then(deco_id, super::hud::reducer_report("forage", tx.clone(), hex_id))
+            });
+            return;
+        }
         let hex_opt = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
@@ -920,8 +853,6 @@ fn interact_key_press(
             )));
             return;
         };
-        // --- 4a. Per-slot Stardew plot: harvest a mature, watered crop, or
-        //          plant a seed on tilled soil. (Spec 022 §5)
         let slot_key = format!("{}:{}", target.slot_x, target.slot_y);
         let plots: std::collections::HashMap<String, ClientPlotState> = hex
             .plots
@@ -957,7 +888,6 @@ fn interact_key_press(
             }
         }
 
-        // --- 4. Harvest a mature crop or clean pollution (hex-level).
         if let Some(plant_json) = &hex.plant {
             match serde_json::from_str::<HexPlant>(plant_json) {
                 Ok(plant) => {
@@ -989,12 +919,8 @@ fn interact_key_press(
             });
             return;
         }
-        // --- 5. Plant by held item on the empty plot (Spec 022 §1/§3).
         let (slot_x, slot_y) = (target.slot_x, target.slot_y);
-        // Spec 023 build mode: B-armed structure beats held-item + claim.
         let building = build_mode.kind.filter(|k| crate::net::td::BUILDABLES.contains(k));
-        // --- Spec 023 claim preflight (§3.2): empty hand + full claim cost,
-        // standing on an unowned land hex adjacent to our territory.
         let claim_target_coord = idlecore_core::grid::TileCoord::new(target.x, target.y);
         let claim_adjacent_owned = net.address.as_deref().is_some_and(|address| {
             td.owners
@@ -1017,9 +943,6 @@ fn interact_key_press(
                 .copied()
                 .unwrap_or(0) >= idlecore_core::defense_config::CLAIM_STONE_COST;
         match held.as_deref() {
-            // --- Spec 023 build mode: E books an armed structure at the
-            // aimed slot on owned land; raw materials are consumed directly
-            // (no tower item exists — Spec 023 §3.4).
             _ if building.is_some() => {
                 let kind = building.unwrap().to_string();
                 super::hud::send_reducer(&mut net, {
@@ -1035,9 +958,6 @@ fn interact_key_press(
                     }
                 });
             }
-            // --- Spec 023 §3.2: E with an empty hand claims the hex you are
-            // standing on when it borders your territory and you carry the
-            // full cost (5 Wood + 3 Stone) — the blue floor hint marks these.
             None if claim_prepared
                 && claim_adjacent_owned
                 && building.is_none()
@@ -1053,8 +973,6 @@ fn interact_key_press(
                     }
                 });
             }
-            // --- Tower Defense (Spec 023): the Capital Core founds the
-            // capital city; held structures build defenses on owned land.
             Some("CapitalCore") => super::hud::send_reducer(&mut net, {
                 let tx = tx.clone();
                 move |r| {
@@ -1080,8 +998,6 @@ fn interact_key_press(
                 });
             }
             Some("Seed") => {
-                // Seeds only go into tilled soil (till first with the Hoe);
-                // the planted crop must then be watered to grow.
                 let tilled = plots.get(&slot_key).map(|p| p.tilled).unwrap_or(false);
                 if tilled {
                     super::hud::send_reducer(&mut net, |r| {
@@ -1099,7 +1015,7 @@ fn interact_key_press(
                     ));
                 }
             }
-            Some("Grass") => super::hud::send_reducer(&mut net, |r| {
+            Some("Fiber") => super::hud::send_reducer(&mut net, |r| {
                 r.plant_grass_then(
                     hex_id,
                     slot_x,
@@ -1107,15 +1023,15 @@ fn interact_key_press(
                     super::hud::reducer_report("plant_grass", tx.clone(), hex_id),
                 )
             }),
-            _ if inventory.counts.get("Log").copied().unwrap_or(0) >= 4 => {
-                // Carrying 4+ logs and nothing else to do: build the bench
-                // (placing IS building — Spec 022 §3).
+            Some(item) if idlecore_core::crafting::Station::of_item(item).is_some() => {
+                let item = item.to_string();
                 super::hud::send_reducer(&mut net, |r| {
-                    r.place_craft_bench_then(
+                    r.place_station_then(
                         hex_id,
                         slot_x,
                         slot_y,
-                        super::hud::reducer_report("place_craft_bench", tx.clone(), hex_id),
+                        item.clone(),
+                        super::hud::reducer_report("place_station", tx.clone(), hex_id),
                     )
                 });
             }
@@ -1129,27 +1045,19 @@ fn interact_key_press(
     }
 }
 
-/// Connect and log in automatically at startup (no button needed).
 fn auto_connect(mut net: ResMut<Net>) {
     net.log_line("auto-connecting...");
     net.connect();
 }
 
-/// Advance the SDK connection every frame: pumps the websocket and fires the
-/// row/reducer callbacks on the main thread. Native builds run no network
-/// thread unless `run_threaded` is used, so without this tick the connection
-/// is built but never progresses (on_connect/subscription never fire).
 #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
 fn net_frame_tick(net: Res<Net>) {
-    // Native pumps the connection from the main thread; on wasm the
-    // `run_background_task` spawned during `connect` drives it instead.
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(conn) = net.conn.lock().unwrap().as_ref() {
         let _ = conn.frame_tick();
     }
 }
 
-/// Move events off the queue before other systems read the resource.
 fn net_drain(
     mut net: ResMut<Net>,
     mut burst: ResMut<crate::assets::BurstFx>,
@@ -1170,7 +1078,6 @@ fn net_drain(
     for (q, r) in teleports {
         let (wx, wy) =
             idlecore_core::grid::WorldGrid::tile_center(q, r, WorldGenConfig::TILE_SIZE);
-        // 2D world: x = east, y = north; z carries the draw order.
         transform.translation = Vec3::new(wx, wy, crate::world_floor::prop_depth(wy) + 50.0);
         player.position = Vec3::new(wx, wy, 0.0);
         player.current_hex = Some(crate::player::CurrentHex { x: q, y: r });
@@ -1180,12 +1087,8 @@ fn net_drain(
     }
 }
 
-/// Coarse position persistence: every few seconds, forward the movement
-/// since the last send to the server via `move_player`, so reconnects can
-/// restore the player where they left off. The server caps speed/distance,
-/// so this is safe to call at any cadence.
 #[derive(Resource)]
-struct PositionSync {
+pub(crate) struct PositionSync {
     last_send: Instant,
     last_pos: Option<Vec2>,
 }
@@ -1199,15 +1102,8 @@ impl Default for PositionSync {
     }
 }
 
-// Position is forwarded to the server frequently so the authoritative player
-// hex stays in lockstep with where you actually stand — otherwise the
-// server-side 1-hex interaction range check rejects pickups/gathers while the
-// client already shows the tile as in range (Spec 018 FR7). 0.15s (~7 Hz) is
-// well under one hex of travel at walk speed (10 u/s × 0.15 = 1.5 u < HEX_SIZE).
-const POSITION_SYNC_INTERVAL: f32 = 0.15;
+const POSITION_SYNC_INTERVAL: f32 = 0.06;
 
-/// Pure: reduce a movement delta since the last sync into a direction and
-/// speed for `move_player`, or `None` when the player hasn't moved meaningfully.
 fn movement_report(prev: Vec2, cur: Vec2, dt: f32) -> Option<(Vec2, f32)> {
     let delta = cur - prev;
     if delta.length() < 0.5 {
@@ -1228,9 +1124,6 @@ fn sync_player_position(
     if net.conn.lock().unwrap().is_none() || net.address.is_none() {
         return;
     }
-    // Don't push local positions before the authoritative row snapped us
-    // back to the persisted spot — otherwise a spawn-position delta would
-    // be sent as phantom movement and drag the saved position off.
     if !player.position_restored {
         return;
     }
@@ -1238,20 +1131,28 @@ fn sync_player_position(
         return;
     }
     let dt = state.last_send.elapsed().as_secs_f32().max(0.001);
-    state.last_send = Instant::now();
 
     let pos = Vec2::new(body.translation.x, body.translation.y);
     let Some(prev) = state.last_pos else {
         state.last_pos = Some(pos);
         return;
     };
-    state.last_pos = Some(pos);
-
-    let Some((dir, speed)) = movement_report(prev, pos, dt) else {
+    let heartbeat = dt > 0.5;
+    let report = movement_report(prev, pos, dt).or_else(|| {
+        let delta = pos - prev;
+        (delta.length() > 0.02 || heartbeat).then(|| {
+            let len = delta.length();
+            let dir = if len > 1e-6 { delta / len } else { Vec2::X };
+            (dir, len / dt)
+        })
+    });
+    let Some((dir, speed)) = report else {
         return;
     };
-    // Log the hex the movement ended in (pos is the reported destination).
+    state.last_pos = Some(pos);
     let hex_id = Net::hex_id_at(pos.x, pos.y);
+    let (to_x, to_y) = crate::floating_origin::local_to_server(pos);
+    state.last_send = Instant::now();
     let tx = net.sender();
     send_reducer(&mut net, |r| {
         r.move_player_then(
@@ -1259,16 +1160,13 @@ fn sync_player_position(
             dir.y,
             speed,
             dt,
-            pos.x,
-            pos.y,
+            to_x,
+            to_y,
             reducer_report("move", tx.clone(), hex_id),
         )
     });
 }
 
-/// Mirror the authoritative `player` table into `Net.players`, spawn 2D
-/// markers for remote players, and keep the local `ClientPlayer` resource in
-/// sync with the server row for our wallet.
 fn sync_remote_players(
     mut net: ResMut<Net>,
     mut player: Query<&mut ClientPlayer>,
@@ -1282,19 +1180,16 @@ fn sync_remote_players(
         &RemotePlayerMarker,
         &mut Transform,
         Option<&mut MarkerMove>,
+        Option<&mut crate::skins::RemoteSkin>,
     )>,
 ) {
     let Some(mine) = net.address.clone() else {
         return;
     };
 
-    // Perf: rebuild is O(rows * markers); skip it entirely unless the
-    // replicated player set changed (row callbacks or reducers we sent).
-    // The first frame after connect always runs (players map is empty).
     if !net.poll_players_dirty() && !net.players.is_empty() {
         return;
     }
-    // Spec 018 T2.4: only players within 3 hexes are visible.
     let own_hex: Option<(i32, i32)> = player
         .single()
         .ok()
@@ -1325,12 +1220,9 @@ fn sync_remote_players(
     let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
     for row in &rows {
         if row.address.eq_ignore_ascii_case(mine.as_str()) {
-            // Authoritative state for our own wallet → mirror into the local sim.
             if let Ok(mut p) = player.single_mut() {
                 let old_level = p.level;
                 if row.last_action_at > p.last_action_seen {
-                    // An action the server accepted; the 5 s global
-                    // cooldown just restarted — drive the hotbar timer.
                     p.last_action_seen = row.last_action_at;
                     p.action_cd_until_utc = row.last_action_at
                         + idlecore_core::actions::ACTION_COOLDOWN_SECS;
@@ -1339,9 +1231,6 @@ fn sync_remote_players(
                 p.usdt = row.usdt;
                 p.xp = row.total_xp;
                 p.level = row.level;                p.eco_points = row.eco_points as u64;
-                // Spec 027 §3: combat mirror. hp 0 without a death stamp is
-                // the server's "unseeded" encoding — death reads
-                // death_until_utc, never hp == 0.
                 p.hp = row.player_hp;
                 p.weapon = row.weapon;
                 p.weapons_owned = row.weapons_owned;
@@ -1351,36 +1240,43 @@ fn sync_remote_players(
                 p.hostile_until_utc = row.hostile_until;
                 p.death_until_utc = row.death_until;
                 p.grace_until_utc = row.grace_until;
-                // Spec 037 — the fine combat clock mirrors (ms windows).
                 p.move_lock_until_ms = row.move_lock_until_ms;
                 p.dodge_until_ms = row.dodge_until_ms;
-                p.attack_cd_until_ms = row.attack_cd_until_ms;
-                // Spec 006 T6.3: restore equipped vehicle from the authoritative row.
+                p.attack_cd_until_ms = p.attack_cd_until_ms.max(row.attack_cd_until_ms);
+                if row.combo_until_ms >= p.combo_until_ms {
+                    p.combo_step = row.combo_step;
+                    p.combo_until_ms = row.combo_until_ms;
+                }
+                p.special_cd_until_ms = p.special_cd_until_ms.max(row.special_cd_until_ms);
+                p.dodge_cd_until_ms = p.dodge_cd_until_ms.max(row.dodge_cd_until_ms);
+                p.gear_dmg = row.gear_dmg;
+                p.gear_def = row.gear_def;
+                p.gear_hp = row.gear_hp;
+                p.gear_crit = row.gear_crit;
                 p.owned_vehicle = vehicle_from_str(&row.vehicle);
-                // Spec 014 FR4: avatar drives the local character's skin.
                 p.avatar = row.avatar.clone();
-                // Persisted look: the avatar column stores a skin file name.
                 crate::skins::set_skin_by_name(&mut skins, &row.avatar);
-                // Persisted spawn: once per session, land on the row position.
                 if !p.position_restored {
+                    let local = crate::floating_origin::server_to_local(
+                        row.position_x,
+                        row.position_y,
+                    );
                     if let Ok(mut t) = bodies.single_mut() {
                         t.translation = Vec3::new(
-                            row.position_x,
-                            row.position_y,
-                            crate::world_floor::prop_depth(row.position_y) + 50.0,
+                            local.x,
+                            local.y,
+                            crate::world_floor::prop_depth(local.y) + 50.0,
                         );
                     }
-                    p.position = Vec3::new(row.position_x, row.position_y, 0.0);
+                    p.position = local.extend(0.0);
                     p.current_hex = Some(crate::player::CurrentHex {
                         x: row.hex_q,
                         y: row.hex_r,
                     });
                     player_transform.translation = p.position;
                     p.position_restored = true;
-                    // Baseline the position sync at the restored spot so the
-                    // next delta reflects real movement only.
                     pos_sync.last_send = Instant::now();
-                    pos_sync.last_pos = Some(Vec2::new(row.position_x, row.position_y));
+                    pos_sync.last_pos = Some(local);
                     let _ = tx.send(NetEvent::ServerMessage(format!(
                         "session restored: position ({:.0},{:.0}) hex ({},{})",
                         row.position_x, row.position_y, row.hex_q, row.hex_r
@@ -1396,35 +1292,32 @@ fn sync_remote_players(
             continue;
         }
         if !in_view(row.hex_id) || row.status != "online" {
-            // Outside the view radius — or an offline session: no marker.
-            // Frozen ghosts of old sessions read as dark squares lurking
-            // around the spawn. Keep the row known so existing markers for
-            // it despawn cleanly.
             known.insert(row.address.clone());
             continue;
         }
         known.insert(row.address.clone());
+        let local = crate::floating_origin::server_to_local(row.position_x, row.position_y);
         net.players.insert(
             row.address.clone(),
             ServerPlayerSnapshot {
-                x: row.position_x,
-                y: row.position_y,
+                x: local.x,
+                y: local.y,
                 online: row.status == "online",
             },
         );
-        // 2D: x = east, y = north; z = draw order (above tiles, below the
-        // local player's +50 offset).
         let pos = Vec3::new(
-            row.position_x,
-            row.position_y,
-            crate::world_floor::prop_depth(row.position_y) + 40.0,
+            local.x,
+            local.y,
+            crate::world_floor::prop_depth(local.y) + 40.0,
         );
         let mut found = false;
-        for (entity, marker, transform, interp_slot) in markers.iter_mut() {
-            let _ = entity;
+        for (entity, marker, transform, interp_slot, remote_skin) in markers.iter_mut() {
             if marker.0 == row.address {
-                // Remote rows update every ~2 s; glide toward the new spot
-                // instead of snapping, so movement stays smooth.
+                if let Some(mut rs) = remote_skin {
+                    if rs.look != row.armor_look {
+                        rs.look = row.armor_look;
+                    }
+                }
                 let now = Instant::now();
                 let mut interp = match &interp_slot {
                     Some(i) => (**i).clone(),
@@ -1454,41 +1347,45 @@ fn sync_remote_players(
         if found {
             continue;
         }
-        let color = if row.status == "online" {
-            Color::srgb(0.2, 0.8, 1.0)
-        } else {
-            Color::srgb(0.4, 0.4, 0.5)
-        };
-        commands.spawn((
-            RemotePlayerMarker(row.address.clone()),
-            MarkerMove {
-                target: pos,
-                speed: 0.0,
-                last_seen: Instant::now(),
-            },
-            Sprite {
-                color,
-                custom_size: Some(Vec2::splat(1.0)),
-                ..default()
-            },
-            Transform::from_translation(pos),
-        ));
+        let name = row.display_name.clone().unwrap_or_else(|| row.address.clone());
+        commands
+            .spawn((
+                RemotePlayerMarker(row.address.clone()),
+                MarkerMove {
+                    target: pos,
+                    speed: 0.0,
+                    last_seen: Instant::now(),
+                },
+                Sprite {
+                    color: Color::NONE,
+                    custom_size: Some(Vec2::splat(1.0)),
+                    ..default()
+                },
+                bevy::sprite::Anchor::default(),
+                crate::skins::RemoteSkin { look: row.armor_look, ..crate::skins::RemoteSkin::for_player(&row.address, &row.avatar) },
+                Transform::from_translation(pos),
+            ))
+            .with_children(|c| {
+                c.spawn((
+                    Text2d::new(name),
+                    TextFont { font_size: bevy::text::FontSize::Px(28.0), ..default() },
+                    TextColor(Color::srgb(0.85, 0.95, 1.0)),
+                    Transform::from_xyz(0.0, crate::player::PLAYER_SIZE * 0.95, 1.0).with_scale(Vec3::splat(0.045)),
+                ));
+            });
     }
 
     net.players.retain(|k, _| known.contains(k));
 
-    // Despawn markers for players no longer in the table.
-    for (entity, marker, _, _) in markers.iter_mut() {
+    for (entity, marker, _, _, _) in markers.iter_mut() {
         if !known.contains(&marker.0) {
             commands.entity(entity).despawn();
         }
     }
 }
 
-/// Map a server-side vehicle string back to the core Vehicle enum.
 fn vehicle_from_str(s: &str) -> Option<idlecore_core::Vehicle> {
     match s {
-        // "Horse" is canonical; "Car"/"Bicycle" are the pre-rename rows.
         "Horse" | "Car" | "Bicycle" => Some(idlecore_core::Vehicle::Bicycle),
         "Scooter" => Some(idlecore_core::Vehicle::Scooter),
         "Motorcycle" => Some(idlecore_core::Vehicle::Motorcycle),
@@ -1498,7 +1395,6 @@ fn vehicle_from_str(s: &str) -> Option<idlecore_core::Vehicle> {
     }
 }
 
-/// Axial hex-grid distance (max of the three cube coordinates).
 fn axial_tile_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
     let dq = (a.0 - b.0).abs();
     let dr = (a.1 - b.1).abs();
@@ -1506,11 +1402,6 @@ fn axial_tile_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
     dq.max(dr).max(ds)
 }
 
-// ============================================================================
-// Server latency instrumentation (Spec 018 T6.2)
-// ============================================================================
-
-/// Rolling window of server round-trip samples in milliseconds.
 #[derive(Debug, Clone)]
 pub struct LatencyWindow {
     samples: VecDeque<f32>,
@@ -1545,14 +1436,12 @@ impl LatencyWindow {
         self.samples.len()
     }
 
-    /// Most recent measured RTT (used by tests).
     #[cfg(test)]
     pub fn latest_ms(&self) -> Option<f32> {
         self.samples.back().copied()
     }
 }
 
-/// RTT of a teleport round trip: request sent → server-confirmed arrival.
 #[derive(Resource, Default)]
 pub struct ServerLatency {
     pub window: LatencyWindow,
@@ -1560,12 +1449,10 @@ pub struct ServerLatency {
 }
 
 impl ServerLatency {
-    /// Call when the teleport reducer is invoked (request timestamp).
     pub fn note_request(&mut self) {
         self.request_sent_at = Some(Instant::now());
     }
 
-    /// Call when the server-confirmed teleport arrives; returns the sample.
     pub fn resolve(&mut self) -> Option<f32> {
         let sent = self.request_sent_at.take()?;
         let ms = sent.elapsed().as_secs_f32() * 1000.0;
@@ -1590,7 +1477,7 @@ mod latency_tests {
         assert_eq!(w.sample_count(), 3);
         assert_eq!(w.avg_ms().unwrap(), 20.0);
         assert_eq!(w.latest_ms().unwrap(), 30.0);
-        w.push_ms(60.0); // rolls off the 10.0
+        w.push_ms(60.0);
         assert_eq!(w.sample_count(), 3);
         assert_eq!(w.avg_ms().unwrap(), 110.0 / 3.0);
     }
@@ -1608,7 +1495,7 @@ mod latency_tests {
         assert_eq!(latency.resolve(), None);
         latency.note_request();
         assert!(latency.resolve().is_some());
-        assert_eq!(latency.resolve(), None); // second call has nothing pending
+        assert_eq!(latency.resolve(), None);
         assert_eq!(latency.window.sample_count(), 1);
     }
 }
@@ -1628,23 +1515,19 @@ mod sync_tests {
         assert_eq!(vehicle_from_str("Boat"), Some(Vehicle::Boat));
         assert_eq!(vehicle_from_str("Airplane"), Some(Vehicle::Airplane));
         assert_eq!(vehicle_from_str("None"), None);
-        assert_eq!(vehicle_from_str("bicycle"), None); // case-sensitive
+        assert_eq!(vehicle_from_str("bicycle"), None);
         assert_eq!(vehicle_from_str(""), None);
     }
 
     #[test]
     fn axial_tile_distance_matches_cube_math() {
-        // (0,0) to (3,0): 3 steps along +q.
         assert_eq!(axial_tile_distance((0, 0), (3, 0)), 3);
-        // (0,0) to (2,-2): cube s unchanged (0 vs 0) -> max(2,2,0) = 2.
         assert_eq!(axial_tile_distance((0, 0), (2, -2)), 2);
         assert_eq!(axial_tile_distance((5, 3), (5, 3)), 0);
-        // Symmetric.
         assert_eq!(
             axial_tile_distance((2, -2), (0, 0)),
             axial_tile_distance((0, 0), (2, -2))
         );
-        // Adjacent hexes.
         assert_eq!(axial_tile_distance((0, 0), (1, 0)), 1);
         assert_eq!(axial_tile_distance((0, 0), (1, -1)), 1);
     }

@@ -28,4 +28,4 @@ lz4_flex = { workspace = true }
 [dev-dependencies]
 # Offline Earth-map generator (`examples/earthgen.rs`): decodes NASA Blue
 # Marble JPEGs into the embedded biome raster.
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

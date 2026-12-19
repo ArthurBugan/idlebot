@@ -6,52 +6,44 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct PlaceCraftBenchArgs {
-    pub hex_id: u64,
-    pub slot_x: i32,
-    pub slot_y: i32,
+pub(super) struct PlayerSpecialArgs {
+    pub angle: f32,
 }
 
-impl From<PlaceCraftBenchArgs> for super::Reducer {
-    fn from(args: PlaceCraftBenchArgs) -> Self {
-        Self::PlaceCraftBench {
-            hex_id: args.hex_id,
-            slot_x: args.slot_x,
-            slot_y: args.slot_y,
-        }
+impl From<PlayerSpecialArgs> for super::Reducer {
+    fn from(args: PlayerSpecialArgs) -> Self {
+        Self::PlayerSpecial { angle: args.angle }
     }
 }
 
-impl __sdk::InModule for PlaceCraftBenchArgs {
+impl __sdk::InModule for PlayerSpecialArgs {
     type Module = super::RemoteModule;
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for access to the reducer `place_craft_bench`.
+/// Extension trait for access to the reducer `player_special`.
 ///
 /// Implemented for [`super::RemoteReducers`].
-pub trait place_craft_bench {
-    /// Request that the remote module invoke the reducer `place_craft_bench` to run as soon as possible.
+pub trait player_special {
+    /// Request that the remote module invoke the reducer `player_special` to run as soon as possible.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
-    /// /// Use [`place_craft_bench:place_craft_bench_then`] to run a callback after the reducer completes.
-    fn place_craft_bench(&self, hex_id: u64, slot_x: i32, slot_y: i32) -> __sdk::Result<()> {
-        self.place_craft_bench_then(hex_id, slot_x, slot_y, |_, _| {})
+    /// /// Use [`player_special:player_special_then`] to run a callback after the reducer completes.
+    fn player_special(&self, angle: f32) -> __sdk::Result<()> {
+        self.player_special_then(angle, |_, _| {})
     }
 
-    /// Request that the remote module invoke the reducer `place_craft_bench` to run as soon as possible,
+    /// Request that the remote module invoke the reducer `player_special` to run as soon as possible,
     /// registering `callback` to run when we are notified that the reducer completed.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and its status can be observed with the `callback`.
-    fn place_craft_bench_then(
+    fn player_special_then(
         &self,
-        hex_id: u64,
-        slot_x: i32,
-        slot_y: i32,
+        angle: f32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -59,24 +51,16 @@ pub trait place_craft_bench {
     ) -> __sdk::Result<()>;
 }
 
-impl place_craft_bench for super::RemoteReducers {
-    fn place_craft_bench_then(
+impl player_special for super::RemoteReducers {
+    fn player_special_then(
         &self,
-        hex_id: u64,
-        slot_x: i32,
-        slot_y: i32,
+        angle: f32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp.invoke_reducer_with_callback(
-            PlaceCraftBenchArgs {
-                hex_id,
-                slot_x,
-                slot_y,
-            },
-            callback,
-        )
+        self.imp
+            .invoke_reducer_with_callback(PlayerSpecialArgs { angle }, callback)
     }
 }

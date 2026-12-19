@@ -6,44 +6,46 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct CraftArmorArgs {
-    pub id: u8,
+pub(super) struct SalvageGearArgs {
+    pub gear_id: u64,
 }
 
-impl From<CraftArmorArgs> for super::Reducer {
-    fn from(args: CraftArmorArgs) -> Self {
-        Self::CraftArmor { id: args.id }
+impl From<SalvageGearArgs> for super::Reducer {
+    fn from(args: SalvageGearArgs) -> Self {
+        Self::SalvageGear {
+            gear_id: args.gear_id,
+        }
     }
 }
 
-impl __sdk::InModule for CraftArmorArgs {
+impl __sdk::InModule for SalvageGearArgs {
     type Module = super::RemoteModule;
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for access to the reducer `craft_armor`.
+/// Extension trait for access to the reducer `salvage_gear`.
 ///
 /// Implemented for [`super::RemoteReducers`].
-pub trait craft_armor {
-    /// Request that the remote module invoke the reducer `craft_armor` to run as soon as possible.
+pub trait salvage_gear {
+    /// Request that the remote module invoke the reducer `salvage_gear` to run as soon as possible.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
-    /// /// Use [`craft_armor:craft_armor_then`] to run a callback after the reducer completes.
-    fn craft_armor(&self, id: u8) -> __sdk::Result<()> {
-        self.craft_armor_then(id, |_, _| {})
+    /// /// Use [`salvage_gear:salvage_gear_then`] to run a callback after the reducer completes.
+    fn salvage_gear(&self, gear_id: u64) -> __sdk::Result<()> {
+        self.salvage_gear_then(gear_id, |_, _| {})
     }
 
-    /// Request that the remote module invoke the reducer `craft_armor` to run as soon as possible,
+    /// Request that the remote module invoke the reducer `salvage_gear` to run as soon as possible,
     /// registering `callback` to run when we are notified that the reducer completed.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and its status can be observed with the `callback`.
-    fn craft_armor_then(
+    fn salvage_gear_then(
         &self,
-        id: u8,
+        gear_id: u64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -51,16 +53,16 @@ pub trait craft_armor {
     ) -> __sdk::Result<()>;
 }
 
-impl craft_armor for super::RemoteReducers {
-    fn craft_armor_then(
+impl salvage_gear for super::RemoteReducers {
+    fn salvage_gear_then(
         &self,
-        id: u8,
+        gear_id: u64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(CraftArmorArgs { id }, callback)
+            .invoke_reducer_with_callback(SalvageGearArgs { gear_id }, callback)
     }
 }

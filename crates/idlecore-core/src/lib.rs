@@ -1,7 +1,3 @@
-//! Core types shared between client, server, and blockchain.
-
-
-
 use serde::{Deserialize, Serialize};
 use crate::cosmetic::CosmeticCategory;
 
@@ -17,6 +13,7 @@ pub mod plant;
 pub mod cosmetic;
 pub mod player;
 pub mod player_combat;
+pub mod action_combat;
 pub mod combat_clock;
 pub mod progression;
 pub mod teleport;
@@ -32,6 +29,8 @@ pub mod world_gen;
 pub mod earth;
 pub mod world_biome;
 pub mod world_detail;
+pub mod world_deco;
+pub mod crafting;
 pub mod world_water;
 pub mod world_mesh;
 pub mod world_persist;
@@ -44,7 +43,6 @@ pub mod scheduler;
 #[cfg(feature = "bevy")]
 pub mod assets;
 
-/// Simple RGBA color (0.0–1.0 per channel)
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Color {
     pub r: f32,
@@ -58,17 +56,14 @@ impl Color {
         Self { r, g, b, a: 1.0 }
     }
 
-    /// Convert to Bevy Color type for materials.
     #[cfg(feature = "bevy")]
     pub fn to_bevy(&self) -> bevy::color::Color {
         bevy::color::Color::srgb(self.r, self.g, self.b)
     }
 }
 
-/// Endereço wallet Polygon (20 bytes, hex)
 pub type WalletAddress = String;
 
-/// Coordenada no mapa (em metros do centro)
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Position {
     pub x: f32,
@@ -84,16 +79,12 @@ impl Position {
         ((self.x - other.x).powi(2) + (self.y - other.y).powi(2)).sqrt()
     }
 
-    /// Convert world 2D position to axial hex coordinates.
-    /// Convert world 2D position to square tile id (packed (x, y) u64).
     pub fn to_tile_id(&self, tile_size: f32) -> u64 {
         let (q, r) = grid::world_pos_to_tile(self.x, self.y, tile_size);
-        // Pack q and r into a u64: (q as u32) << 32 | (r as u32)
         ((q as u32 as u64) << 32) | (r as u32 as u64)
     }
 }
 
-/// Core hex tile data (shared between core, server, client).
 pub use hex_tile::HexTileData;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -393,9 +384,8 @@ mod tests {
 
     #[test]
     fn position_to_hex_asymmetric() {
-        // Use positions that map to different tiles: (1, 0) vs (0, 1).
-        let a = Position::new(25.0, 1.0);   // tile (1, 0)
-        let b = Position::new(1.0, 25.0);   // tile (0, 1)
+        let a = Position::new(25.0, 1.0);
+        let b = Position::new(1.0, 25.0);
         assert_ne!(a.to_tile_id(17.320508), b.to_tile_id(17.320508));
     }
 

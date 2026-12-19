@@ -1,29 +1,13 @@
-//! Navigation — fog visibility (§29), segment-graph pathfinding (§41),
-//! and streaming priority queue with movement prediction (§36).
-//!
-//! Long-distance navigation avoids running A* over millions of cells: local
-//! hex A* (see `world_gen::find_path`) handles the near field, while a coarse
-//! segment graph handles the far field.
-
 use serde::{Deserialize, Serialize};
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-// ============================================================================
-// §29 — Fog of War / runtime visibility
-// ============================================================================
-
-/// Per-hex runtime visibility state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HexVisibility {
-    /// Visible right now (computed each frame).
     Visible,
-    /// Previously seen but currently out of vision.
     Hidden,
-    /// Never seen.
     Undiscovered,
 }
 
-/// A sparse visibility map for loaded hexes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VisibilityMap {
     pub states: HashMap<u64, HexVisibility>,
@@ -34,12 +18,10 @@ fn id(q: i32, r: i32) -> u64 {
 }
 
 impl VisibilityMap {
-    /// Reveal/refresh a hex as Visible.
     pub fn reveal(&mut self, q: i32, r: i32) {
         self.states.insert(id(q, r), HexVisibility::Visible);
     }
 
-    /// Hide a hex that is no longer within vision.
     pub fn hide(&mut self, q: i32, r: i32) {
         if let Some(v) = self.states.get_mut(&id(q, r)) {
             if *v == HexVisibility::Visible {
@@ -48,13 +30,10 @@ impl VisibilityMap {
         }
     }
 
-    /// Current visibility of a hex (Undiscovered when unknown).
     pub fn visibility_of(&self, q: i32, r: i32) -> HexVisibility {
         self.states.get(&id(q, r)).copied().unwrap_or(HexVisibility::Undiscovered)
     }
 
-    /// Current-vision model: reveal hexes within radius; hide previously-visible
-    /// hexes outside it.
     pub fn update_from_player(&mut self, player_q: i32, player_r: i32, vision_radius: i32) {
         let mut now_visible: HashSet<u64> = HashSet::new();
         for dq in -vision_radius..=vision_radius {
@@ -85,25 +64,17 @@ impl VisibilityMap {
         }
     }
 
-    /// Count of currently-visible hexes (for stats/tests).
     pub fn visible_count(&self) -> usize {
         self.states.values().filter(|v| **v == HexVisibility::Visible).count()
     }
 
-    /// Total number of known (revealed-or-hidden) hexes.
     pub fn known_count(&self) -> usize {
         self.states.len()
     }
 }
 
-// ============================================================================
-// §41 — Segment-graph regional pathfinding
-// ============================================================================
-
-/// Edge cost between two segments.
 pub type SegmentCost = f32;
 
-/// A segment connectivity graph for regional navigation.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SegmentGraph {
     pub nodes: HashMap<u64, (i32, i32)>,
@@ -116,13 +87,11 @@ impl SegmentGraph {
         self.edges.entry(id).or_default();
     }
 
-    /// Connect two segments (undirected) with a traversal cost.
     pub fn connect(&mut self, a: u64, b: u64, cost: SegmentCost) {
         self.edges.entry(a).or_default().push((b, cost));
         self.edges.entry(b).or_default().push((a, cost));
     }
 
-    /// Find a path between segments using Dijkstra.
     pub fn path(&self, from: u64, to: u64) -> Option<Vec<u64>> {
         if !self.nodes.contains_key(&from) || !self.nodes.contains_key(&to) {
             return None;
@@ -172,7 +141,6 @@ impl SegmentGraph {
     }
 }
 
-/// Heap entry for Dijkstra (min-heap by cost).
 #[derive(PartialEq)]
 struct HeapEntry {
     cost: f32,
@@ -181,7 +149,6 @@ struct HeapEntry {
 impl Eq for HeapEntry {}
 impl std::cmp::Ord for HeapEntry {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        // Reverse so BinaryHeap acts as min-heap.
         other.cost.partial_cmp(&self.cost).unwrap_or(std::cmp::Ordering::Equal)
     }
 }
@@ -191,11 +158,6 @@ impl std::cmp::PartialOrd for HeapEntry {
     }
 }
 
-// ============================================================================
-// §35-36 — Generation priority queue + movement prediction
-// ============================================================================
-
-/// Priority levels for streaming chunk generation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum GenPriority {
     PlayerChunk,
@@ -205,7 +167,6 @@ pub enum GenPriority {
     Background,
 }
 
-/// A pending chunk generation request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GenRequest {
     pub cq: i32,
@@ -213,7 +174,6 @@ pub struct GenRequest {
     pub priority: GenPriority,
 }
 
-/// A priority queue of chunk generation requests.
 #[derive(Debug, Clone, Default)]
 pub struct GenQueue {
     pub queued: HashMap<(i32, i32), GenPriority>,
@@ -225,7 +185,6 @@ impl GenQueue {
         Self::default()
     }
 
-    /// Push a request; upgrades priority if already queued higher.
     pub fn push(&mut self, cq: i32, cr: i32, priority: GenPriority) {
         let key = (cq, cr);
         if self.processed.contains(&key) {
@@ -237,7 +196,6 @@ impl GenQueue {
         }
     }
 
-    /// Pop the highest-priority request (smallest `GenPriority` = most urgent).
     pub fn next(&mut self) -> Option<GenRequest> {
         let (key, priority) = self
             .queued
@@ -254,7 +212,6 @@ impl GenQueue {
     }
 }
 
-/// Movement-prediction helper: given a heading, prioritize chunks ahead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MovementVector {
     pub dq: i32,
@@ -269,17 +226,14 @@ impl MovementVector {
         }
     }
 
-    /// Whether `target` is meaningfully ahead of `center` along the heading.
     pub fn is_ahead(&self, center: (i32, i32), target: (i32, i32)) -> bool {
         let dq = target.0 - center.0;
         let dr = target.1 - center.1;
-        // Dot product of displacement with normalized heading.
         let dot = dq * self.dq + dr * self.dr;
         dot > 0 && dq.abs().max(dr.abs()) >= 2
     }
 }
 
-/// High-level streaming coordinator: builds a prioritized queue each tick.
 #[derive(Debug, Clone, Default)]
 pub struct StreamingManager {
     pub queue: GenQueue,
@@ -291,7 +245,6 @@ impl StreamingManager {
         Self::default()
     }
 
-    /// Queue chunk generation requests around the player chunk with priorities.
     pub fn update(&mut self, player_chunk: (i32, i32), active_radius: i32, prefetch_radius: i32) {
         for dcq in -prefetch_radius..=prefetch_radius {
             for dcr in -prefetch_radius..=prefetch_radius {
@@ -315,15 +268,10 @@ impl StreamingManager {
         }
     }
 
-    /// Pop the single highest-priority request to process this tick.
     pub fn take_next(&mut self) -> Option<GenRequest> {
         self.queue.next()
     }
 }
-
-// ============================================================================
-// Tests
-// ============================================================================
 
 #[cfg(test)]
 mod tests {
@@ -364,13 +312,12 @@ mod tests {
     fn gen_queue_priority_upgrade() {
         let mut q = GenQueue::new();
         q.push(0, 0, GenPriority::MinimapPreload);
-        q.push(0, 0, GenPriority::PlayerChunk); // upgrade
+        q.push(0, 0, GenPriority::PlayerChunk);
         q.push(5, 5, GenPriority::PlayerChunk);
         let first = q.next().unwrap();
         assert_eq!(first.priority, GenPriority::PlayerChunk);
         let second = q.next().unwrap();
         assert_eq!(second.priority, GenPriority::PlayerChunk);
-        // (0,0) was upgraded away from MinimapPreload — both are PlayerChunk.
         assert!(q.pending() == 0);
     }
 

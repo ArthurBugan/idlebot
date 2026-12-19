@@ -1,13 +1,7 @@
 extends SceneTree
-## Headless end-to-end test for the Godot-side WS client.
-##
-## Run from the project root with the bridge running on 127.0.0.1:9400:
-##   godot --headless --script res://tests/headless_ws_test.gd
-##
-## Exits with code 0 on PASS (bridge round-trip worked), non-zero on failure.
 
-var ws = null               # instance of res://scripts/ws_client.gd
-var state := "idle"          # idle | connected | failed
+var ws = null
+var state := "idle"
 var login_done := false
 var quit_code := 0
 
@@ -18,7 +12,7 @@ var _elapsed := 0.0
 func _initialize() -> void:
 	print("== godot ws headless test ==")
 	ws = load("res://scripts/ws_client.gd").new()
-	root.add_child(ws)   # must be in the tree for _process to run
+	root.add_child(ws)
 	ws.connected.connect(_on_connected)
 	ws.error.connect(_on_error)
 	ws.row.connect(_on_row)

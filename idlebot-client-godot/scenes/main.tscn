@@ -2,12 +2,5 @@
 
 [ext_resource type="Script" path="res://scripts/game_client.gd" id="1_gameclient"]
 
-[node name="Main" type="Node2D" path="."]
-{
-	"script": {
-		"resource": {
-			"type": "Resource",
-			"id": "1_gameclient"
-		}
-	}
-}
+[node name="Main" type="Node2D"]
+script = ExtResource("1_gameclient")

@@ -1,30 +1,19 @@
-//! Action validation and execution.
-//! Validates gold, plant state, pollution, and executes actions.
-
 use crate::plant::{Plant, PlantType, HexTileState};
 use crate::Vehicle;
 use crate::Player;
 use serde::{Deserialize, Serialize};
-
-// ---------------------------------------------------------------------------
-// ActionResult (refined for client/server wire)
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ActionResult {
     Success {
         message: String,
         xp_change: u64,
-        gold_change: i64, // negative for cost, positive for reward, 0 for no change
+        gold_change: i64,
     },
     Failed {
         reason: String,
     },
 }
-
-// ---------------------------------------------------------------------------
-// Error types
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
 pub enum ActionError {
@@ -53,34 +42,22 @@ impl std::fmt::Display for ActionError {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 const PLANT_COST: u64 = 10;
 const CLEAN_COST: u64 = 20;
 const CLEAN_GOLD_REWARD: u64 = 20;
 const CLEAN_XP_REWARD: u64 = 15;
 
-// Vehicle costs
 const VEHICLE_COST_BICYCLE: u64 = 500;
 const VEHICLE_COST_SCOOTER: u64 = 1000;
 const VEHICLE_COST_MOTORCYCLE: u64 = 2500;
 const VEHICLE_COST_BOAT: u64 = 2000;
 const VEHICLE_COST_AIRPLANE: u64 = 10000;
 
-/// Interaction range: 1 hex radius (10 meters)
 pub const INTERACTION_RANGE_HEXES: u32 = 1;
 pub const INTERACTION_RANGE_METERS: f32 = 10.0;
 
-/// Cooldown in seconds (5 seconds for user actions)
 pub const ACTION_COOLDOWN_SECS: u64 = 5;
 
-// ---------------------------------------------------------------------------
-// Vehicle Actions
-// ---------------------------------------------------------------------------
-
-/// Get vehicle cost by type.
 pub fn vehicle_cost(vehicle_type: Vehicle) -> u64 {
     match vehicle_type {
         Vehicle::Bicycle => VEHICLE_COST_BICYCLE,
@@ -92,7 +69,6 @@ pub fn vehicle_cost(vehicle_type: Vehicle) -> u64 {
     }
 }
 
-/// Validate vehicle purchase: player must have enough gold.
 pub fn validate_purchase_vehicle(player: &crate::Player, vehicle_type: Vehicle) -> Result<(), ActionError> {
     let cost = vehicle_cost(vehicle_type);
     if player.gold < cost {
@@ -101,19 +77,18 @@ pub fn validate_purchase_vehicle(player: &crate::Player, vehicle_type: Vehicle) 
     Ok(())
 }
 
-/// Execute vehicle purchase: deduct gold, set vehicle.
 pub fn execute_purchase_vehicle(player: &mut crate::Player, vehicle_type: Vehicle) -> ActionResult {
     let cost = vehicle_cost(vehicle_type);
-    
+
     if player.gold < cost {
         return ActionResult::Failed {
             reason: format!("Insufficient gold: need {}, have {}", cost, player.gold)
         };
     }
-    
+
     player.gold = player.gold.saturating_sub(cost);
     player.vehicle = vehicle_type;
-    
+
     ActionResult::Success {
         message: format!("Purchased {}!", vehicle_type.display_name()),
         xp_change: 0,
@@ -121,17 +96,15 @@ pub fn execute_purchase_vehicle(player: &mut crate::Player, vehicle_type: Vehicl
     }
 }
 
-/// Equip a vehicle: set it as active.
 pub fn execute_equip_vehicle(player: &mut crate::Player, vehicle_type: Vehicle) -> ActionResult {
-    // Can only equip vehicles the player owns (vehicle field is already set)
     if player.vehicle == vehicle_type {
         return ActionResult::Failed {
             reason: "Vehicle already equipped".to_string()
         };
     }
-    
+
     player.vehicle = vehicle_type;
-    
+
     ActionResult::Success {
         message: format!("Equipped {}!", vehicle_type.display_name()),
         xp_change: 0,
@@ -139,16 +112,15 @@ pub fn execute_equip_vehicle(player: &mut crate::Player, vehicle_type: Vehicle) 
     }
 }
 
-/// Unequip vehicle: set to None.
 pub fn execute_unequip_vehicle(player: &mut crate::Player) -> ActionResult {
     if player.vehicle == Vehicle::None {
         return ActionResult::Failed {
             reason: "No vehicle equipped".to_string()
         };
     }
-    
+
     player.vehicle = Vehicle::None;
-    
+
     ActionResult::Success {
         message: "Vehicle unequipped".to_string(),
         xp_change: 0,
@@ -156,7 +128,6 @@ pub fn execute_unequip_vehicle(player: &mut crate::Player) -> ActionResult {
     }
 }
 
-/// Snapshot of state needed for action execution (avoids DB calls)
 #[derive(Clone, Debug)]
 pub struct ActionContext {
     pub player_gold: u64,
@@ -166,12 +137,6 @@ pub struct ActionContext {
     pub now: u64,
 }
 
-// ---------------------------------------------------------------------------
-// Validation Functions
-// ---------------------------------------------------------------------------
-
-/// Validate plant action: player must have gold, hex must be empty.
-/// Returns Ok(()) if valid, Err with reason otherwise.
 pub fn validate_plant(player: &crate::Player, hex: &HexTileState) -> Result<(), ActionError> {
     if player.gold < PLANT_COST {
         return Err(ActionError::InsufficientGold { needed: PLANT_COST });
@@ -182,7 +147,6 @@ pub fn validate_plant(player: &crate::Player, hex: &HexTileState) -> Result<(), 
     Ok(())
 }
 
-/// Validate harvest action: hex must have a mature plant.
 pub fn validate_harvest(hex: &HexTileState, now: u64) -> Result<(), ActionError> {
     let plant = hex.plant.as_ref().ok_or(ActionError::HexEmpty)?;
     if !plant.is_mature(now) {
@@ -191,7 +155,6 @@ pub fn validate_harvest(hex: &HexTileState, now: u64) -> Result<(), ActionError>
     Ok(())
 }
 
-/// Validate clean action: hex must be polluted, player must have gold.
 pub fn validate_clean(player: &crate::Player, hex: &HexTileState) -> Result<(), ActionError> {
     if player.gold < CLEAN_COST {
         return Err(ActionError::InsufficientGold { needed: CLEAN_COST });
@@ -202,27 +165,18 @@ pub fn validate_clean(player: &crate::Player, hex: &HexTileState) -> Result<(), 
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Execution Functions
-// ---------------------------------------------------------------------------
-
-/// Execute plant action: spend 10G, give 5 XP, plant seed on hex.
 pub fn execute_plant(player: &mut crate::Player, hex: &mut HexTileState, plant_type: PlantType, _now: u64) -> ActionResult {
-    // Check for sufficient gold
     if player.gold < PLANT_COST {
         return ActionResult::Failed { reason: format!("Insufficient gold: need {}, have {}", PLANT_COST, player.gold) };
     }
-    
-    // Deduct gold
+
     player.gold = player.gold.saturating_sub(PLANT_COST);
     player.xp += 5;
 
-    // Check level up
     if player.xp >= Player::xp_for_next_level(player.level) {
         player.level = Player::calculate_level(player.xp);
     }
 
-    // Plant the seed
     let display_name = plant_type.config().type_name.to_string();
     hex.plant = Some(Plant::new(plant_type));
     hex.is_polluted = false;
@@ -235,22 +189,17 @@ pub fn execute_plant(player: &mut crate::Player, hex: &mut HexTileState, plant_t
     }
 }
 
-/// Execute harvest action: collect gold + XP, remove plant.
 pub fn execute_harvest(player: &mut crate::Player, hex: &mut HexTileState, _now: u64) -> ActionResult {
-    // The plant must be mature (validated beforehand)
-    let plant_type = hex.plant.as_ref().unwrap().plant_type; // safe: validated by caller
+    let plant_type = hex.plant.as_ref().unwrap().plant_type;
     let config = plant_type.config();
 
-    // Add rewards
     player.gold += config.gold_reward;
     player.xp += config.xp_reward;
 
-    // Check level up
     if player.xp >= Player::xp_for_next_level(player.level) {
         player.level = Player::calculate_level(player.xp);
     }
 
-    // Remove plant
     hex.plant = None;
 
     ActionResult::Success {
@@ -260,18 +209,14 @@ pub fn execute_harvest(player: &mut crate::Player, hex: &mut HexTileState, _now:
     }
 }
 
-/// Execute clean action: spend 20G, give 20G + 15 XP, remove pollution.
 pub fn execute_clean(player: &mut crate::Player, hex: &mut HexTileState) -> ActionResult {
-    // Net gold change: -20G cost + 20G reward = 0
     player.gold = player.gold.saturating_sub(CLEAN_COST).saturating_add(CLEAN_GOLD_REWARD);
     player.xp += CLEAN_XP_REWARD;
 
-    // Check level up
     if player.xp >= Player::xp_for_next_level(player.level) {
         player.level = Player::calculate_level(player.xp);
     }
 
-    // Remove pollution
     hex.is_polluted = false;
     hex.eco_rating = (hex.eco_rating + 30).min(100);
 
@@ -281,10 +226,6 @@ pub fn execute_clean(player: &mut crate::Player, hex: &mut HexTileState) -> Acti
         gold_change: 0,
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -313,7 +254,7 @@ mod tests {
 
     #[test]
     fn test_validate_plant_sufficient_gold() {
-        let player = test_player(); // starts with 100G
+        let player = test_player();
         let hex = HexTileState::new(0, "Grass".into(), "0x1234");
         let result = validate_plant(&player, &hex);
         assert!(result.is_ok());
@@ -369,7 +310,6 @@ mod tests {
             planted_at: now,
             growth_time_seconds: 3600,
         });
-        // Wait until mature
         let result = validate_harvest(&hex, now + 3600);
         assert!(result.is_ok());
     }
@@ -404,7 +344,7 @@ mod tests {
 
     #[test]
     fn test_validate_clean_sufficient() {
-        let player = test_player(); // 100G
+        let player = test_player();
         let mut hex = HexTileState::new(0, "Polluted".into(), "0x1234");
         hex.is_polluted = true;
         let result = validate_clean(&player, &hex);
@@ -459,16 +399,15 @@ mod tests {
             planted_at: now,
             growth_time_seconds: 3600,
         });
-        // Make it mature
         let result = execute_harvest(&mut player, &mut hex, now + 3600);
 
-        assert_eq!(player.gold, 115);  // 100 + 15 gold reward
-        assert_eq!(player.xp, 5);      // 0 + 5 xp reward
+        assert_eq!(player.gold, 115);
+        assert_eq!(player.xp, 5);
         assert!(hex.plant.is_none());
         match result {
             ActionResult::Success { message, xp_change, gold_change } => {
                 assert!(message.contains("Harvested"));
-                assert_eq!(xp_change, 5);  // Wheat gives 5 XP
+                assert_eq!(xp_change, 5);
                 assert_eq!(gold_change, 15);
             }
             _ => panic!("Expected success"),
@@ -483,7 +422,7 @@ mod tests {
 
         let result = execute_clean(&mut player, &mut hex);
 
-        assert_eq!(player.gold, 100); // -20 + 20 = 100
+        assert_eq!(player.gold, 100);
         assert_eq!(player.xp, 15);
         assert!(!hex.is_polluted());
         hex.eco_rating = (50 + 30).min(100);
@@ -524,10 +463,6 @@ mod tests {
         }
     }
 
-    // ---------------------------------------------------------------------------
-    // Vehicle Tests
-    // ---------------------------------------------------------------------------
-
     #[test]
     fn test_vehicle_cost_bicycle() {
         assert_eq!(vehicle_cost(Vehicle::Bicycle), 500);
@@ -560,15 +495,15 @@ mod tests {
 
     #[test]
     fn test_validate_purchase_vehicle_sufficient_gold() {
-        let player = test_player(); // 100G
+        let player = test_player();
         let result = validate_purchase_vehicle(&player, Vehicle::Bicycle);
-        assert!(result.is_err()); // Need 500G, have 100G
+        assert!(result.is_err());
     }
 
     #[test]
     fn test_validate_purchase_vehicle_insufficient_gold() {
         let mut player = test_player();
-        player.gold = 1000; // Enough for bicycle
+        player.gold = 1000;
         let result = validate_purchase_vehicle(&player, Vehicle::Bicycle);
         assert!(result.is_ok());
     }
@@ -576,7 +511,7 @@ mod tests {
     #[test]
     fn test_validate_purchase_vehicle_exact_gold() {
         let mut player = test_player();
-        player.gold = 500; // Exact cost for bicycle
+        player.gold = 500;
         let result = validate_purchase_vehicle(&player, Vehicle::Bicycle);
         assert!(result.is_ok());
     }
@@ -584,11 +519,11 @@ mod tests {
     #[test]
     fn test_execute_purchase_vehicle_bicycle() {
         let mut player = test_player();
-        player.gold = 1000; // Enough for bicycle
-        
+        player.gold = 1000;
+
         let result = execute_purchase_vehicle(&mut player, Vehicle::Bicycle);
-        
-        assert_eq!(player.gold, 500); // 1000 - 500
+
+        assert_eq!(player.gold, 500);
         assert_eq!(player.vehicle, Vehicle::Bicycle);
         assert!(matches!(result, ActionResult::Success { .. }));
     }
@@ -596,22 +531,22 @@ mod tests {
     #[test]
     fn test_execute_purchase_vehicle_airplane() {
         let mut player = test_player();
-        player.gold = 15000; // Enough for airplane
-        
+        player.gold = 15000;
+
         let result = execute_purchase_vehicle(&mut player, Vehicle::Airplane);
-        
-        assert_eq!(player.gold, 5000); // 15000 - 10000
+
+        assert_eq!(player.gold, 5000);
         assert_eq!(player.vehicle, Vehicle::Airplane);
     }
 
     #[test]
     fn test_execute_purchase_vehicle_insufficient_gold() {
         let mut player = test_player();
-        player.gold = 100; // Not enough for bicycle
-        
+        player.gold = 100;
+
         let result = execute_purchase_vehicle(&mut player, Vehicle::Bicycle);
-        
-        assert_eq!(player.gold, 100); // Gold unchanged
+
+        assert_eq!(player.gold, 100);
         assert_eq!(player.vehicle, Vehicle::None);
         assert!(matches!(result, ActionResult::Failed { .. }));
     }
@@ -620,10 +555,10 @@ mod tests {
     fn test_execute_purchase_vehicle_none() {
         let mut player = test_player();
         player.gold = 1000;
-        
+
         let result = execute_purchase_vehicle(&mut player, Vehicle::None);
-        
-        assert_eq!(player.gold, 1000); // No cost for None
+
+        assert_eq!(player.gold, 1000);
         assert_eq!(player.vehicle, Vehicle::None);
         assert!(matches!(result, ActionResult::Success { .. }));
     }
@@ -640,13 +575,13 @@ mod tests {
 
         for (vehicle, cost) in vehicles {
             let mut player = test_player();
-            player.gold = cost + 100; // Enough with buffer
-            
+            player.gold = cost + 100;
+
             let result = execute_purchase_vehicle(&mut player, vehicle);
-            
+
             assert!(matches!(result, ActionResult::Success { .. }), "Failed to purchase {:?}", vehicle);
             assert_eq!(player.vehicle, vehicle);
-            assert_eq!(player.gold, 100); // cost + 100 - cost
+            assert_eq!(player.gold, 100);
         }
     }
 
@@ -654,11 +589,9 @@ mod tests {
     fn test_equip_vehicle_success() {
         let mut player = test_player();
         player.gold = 1000;
-        // Purchase a bicycle first
         execute_purchase_vehicle(&mut player, Vehicle::Bicycle);
         assert_eq!(player.vehicle, Vehicle::Bicycle);
-        
-        // Try to equip the same vehicle (should fail - already equipped)
+
         let result = execute_equip_vehicle(&mut player, Vehicle::Bicycle);
         assert!(matches!(result, ActionResult::Failed { .. }));
     }
@@ -667,25 +600,21 @@ mod tests {
     fn test_equip_different_vehicle() {
         let mut player = test_player();
         player.gold = 1500;
-        // Purchase bicycle
         execute_purchase_vehicle(&mut player, Vehicle::Bicycle);
         assert_eq!(player.vehicle, Vehicle::Bicycle);
-        
-        // Equip scooter (need to purchase first in real scenario, but for test we set directly)
-        player.vehicle = Vehicle::Scooter; // Pretend we own it
+
+        player.vehicle = Vehicle::Scooter;
         let result = execute_equip_vehicle(&mut player, Vehicle::Scooter);
-        assert!(matches!(result, ActionResult::Failed { .. })); // Already equipped
+        assert!(matches!(result, ActionResult::Failed { .. }));
     }
 
     #[test]
     fn test_unequip_vehicle_success() {
         let mut player = test_player();
         player.gold = 1000;
-        // Purchase and equip a bicycle
         execute_purchase_vehicle(&mut player, Vehicle::Bicycle);
         assert_eq!(player.vehicle, Vehicle::Bicycle);
-        
-        // Unequip
+
         let result = execute_unequip_vehicle(&mut player);
         assert!(matches!(result, ActionResult::Success { .. }));
         assert_eq!(player.vehicle, Vehicle::None);
@@ -695,7 +624,7 @@ mod tests {
     fn test_unequip_no_vehicle() {
         let mut player = test_player();
         assert_eq!(player.vehicle, Vehicle::None);
-        
+
         let result = execute_unequip_vehicle(&mut player);
         assert!(matches!(result, ActionResult::Failed { .. }));
     }
@@ -703,17 +632,14 @@ mod tests {
     #[test]
     fn test_equip_unequip_cycle() {
         let mut player = test_player();
-        player.gold = 15000; // Enough for airplane
-        
-        // Purchase airplane
+        player.gold = 15000;
+
         execute_purchase_vehicle(&mut player, Vehicle::Airplane);
         assert_eq!(player.vehicle, Vehicle::Airplane);
-        
-        // Unequip
+
         execute_unequip_vehicle(&mut player);
         assert_eq!(player.vehicle, Vehicle::None);
-        
-        // Re-equip (can re-equip after unequipping)
+
         let result = execute_equip_vehicle(&mut player, Vehicle::Airplane);
         assert!(matches!(result, ActionResult::Success { .. }));
         assert_eq!(player.vehicle, Vehicle::Airplane);

@@ -6,61 +6,61 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct CraftArgs {
+pub(super) struct PlaceStationArgs {
     pub hex_id: u64,
     pub slot_x: i32,
     pub slot_y: i32,
-    pub ingredients: Vec<String>,
+    pub item: String,
 }
 
-impl From<CraftArgs> for super::Reducer {
-    fn from(args: CraftArgs) -> Self {
-        Self::Craft {
+impl From<PlaceStationArgs> for super::Reducer {
+    fn from(args: PlaceStationArgs) -> Self {
+        Self::PlaceStation {
             hex_id: args.hex_id,
             slot_x: args.slot_x,
             slot_y: args.slot_y,
-            ingredients: args.ingredients,
+            item: args.item,
         }
     }
 }
 
-impl __sdk::InModule for CraftArgs {
+impl __sdk::InModule for PlaceStationArgs {
     type Module = super::RemoteModule;
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for access to the reducer `craft`.
+/// Extension trait for access to the reducer `place_station`.
 ///
 /// Implemented for [`super::RemoteReducers`].
-pub trait craft {
-    /// Request that the remote module invoke the reducer `craft` to run as soon as possible.
+pub trait place_station {
+    /// Request that the remote module invoke the reducer `place_station` to run as soon as possible.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
-    /// /// Use [`craft:craft_then`] to run a callback after the reducer completes.
-    fn craft(
+    /// /// Use [`place_station:place_station_then`] to run a callback after the reducer completes.
+    fn place_station(
         &self,
         hex_id: u64,
         slot_x: i32,
         slot_y: i32,
-        ingredients: Vec<String>,
+        item: String,
     ) -> __sdk::Result<()> {
-        self.craft_then(hex_id, slot_x, slot_y, ingredients, |_, _| {})
+        self.place_station_then(hex_id, slot_x, slot_y, item, |_, _| {})
     }
 
-    /// Request that the remote module invoke the reducer `craft` to run as soon as possible,
+    /// Request that the remote module invoke the reducer `place_station` to run as soon as possible,
     /// registering `callback` to run when we are notified that the reducer completed.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and its status can be observed with the `callback`.
-    fn craft_then(
+    fn place_station_then(
         &self,
         hex_id: u64,
         slot_x: i32,
         slot_y: i32,
-        ingredients: Vec<String>,
+        item: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -68,24 +68,24 @@ pub trait craft {
     ) -> __sdk::Result<()>;
 }
 
-impl craft for super::RemoteReducers {
-    fn craft_then(
+impl place_station for super::RemoteReducers {
+    fn place_station_then(
         &self,
         hex_id: u64,
         slot_x: i32,
         slot_y: i32,
-        ingredients: Vec<String>,
+        item: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp.invoke_reducer_with_callback(
-            CraftArgs {
+            PlaceStationArgs {
                 hex_id,
                 slot_x,
                 slot_y,
-                ingredients,
+                item,
             },
             callback,
         )

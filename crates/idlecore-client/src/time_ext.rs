@@ -1,11 +1,3 @@
-//! Wasm-compatible time helpers.
-//!
-//! `std::time::Instant`/`SystemTime` panic on `wasm32-unknown-unknown`
-//! ("time not implemented on this platform"), so this module exposes a
-//! drop-in `Instant` (backed by `performance.now()` on wasm) and a
-//! `now_unix_secs()` (backed by `Date.now()` on wasm) that behave like the
-//! std versions for the small surface the client actually uses.
-
 #[cfg(not(target_arch = "wasm32"))]
 pub use std::time::Instant;
 
@@ -13,7 +5,6 @@ pub use std::time::Instant;
 mod wasm {
     use std::time::Duration;
 
-    /// Milliseconds since the `performance` timeline started (monotonic).
     #[derive(Clone, Copy)]
     pub struct Instant(f64);
 
@@ -78,7 +69,6 @@ mod wasm {
 #[cfg(target_arch = "wasm32")]
 pub use wasm::Instant;
 
-/// Current Unix time in seconds (matches `SystemTime`-based code on native).
 pub fn now_unix_secs() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -93,8 +83,6 @@ pub fn now_unix_secs() -> u64 {
     }
 }
 
-/// Spec 037 — Current Unix time in MILLISECONDS (the fine combat clock,
-/// client side). Same platform split as `now_unix_secs`.
 pub fn now_unix_ms() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {

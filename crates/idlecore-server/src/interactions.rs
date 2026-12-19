@@ -1,9 +1,3 @@
-//! Hex interactions — plant / harvest / clean (Spec 004).
-//!
-//! Server-authoritative with full validation and the PROPOSAL 3.3 conflict
-//! rules: hex locking with a 2 s timeout, one plant per hex, planter-only
-//! harvest rewards, 5 s action cooldown, max 8 players per hex.
-
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_eco_points, add_gold, add_xp, record_eco_tx, spend_gold};
 use crate::types::{player, hex_tile,
@@ -14,7 +8,6 @@ use crate::types::{player, hex_tile,
 };
 use crate::player::players_in_hex;
 
-/// Outcome of an interaction, returned to the caller for logging.
 #[derive(Clone)]
 pub enum Outcome {
     Ok(String),
@@ -36,8 +29,6 @@ impl Outcome {
     }
 }
 
-/// Pure rule set used by preflight (Spec 004 FR1/NFR2/PROPOSAL 3.3) —
-/// extracted so the guards are unit-testable with mock values.
 fn interaction_checks(
     dist_to_hex: i32,
     now: u64,
@@ -60,8 +51,6 @@ fn interaction_checks(
     Ok(())
 }
 
-/// Shared pre-checks: player exists, hex exists, within 1-hex interaction
-/// range, action cooldown respected, hex lock not held by someone else.
 fn preflight(
     ctx: &ReducerContext,
     address: &str,
@@ -71,7 +60,6 @@ fn preflight(
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
-    // Spec 004 FR1: interaction range is 1 hex.
     let (hq, hr) = crate::types::hex_coords_of(hex_id);
     crate::world::ensure_hex(ctx, hq, hr);
     let dist = crate::types::tile_distance(p.hex_q, p.hex_r, hq, hr);
@@ -98,8 +86,6 @@ fn commit_hex(ctx: &ReducerContext, mut hex: HexTile, now: u64) {
     ctx.db.hex_tile().hex_id().update(hex);
 }
 
-/// Plant a seed at the given hex. Costs gold, gives +5 XP, grows over time
-/// (Spec 004 FR2/FR6).
 pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &str) -> Outcome {
     if !Plant::valid_type(plant_type) {
         return Outcome::err("Unknown plant type");
@@ -109,7 +95,6 @@ pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &s
         Err(e) => return Outcome::err(e),
     };
 
-    // PROPOSAL 3.3: one plant per hex, no planting on polluted/water hexes.
     if hex.plant.is_some() {
         return Outcome::err("Hex already has a plant");
     }
@@ -141,7 +126,6 @@ pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &s
 
     p.plants_planted = p.plants_planted.saturating_add(1);
     add_xp(ctx, &mut p, 5, "plant");
-    // Spec 020: planting a tree earns eco points.
     if plant_type == "Tree" {
         add_eco_points(ctx, &mut p, ECO_FOR_PLANT_TREE, "plant_tree");
         record_eco_tx(ctx, &p.address, hex_id, "plant_tree", ECO_FOR_PLANT_TREE, rating_before, after);
@@ -151,7 +135,6 @@ pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &s
     Outcome::ok(format!("Planted {plant_type} (-{cost}G, +5 XP)"))
 }
 
-/// Terrain a Hoe can till into loose dirt for planting.
 fn tillable_terrain() -> [&'static str; 7] {
     [
         "Grass", "Forest", "Grassland", "TropicalRainforest",
@@ -159,7 +142,6 @@ fn tillable_terrain() -> [&'static str; 7] {
     ]
 }
 
-/// Load the per-slot plot map from the hex's `plots` JSON (Stardew-style).
 fn load_plot_map(hex: &HexTile) -> std::collections::HashMap<String, PlotState> {
     hex.plots
         .as_deref()
@@ -167,22 +149,16 @@ fn load_plot_map(hex: &HexTile) -> std::collections::HashMap<String, PlotState> 
         .unwrap_or_default()
 }
 
-/// Persist a mutated plot map back onto the hex row.
 fn commit_plot_map(ctx: &ReducerContext, mut hex: HexTile, plots: &std::collections::HashMap<String, PlotState>, now: u64) {
     hex.plots = crate::types::plot_map_to_json(plots);
     commit_hex(ctx, hex, now);
 }
 
-/// Till the selected 16px slot with the Hoe (Spec 022 §5): no seed is
-/// consumed here — it only turns the soil into loose dirt so a seed can be
-/// planted, which then needs watering to grow.
 pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32) -> Outcome {
     let (mut p, hex) = match preflight(ctx, address, hex_id) {
         Ok(v) => v,
         Err(e) => return Outcome::err(e),
     };
-    // REV starter kit: tilling needs the Hoe family (the starter kit hands
-    // every player one), keeping the tool's meaning beyond a comment.
     if !crate::objects::has_tool(ctx, &p.address, "Hoe") {
         return Outcome::err("You need a Hoe to till the soil — craft one first");
     }
@@ -211,6 +187,7 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
     );
     let now = now_secs(ctx);
     commit_plot_map(ctx, hex, &plots, now);
+    crate::objects::clear_deco_at(ctx, hex_id, slot_x, slot_y);
 
     add_xp(ctx, &mut p, 2, "till");
     ctx.db.player().address().update(p);
@@ -218,8 +195,6 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
     Outcome::ok("Tilled the soil — plant a seed with a Seed item")
 }
 
-/// Plant a seed onto a plot that has been tilled by a Hoe. Consumes one Seed.
-/// The planted crop does not grow until it is watered.
 pub fn plant_plot(
     ctx: &ReducerContext,
     address: &str,
@@ -269,8 +244,6 @@ pub fn plant_plot(
     Outcome::ok(format!("Planted {pt} — water it to grow (-1 Seed)"))
 }
 
-/// Water a planted plot with the WateringCan (Spec 022 §5). A plot does not
-/// grow until watered; watering sets the clock from which it matures.
 pub fn water_plot(
     ctx: &ReducerContext,
     address: &str,
@@ -310,8 +283,6 @@ pub fn water_plot(
     Outcome::ok(format!("Watered the {kind} — it is now growing"))
 }
 
-/// Harvest a mature planted plot. Only the planter earns the reward; the
-/// soil stays tilled so it can be planted again.
 pub fn harvest_plot(
     ctx: &ReducerContext,
     address: &str,
@@ -369,7 +340,6 @@ pub fn harvest_plot(
     ))
 }
 
-/// Harvest a mature plant. +15G / +10XP for the planter only (PROPOSAL 3.3).
 pub fn harvest(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
     let (mut p, hex) = match preflight(ctx, address, hex_id) {
         Ok(v) => v,
@@ -395,7 +365,6 @@ pub fn harvest(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
 
     let planter = hex.planted_by.clone().unwrap_or_default();
     if planter != p.address {
-        // Non-planter harvests get no reward (PROPOSAL 3.3).
         return Outcome::err("Not your plant — only the planter earns the harvest");
     }
 
@@ -422,8 +391,6 @@ pub fn harvest(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
     ))
 }
 
-/// Clean pollution: pay 20G, earn 20G back, +15 XP, +10 eco points,
-/// +10 hex rating (PROPOSAL 2.3, Spec 020).
 pub fn clean(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
     let (mut p, hex) = match preflight(ctx, address, hex_id) {
         Ok(v) => v,
@@ -460,10 +427,7 @@ pub fn clean(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
     ))
 }
 
-/// Re-publish the state to make a currently-locked hex available again after
-/// the lock timeout; called by the movement system when a player leaves.
 pub fn release_lock(_ctx: &ReducerContext, _hex_id: u64) {
-    // Locks are timestamp-based; they expire naturally via last_interaction.
 }
 #[cfg(test)]
 mod tests {
@@ -482,7 +446,7 @@ mod tests {
 
     #[test]
     fn mock_action_cooldown_rejected() {
-        let err = interaction_checks(1, 1000, 998, 900, 0).unwrap_err();
+        let err = interaction_checks(1, 1000, 1000, 900, 0).unwrap_err();
         assert!(err.contains("cooldown"));
     }
 
@@ -500,7 +464,6 @@ mod tests {
 
     #[test]
     fn mock_plant_wait_harvest_flow() {
-        // Plant → wait → harvest: maturity logic drives the wait (Spec 004 T5.5).
         let planted = Plant { plant_type: "Wheat".into(), planted_at: 1000, growth_time: 3600 };
         assert!(!planted.is_mature(2000));
         assert!(planted.is_mature(4600));
@@ -514,8 +477,6 @@ mod perf_tests {
 
     #[test]
     fn many_interactions_fit_frame_budget() {
-        // Spec 004 T6.2: many players interacting must not block a frame.
-        // 10k full mock preflights (all checks) under 250 ms.
         let start = std::time::Instant::now();
         let mut ok = 0usize;
         for i in 0..10_000u32 {

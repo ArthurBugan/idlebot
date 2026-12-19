@@ -1,28 +1,15 @@
-//! Minimap system — small overview map of the game world.
-//!
-//! Shows player position, nearby hexes, and objects. Supports zoom levels.
-
 use crate::grid::TileCoord;
 use crate::terrain::TerrainType;
 use serde::{Deserialize, Serialize};
 
-// ---------------------------------------------------------------------------
-// Zoom Levels
-// ---------------------------------------------------------------------------
-
-/// Zoom level for the minimap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ZoomLevel {
-    /// Local view: ~5 hex radius
     Local,
-    /// Mid view: ~20 hex radius
     Mid,
-    /// Global view: ~64 hex radius
     Global,
 }
 
 impl ZoomLevel {
-    /// Hex radius for this zoom level.
     pub fn radius(&self) -> i32 {
         match self {
             ZoomLevel::Local => 5,
@@ -31,7 +18,6 @@ impl ZoomLevel {
         }
     }
 
-    /// Pixel scale (hex size in pixels) for this zoom level.
     pub fn scale(&self) -> f32 {
         match self {
             ZoomLevel::Local => 1.0,
@@ -40,57 +26,40 @@ impl ZoomLevel {
         }
     }
 
-    /// Zoom in one level.
     pub fn zoom_in(&self) -> Option<ZoomLevel> {
         match self {
             ZoomLevel::Local => Some(ZoomLevel::Mid),
             ZoomLevel::Mid => Some(ZoomLevel::Global),
-            ZoomLevel::Global => None, // already max
+            ZoomLevel::Global => None,
         }
     }
 
-    /// Zoom out one level.
     pub fn zoom_out(&self) -> Option<ZoomLevel> {
         match self {
-            ZoomLevel::Local => None, // already min
+            ZoomLevel::Local => None,
             ZoomLevel::Mid => Some(ZoomLevel::Local),
             ZoomLevel::Global => Some(ZoomLevel::Mid),
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Chunk System
-// ---------------------------------------------------------------------------
-
-/// A chunk of the world (group of hex tiles) for the minimap.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MinimapChunk {
-    /// Chunk center coordinates.
     pub center: TileCoord,
-    /// Generated texture data (if available).
     pub texture: Option<MinimapTexture>,
-    /// Whether the chunk has been generated.
     pub generated: bool,
-    /// Whether the chunk is dirty (needs regeneration).
     pub dirty: bool,
-    /// The tiles in this chunk (used for texture generation).
     pub tiles: Vec<crate::world::WorldTile>,
 }
 
-/// A cached texture for a chunk's minimap.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MinimapTexture {
-    /// Width of the texture in pixels.
     pub width: u32,
-    /// Height of the texture in pixels.
     pub height: u32,
-    /// Pixel data (RGBA).
     pub data: Vec<u8>,
 }
 
 impl MinimapChunk {
-    /// Create a new empty chunk.
     pub fn new(center: TileCoord) -> Self {
         Self {
             center,
@@ -101,7 +70,6 @@ impl MinimapChunk {
         }
     }
 
-    /// Create a new chunk with tiles.
     pub fn new_with_tiles(center: TileCoord, tiles: Vec<crate::world::WorldTile>) -> Self {
         Self {
             center,
@@ -112,24 +80,20 @@ impl MinimapChunk {
         }
     }
 
-    /// Mark the chunk as dirty (needs regeneration).
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
     }
 
-    /// Mark the chunk as clean (fully regenerated).
     pub fn mark_clean(&mut self) {
         self.dirty = false;
         self.generated = true;
     }
 
-    /// Generate a new texture for this chunk from the tiles.
     pub fn generate_texture(&mut self) {
         if self.tiles.is_empty() {
             return;
         }
 
-        // Calculate bounds for the texture
         let min_x = self.tiles.iter().map(|t| t.center_x).fold(f32::INFINITY, f32::min);
         let max_x = self.tiles.iter().map(|t| t.center_x).fold(f32::NEG_INFINITY, f32::max);
         let min_y = self.tiles.iter().map(|t| t.center_y).fold(f32::INFINITY, f32::min);
@@ -141,7 +105,6 @@ impl MinimapChunk {
         let size = (width * height * 4) as usize;
         let mut data = vec![0u8; size];
 
-        // Fill texture with terrain colors
         for tile in &self.tiles {
             let color = tile.terrain.minimap_color();
             let x = (tile.center_x - min_x) as usize;
@@ -149,10 +112,10 @@ impl MinimapChunk {
 
             if x < width as usize && y < height as usize {
                 let idx = (y * width as usize + x) * 4;
-                data[idx] = (color[0] * 255.0) as u8;     // R
-                data[idx + 1] = (color[1] * 255.0) as u8; // G
-                data[idx + 2] = (color[2] * 255.0) as u8; // B
-                data[idx + 3] = 255;                       // A
+                data[idx] = (color[0] * 255.0) as u8;
+                data[idx + 1] = (color[1] * 255.0) as u8;
+                data[idx + 2] = (color[2] * 255.0) as u8;
+                data[idx + 3] = 255;
             }
         }
 
@@ -162,22 +125,13 @@ impl MinimapChunk {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Minimap Data Structures
-// ---------------------------------------------------------------------------
-
-/// Marker for an object on the minimap (player, NPC, etc.).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObjectMarker {
-    /// Hex coordinates of the object.
     pub hex: TileCoord,
-    /// Type of object for rendering.
     pub object_type: ObjectType,
-    /// Display label (optional).
     pub label: Option<String>,
 }
 
-/// Types of objects that can appear on the minimap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObjectType {
     Player,
@@ -188,39 +142,31 @@ pub enum ObjectType {
 }
 
 impl ObjectType {
-    /// Color for this object type (RGB).
     pub fn color(&self) -> (f32, f32, f32) {
         match self {
-            ObjectType::Player => (0.0, 0.0, 1.0), // Blue
-            ObjectType::OtherPlayer => (0.0, 1.0, 0.0), // Green
-            ObjectType::Vehicle => (1.0, 1.0, 0.0), // Yellow
-            ObjectType::Building => (0.5, 0.5, 0.5), // Gray
-            ObjectType::Resource => (1.0, 0.0, 1.0), // Magenta
+            ObjectType::Player => (0.0, 0.0, 1.0),
+            ObjectType::OtherPlayer => (0.0, 1.0, 0.0),
+            ObjectType::Vehicle => (1.0, 1.0, 0.0),
+            ObjectType::Building => (0.5, 0.5, 0.5),
+            ObjectType::Resource => (1.0, 0.0, 1.0),
         }
     }
 }
 
-/// Terrain color for minimap rendering.
 pub fn terrain_color(terrain: &TerrainType) -> (f32, f32, f32) {
     let [r, g, b] = terrain.minimap_color();
     (r, g, b)
 }
 
-/// The minimap itself.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Minimap {
-    /// Current zoom level.
     pub zoom: ZoomLevel,
-    /// Center hex (usually player position).
     pub center: TileCoord,
-    /// Viewport hexes (within zoom radius).
     pub viewport_hexes: Vec<TileCoord>,
-    /// Object markers on the minimap.
     pub objects: Vec<ObjectMarker>,
 }
 
 impl Minimap {
-    /// Create a new minimap centered on the given hex.
     pub fn new(center: TileCoord) -> Self {
         let viewport = Self::generate_viewport(&center, ZoomLevel::Local.radius());
         Self {
@@ -231,7 +177,6 @@ impl Minimap {
         }
     }
 
-    /// Generate hexes within the viewport for the given center and radius.
     fn generate_viewport(center: &TileCoord, radius: i32) -> Vec<TileCoord> {
         let mut hexes = Vec::new();
         for dq in -radius..=radius {
@@ -245,7 +190,6 @@ impl Minimap {
         hexes
     }
 
-    /// Zoom in one level.
     pub fn zoom_in(&mut self) {
         if let Some(new_zoom) = self.zoom.zoom_in() {
             self.zoom = new_zoom;
@@ -253,7 +197,6 @@ impl Minimap {
         }
     }
 
-    /// Zoom out one level.
     pub fn zoom_out(&mut self) {
         if let Some(new_zoom) = self.zoom.zoom_out() {
             self.zoom = new_zoom;
@@ -261,19 +204,16 @@ impl Minimap {
         }
     }
 
-    /// Add an object marker to the minimap.
     pub fn add_object(&mut self, marker: ObjectMarker) {
         self.objects.push(marker);
     }
 
-    /// Remove an object marker by hex.
     pub fn remove_object(&mut self, hex: &TileCoord) -> bool {
         let len_before = self.objects.len();
         self.objects.retain(|m| &m.hex != hex);
         self.objects.len() < len_before
     }
 
-    /// Get objects within the current viewport.
     pub fn viewport_objects(&self) -> Vec<&ObjectMarker> {
         self.objects
             .iter()
@@ -282,28 +222,18 @@ impl Minimap {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Rendering Helpers
-// ---------------------------------------------------------------------------
-
-/// Convert hex coordinates to pixel position for minimap rendering.
 pub fn hex_to_minimap_pixel(hex: &TileCoord, scale: f32, offset_x: f32, offset_y: f32) -> (f32, f32) {
     let q = hex.x as f32;
     let r = hex.y as f32;
-    let sqrt3 = 1.7320508075688772_f32; // sqrt(3)
+    let sqrt3 = 1.7320508075688772_f32;
     let x = scale * (q * 1.5) + offset_x;
     let y = scale * (r * sqrt3 * 1.5) + offset_y;
     (x, y)
 }
 
-/// Draw a hex outline on a canvas (simplified — returns the hex center for rendering).
 pub fn draw_hex_outline(hex: &TileCoord, scale: f32, offset_x: f32, offset_y: f32) -> (f32, f32) {
     hex_to_minimap_pixel(hex, scale, offset_x, offset_y)
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -349,8 +279,8 @@ mod tests {
     #[test]
     fn test_minimap_zoom_out() {
         let mut minimap = Minimap::new(TileCoord::new(0, 0));
-        minimap.zoom_in(); // Go to Mid
-        minimap.zoom_out(); // Back to Local
+        minimap.zoom_in();
+        minimap.zoom_out();
         assert_eq!(minimap.zoom, ZoomLevel::Local);
     }
 
@@ -371,7 +301,6 @@ mod tests {
     fn test_hex_to_minimap_pixel() {
         let hex = TileCoord::new(1, 0);
         let (x, y) = hex_to_minimap_pixel(&hex, 1.0, 0.0, 0.0);
-        // x = 1.5, y = 0 (r=0)
         assert!((x - 1.5).abs() < 0.001);
         assert!((y - 0.0).abs() < 0.001);
     }
@@ -394,7 +323,7 @@ mod tests {
     fn test_minimap_viewport_objects() {
         let mut minimap = Minimap::new(TileCoord::new(0, 0));
         minimap.add_object(ObjectMarker { hex: TileCoord::new(1, 0), object_type: ObjectType::Player, label: None });
-        minimap.add_object(ObjectMarker { hex: TileCoord::new(100, 100), object_type: ObjectType::Player, label: None }); // Out of viewport
+        minimap.add_object(ObjectMarker { hex: TileCoord::new(100, 100), object_type: ObjectType::Player, label: None });
         let viewport_objs = minimap.viewport_objects();
         assert_eq!(viewport_objs.len(), 1);
     }
@@ -408,7 +337,6 @@ mod tests {
         assert!(!chunk.generated);
         assert!(chunk.texture.is_none());
 
-        // Add some tiles to the chunk
         let tile = crate::world::WorldTile::new(
             HC::new(0, 0),
             0u64,
@@ -427,18 +355,10 @@ mod tests {
     }
 }
 
-// ============================================================================
-// Fog-of-War Vision System
-// ============================================================================
-
-/// Configuration for vision-based fog of war.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VisionConfig {
-    /// Radius of player vision in world units.
     pub vision_radius: f32,
-    /// Width of the soft gradient edge around the vision circle (world units).
     pub border_softness: f32,
-    /// Fog color and opacity as RGBA bytes.
     pub fog_color: [u8; 4],
 }
 
@@ -453,27 +373,22 @@ impl Default for VisionConfig {
 }
 
 impl VisionConfig {
-    /// Total radius within which tiles are rendered (vision + soft border).
     pub fn render_radius(&self) -> f32 {
         self.vision_radius + self.border_softness
     }
 
-    /// Check if a world position is within the hard vision boundary.
     pub fn is_visible(&self, world_pos: (f32, f32), player_pos: (f32, f32)) -> bool {
         let dx = world_pos.0 - player_pos.0;
         let dy = world_pos.1 - player_pos.1;
         dx * dx + dy * dy <= self.vision_radius * self.vision_radius
     }
 
-    /// Check if a world position is within the render radius (visible + border).
     pub fn is_renderable(&self, world_pos: (f32, f32), player_pos: (f32, f32)) -> bool {
         let dx = world_pos.0 - player_pos.0;
         let dy = world_pos.1 - player_pos.1;
         dx * dx + dy * dy <= self.render_radius() * self.render_radius()
     }
 
-    /// Compute the dimming alpha for a position at the given distance from the player.
-    /// Returns 1.0 for fully visible, <1.0 for partially fogged, 0.0 for not rendered.
     pub fn distance_to_alpha(&self, dist_sq: f32) -> f32 {
         let vision_sq = self.vision_radius * self.vision_radius;
         let render_sq = self.render_radius() * self.render_radius();
@@ -489,24 +404,14 @@ impl VisionConfig {
     }
 }
 
-// ============================================================================
-// Rotation Mode
-// ============================================================================
-
-/// Rotation mode for the minimap display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum RotationMode {
-    /// North is always at the top of the minimap.
-    /// The player marker rotates to indicate facing direction.
     #[default]
     NorthUp,
-    /// The player always faces toward the top of the minimap.
-    /// The map rotates around the player.
     PlayerUp,
 }
 
 impl RotationMode {
-    /// Toggle between rotation modes.
     pub fn toggle(self) -> Self {
         match self {
             Self::NorthUp => Self::PlayerUp,
@@ -514,14 +419,6 @@ impl RotationMode {
         }
     }
 
-    /// Returns the rotation angle (in radians) to apply to the map content.
-    /// For `NorthUp`, the map does not rotate (angle = 0).
-    /// For `PlayerUp`, the map rotates so the player's facing direction points up.
-    /// `facing_angle` is the player's world-facing angle in radians (0 = +x axis).
-    ///
-    /// Screen y is mirrored (north = +y world renders as up): the standard
-    /// rotation in world space followed by the y-flip brings facing `θ` to the
-    /// screen top when `φ = π/2 − θ`.
     pub fn map_rotation(self, facing_angle: f32) -> f32 {
         match self {
             Self::NorthUp => 0.0,
@@ -529,12 +426,6 @@ impl RotationMode {
         }
     }
 
-    /// Returns the rotation angle for the player marker.
-    /// For `NorthUp`, the marker rotates to show facing.
-    /// For `PlayerUp`, the marker always points up (angle = 0).
-    ///
-    /// World angle `θ` (CCW from +x) renders as screen angle `−θ`; the marker
-    /// sprite's forward is the screen-up axis, so its rotation is `π/2 − θ`.
     pub fn marker_rotation(self, facing_angle: f32) -> f32 {
         match self {
             Self::NorthUp => std::f32::consts::FRAC_PI_2 - facing_angle,
@@ -543,23 +434,14 @@ impl RotationMode {
     }
 }
 
-// ============================================================================
-// Waypoint
-// ============================================================================
-
-/// A waypoint placed by the player on the minimap.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MinimapWaypoint {
-    /// Hex coordinate of the waypoint.
     pub hex: TileCoord,
-    /// World position (x, y) of the waypoint.
     pub position: (f32, f32),
-    /// Optional label for the waypoint.
     pub label: Option<String>,
 }
 
 impl MinimapWaypoint {
-    /// Create a new waypoint at the given world position.
     pub fn new(world_pos: (f32, f32)) -> Self {
         use crate::grid::world_pos_to_tile;
         use crate::world::HEX_SIZE;
@@ -573,20 +455,6 @@ impl MinimapWaypoint {
     }
 }
 
-// ============================================================================
-// Coordinate Conversion (Player-Centered)
-// ============================================================================
-
-/// Convert a world position to a minimap screen pixel position (player-centered).
-///
-/// - `world_pos`: the world (x, y) position of the tile (y = north)
-/// - `player_pos`: the world (x, y) position of the player
-/// - `pixel_scale`: pixels per world unit (includes zoom)
-/// - `mm_center`: the center of the minimap in pixels (usually size/2)
-/// - `rotation`: rotation angle in radians to apply to the map (for PlayerUp mode)
-///
-/// Screen y grows downward, so north (+y) renders above the player (smaller
-/// screen y) — the y axis is mirrored relative to world coordinates.
 pub fn world_to_map_pixel(
     world_pos: (f32, f32),
     player_pos: (f32, f32),
@@ -609,8 +477,6 @@ pub fn world_to_map_pixel(
     }
 }
 
-/// Convert a minimap screen pixel to a world position (player-centered).
-/// Inverse of [`world_to_map_pixel`].
 pub fn map_pixel_to_world(
     pixel: (f32, f32),
     player_pos: (f32, f32),
@@ -618,14 +484,12 @@ pub fn map_pixel_to_world(
     mm_center: f32,
     rotation: f32,
 ) -> (f32, f32) {
-    // Screen y is mirrored: recover the rotated world offsets directly.
     let px = pixel.0 - mm_center;
     let py = mm_center - pixel.1;
 
     if rotation.abs() > 1e-6 {
         let cos = rotation.cos();
         let sin = rotation.sin();
-        // Inverse rotation (transpose)
         let wx = px * cos + py * sin;
         let wy = -px * sin + py * cos;
         (player_pos.0 + wx / pixel_scale, player_pos.1 + wy / pixel_scale)
@@ -636,10 +500,6 @@ pub fn map_pixel_to_world(
         )
     }
 }
-
-// ============================================================================
-// Tests for Fog-of-War System
-// ============================================================================
 
 #[cfg(test)]
 mod fov_tests {
@@ -656,49 +516,39 @@ mod fov_tests {
     #[test]
     fn test_is_visible_within_radius() {
         let cfg = VisionConfig::default();
-        // Player at origin, tile at (0, 0)
         assert!(cfg.is_visible((0.0, 0.0), (0.0, 0.0)));
-        // Tile 1000 units away (within 1500 vision)
         assert!(cfg.is_visible((1000.0, 0.0), (0.0, 0.0)));
-        // Tile exactly at vision boundary
         assert!(cfg.is_visible((1500.0, 0.0), (0.0, 0.0)));
     }
 
     #[test]
     fn test_is_visible_outside_radius() {
         let cfg = VisionConfig::default();
-        // Tile 2000 units away (outside 1500 vision)
         assert!(!cfg.is_visible((2000.0, 0.0), (0.0, 0.0)));
-        // Tile at render radius — still not "visible" (fogged)
         assert!(!cfg.is_visible((1800.0, 0.0), (0.0, 0.0)));
     }
 
     #[test]
     fn test_is_renderable_includes_border() {
         let cfg = VisionConfig::default();
-        // Tile within vision — renderable
         assert!(cfg.is_renderable((1000.0, 0.0), (0.0, 0.0)));
-        // Tile in border region — renderable (dimmed)
         assert!(cfg.is_renderable((1600.0, 0.0), (0.0, 0.0)));
-        // Tile beyond render radius — not renderable
         assert!(!cfg.is_renderable((2000.0, 0.0), (0.0, 0.0)));
     }
 
     #[test]
     fn test_distance_to_alpha_full() {
         let cfg = VisionConfig::default();
-        // Well within vision
-        let alpha = cfg.distance_to_alpha(500_000.0); // 500 units from center
+        let alpha = cfg.distance_to_alpha(500_000.0);
         assert!((alpha - 1.0).abs() < 0.01);
     }
 
     #[test]
     fn test_distance_to_alpha_diminished() {
         let cfg = VisionConfig::default();
-        // In the border region — should be between 0.4 and 1.0
         let vision_sq = 1500.0 * 1500.0;
         let render_sq = 1800.0 * 1800.0;
-        let dist_sq = vision_sq + (render_sq - vision_sq) * 0.5; // halfway through border
+        let dist_sq = vision_sq + (render_sq - vision_sq) * 0.5;
         let alpha = cfg.distance_to_alpha(dist_sq);
         assert!(alpha > 0.4 && alpha < 1.0);
     }
@@ -706,7 +556,6 @@ mod fov_tests {
     #[test]
     fn test_distance_to_alpha_zero_outside_render() {
         let cfg = VisionConfig::default();
-        // Beyond render radius
         let alpha = cfg.distance_to_alpha(2000.0 * 2000.0);
         assert!((alpha - 0.0).abs() < 0.001);
     }
@@ -721,15 +570,13 @@ mod fov_tests {
     #[test]
     fn test_rotation_mode_map_rotation_north_up() {
         let mode = RotationMode::NorthUp;
-        let facing = 0.0; // facing east
+        let facing = 0.0;
         assert!((mode.map_rotation(facing) - 0.0).abs() < 1e-6);
     }
 
     #[test]
     fn test_rotation_mode_map_rotation_player_up() {
         let mode = RotationMode::PlayerUp;
-        // Player faces east (0) → map should rotate to bring east to top:
-        // map_rotation = π/2 - 0 = π/2 (with the mirrored screen y).
         let facing = 0.0;
         let expected = std::f32::consts::FRAC_PI_2;
         let result = mode.map_rotation(facing);
@@ -739,8 +586,6 @@ mod fov_tests {
     #[test]
     fn test_rotation_mode_marker_north_up() {
         let mode = RotationMode::NorthUp;
-        // Player faces east (0) → marker rotates to point right:
-        // marker_rotation = π/2 - 0 = π/2.
         let facing = 0.0;
         let result = mode.marker_rotation(facing);
         assert!((result - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
@@ -749,7 +594,6 @@ mod fov_tests {
     #[test]
     fn test_rotation_mode_marker_player_up() {
         let mode = RotationMode::PlayerUp;
-        // In player-up mode, marker always points up (no rotation)
         let facing = 1.5;
         let result = mode.marker_rotation(facing);
         assert!(result.abs() < 1e-6);
@@ -757,7 +601,6 @@ mod fov_tests {
 
     #[test]
     fn test_world_to_pixel_north_is_up() {
-        // North (+y) must render above the player (smaller screen y).
         let (sx, sy) = world_to_map_pixel((0.0, 100.0), (0.0, 0.0), 0.5, 100.0, 0.0);
         assert!((sx - 100.0).abs() < 1e-4);
         assert!(sy < 100.0, "north must render above the player");
@@ -781,7 +624,6 @@ mod fov_tests {
     #[test]
     fn test_rotation_mode_map_rotation_north_up_zero() {
         let mode = RotationMode::NorthUp;
-        // NorthUp always has zero map rotation regardless of facing
         assert!((mode.map_rotation(0.0) - 0.0).abs() < 1e-6);
         assert!((mode.map_rotation(1.5) - 0.0).abs() < 1e-6);
         assert!((mode.map_rotation(-2.3) - 0.0).abs() < 1e-6);
@@ -789,7 +631,6 @@ mod fov_tests {
 
     #[test]
     fn test_world_to_map_pixel_no_rotation() {
-        // Player at (100, 200), tile at (100, 200) → center of 200px minimap
         let (px, py) = world_to_map_pixel((100.0, 200.0), (100.0, 200.0), 0.1, 100.0, 0.0);
         assert!((px - 100.0).abs() < 0.01);
         assert!((py - 100.0).abs() < 0.01);
@@ -797,9 +638,8 @@ mod fov_tests {
 
     #[test]
     fn test_world_to_map_pixel_offset() {
-        // Player at (0, 0), tile at (1000, 0) → shifted right
         let (px, py) = world_to_map_pixel((1000.0, 0.0), (0.0, 0.0), 0.1, 100.0, 0.0);
-        assert!((px - 200.0).abs() < 0.01); // 100 + 1000*0.1 = 200
+        assert!((px - 200.0).abs() < 0.01);
         assert!((py - 100.0).abs() < 0.01);
     }
 
@@ -807,10 +647,10 @@ mod fov_tests {
     fn test_map_pixel_to_world_roundtrip() {
         let player_pos = (500.0, 300.0);
         let world_pos = (1000.0, 700.0);
-        
+
         let (px, py) = world_to_map_pixel(world_pos, player_pos, 0.1, 100.0, 0.0);
         let (wx, wy) = map_pixel_to_world((px, py), player_pos, 0.1, 100.0, 0.0);
-        
+
         assert!((wx - world_pos.0).abs() < 0.01);
         assert!((wy - world_pos.1).abs() < 0.01);
     }
@@ -819,11 +659,11 @@ mod fov_tests {
     fn test_map_pixel_to_world_roundtrip_with_rotation() {
         let player_pos = (0.0, 0.0);
         let world_pos = (500.0, 200.0);
-        let rotation = 0.5; // ~28.6 degrees
-        
+        let rotation = 0.5;
+
         let (px, py) = world_to_map_pixel(world_pos, player_pos, 0.1, 100.0, rotation);
         let (wx, wy) = map_pixel_to_world((px, py), player_pos, 0.1, 100.0, rotation);
-        
+
         assert!((wx - world_pos.0).abs() < 0.01, "x: {} vs {}", wx, world_pos.0);
         assert!((wy - world_pos.1).abs() < 0.01, "y: {} vs {}", wy, world_pos.1);
     }

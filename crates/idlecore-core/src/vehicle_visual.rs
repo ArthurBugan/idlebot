@@ -1,25 +1,17 @@
-//! Vehicle visual representation system.
-//!
-//! Provides rendering hooks for vehicle display and visual updates.
-//! Bevy-specific rendering is in idlecore-client.
-
 use crate::Vehicle;
 
-/// Visual representation of a vehicle on a player entity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VehicleVisual {
     pub vehicle_type: Vehicle,
 }
 
 impl VehicleVisual {
-    /// Create a new vehicle visual component.
     pub fn new(vehicle_type: Vehicle) -> Self {
         Self {
             vehicle_type,
         }
     }
 
-    /// Get the display name for UI.
     pub fn display_name(&self) -> &'static str {
         match self.vehicle_type {
             Vehicle::None => "None",
@@ -31,12 +23,10 @@ impl VehicleVisual {
         }
     }
 
-    /// Get the speed multiplier for this vehicle.
     pub fn speed_multiplier(&self) -> f32 {
         self.vehicle_type.speed_multiplier()
     }
 
-    /// Get the indicator color (for UI highlights) as (r, g, b).
     pub fn indicator_color(&self) -> (f32, f32, f32) {
         match self.vehicle_type {
             Vehicle::None => (0.5, 0.5, 0.5),
@@ -49,7 +39,6 @@ impl VehicleVisual {
     }
 }
 
-/// Check if a vehicle visual is valid (owned and equipped).
 pub fn is_valid_visual(vehicle_type: Vehicle) -> bool {
     vehicle_type != Vehicle::None
 }

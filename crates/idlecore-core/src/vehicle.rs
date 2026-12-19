@@ -1,8 +1,3 @@
-//! Vehicle system — purchase, equip, and use vehicles.
-//!
-//! VehicleType enum delegates to crate::Vehicle for display_name(), speed_multiplier(),
-//! and purchase_cost() to avoid duplication.
-
 use crate::Vehicle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +71,6 @@ impl From<Vehicle> for VehicleType {
     }
 }
 
-/// Get all available vehicles.
 pub fn available_vehicles() -> Vec<Vehicle> {
     Vehicle::all_vehicles().to_vec()
 }

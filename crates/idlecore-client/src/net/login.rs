@@ -1,40 +1,24 @@
-//! Pre-game login screen — pick a name to claim your account while wallet
-//! auth isn't wired yet (Spec 013 chain SDK pending).
-//!
-//! The name doubles as the account key (the server lowercases it). The page
-//! hides once `Net.address` is set (login confirmed) and shows the live
-//! connection status meanwhile — including the stale-token self-heal
-//! (`401` → fresh identity → automatic retry).
-
 use bevy::prelude::*;
-// 0.20: the old `bevy::ui::Button` is now a deprecated private type
-// alias, so spawn/query the headless `ui_widgets::Button` instead.
 use bevy::ui_widgets::Button;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
 use super::plugin::{Net, NetStatus, load_last_username};
 
-/// Marks the fullscreen login overlay; hidden once logged in.
 #[derive(Component)]
 pub struct LoginPageRoot;
 
-/// The editable name display.
 #[derive(Component)]
 pub struct LoginNameText;
 
-/// Live connection/login status line.
 #[derive(Component)]
 pub struct LoginStatusText;
 
-/// The "Enter World" button.
 #[derive(Component)]
 pub struct LoginButton;
 
-/// The name field; tappable on touch to focus the HTML input.
 #[derive(Component)]
 pub struct LoginNameField;
 
-/// Login screen state: the in-progress name buffer.
 #[derive(Resource, Default)]
 pub struct LoginPage {
     pub buffer: String,
@@ -62,15 +46,12 @@ impl Plugin for LoginPlugin {
     }
 }
 
-/// Load the last used username on startup.
 fn load_saved_username(mut page: ResMut<LoginPage>) {
     if let Some(username) = load_last_username() {
         page.buffer = username;
     }
 }
 
-/// Build the fullscreen overlay: title, name field, Enter World button,
-/// status line.
 fn spawn_login_page(mut commands: Commands) {
     commands
         .spawn((
@@ -111,8 +92,6 @@ fn spawn_login_page(mut commands: Commands) {
                         TextFont { font_size: 14.0.into(), ..default() },
                         TextColor(Color::srgba(0.7, 0.78, 0.7, 0.9)),
                     ));
-                    // Name field. Tappable on touch (Button + LoginNameField)
-                    // to raise the on-screen keyboard via the hidden HTML input.
                     panel
                         .spawn((
                             Button,
@@ -134,7 +113,6 @@ fn spawn_login_page(mut commands: Commands) {
                             TextColor(Color::srgb(0.92, 0.95, 0.9)),
                             LoginNameText,
                         ));
-                    // Enter World button.
                     panel
                         .spawn((
                             Button,
@@ -164,8 +142,6 @@ fn spawn_login_page(mut commands: Commands) {
         });
 }
 
-/// Name typing: alphanumeric + `_`, ENTER submits, Backspace deletes,
-/// ESC clears. Only owns the keyboard while not logged in.
 fn login_page_input(
     mut keys: MessageReader<KeyboardInput>,
     mut net: ResMut<Net>,
@@ -200,7 +176,6 @@ fn login_page_input(
     }
 }
 
-/// Clicking "Enter World" submits the name.
 fn login_page_button(
     interactions: Query<(&Interaction, &LoginButton), Changed<Interaction>>,
     mut net: ResMut<Net>,
@@ -214,7 +189,6 @@ fn login_page_button(
     }
 }
 
-/// Hide the page once logged in; keep the name + status lines live.
 fn login_page_sync(
     net: Res<Net>,
     page: Res<LoginPage>,
@@ -240,8 +214,6 @@ fn login_page_sync(
         (NetStatus::Connected, None) => "connected — enter a name and press Enter".to_string(),
         (NetStatus::Connecting, _) | (NetStatus::Disconnected, _) => "connecting…".to_string(),
         (NetStatus::Error(e), _) => {
-            // Stale-token self-heal surfaces here: the client already cleared
-            // the file and is reconnecting anonymously.
             format!("connection issue — retrying ({e})")
         }
     };
@@ -261,11 +233,6 @@ mod tests {
     }
 }
 
-/// Wasm-only: an HTML `<input>` overlay so the mobile soft keyboard can type
-/// the username. Bevy's canvas swallows on-screen keyboard events, so we layer
-/// a real input element (hidden until the name field is tapped) and sync its
-/// value into `LoginPage.buffer`. Keydown is stopped from propagating so Bevy's
-/// `login_page_input` doesn't also echo the keys.
 #[cfg(target_arch = "wasm32")]
 mod wasm_login {
     use super::*;
@@ -274,7 +241,6 @@ mod wasm_login {
     use wasm_bindgen::JsCast;
     use web_sys::{Event, HtmlInputElement, KeyboardEvent};
 
-    /// Shared bridge between the DOM input and Bevy's `LoginPage`.
     #[derive(Resource)]
     pub struct LoginInputBridge {
         pub inner: Arc<Mutex<Bridge>>,
@@ -324,7 +290,6 @@ mod wasm_login {
         let _ = style.set_property("font-size", "18px");
         let _ = style.set_property("padding", "10px 16px");
         let _ = style.set_property("border-radius", "4px");
-        // Hidden and non-interactive until the name field is tapped.
         let _ = style.set_property("opacity", "0");
         let _ = style.set_property("pointer-events", "none");
         let _ = style.set_property("z-index", "10");
@@ -359,13 +324,10 @@ mod wasm_login {
         mut net: ResMut<Net>,
         name_field_q: Query<&Interaction, With<LoginNameField>>,
     ) {
-        // Once logged in, the overlay input is no longer needed — hide it so
-        // it doesn't linger in the middle of the screen during gameplay.
         if net.address.is_some() {
             let _ = hide_html_input();
             return;
         }
-        // Tapping the name field focuses the hidden input (raises keyboard).
         for i in &name_field_q {
             if *i == Interaction::Pressed {
                 let Some(window) = web_sys::window() else { break };
@@ -393,8 +355,6 @@ mod wasm_login {
         }
     }
 
-    /// Hide the DOM input overlay (opacity 0, non-interactive) so it can't sit
-    /// visibly in the middle of the screen during gameplay.
     fn hide_html_input() -> Result<(), ()> {
         let window = web_sys::window().ok_or(())?;
         let document = window.document().ok_or(())?;
