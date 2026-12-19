@@ -1,15 +1,5 @@
-//! Marketplace (Spec 011) — browse `market_listing` rows from the local
-//! subscription cache, buy with USDT, and publish preset listings.
-//!
-//! - Toggle the panel with `K`.
-//! - Each listing row shows title, price, seller and a Buy button.
-//! - Four preset Publish buttons (Agent/Code/Template/Snippet) create a
-//!   10 USDT listing.
-
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-// 0.20: the old `bevy::ui::Button` is now a deprecated private type
-// alias, so spawn/query the headless `ui_widgets::Button` instead.
 use bevy::ui_widgets::Button;
 
 use crate::net::hud::{reducer_report, send_reducer};
@@ -23,24 +13,19 @@ const PANEL_WIDTH: f32 = 320.0;
 const ROW_HEIGHT: f32 = 26.0;
 const MAX_ROWS: usize = 8;
 const PUBLISH_PRICE_USDT: u64 = 10;
-/// Platform fee permille (Spec 011): 50 = 5% of the price.
 const PLATFORM_FEE_PERMILLE: u64 = 50;
 
-/// Root of the marketplace panel.
 #[derive(Component)]
 pub struct MarketPanel;
 
-/// Container for listing rows.
 #[derive(Component)]
 pub struct MarketRowList;
 
-/// Buy button attached to one listing.
 #[derive(Component)]
 pub struct BuyListingButton {
     pub listing_id: u64,
 }
 
-/// Preset publish button (one per category).
 #[derive(Component)]
 pub struct PublishCategory {
     pub category: &'static str,
@@ -138,7 +123,6 @@ fn now_unix() -> u64 {
     now_unix_secs()
 }
 
-/// Rebuild listing rows from the subscription cache every frame.
 fn update_market_panel(
     net: Res<Net>,
     mut commands: Commands,
@@ -242,7 +226,6 @@ fn market_buttons(
         if net.conn.lock().unwrap().is_none() { continue; }
 
         if let Some(b) = buy {
-            // Spec 011: bank takes 5% of the price, seller payout is escrowed 48 h.
             let fee_percent = PLATFORM_FEE_PERMILLE / 10;
             let _ = tx.send(NetEvent::ServerMessage(format!(
                 "buy listing {} -> escrow, fee {}%",

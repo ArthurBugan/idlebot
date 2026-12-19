@@ -1,11 +1,5 @@
-//! Terrain types for IdleBot hex grid.
-//!
-//! This is the single source of truth for terrain classification, colours,
-//! and game-logic predicates.
+use rand::{Rng, RngExt};
 
-use rand::Rng;
-
-/// Unified terrain type — biome + game predicate + minimap colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
 pub enum TerrainType {
     #[default]
@@ -23,9 +17,8 @@ pub enum TerrainType {
 }
 
 impl TerrainType {
-    /// Create a random terrain type matching spec distribution.
     pub fn from_random<R: Rng>(rng: &mut R) -> Self {
-        let roll = rng.gen_range(0..100);
+        let roll = rng.random_range(0..100);
         if roll < 50 {
             TerrainType::Grass
         } else if roll < 70 {
@@ -41,7 +34,6 @@ impl TerrainType {
         }
     }
 
-    /// Get the biome name for this terrain.
     pub fn biome_name(&self) -> &'static str {
         match self {
             TerrainType::Grass => "Grass",
@@ -58,7 +50,6 @@ impl TerrainType {
         }
     }
 
-    /// Eco rating for this terrain.
     pub fn eco_rating(&self) -> i32 {
         match self {
             TerrainType::Grass | TerrainType::Forest => 50,
@@ -70,32 +61,26 @@ impl TerrainType {
         }
     }
 
-    /// Check if this terrain can be farmed on.
     pub fn is_farmable(&self) -> bool {
         matches!(self, TerrainType::Grass | TerrainType::Grassland | TerrainType::TropicalRainforest)
     }
 
-    /// Check if this terrain allows planting.
     pub fn is_compatible_for_planting(&self) -> bool {
         matches!(self, TerrainType::Grass | TerrainType::Forest | TerrainType::City | TerrainType::Desert | TerrainType::Grassland)
     }
 
-    /// Check if this terrain is clean (non-polluted).
     pub fn is_clean(&self) -> bool {
         *self != TerrainType::Polluted
     }
 
-    /// Check if this terrain is walkable.
     pub fn is_walkable(&self) -> bool {
         *self != TerrainType::Water
     }
 
-    /// Check if this terrain is a water biome.
     pub fn is_water(&self) -> bool {
         matches!(self, TerrainType::Water)
     }
 
-    /// Get the minimap colour for this terrain (RGB, 0.0–1.0).
     pub fn minimap_color(&self) -> [f32; 3] {
         match self {
             TerrainType::Grass => [0.496, 0.792, 0.322],
@@ -112,13 +97,11 @@ impl TerrainType {
         }
     }
 
-    /// Get the 3D renderer colour for this terrain.
     pub fn color(&self) -> crate::Color {
         let [r, g, b] = self.minimap_color();
         crate::Color::srgb(r, g, b)
     }
 
-    /// Get the fog-of-war conceal colour (when not yet discovered).
     pub fn fog_color() -> [u8; 3] {
         [10, 12, 16]
     }

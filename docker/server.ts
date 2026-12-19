@@ -8,6 +8,8 @@ const MIME: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".wasm": "application/wasm",
+  ".pck": "application/octet-stream",
+  ".side": "application/wasm",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
@@ -31,6 +33,13 @@ const server = Bun.serve({
     let path = decodeURIComponent(url.pathname);
     if (path === "/") path = "/index.html";
 
+    // Godot exports need COOP/COI headers for SharedArrayBuffer (threading
+    // / growable heaps). Harmless for regular files.
+    const baseHeaders: Record<string, string> = {
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-embedder-policy": "require-corp",
+    };
+
     const enc = (req.headers.get("accept-encoding") ?? "").toLowerCase();
     // .wasm gets gzip only (universal wasm decoding); text assets prefer brotli.
     const precompressed = path.endsWith(".wasm")
@@ -47,6 +56,7 @@ const server = Bun.serve({
     if (await file.exists()) {
       const ext = path.slice(path.lastIndexOf(".")).toLowerCase();
       const headers: Record<string, string> = {
+        ...baseHeaders,
         "content-type": MIME[ext] ?? "application/octet-stream",
       };
       // Serve a precompressed sibling (brotli first, gzip fallback).

@@ -1,29 +1,17 @@
-//! Biome definitions and weighted/interpolated biome influence (§9, §10, FR-02).
-//!
-//! Biomes are thin definitions referenced by id from [`WorldCell`](crate::world_gen::WorldCell).
-//! Rendering and gameplay look up biome behavior here. Biome boundaries are
-//! never hard; `biome_influences` returns fractional weights across nearby
-//! biomes so renderers can produce natural transitions.
-
 use crate::terrain::TerrainType;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
-/// A biome definition — data only, no runtime objects.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BiomeDefinition {
     pub id: u16,
     pub name: &'static str,
     pub base_terrain: TerrainType,
-    /// Temperature range [-1, 1] this biome prefers.
     pub temp_min: f32,
     pub temp_max: f32,
-    /// Moisture range [0, 1] this biome prefers.
     pub moisture_min: f32,
     pub moisture_max: f32,
-    /// Biome base color (RGB 0-1).
     pub color: [f32; 3],
-    /// Vegetation density 0..1 (decoration only in active chunks).
     pub vegetation_density: f32,
 }
 
@@ -39,7 +27,6 @@ pub const BIOME_TROPICAL_RAINFOREST: u16 = 8;
 pub const BIOME_SHRUBLAND: u16 = 9;
 pub const BIOME_SWAMP: u16 = 10;
 
-/// The canonical biome registry. Offset 0.x to keep ids 1-based (0 = water).
 static BIOME_REGISTRY: LazyLock<Vec<BiomeDefinition>> = LazyLock::new(|| {
     vec![
         BiomeDefinition { id: BIOME_TUNDRA, name: "Tundra", base_terrain: TerrainType::Tundra, temp_min: -1.0, temp_max: -0.3, moisture_min: 0.0, moisture_max: 1.0, color: [0.9, 0.95, 1.0], vegetation_density: 0.0 },
@@ -56,46 +43,35 @@ static BIOME_REGISTRY: LazyLock<Vec<BiomeDefinition>> = LazyLock::new(|| {
     ]
 });
 
-/// The canonical biome registry. Offset 0.x to keep ids 1-based (0 = water).
 pub fn biome_registry() -> &'static [BiomeDefinition] {
     &BIOME_REGISTRY
 }
 
-/// Look up a biome definition by id.
 pub fn biome_definition(id: u16) -> Option<&'static BiomeDefinition> {
     BIOME_REGISTRY.iter().find(|b| b.id == id)
 }
 
-/// Owned lookup helper for code that can't take a static reference.
 pub fn biome_definition_owned(id: u16) -> Option<BiomeDefinition> {
     BIOME_REGISTRY.iter().find(|b| b.id == id).copied()
 }
 
-/// A weighted biome sample: fraction of each biome influencing a cell.
-/// Fraction weights sum to ≤ 1.0; missing weight is the "unassigned" remainder.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BiomeMixSample {
     pub ids: Vec<u16>,
     pub weights: Vec<f32>,
 }
 
-/// Compute weighted biome influences for a (temperature, moisture) pair.
-///
-/// Instead of a hard single classification, this returns the nearest 2-3
-/// biomes with interpolated weights so renderers get natural gradients.
 pub fn biome_influences(temperature: f32, moisture: f32) -> Vec<(u16, f32)> {
     let biomes = biome_registry();
     let mut scored: Vec<(f32, u16)> = biomes
         .iter()
         .map(|b| {
-            // Distance in (temp, moisture) normalized by each biome's range.
             let t_center = (b.temp_min + b.temp_max) * 0.5;
             let m_center = (b.moisture_min + b.moisture_max) * 0.5;
             let t_half = (b.temp_max - b.temp_min).max(0.001) * 0.5;
             let m_half = (b.moisture_max - b.moisture_min).max(0.001) * 0.5;
             let t_norm = ((temperature - t_center) / t_half).abs();
             let m_norm = ((moisture - m_center) / m_half).abs();
-            // Manhattan distance — weight falls off smoothly.
             let dist = t_norm + m_norm;
             (1.0 / (1.0 + dist * dist), b.id)
         })
@@ -107,15 +83,12 @@ pub fn biome_influences(temperature: f32, moisture: f32) -> Vec<(u16, f32)> {
     if total <= 0.0 {
         return Vec::new();
     }
-    // Take top 3, normalize to sum = 1.0 for a clean blend.
     scored[..3]
         .iter()
         .map(|(w, id)| (*id, w / total))
         .collect()
 }
 
-/// Resolve an authoritative (single) biome id from an influence list —
-/// used by gameplay systems that need one classification.
 pub fn primary_biome(influences: &[(u16, f32)]) -> u16 {
     influences
         .iter()
@@ -124,7 +97,6 @@ pub fn primary_biome(influences: &[(u16, f32)]) -> u16 {
         .unwrap_or(0)
 }
 
-/// Get the blend color for a weighted mix (for renderer / minimap blending).
 pub fn mixed_color(influences: &[(u16, f32)]) -> [f32; 3] {
     let mut r = 0.0;
     let mut g = 0.0;

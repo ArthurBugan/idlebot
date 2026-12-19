@@ -1,26 +1,20 @@
-//! Cosmetics (Spec 007) — hats/auras/trails purchased with gold or USDT,
-//! eco-point unlocks (Spec 020 FR5), equip/unequip.
-
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_usdt, spend_gold, spend_usdt};
 use crate::types::{now_secs, player, player_cosmetic, CosmeticOwned};
 
-/// Catalog (Spec 007 table): category, tier, gold cost, USDT cost (6-dec).
 pub fn catalog() -> [(&'static str, &'static str, u64, u64); 6] {
     [
         ("Hat", "Basic", 200, 0),
-        ("Hat", "Premium", 0, 1_000_000), // 1.0 USDT
+        ("Hat", "Premium", 0, 1_000_000),
         ("Aura", "Basic", 500, 0),
-        ("Aura", "Premium", 0, 2_500_000), // 2.5 USDT
+        ("Aura", "Premium", 0, 2_500_000),
         ("Trail", "Basic", 300, 0),
-        ("Trail", "Premium", 0, 1_500_000), // 1.5 USDT
+        ("Trail", "Premium", 0, 1_500_000),
     ]
 }
 
-/// Eco-point unlock gate (Spec 020 FR5): 500 EP unlocks the "Eco Warrior" set.
 pub const ECO_WARRIOR_UNLOCK_EP: u32 = 500;
 
-/// Spec 007 FR1-FR3 + FR6: purchase a cosmetic (gold or USDT).
 pub fn buy_cosmetic(
     ctx: &ReducerContext,
     address: &str,
@@ -35,7 +29,6 @@ pub fn buy_cosmetic(
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
-    // Eco unlock: Eco Warrior hat requires 500 EP.
     if category == "Hat" && tier == "Basic" && p.eco_points < ECO_WARRIOR_UNLOCK_EP {
         return Err(format!(
             "Eco Warrior hat requires {} eco points (you have {})",
@@ -72,8 +65,6 @@ pub fn buy_cosmetic(
     Ok(format!("Purchased {cat} ({t})"))
 }
 
-/// Spec 007 FR4: equip a cosmetic; auto-unequips the previous one in the
-/// same category.
 pub fn equip_cosmetic(ctx: &ReducerContext, address: &str, cosmetic_id: u32) -> Result<(), String> {
     let p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
@@ -109,8 +100,6 @@ pub fn equip_cosmetic(ctx: &ReducerContext, address: &str, cosmetic_id: u32) -> 
     Ok(())
 }
 
-/// Reward the player's first eco-points (grants spendable USDT? No — this is
-/// a hook for future USDT faucets; kept for the marketplace flow).
 #[allow(dead_code)]
 pub fn grant_faucet_usdt(ctx: &ReducerContext, address: &str, amount: u64) {
     if let Some(mut p) = crate::economy::find_player(ctx, &address.to_lowercase()) {

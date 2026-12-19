@@ -1,8 +1,5 @@
-//! Plant system -- types, config, and growth logic.
-
 use serde::{Deserialize, Serialize};
 
-/// Plant type enum (used in client/server wire protocol).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
 pub enum PlantType {
     Wheat,
@@ -11,7 +8,6 @@ pub enum PlantType {
     RareHerb,
 }
 
-/// Display name for a plant type
 impl std::fmt::Display for PlantType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -23,7 +19,6 @@ impl std::fmt::Display for PlantType {
     }
 }
 
-/// Growth config per plant type
 pub struct PlantGrowthConfig {
     pub type_name: &'static str,
     pub growth_time_seconds: u64,
@@ -34,25 +29,25 @@ pub struct PlantGrowthConfig {
 pub const PLANT_CONFIGS: &[PlantGrowthConfig] = &[
     PlantGrowthConfig {
         type_name: "Wheat",
-        growth_time_seconds: 3600,  // 1 hour
+        growth_time_seconds: 3600,
         xp_reward: 5,
         gold_reward: 15,
     },
     PlantGrowthConfig {
         type_name: "Corn",
-        growth_time_seconds: 5400,  // 1.5 hours
+        growth_time_seconds: 5400,
         xp_reward: 8,
         gold_reward: 25,
     },
     PlantGrowthConfig {
         type_name: "Tree",
-        growth_time_seconds: 21600, // 6 hours
+        growth_time_seconds: 21600,
         xp_reward: 30,
         gold_reward: 80,
     },
     PlantGrowthConfig {
         type_name: "RareHerb",
-        growth_time_seconds: 43200, // 12 hours
+        growth_time_seconds: 43200,
         xp_reward: 60,
         gold_reward: 200,
     },
@@ -68,19 +63,15 @@ impl PlantType {
         }
     }
 
-    /// Get config for this plant type
     pub fn config(&self) -> &'static PlantGrowthConfig {
         &PLANT_CONFIGS[self.index()]
     }
 
-    /// Display name for this plant type
     pub fn plant_type_name(&self) -> &'static str {
         self.config().type_name
     }
 }
 
-/// Plant struct -- lives on a Hex, tracks when planted and growth duration.
-/// Serialized as JSON in the DB for durability.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Plant {
     pub plant_type: PlantType,
@@ -101,12 +92,10 @@ impl Plant {
         }
     }
 
-    /// True if the plant has reached full maturity (growth_time elapsed).
     pub fn is_mature(&self, now: u64) -> bool {
         now >= self.planted_at + self.growth_time_seconds
     }
 
-    /// Get time remaining until maturity
     pub fn time_to_maturity(&self, now: u64) -> u64 {
         let target = self.planted_at + self.growth_time_seconds;
         if now >= target { 0 } else { target - now }
@@ -117,7 +106,6 @@ impl Plant {
     }
 }
 
-/// Plant stage enum (for tile state)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlantStage {
     Planted,
@@ -125,7 +113,6 @@ pub enum PlantStage {
     Ready,
 }
 
-/// Hex tile state for plant tracking
 #[derive(Debug, Clone)]
 pub struct HexTileState {
     pub hex_id: u64,
@@ -148,25 +135,21 @@ impl HexTileState {
         }
     }
 
-    /// Check if hex is empty (no plant, not polluted)
     pub fn is_empty(&self) -> bool {
         !self.plant.is_some() && !self.is_polluted
     }
 
-    /// Plant a seed on this hex.
     pub fn plant_seed(&mut self, plant_type: PlantType) {
         self.is_polluted = false;
         self.eco_rating = (self.eco_rating + 10).min(100);
         self.plant = Some(Plant::new(plant_type));
     }
 
-    /// Check pollution state
     pub fn is_polluted(&self) -> bool {
         self.is_polluted
     }
 }
 
-/// Plant state tracker (mutable, tracks growth for a single plant)
 pub struct PlantTracker {
     pub plant: Plant,
 }
@@ -178,45 +161,33 @@ impl PlantTracker {
         }
     }
 
-    /// Update growth based on current time. Returns true if just became mature.
     pub fn check_growth(&mut self, now: u64) -> bool {
         let prev_stage = self.plant.plant_type;
         let was_mature = self.plant.is_mature(now);
         if !was_mature {
-            // Advance stage
             self.plant.plant_type = match self.plant.plant_type {
                 PlantType::Wheat => PlantType::Wheat,
                 PlantType::Corn => PlantType::Corn,
                 PlantType::Tree => PlantType::Tree,
                 PlantType::RareHerb => PlantType::RareHerb,
             };
-            // For now all stages are the same -- maturity is checked by time
             self.plant.plant_type = prev_stage;
-            // Actually, we track stage properly
         }
         was_mature
     }
 }
-
-// ---------------------------------------------------------------------------
-// Action Result
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PlantActionResult {
     Success {
         message: String,
         xp: u64,
-        gold: i64,  // can be negative for costs
+        gold: i64,
     },
     Failed {
         reason: String,
     },
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -230,9 +201,7 @@ mod tests {
         assert_eq!(plant.plant_type, PlantType::Wheat);
         assert_eq!(plant.growth_time_seconds, 3600);
         assert!(plant.planted_at <= now);
-        // Just planted, should not be mature yet
         assert!(!plant.is_mature(now));
-        // After growth time, should be mature
         assert!(plant.is_mature(now + 3600));
     }
 
@@ -244,11 +213,11 @@ mod tests {
             planted_at: 1000,
             growth_time_seconds: 3600,
         };
-        assert!(!plant.is_mature(1000)); // Just planted
-        assert!(!plant.is_mature(1001)); // 1 second
-        assert!(!plant.is_mature(4599)); // Almost there (4599 < 4600)
-        assert!(plant.is_mature(4600)); // Exactly mature (4600 >= 4600)
-        assert!(plant.is_mature(4601)); // Past maturity
+        assert!(!plant.is_mature(1000));
+        assert!(!plant.is_mature(1001));
+        assert!(!plant.is_mature(4599));
+        assert!(plant.is_mature(4600));
+        assert!(plant.is_mature(4601));
     }
 
     #[test]
@@ -259,12 +228,11 @@ mod tests {
             planted_at: 1000,
             growth_time_seconds: 3600,
         };
-        // target = 1000 + 3600 = 4600
-        assert_eq!(plant.time_to_maturity(1000), 3600);  // 4600 - 1000
-        assert_eq!(plant.time_to_maturity(1800), 2800);  // 4600 - 1800
-        assert_eq!(plant.time_to_maturity(3600), 1000);  // 4600 - 3600
-        assert_eq!(plant.time_to_maturity(4600), 0);     // 4600 >= 4600
-        assert_eq!(plant.time_to_maturity(5000), 0);     // 5000 >= 4600
+        assert_eq!(plant.time_to_maturity(1000), 3600);
+        assert_eq!(plant.time_to_maturity(1800), 2800);
+        assert_eq!(plant.time_to_maturity(3600), 1000);
+        assert_eq!(plant.time_to_maturity(4600), 0);
+        assert_eq!(plant.time_to_maturity(5000), 0);
     }
 
     #[test]
@@ -305,10 +273,10 @@ mod tests {
         assert!(!tile.is_polluted());
 
         tile.plant = Some(Plant::new(PlantType::Wheat));
-        assert!(!tile.is_empty()); // Has a plant
+        assert!(!tile.is_empty());
 
         tile.plant = None;
-        assert!(tile.is_empty()); // No plant again
+        assert!(tile.is_empty());
     }
 
     #[test]

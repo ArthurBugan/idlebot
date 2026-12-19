@@ -1,9 +1,6 @@
-//! Marketplace (Spec 011) — publish (50G, 30-day expiry), renew (10G/7d),
-//! buy with USDT + 5% platform fee + 48 h escrow, disputes.
-
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_usdt, spend_gold, spend_usdt};
-use crate::types::{player, 
+use crate::types::{player,
     market_listing, now_secs, MarketListing, DISPUTE_REFUND_PENALTY_PERMILLE, ESCROW_SECS,
     LISTING_DURATION_SECS, LISTING_GRACE_SECS, LISTING_PUBLISH_COST, LISTING_RENEWAL_COST,
     LISTING_RENEWAL_PERIOD, PLATFORM_FEE_PERMILLE,
@@ -17,7 +14,6 @@ fn permille_of(price: u64, permille: u64) -> u64 {
     (price as u128 * permille as u128 / 1000) as u64
 }
 
-/// Pure publish validation (Spec 011 FR1) — shared with tests.
 pub fn validate_publish(
     title: &str,
     github_url: &str,
@@ -39,8 +35,6 @@ pub fn validate_publish(
     Ok(())
 }
 
-/// Pure purchase decision (Spec 011 T5.2/T5.4): validates state and funds,
-/// returns (fee, seller_payout) when the sale may proceed.
 pub fn resolve_buy(
     price_usdt: u64,
     buyer_usdt: u64,
@@ -64,7 +58,6 @@ pub fn resolve_buy(
     Ok((fee, price_usdt - fee))
 }
 
-/// Spec 011 FR1/FR2: publish a listing. Costs 50G.
 pub fn publish(
     ctx: &ReducerContext,
     address: &str,
@@ -104,8 +97,6 @@ pub fn publish(
     Ok(id)
 }
 
-/// Spec 011 FR5-FR7: buy a listing with USDT; 5% platform fee, seller paid
-/// minus fee, then 48 h escrow before the seller's payout is considered final.
 pub fn buy(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), String> {
     let Some(mut listing) = ctx
         .db
@@ -126,9 +117,8 @@ pub fn buy(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), Str
         listing.seller == buyer,
     )?;
 
-    // Charge buyer, hold seller payout in escrow (PROPOSAL 4.2).
     spend_usdt(ctx, &mut b, listing.price_usdt, "buy_listing")?;
-    let _ = seller_payout; // credited on escrow release
+    let _ = seller_payout;
 
     listing.is_sold = true;
     listing.buyer = Some(buyer.to_lowercase());
@@ -149,8 +139,6 @@ pub fn buy(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), Str
     Ok(())
 }
 
-/// Release the escrow to the seller (called after the 48 h window, or
-/// explicitly). 5% platform fee already withheld at purchase time.
 pub fn release_escrow(ctx: &ReducerContext, listing_id: u64) -> Result<(), String> {
     let Some(mut listing) = ctx
         .db
@@ -181,8 +169,6 @@ pub fn release_escrow(ctx: &ReducerContext, listing_id: u64) -> Result<(), Strin
     Ok(())
 }
 
-/// Dispute: buyer gets a refund minus a 2% penalty, listing removed
-/// (PROPOSAL 4.2 — automatic buyer-wins path).
 pub fn dispute(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), String> {
     let Some(mut listing) = ctx
         .db
@@ -213,8 +199,6 @@ pub fn dispute(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(),
     Ok(())
 }
 
-/// Spec 011 FR8/F renewal: extend expiry (auto-renewed by the scheduler or
-/// manually) for 10G / 7 days (Ecosystem 2.4).
 pub fn renew(ctx: &ReducerContext, seller: &str, listing_id: u64) -> Result<(), String> {
     let Some(mut listing) = ctx
         .db
@@ -242,8 +226,6 @@ pub fn renew(ctx: &ReducerContext, seller: &str, listing_id: u64) -> Result<(), 
     Ok(())
 }
 
-/// Scheduler (hourly): deactivate expired listings past the 24 h grace
-/// period (Ecosystem 2.4); release matured escrows.
 pub fn cleanup(ctx: &ReducerContext) {
     let now = now_secs(ctx);
     let mut expired = 0u64;
@@ -255,7 +237,6 @@ pub fn cleanup(ctx: &ReducerContext) {
             continue;
         };
         if !l.is_sold && l.expires_at + LISTING_GRACE_SECS < now {
-            // Expired: remove (publish gold was already spent).
             ctx.db.market_listing().listing_id().delete(l.listing_id);
             expired += 1;
         } else if l.is_sold && l.escrow_until > 0 && l.escrow_until <= now && !l.disputed {

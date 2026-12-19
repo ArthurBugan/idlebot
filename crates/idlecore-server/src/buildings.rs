@@ -1,10 +1,3 @@
-//! Spec 024 Phase D1 — progression for the built realm:
-//! 1. `transfer_building_xp`: the owner sinks their own spare player XP into
-//!    a defense structure (player level never demotes; the mid-level ring is
-//!    what gets spent).
-//! 2. Storage chests (`StorageChest` structures): deposit / withdraw stacks,
-//!    and refund contents when the chest dies so a raid loss stays bounded.
-
 use spacetimedb::{reducer, ReducerContext, Table};
 use idlecore_core::defense_config as cfg;
 
@@ -12,26 +5,17 @@ use crate::interactions::Outcome;
 use crate::objects::{add_item, count_item, remove_item};
 use crate::types::{chest_item, defense_structure, player, ChestItem};
 
-/// A chest holds at most 64 distinct item stacks (one row per item kind).
 pub const CHEST_CAPACITY_ROWS: u64 = 64;
 
-/// Pure: the level a destroyed structure keeps while its capital survives —
-/// half, floored at 1 (Spec 024 §2.2 "level never below 1"). Implausible
-/// levels clamp to the level cap first so a corrupt column can't respawn
-/// an over-tiered tower.
 pub fn half_level(level: u8) -> u8 {
     let level = level.max(1).min(cfg::STRUCTURE_LEVEL_MAX);
     (level / 2).max(1)
 }
 
-/// Pure guard for a chest deposit: positive stack and free row capacity.
 pub fn deposit_ok(existing_rows: u64, count: u64) -> bool {
     count > 0 && existing_rows < CHEST_CAPACITY_ROWS
 }
 
-/// Move every stored stack of one chest back into the owner's inventory.
-/// Called when the chest is destroyed (raid or player removal) — the loss
-/// is bounded to the chest build cost, never the contents.
 pub fn refund_chest(ctx: &ReducerContext, structure_id: u64, owner: &str) {
     let rows: Vec<String> = ctx
         .db
@@ -48,8 +32,6 @@ pub fn refund_chest(ctx: &ReducerContext, structure_id: u64, owner: &str) {
     }
 }
 
-/// Owner-only spend of spare player XP into one structure. Returns the
-/// message the HUD toast shows.
 pub fn transfer_into(
     ctx: &ReducerContext,
     address: &str,
@@ -74,9 +56,6 @@ pub fn transfer_into(
             cfg::STRUCTURE_LEVEL_MAX
         ));
     }
-    // Spendable = the player's surplus into the CURRENT level ring —
-    // `level_progress` re-derives the level on read, so spending exactly the
-    // surplus can never demote the player.
     let spendable = idlecore_core::progression::level_progress(p.total_xp).1;
     if spendable == 0 {
         return Err("No spare XP in your current level — earn more first".to_string());
@@ -90,7 +69,6 @@ pub fn transfer_into(
         return Err("Structure is already max level".to_string());
     }
     p.total_xp -= spent;
-    // Damage stays; repair/capped-wave fills against the new max.
     let old_level = new_level.max(with_level);
     if let Some(kind) = cfg::defense_kind(&s.kind) {
         s.hp = s.hp.min(cfg::structure_max_hp(kind, new_level));
@@ -125,7 +103,6 @@ pub fn transfer_building_xp(ctx: &ReducerContext, structure_id: u64) -> Result<(
     })
 }
 
-/// Deposit `count` of `item` from the player's inventory into a chest.
 pub fn deposit_into(
     ctx: &ReducerContext,
     address: &str,
@@ -181,7 +158,6 @@ pub fn deposit_into(
     Ok(())
 }
 
-/// Withdraw `count` of `item` from a chest back into the player inventory.
 pub fn withdraw_from(
     ctx: &ReducerContext,
     address: &str,
@@ -265,7 +241,7 @@ mod tests {
         assert_eq!(half_level(0), 1, "legacy rows respawn at L1");
         assert_eq!(half_level(1), 1);
         assert_eq!(half_level(2), 1);
-        assert_eq!(half_level(3), 1); // 3/2 = 1 (integer floor)
+        assert_eq!(half_level(3), 1);
         assert_eq!(half_level(4), 2);
         assert_eq!(half_level(5), 2);
         assert_eq!(half_level(255), 2, "over-cap garbage clamps to the top then halves");

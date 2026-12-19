@@ -1,12 +1,6 @@
-//! Network HUD — connection status, authoritative player stats, and buttons
-//! that invoke server reducers (login, plant, harvest, clean, claim idle,
-//! vehicles). Server replies surface in the log box.
-
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::prelude::*;
-// 0.20: the old `bevy::ui::Button` is now a deprecated private type
-// alias, so spawn/query the headless `ui_widgets::Button` instead.
 use bevy::ui_widgets::Button;
 
 use crate::player::ClientPlayer;
@@ -27,14 +21,9 @@ enum HudAction {
     Teleport,
     EditName,
     AvatarNext,
-    /// Spec 023 debug: force a raid wave on OUR capital (ignores grace/reattack).
     ForceWave,
 }
 
-/// Avatar shapes the server accepts (Spec 014 T1.1).
-
-/// In-progress display-name edit (Spec 014 T4.2): ENTER submits, Backspace
-/// deletes, printable key chars append (alphanumeric only, max 20).
 #[derive(Resource, Default)]
 pub struct NameEdit {
     pub editing: bool,
@@ -48,7 +37,6 @@ const BUTTON_PRESSED_COLOR: Color = Color::srgb(0.08, 0.18, 0.35);
 
 pub struct NetHudPlugin;
 
-/// Throttle the per-frame HUD text rebuild to keep idle frames cheap.
 #[derive(Resource)]
 pub(crate) struct HudThrottle {
     last: Instant,
@@ -74,6 +62,7 @@ impl Plugin for NetHudPlugin {
                     update_hud_text,
                     hud_buttons,
                     hud_button_tint,
+                    scroll_log_box,
                     name_input,
                     cycle_character_keyboard,
                 ),
@@ -81,7 +70,6 @@ impl Plugin for NetHudPlugin {
     }
 }
 
-/// Toggled with F1 so it never blocks inventory interaction.
 #[derive(Component)]
 pub(super) struct DebugHudRoot;
 
@@ -97,14 +85,17 @@ struct HudStatsText;
 #[derive(Component)]
 struct HudLogText;
 
-/// Markup for every panel action button — drives the hover/press tint.
+#[derive(Component)]
+struct HudLogBox;
+
+#[derive(Default)]
+struct LogScroll {
+    held_until: f64,
+}
+
 #[derive(Component)]
 struct HudButton;
 
-/// Debug panel (F1/Z) — bottom-left, modeled on the Spec 023 top-left
-/// cluster: dark translucent panel, 1.5px border, rounded corners, FiraSans
-/// header. Parked bottom-left so it never fights the raid widget, stats
-/// cluster or minimap for clicks.
 fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: bevy::text::FontSource = asset_server.load("fonts/FiraSans-Bold.ttf").into();
     commands.insert_resource(DebugHudVisible(false));
@@ -156,8 +147,6 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             },
             HudStatusText,
         ));
-        // One-line stat readout; multiline details stay on the minimap/other
-        // panels. Full-width so wrapping is the caller's problem.
         parent.spawn((
             Text::new(""),
             TextFont {
@@ -189,9 +178,6 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 .spawn((
                     Name::new(format!("debug-btn-{label}")),
                     Button,
-                    // The click target: without an Interaction component the
-                    // hud_buttons query matches nothing (this is why the old
-                    // 150×30 buttons never reacted).
                     Interaction::default(),
                     Node {
                         width: Val::Percent(100.0),
@@ -222,15 +208,39 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ));
         }
         parent.spawn((
-            Text::new(""),
-            TextFont { font_size: 10.0.into(), ..default() },
-            TextColor(Color::srgba(0.75, 0.82, 0.9, 0.9)),
-            HudLogText,
+            Text::new("Histórico"),
+            TextFont { font: font.clone(), font_size: FontSize::Px(11.0), ..default() },
+            TextColor(Color::srgb(0.45, 0.82, 1.0)),
+            Node { align_self: AlignSelf::Start, margin: UiRect::top(Val::Px(4.0)), ..default() },
         ));
+        parent
+            .spawn((
+                HudLogBox,
+                crate::plugins::camera::WheelBlocker,
+                Interaction::default(),
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(150.0),
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::all(Val::Px(5.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(5.0)),
+                    overflow: Overflow { x: OverflowAxis::Clip, y: OverflowAxis::Scroll },
+                    ..default()
+                },
+                ScrollPosition::default(),
+                BackgroundColor(Color::srgba(0.0, 0.02, 0.06, 0.7)),
+                BorderColor::all(Color::srgba(0.3, 0.55, 0.7, 0.5)),
+            ))
+            .with_child((
+                Text::new(""),
+                TextFont { font_size: 10.0.into(), ..default() },
+                TextColor(Color::srgba(0.75, 0.82, 0.9, 0.95)),
+                HudLogText,
+            ));
     });
 }
 
-/// Hover/press tint for the debug buttons (Interaction → background color).
 fn hud_button_tint(
     interactions: Query<(&Interaction, &mut BackgroundColor), (With<HudButton>, Changed<Interaction>)>,
 ) {
@@ -243,7 +253,6 @@ fn hud_button_tint(
     }
 }
 
-/// Refresh status/stats/log text every frame from `Net` + `ClientPlayer`.
 fn update_hud_text(
     mut throttle: ResMut<HudThrottle>,
     net: Res<Net>,
@@ -281,8 +290,6 @@ fn update_hud_text(
             .and_then(|c| c.db.player().address().find(addr))
             .and_then(|p| p.display_name.clone())
             .filter(|n| !n.is_empty());
-        // The login name IS the address until wallet auth lands, so render
-        // it as the player's name; "wallet …" only for address-shaped keys.
         match display_name {
             Some(name) => status_line.push_str(&format!("\n{name}")),
             None if addr.starts_with("0x") && addr.len() > 10 => {
@@ -292,8 +299,6 @@ fn update_hud_text(
         }
     }
     let mut online = net.players.values().filter(|p| p.online).count();
-    // Our own row is mirrored separately (never lands in `net.players`),
-    // so count it from the authoritative table directly.
     if let Some(addr) = &net.address {
         let self_online = net
             .conn
@@ -326,7 +331,6 @@ fn update_hud_text(
                 .map(|v| format!("{v:?}"))
                 .unwrap_or_else(|| "None".to_string())
         ));
-        // Spec 017: XP progress toward next level (threshold 100 * level^2).
         if p.level < 100 {
             let need = 100u64 * (p.level as u64) * (p.level as u64);
             stats.push_str(&format!(
@@ -336,7 +340,6 @@ fn update_hud_text(
                 p.level + 1
             ));
         }
-        // Spec 001: show unclaimed idle gains banked server-side.
         if let (Some(conn), Some(mine)) = (&*net.conn.lock().unwrap(), &net.address) {
             if let Some(g) = conn.db.idle_gain().player().find(mine) {
                 if g.pending_gold > 0 || g.pending_xp > 0 {
@@ -347,17 +350,14 @@ fn update_hud_text(
                 }
             }
         }
-        // Spec 020 T2.5/T3.2: eco rank by player EP, with next-unlock hint.
         let (rank, next) = eco_rank(p.eco_points);
         stats.push_str(&format!("\nEco rank: {rank} ({} EP)", p.eco_points));
         if let Some(unlock_at) = next {
             stats.push_str(&format!(" next at {unlock_at}"));
         }
-        // Spec 020 T2.4: eco rating of the hex under the player.
         if let Some(conn) = &*net.conn.lock().unwrap() {
             let hex_id = crate::net::plugin::Net::hex_id_at(p.position.x, p.position.y);
             if let Some(h) = conn.db.hex_tile().hex_id().find(&hex_id) {
-                // Spec 020 T5.4: "Eco-Friendly" marker for 100+ hexes.
                 let flag = if h.eco_rating >= 100 { " (Eco-Friendly)" } else { "" };
                 stats.push_str(&format!(
                     "\nHex eco: {} {}{}",
@@ -365,7 +365,6 @@ fn update_hud_text(
                     eco_title(h.eco_rating),
                     flag
                 ));
-                // Earth replica: gatherable materials on this biome.
                 let mats = idlecore_core::earth::materials_for_name(&h.terrain);
                 if !mats.is_empty() {
                     let list = mats
@@ -376,14 +375,12 @@ fn update_hud_text(
                     stats.push_str(&format!("\nHere: {list}"));
                 }
             }
-            // Nearest real-world city, with distance in km.
             if let Some((city, dist_km)) =
                 idlecore_core::earth::nearest_city(p.position.x, p.position.y)
             {
                 stats.push_str(&format!("\nNear: {} ({:.0} km)", city.name, dist_km));
             }
         }
-        // Resource-node inventory (seeds fuel tree planting).
         if let Some(conn) = &*net.conn.lock().unwrap() {
             use spacetimedb_sdk::Table;
             if let Some(item) = conn
@@ -395,7 +392,6 @@ fn update_hud_text(
                 stats.push_str(&format!("\nSeeds: {}", item.count));
             }
         }
-        // Spec 006 T3.4: vehicle inventory from the subscription cache.
         if let (Some(conn), Some(mine)) = (&*net.conn.lock().unwrap(), &net.address) {
             let owned: Vec<String> = conn
                 .db
@@ -412,7 +408,6 @@ fn update_hud_text(
                  stats.push_str(&format!("\nOwned: {}", display.join(", ")));
              }
         }
-        // Spec 009 T3.2: show the selected teleport destination and cost.
         match minimap_state.selected_hex {
             Some((q, r)) => {
                 let cost = (100.0 * (p.level as f32).sqrt()) as u64;
@@ -421,7 +416,6 @@ fn update_hud_text(
             None => {}
         }
     }
-    // Spec 018 T6.2: measured server round trip (teleport echo).
     if let Some(avg) = latency.window.avg_ms() {
         stats.push_str(&format!("\nNet: {:.0} ms avg ({} samples)", avg, latency.window.sample_count()));
     }
@@ -430,7 +424,59 @@ fn update_hud_text(
     }
 
     if let Ok(mut t) = log_q.single_mut() {
-        t.0 = net.log.iter().cloned().collect::<Vec<_>>().join("\n");
+        let want = format_log(&net.log, &net.log_times);
+        if t.0 != want {
+            t.0 = want;
+        }
+    }
+}
+
+fn format_log(lines: &std::collections::VecDeque<String>, times: &std::collections::VecDeque<u64>) -> String {
+    let start = times.front().copied().unwrap_or(0);
+    lines
+        .iter()
+        .zip(times.iter())
+        .map(|(l, t)| {
+            let d = t.saturating_sub(start);
+            format!("{:02}:{:02}  {l}", d / 60 % 100, d % 60)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn scroll_log_box(
+    time: Res<Time>,
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut boxes: Query<(&Interaction, &mut ScrollPosition, &ComputedNode), With<HudLogBox>>,
+    mut state: Local<LogScroll>,
+) {
+    let Ok((hover, mut pos, node)) = boxes.single_mut() else {
+        wheel.clear();
+        return;
+    };
+    let now = time.elapsed_secs_f64();
+    let shown = node.scroll_position.y * node.inverse_scale_factor;
+    let mut scrolled = false;
+    if *hover != Interaction::None {
+        for ev in wheel.read() {
+            let step = match ev.unit {
+                bevy::input::mouse::MouseScrollUnit::Line => ev.y * 14.0,
+                bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
+            };
+            if !scrolled {
+                pos.y = shown;
+                scrolled = true;
+            }
+            pos.y = (pos.y - step).max(0.0);
+            state.held_until = if step > 0.0 { now + 8.0 } else { state.held_until };
+        }
+    } else {
+        wheel.clear();
+    }
+    if now >= state.held_until {
+        pos.y = 1.0e6;
+    } else if !scrolled && pos.y > shown {
+        pos.y = shown;
     }
 }
 
@@ -442,8 +488,6 @@ fn short(s: &str) -> String {
     }
 }
 
-/// Build a reducer callback that reports the outcome into the event channel.
-/// `name` is reused for constructing Arg structs when the reducer has none.
 pub(crate) fn reducer_report(name: &'static str, tx: std::sync::mpsc::Sender<NetEvent>, hex: u64) -> impl FnOnce(&super::gen::ReducerEventContext, Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>) + Send + 'static {
     move |_ctx, res| {
         let (ok, msg) = match &res {
@@ -455,7 +499,6 @@ pub(crate) fn reducer_report(name: &'static str, tx: std::sync::mpsc::Sender<Net
     }
 }
 
-/// Reducer callback for `teleport_player` (SDK drops the (x, y) return value).
 fn teleport_report(name: &'static str, tx: std::sync::mpsc::Sender<NetEvent>, q: i32, r: i32) -> impl FnOnce(&super::gen::ReducerEventContext, Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>) + Send + 'static {
     move |_ctx, res| {
         let (ok, msg) = match &res {
@@ -470,7 +513,6 @@ fn teleport_report(name: &'static str, tx: std::sync::mpsc::Sender<NetEvent>, q:
     }
 }
 
-/// Invoke a reducer, reporting local send failures to the HUD log.
 pub(crate) fn send_reducer(
     net: &mut Net,
     f: impl FnOnce(&RemoteReducers) -> Result<(), spacetimedb_sdk::Error>,
@@ -489,7 +531,6 @@ pub(crate) fn send_reducer(
     match result {
         Ok(()) => {
             net.mark_players_dirty();
-            // Spec 023: reducers may mutate TD tables (capital/claim/build).
             net.mark_td_dirty();
         }
         Err(e) => {
@@ -498,9 +539,6 @@ pub(crate) fn send_reducer(
     }
 }
 
-/// Send the teleport for the currently selected hex (shared by the HUD
-/// button and the minimap/world double-click shortcut). Clears the selection
-/// once sent; returns false when nothing is selected or not connected.
 pub(crate) fn try_send_teleport(
     net: &mut Net,
     minimap_state: &mut crate::minimap::MinimapState,
@@ -522,7 +560,6 @@ pub(crate) fn try_send_teleport(
     true
 }
 
-/// Click handling: invoke the corresponding server reducer.
 fn hud_buttons(
     mut net: ResMut<Net>,
     mut minimap_state: ResMut<crate::minimap::MinimapState>,
@@ -541,8 +578,6 @@ fn hud_buttons(
         let tx = net.sender();
         let _ = tx.send(NetEvent::ServerMessage(format!("click: {action:?}")));
         match action {
-            // Must work with no existing connection — it opens one.
-            // Login is issued from `Net::drain` once the handshake completes.
             HudAction::Connect => {
                 net.connect();
             }
@@ -563,8 +598,6 @@ fn hud_buttons(
                         send_reducer(&mut net, |r| r.clean_then(hex, reducer_report("clean", tx.clone(), hex)));
                     }
                     HudAction::PlantTree => {
-                        // Minecraft-style: the seed must be in hand (selected
-                        // in the hotbar).
                         let holding_seed = inventory
                             .active_item()
                             .map(String::as_str)
@@ -588,9 +621,6 @@ fn hud_buttons(
                         send_reducer(&mut net, |r| r.buy_vehicle_then("Horse".to_string(), reducer_report("buy_vehicle", tx.clone(), 0)));
                     }
                     HudAction::EquipBicycle => {
-                        // Toggle: unequip if already riding, else mount.
-                        // Use the local ClientPlayer (reliable) rather than a
-                        // db lookup that can race with the connection state.
                         let equipped = _player
                             .as_ref()
                             .and_then(|q| q.single().ok())
@@ -601,8 +631,6 @@ fn hud_buttons(
                         send_reducer(&mut net, |r| r.equip_vehicle_then(target.to_string(), reducer_report("equip_vehicle", tx.clone(), 0)));
                     }
                     HudAction::ForceWave => {
-                        // Spec 023 debug: raid ourselves, ignoring grace — the
-                        // server's `debug_force_wave` reducer (owner-only).
                         send_reducer(&mut net, |r| {
                             r.debug_force_wave_then(reducer_report("debug_force_wave", tx.clone(), 0))
                         });
@@ -618,8 +646,6 @@ fn hud_buttons(
                         }
                     }
                     HudAction::AvatarNext => {
-                        // Cycle the skin painted on the model, then persist the
-                        // choice as the avatar column so it survives reconnects.
                         if let Some(skin_name) = crate::skins::cycle_skin_dir(&mut skins, 1) {
                             send_reducer(&mut net, |r| r.update_profile_then(
                                 None,
@@ -636,10 +662,6 @@ fn hud_buttons(
     }
 }
 
-/// Spec 020 T2.5: title for a hex's eco rating.
-/// Spec 014 T4.2: keyboard capture while name editing. ENTER submits via
-/// update_profile; Backspace deletes; printable alphanumeric chars append
-/// (server enforces ≤20 alphanumeric again).
 fn name_input(
     mut keys: MessageReader<KeyboardInput>,
     mut name_edit: ResMut<NameEdit>,
@@ -704,7 +726,6 @@ fn eco_title(rating: i32) -> &'static str {
     }
 }
 
-/// Spec 020 T2.5/T3.2: player eco rank by EP, plus the next unlock threshold.
 fn eco_rank(ep: u64) -> (&'static str, Option<u64>) {
     if ep >= 1000 {
         ("Eco Legend", None)
@@ -717,7 +738,6 @@ fn eco_rank(ep: u64) -> (&'static str, Option<u64>) {
     }
 }
 
-/// F1 (or Z) hides/shows the whole debug panel (status, buttons, log).
 pub(super) fn toggle_debug_hud(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<DebugHudVisible>,
@@ -733,8 +753,6 @@ pub(super) fn toggle_debug_hud(
     }
 }
 
-/// [ and ] cycle the playable character (keyboard-only shortcut, same as the
-/// Avatar button) and persist the choice to the avatar column.
 pub(super) fn cycle_character_keyboard(
     keys: Res<ButtonInput<KeyCode>>,
     mut skins: ResMut<crate::skins::PlayerSkins>,
@@ -748,7 +766,7 @@ pub(super) fn cycle_character_keyboard(
         return;
     };
     if net.conn.lock().unwrap().is_none() {
-        return; // only persist once connected
+        return;
     }
     if let Some(skin_name) = crate::skins::cycle_skin_dir(&mut skins, dir) {
         let tx = net.sender();

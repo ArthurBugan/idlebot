@@ -1,16 +1,9 @@
-//! Persistence — world modifications DB + hierarchical save/load (§23-24, §42, HEX-023/024).
-//!
-//! Generated terrain is regenerated from the world seed + coordinate. Only
-//! *modifications* need to be serialized. This keeps save files tiny even for
-//! a world-scale map.
-
 use crate::grid::TileCoord;
 use crate::terrain::TerrainType;
 use crate::world_gen::{WaterClass, WorldGenConfig};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// A single persistent modification to the world.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorldModification {
     pub coord: TileCoord,
@@ -19,22 +12,15 @@ pub struct WorldModification {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModificationKind {
-    /// Overwrite terrain type.
     SetTerrain(TerrainType),
-    /// Overwrite water class.
     SetWater(WaterClass),
-    /// Toggle a flag bit on the cell.
     SetFlags(u8),
-    /// Mark a resource as depleted.
     RemoveResource,
-    /// Construct a road in this hex.
     BuildRoad,
-    /// Construct a settlement in this hex.
     BuildSettlement,
 }
 
 impl WorldModification {
-    /// Apply the modification to a generated base cell, returning the modified cell.
     pub fn apply(&self, base: &crate::world_gen::WorldCell) -> crate::world_gen::WorldCell {
         let mut cell = *base;
         match self.kind {
@@ -49,7 +35,6 @@ impl WorldModification {
     }
 }
 
-/// Database of modifications keyed by hex id.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorldModDB {
     pub modifications: HashMap<u64, WorldModification>,
@@ -60,13 +45,11 @@ impl WorldModDB {
         Self { modifications: HashMap::new() }
     }
 
-    /// Record a modification for a coordinate.
     pub fn apply(&mut self, coord: TileCoord, kind: ModificationKind) {
         let id = crate::world_gen::WorldCell::id_of(coord.x, coord.y);
         self.modifications.insert(id, WorldModification { coord, kind });
     }
 
-    /// Get all modifications in a region (for chunk/save streaming).
     pub fn modifications_in(&self, min_q: i32, max_q: i32, min_r: i32, max_r: i32) -> Vec<&WorldModification> {
         self.modifications
             .values()
@@ -76,7 +59,6 @@ impl WorldModDB {
             .collect()
     }
 
-    /// Number of modifications.
     pub fn len(&self) -> usize {
         self.modifications.len()
     }
@@ -85,7 +67,6 @@ impl WorldModDB {
         self.modifications.is_empty()
     }
 
-    /// Compute the final cell for a coordinate: base generation + mods.
     pub fn cell_for(&self, config: &WorldGenConfig, q: i32, r: i32) -> crate::world_gen::WorldCell {
         let mut cell = config.generate_cell(q, r);
         let id = crate::world_gen::WorldCell::id_of(q, r);
@@ -96,23 +77,13 @@ impl WorldModDB {
     }
 }
 
-// ============================================================================
-// Save File Format (§42)
-// ============================================================================
-
-/// The top-level world save file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldSave {
     pub format_version: u32,
-    /// The generation seed (regenerates terrain deterministically).
     pub world_seed: u64,
-    /// Global world state (e.g., world radius).
     pub world_radius: i32,
-    /// Segment-level metadata (compact).
     pub segments: Vec<SegmentSave>,
-    /// Chunk modifications (serialized compactly).
     pub mod_db: WorldModificationDb,
-    /// Player state.
     pub player: PlayerState,
 }
 
@@ -123,7 +94,6 @@ pub struct PlayerState {
     pub controlled_chunks: Vec<(i32, i32)>,
 }
 
-/// Per-segment saved metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SegmentSave {
     pub id: u64,
@@ -132,13 +102,11 @@ pub struct SegmentSave {
     pub mod_count: u32,
 }
 
-/// Named alias so WorldSave uses one DB type consistently.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorldModificationDb {
     pub items: HashMap<u64, RawMod>,
 }
 
-/// Raw serializable form of a modification (engine-agnostic).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct RawMod {
     pub x: i32,
@@ -169,7 +137,6 @@ impl WorldModificationDb {
 }
 
 impl WorldSave {
-    /// Create a save from a world generator config + modification DB + player.
     pub fn from_world(
         config: &WorldGenConfig,
         db: &WorldModDB,
@@ -185,12 +152,10 @@ impl WorldSave {
         }
     }
 
-    /// Serialize to JSON.
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
-    /// Deserialize from JSON.
     pub fn from_json(json: &str) -> Option<Self> {
         serde_json::from_str(json).ok()
     }
@@ -248,7 +213,6 @@ mod tests {
         assert_eq!(loaded.world_radius, 50);
         assert_eq!(loaded.player.position, (10.0, 20.0));
         assert_eq!(loaded.mod_db.items.len(), 1);
-        // Rebuild mod db and verify the mod applies
         let rebuilt = loaded.mod_db.into_db();
         let cell = rebuilt.cell_for(&config, 1, 1);
         assert_eq!(cell.terrain, TerrainType::Mountain);

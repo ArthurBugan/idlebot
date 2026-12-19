@@ -1,42 +1,46 @@
-//! Ground slot grid — square tiles (Stardew-style square placement cells).
-//!
-//! The floor renders as a grid of square tiles (one 16px art tile each,
-//! `SLOT_SIZE` world units per side) aligned to the world origin. Gameplay
-//! tiles (17.32 wu squares) govern terrain, walkability and actions: every
-//! square slot belongs to the `SLOTS_PER_TILE`-divided gameplay tile
-//! containing it, so actions on a slot route to exactly one tile. The
-//! client selector snaps to slots; the server plants at the selected
-//! slot's center inside its tile.
-
 use crate::grid::world_pos_to_tile;
 use crate::world_gen::WorldGenConfig;
 
-/// Square slots per gameplay-tile edge (the floor art repeats the 16px
-/// tile 4× per grid edge).
 pub const SLOTS_PER_TILE: i32 = 4;
 
-/// Slot edge length in world units (TILE_SIZE / 4 ≈ 4.33).
 pub const SLOT_SIZE: f32 = crate::grid::TILE_SIZE / SLOTS_PER_TILE as f32;
 
-/// World position → slot index (floor division; y = north).
 pub fn world_pos_to_slot(x: f32, y: f32) -> (i32, i32) {
+    let (ox, oy) = crate::grid::render_origin();
     (
-        (x / SLOT_SIZE).floor() as i32,
-        (y / SLOT_SIZE).floor() as i32,
+        (x / SLOT_SIZE).floor() as i32 + ox * SLOTS_PER_TILE,
+        (y / SLOT_SIZE).floor() as i32 + oy * SLOTS_PER_TILE,
     )
 }
 
-/// Slot index → world position of the slot's center.
 pub fn slot_center(sx: i32, sy: i32) -> (f32, f32) {
+    let (ox, oy) = crate::grid::render_origin();
     (
-        (sx as f32 + 0.5) * SLOT_SIZE,
-        (sy as f32 + 0.5) * SLOT_SIZE,
+        ((sx as i64 - ox as i64 * SLOTS_PER_TILE as i64) as f32 + 0.5) * SLOT_SIZE,
+        ((sy as i64 - oy as i64 * SLOTS_PER_TILE as i64) as f32 + 0.5) * SLOT_SIZE,
     )
 }
 
-/// Gameplay tile (tx, ty) that owns a slot: the `SLOTS_PER_TILE` block
-/// containing the slot — an exact integer division because slot edges
-/// align with tile edges (both anchored at the world origin).
+pub fn slot_offset_in_tile(sx: i32, sy: i32) -> (f32, f32) {
+    let half = crate::grid::TILE_SIZE * 0.5;
+    (
+        (sx.rem_euclid(SLOTS_PER_TILE) as f32 + 0.5) * SLOT_SIZE - half,
+        (sy.rem_euclid(SLOTS_PER_TILE) as f32 + 0.5) * SLOT_SIZE - half,
+    )
+}
+
+pub fn slot_at_tile_offset(q: i32, r: i32, ox: f32, oy: f32) -> (i32, i32) {
+    let half = crate::grid::TILE_SIZE * 0.5;
+    let cell = |o: f32| (((o + half) / SLOT_SIZE).floor() as i32).clamp(0, SLOTS_PER_TILE - 1);
+    (q * SLOTS_PER_TILE + cell(ox), r * SLOTS_PER_TILE + cell(oy))
+}
+
+pub fn tile_slots(q: i32, r: i32) -> impl Iterator<Item = (i32, i32)> {
+    (0..SLOTS_PER_TILE).flat_map(move |i| {
+        (0..SLOTS_PER_TILE).map(move |j| (q * SLOTS_PER_TILE + i, r * SLOTS_PER_TILE + j))
+    })
+}
+
 pub fn slot_tile(sx: i32, sy: i32) -> (i32, i32) {
     (
         sx.div_euclid(SLOTS_PER_TILE),
@@ -44,14 +48,11 @@ pub fn slot_tile(sx: i32, sy: i32) -> (i32, i32) {
     )
 }
 
-/// World position → the gameplay tile that owns the slot it stands on.
 pub fn pos_slot_tile(x: f32, y: f32) -> (i32, i32) {
     let (sx, sy) = world_pos_to_slot(x, y);
     slot_tile(sx, sy)
 }
 
-/// Cross-check: the tile computed from slot centers equals the raw
-/// world→tile lookup for every slot (kept as a test-level invariant).
 pub fn slot_tile_via_world(sx: i32, sy: i32) -> (i32, i32) {
     let (cx, cy) = slot_center(sx, sy);
     world_pos_to_tile(cx, cy, WorldGenConfig::TILE_SIZE)
@@ -68,7 +69,6 @@ mod tests {
             for sy in -50..=50 {
                 let (cx, cy) = slot_center(sx, sy);
                 assert_eq!(world_pos_to_slot(cx, cy), (sx, sy));
-                // Quarter-offsets stay inside the slot.
                 for (dx, dy) in [(0.3, 0.0), (-0.45, 0.45), (0.49, -0.49)] {
                     assert_eq!(
                         world_pos_to_slot(cx + dx * SLOT_SIZE, cy + dy * SLOT_SIZE),
@@ -81,8 +81,6 @@ mod tests {
 
     #[test]
     fn slot_tile_equals_world_lookup_everywhere() {
-        // Integer division block mapping must equal the raw world→tile
-        // conversion on every slot center.
         for sx in -40..=40 {
             for sy in -40..=40 {
                 assert_eq!(slot_tile(sx, sy), slot_tile_via_world(sx, sy));
@@ -118,12 +116,24 @@ mod tests {
 
     #[test]
     fn negative_coords_floor_correctly() {
-        // Floor, not truncation: -0.5 slots must land in slot -1.
         assert_eq!(world_pos_to_slot(-0.5, -0.5), (-1, -1));
         assert_eq!(world_pos_to_slot(0.0, 0.0), (0, 0));
         assert_eq!(slot_center(-1, -1).0, -0.5 * SLOT_SIZE);
         assert_eq!(slot_center(-1, -1).1, -0.5 * SLOT_SIZE);
-        // -7 slots (world ≈ -30.3) are tile row -2 (block [-8,-5)).
         assert_eq!(slot_tile(0, -7), (0, -2));
+    }
+
+    #[test]
+    fn tile_relative_slot_math_matches_world_math() {
+        for (q, r) in [(0, 0), (-3, 7), (12, -9)] {
+            let (hx, hy) = crate::grid::WorldGrid::tile_center(q, r, crate::grid::TILE_SIZE);
+            for (sx, sy) in tile_slots(q, r) {
+                assert_eq!(slot_tile(sx, sy), (q, r));
+                let (ox, oy) = slot_offset_in_tile(sx, sy);
+                let (cx, cy) = slot_center(sx, sy);
+                assert!((cx - hx - ox).abs() < 1e-3 && (cy - hy - oy).abs() < 1e-3);
+                assert_eq!(slot_at_tile_offset(q, r, ox, oy), (sx, sy));
+            }
+        }
     }
 }

@@ -11,7 +11,6 @@ use anyhow::{Context, Result};
 use std::sync::Arc;
 use transaction::ContractCall;
 
-/// Blockchain configuration
 pub struct ChainConfig {
     pub rpc_url: String,
     pub chain_id: u64,
@@ -29,18 +28,16 @@ impl ChainConfig {
         }
     }
 
-    /// Default Polygon testnet config
     pub fn polygon_amoy() -> Self {
         Self::new(
             "https://rpc.ankr.com/polygon_amoy",
-            80002, // Amoy testnet
+            80002,
             "",
             "",
         )
     }
 }
 
-/// Blockchain provider for Polygon
 pub struct ChainProvider {
     config: ChainConfig,
     signer: LocalSigner<SigningKey>,
@@ -64,7 +61,6 @@ impl ChainProvider {
         })
     }
 
-    /// Send a transaction
     pub async fn send_transaction(
         &self,
         to: Address,
@@ -81,18 +77,15 @@ impl ChainProvider {
         Ok(hex::encode(receipt.transaction_hash))
     }
 
-    /// Call a contract function (read-only)
     pub async fn call_contract(&self, _call: ContractCall) -> Result<String> {
         Ok(String::new())
     }
 
-    /// Get account balance
     pub async fn get_balance(&self, address: Address) -> Result<u64> {
         let balance = self.provider.get_balance(address).await?;
         Ok(balance.as_limbs()[0])
     }
 
-    /// Get transaction count (nonce)
     pub async fn get_nonce(&self) -> Result<u64> {
         let nonce = self
             .provider
@@ -101,7 +94,6 @@ impl ChainProvider {
         Ok(nonce)
     }
 
-    /// Get wallet address
     pub fn wallet_address(&self) -> &str {
         &self.config.wallet_address
     }

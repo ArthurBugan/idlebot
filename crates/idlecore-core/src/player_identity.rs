@@ -1,10 +1,7 @@
-//! Player Identity Management — Avatar, display name, bio, and player stats.
-
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Avatar type for player appearance
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AvatarType {
     Tetrahedron,
@@ -21,7 +18,6 @@ impl Default for AvatarType {
 }
 
 impl AvatarType {
-    /// Get display name for avatar
     pub fn display_name(&self) -> &str {
         match self {
             AvatarType::Tetrahedron => "Tetrahedron",
@@ -33,7 +29,6 @@ impl AvatarType {
     }
 }
 
-/// Player statistics
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlayerStats {
     pub level: u32,
@@ -47,7 +42,6 @@ pub struct PlayerStats {
 }
 
 impl PlayerStats {
-    /// Create stats from player economy data
     pub fn from_economy(level: u32, total_xp: u64) -> Self {
         Self {
             level,
@@ -56,38 +50,31 @@ impl PlayerStats {
         }
     }
 
-    /// Record a plant action
     pub fn record_plant(&mut self) {
         self.plants_planted += 1;
     }
 
-    /// Record a harvest action
     pub fn record_harvest(&mut self) {
         self.plants_harvested += 1;
     }
 
-    /// Record a clean action
     pub fn record_clean(&mut self) {
         self.pollution_cleaned += 1;
     }
 
-    /// Record a template publish
     pub fn record_publish(&mut self) {
         self.templates_published += 1;
     }
 
-    /// Record a template purchase
     pub fn record_purchase(&mut self) {
         self.templates_purchased += 1;
     }
 
-    /// Add play time
     pub fn add_play_time(&mut self, seconds: u64) {
         self.play_time_seconds += seconds;
     }
 }
 
-/// Full player identity
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Player {
     pub id: u64,
@@ -108,7 +95,6 @@ pub struct Player {
 }
 
 impl Player {
-    /// Create a new player with defaults
     pub fn new(id: u64, address: &str) -> Self {
         let now = Self::now_secs();
         let name_suffix = if address.len() > 10 {
@@ -135,7 +121,6 @@ impl Player {
         }
     }
 
-    /// Update display name with validation
     pub fn update_display_name(&mut self, name: &str) -> Result<(), String> {
         if name.len() > 20 {
             return Err("Display name too long (max 20 chars)".to_string());
@@ -150,20 +135,16 @@ impl Player {
         Ok(())
     }
 
-    /// Update player level and XP
     pub fn update_xp(&mut self, xp_gained: u64) {
         self.total_xp += xp_gained;
-        // Simple level calculation: level = sqrt(xp / 100)
         self.level = (self.total_xp as f64 / 100.0).sqrt() as u32 + 1;
     }
 
-    /// Update player position
     pub fn update_position(&mut self, x: f32, z: f32) {
         self.position_x = x;
         self.position_z = z;
     }
 
-    /// Get current time in seconds
     fn now_secs() -> u64 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -172,14 +153,12 @@ impl Player {
     }
 }
 
-/// Player manager — in-memory store of all players
 pub struct PlayerManager {
-    players: HashMap<String, Player>, // address -> Player
+    players: HashMap<String, Player>,
     next_id: u64,
 }
 
 impl PlayerManager {
-    /// Create a new PlayerManager
     pub fn new() -> Self {
         Self {
             players: HashMap::new(),
@@ -187,7 +166,6 @@ impl PlayerManager {
         }
     }
 
-    /// Create a new player from wallet address
     pub fn create_player(&mut self, address: &str) -> &Player {
         let addr_lower = address.to_lowercase();
         if !self.players.contains_key(&addr_lower) {
@@ -199,17 +177,14 @@ impl PlayerManager {
         self.players.get(&address.to_lowercase()).unwrap()
     }
 
-    /// Get a player by address
     pub fn get_player(&self, address: &str) -> Option<&Player> {
         self.players.get(&address.to_lowercase())
     }
 
-    /// Get a player by ID
     pub fn get_player_by_id(&self, id: u64) -> Option<&Player> {
         self.players.values().find(|p| p.id == id)
     }
 
-    /// Update display name
     pub fn update_display_name(&mut self, address: &str, name: &str) -> Result<(), String> {
         let addr_lower = address.to_lowercase();
         if let Some(player) = self.players.get_mut(&addr_lower) {
@@ -219,47 +194,40 @@ impl PlayerManager {
         }
     }
 
-    /// Get player stats
     pub fn get_player_stats(&self, address: &str) -> Option<&PlayerStats> {
         self.players.get(&address.to_lowercase()).map(|p| &p.stats)
     }
 
-    /// Update player position
     pub fn update_player_position(&mut self, address: &str, x: f32, z: f32) {
         if let Some(player) = self.players.get_mut(&address.to_lowercase()) {
             player.update_position(x, z);
         }
     }
 
-    /// Record a harvest action for stats tracking
     pub fn record_harvest(&mut self, address: &str) {
         if let Some(player) = self.players.get_mut(&address.to_lowercase()) {
             player.stats.record_harvest();
         }
     }
 
-    /// Record a clean action for stats tracking
     pub fn record_clean(&mut self, address: &str) {
         if let Some(player) = self.players.get_mut(&address.to_lowercase()) {
             player.stats.record_clean();
         }
     }
 
-    /// Add play time
     pub fn add_play_time(&mut self, address: &str, seconds: u64) {
         if let Some(player) = self.players.get_mut(&address.to_lowercase()) {
             player.stats.add_play_time(seconds);
         }
     }
 
-    /// Update last login time
     pub fn update_last_login(&mut self, address: &str) {
         if let Some(player) = self.players.get_mut(&address.to_lowercase()) {
             player.last_login = Player::now_secs();
         }
     }
 
-    /// Get total player count
     pub fn player_count(&self) -> usize {
         self.players.len()
     }
@@ -270,10 +238,6 @@ impl Default for PlayerManager {
         Self::new()
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -330,7 +294,7 @@ mod tests {
         stats.record_publish();
         stats.record_purchase();
         stats.add_play_time(300);
-        
+
         assert_eq!(stats.plants_planted, 1);
         assert_eq!(stats.plants_harvested, 1);
         assert_eq!(stats.pollution_cleaned, 1);

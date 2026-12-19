@@ -1,28 +1,5 @@
-//! Procedural detail layer over the real-Earth macro-biomes (Hybrid world-gen).
-//!
-//! The authoritative terrain still comes from the embedded Earth raster
-//! (`earth.rs`): continents, the broad biome bands and the city locations are
-//! all real. This module adds the *detail* on top of that — the part that
-//! makes a biome read as a living place rather than a flat tinted square:
-//!
-//! - [`floor_detail`] — a deterministic Perlin/fBm field that (a) clumps tile
-//!   variants into natural patches instead of a repeating grid, (b) adds a
-//!   subtle per-slot micro-tint, and (c) layers visual-only micro-biomes
-//!   (grass clearings / dirt, desert rocky scrub, forest clearings).
-//! - [`city_cell`] — a warped street grid that turns a `City` macro-hex into a
-//!   believable urban zone of roads, plazas and buildings of varying height.
-//!
-//! Everything is a pure function of world position (+ terrain), so the client
-//! and server always agree and no state has to be replicated. Gameplay terrain
-//! is never changed here — patches and cities are purely visual.
-
 use crate::terrain::TerrainType;
 
-// ============================================================================
-// Hashing + Perlin (improved) gradient noise
-// ============================================================================
-
-/// Seed for the whole detail layer; bump to reshuffle every floor/city.
 const SEED: u64 = 0x5F3B_8C1D_A9E7_2046;
 
 #[inline]
@@ -39,7 +16,6 @@ fn hash2(ix: i64, iy: i64, seed: u64) -> u64 {
     h
 }
 
-/// Unit-ish gradient for a lattice point.
 #[inline]
 fn grad(ix: i64, iy: i64, seed: u64) -> (f64, f64) {
     let h = hash2(ix, iy, seed);
@@ -62,7 +38,6 @@ fn dot(g: (f64, f64), x: f64, y: f64) -> f64 {
     g.0 * x + g.1 * y
 }
 
-/// Classic 2D Perlin noise in roughly [-1, 1].
 pub fn perlin2(x: f64, y: f64, seed: u64) -> f64 {
     let x0 = x.floor();
     let y0 = y.floor();
@@ -77,7 +52,6 @@ pub fn perlin2(x: f64, y: f64, seed: u64) -> f64 {
     lerp(lerp(n00, n10, sx), lerp(n01, n11, sx), sy)
 }
 
-/// Fractal Brownian motion: layered Perlin octaves, normalized to ~[-1, 1].
 pub fn fbm(x: f64, y: f64, seed: u64, octaves: u32) -> f64 {
     let mut amp = 0.5f64;
     let mut freq = 1.0f64;
@@ -96,28 +70,20 @@ pub fn fbm(x: f64, y: f64, seed: u64, octaves: u32) -> f64 {
     }
 }
 
-/// Per-slot detail derived from world position. Visual only — the gameplay
-/// terrain is unchanged.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FloorDetail {
-    /// Index into the terrain's tile-variant list (clumped, not per-slot hash).
     pub variant: usize,
-    /// Multiplicative tint applied on top of the variant's base tint.
     pub tint: [f32; 3],
 }
 
-/// Low-frequency, clumped tile-variant selection: neighbouring slots share a
-/// variant, producing natural patches a few slots wide rather than static.
 fn clumped_variant(x: f64, y: f64, n: usize, salt: u64) -> usize {
     if n <= 1 {
         return 0;
     }
-    // ~6-slot patches: frequency ~1/26 world units.
     let v = fbm(x * 0.038, y * 0.038, SEED ^ salt, 3) * 0.5 + 0.5;
     ((v * n as f64).floor() as usize) % n
 }
 
-/// Subtle per-slot micro-tint (±6%) so a single biome never looks flat.
 fn micro_tint(x: f64, y: f64) -> [f32; 3] {
     let r = fbm(x * 0.061, y * 0.061, SEED ^ 0xA1, 2) * 0.06;
     let g = fbm(x * 0.061 + 13.1, y * 0.061 - 7.7, SEED ^ 0xB2, 2) * 0.06;
@@ -125,20 +91,15 @@ fn micro_tint(x: f64, y: f64) -> [f32; 3] {
     [1.0 + r as f32, 1.0 + g as f32, 1.0 + b as f32]
 }
 
-/// Visual-only micro-biome patch, layered on top of the macro biome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MicroPatch {
     None,
-    /// Brighter, open ground (grass/forest clearing).
     Clearing,
-    /// Bare earth speckle inside grass.
     Dirt,
-    /// Stony scrub inside desert.
     Rocky,
 }
 
 pub fn micro_patch(x: f64, y: f64, terrain: TerrainType) -> MicroPatch {
-    // Very low frequency → large, coherent patches.
     let p = fbm(x * 0.012, y * 0.012, SEED ^ 0xD4, 2);
     match terrain {
         TerrainType::Grass => {
@@ -168,16 +129,14 @@ pub fn micro_patch(x: f64, y: f64, terrain: TerrainType) -> MicroPatch {
     }
 }
 
-/// Full floor detail for a land slot: a clumped variant plus a tint that folds
-/// in the micro-tint and (for a few terrains) the micro-patch.
 pub fn floor_detail(
-    world_x: f32,
-    world_y: f32,
+    world_x: f64,
+    world_y: f64,
     terrain: TerrainType,
     n_variants: usize,
 ) -> FloorDetail {
-    let x = world_x as f64;
-    let y = world_y as f64;
+    let x = world_x;
+    let y = world_y;
     let variant = clumped_variant(x, y, n_variants, 0x11);
     let mut tint = micro_tint(x, y);
     match micro_patch(x, y, terrain) {
@@ -200,41 +159,26 @@ pub fn floor_detail(
     FloorDetail { variant, tint }
 }
 
-// ============================================================================
-// Procedural cities (inside a City macro-hex)
-// ============================================================================
-
-/// What sits on a given world position inside a city.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CityCellKind {
-    /// Street / asphalt.
     Road,
-    /// Plaza / pavement (open yard between buildings).
     Block,
-    /// Building footprint.
     Building,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CityCell {
     pub kind: CityCellKind,
-    /// Building height in world units (only meaningful for `Building`).
     pub height: f32,
-    /// Visual variant index (building style / road marking).
     pub variant: usize,
 }
 
-/// City block pitch in world units (~8 slots) and street width (~1.4 slots).
 const CITY_BLOCK: f64 = 34.0;
 const CITY_ROAD: f64 = 6.0;
 
-/// Deterministic urban layout for a world position. Roads form a warped grid
-/// (the warp stops the city looking like graph paper); building lots get a
-/// height and a style variant from lower-frequency noise.
-pub fn city_cell(world_x: f32, world_y: f32) -> CityCell {
-    let x = world_x as f64;
-    let y = world_y as f64;
-    // Domain warp: bend the grid with low-freq noise so blocks feel organic.
+pub fn city_cell(world_x: f64, world_y: f64) -> CityCell {
+    let x = world_x;
+    let y = world_y;
     let wx = x + 14.0 * fbm(x * 0.008, y * 0.008, SEED ^ 0xE1, 2);
     let wy = y + 14.0 * fbm(x * 0.008 + 31.0, y * 0.008 - 17.0, SEED ^ 0xF2, 2);
 
@@ -243,7 +187,6 @@ pub fn city_cell(world_x: f32, world_y: f32) -> CityCell {
     let on_road = gx < CITY_ROAD || gx > CITY_BLOCK - CITY_ROAD || gy < CITY_ROAD
         || gy > CITY_BLOCK - CITY_ROAD;
     if on_road {
-        // Road marking variant from a mid-frequency field.
         let v = (fbm(wx * 0.05, wy * 0.05, SEED ^ 0x71, 2) * 0.5 + 0.5) * 3.0;
         return CityCell {
             kind: CityCellKind::Road,
@@ -252,7 +195,6 @@ pub fn city_cell(world_x: f32, world_y: f32) -> CityCell {
         };
     }
 
-    // Building lot: occasional plaza, otherwise a building of varied height.
     let lot = fbm(wx * 0.11, wy * 0.11, SEED ^ 0x83, 2);
     if lot < 0.16 {
         return CityCell {
@@ -316,15 +258,13 @@ mod tests {
 
     #[test]
     fn floor_detail_variant_clumps_not_grid() {
-        // Within a ~6-slot patch variants should repeat, proving clumping.
         let mut seen = std::collections::HashSet::new();
         for dx in 0..4 {
             for dy in 0..4 {
-                let d = floor_detail(dx as f32 * 4.33, dy as f32 * 4.33, TerrainType::Grass, 3);
+                let d = floor_detail(dx as f64 * 4.33, dy as f64 * 4.33, TerrainType::Grass, 3);
                 seen.insert(d.variant);
             }
         }
-        // Not every slot unique — at least some neighbouring slots share.
         assert!(seen.len() < 16, "variants look fully random, not clumped");
     }
 
@@ -337,7 +277,7 @@ mod tests {
         let mut max_h = 0.0f32;
         for qx in 0..40 {
             for qy in 0..40 {
-                let c = city_cell(qx as f32 * 4.33, qy as f32 * 4.33);
+                let c = city_cell(qx as f64 * 4.33, qy as f64 * 4.33);
                 kinds.insert(c.kind);
                 max_h = max_h.max(c.height);
             }

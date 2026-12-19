@@ -1,22 +1,15 @@
-//! Vehicle persistence system.
-//!
-//! Handles saving and loading vehicle data to/from storage.
-
 use crate::Vehicle;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Maximum speed multiplier cap to prevent excessive speed.
 pub const MAX_SPEED_MULTIPLIER: f32 = 10.0;
 
-/// Serialized vehicle data for storage
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VehicleSaveData {
     pub vehicle_type: Vehicle,
     pub purchased: bool,
 }
 
-/// Vehicle save data for a specific player
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerVehicleData {
     pub wallet_address: String,
@@ -25,7 +18,6 @@ pub struct PlayerVehicleData {
 }
 
 impl PlayerVehicleData {
-    /// Create new empty vehicle data for a player
     pub fn new(wallet_address: String) -> Self {
         Self {
             wallet_address,
@@ -34,16 +26,12 @@ impl PlayerVehicleData {
         }
     }
 
-    /// Add a purchased vehicle to the inventory
     pub fn add_vehicle(&mut self, vehicle: VehicleSaveData) {
-        // Check if already owned
         if !self.vehicles.iter().any(|v| v.vehicle_type == vehicle.vehicle_type) {
             self.vehicles.push(vehicle);
         }
     }
 
-    /// Equip a vehicle by index.
-    /// Sets equipped_vehicle_index; does not modify purchased flag.
     pub fn equip_vehicle(&mut self, index: usize) -> bool {
         if index >= self.vehicles.len() {
             return false;
@@ -52,8 +40,6 @@ impl PlayerVehicleData {
         true
     }
 
-    /// Unequip the currently equipped vehicle.
-    /// Clears equipped_vehicle_index; does not modify purchased flag.
     pub fn unequip_vehicle(&mut self) -> bool {
         if self.equipped_vehicle_index.is_some() {
             self.equipped_vehicle_index = None;
@@ -62,7 +48,6 @@ impl PlayerVehicleData {
         false
     }
 
-    /// Get the currently equipped vehicle
     pub fn get_equipped_vehicle(&self) -> Option<&VehicleSaveData> {
         if let Some(index) = self.equipped_vehicle_index {
             if index < self.vehicles.len() {
@@ -72,55 +57,45 @@ impl PlayerVehicleData {
         None
     }
 
-    /// Check if player owns a specific vehicle type
     pub fn owns_vehicle(&self, vehicle_type: Vehicle) -> bool {
         self.vehicles.iter().any(|v| v.vehicle_type == vehicle_type)
     }
 }
 
-/// In-memory vehicle database for persistence
 pub struct VehicleDatabase {
     players: HashMap<String, PlayerVehicleData>,
 }
 
 impl VehicleDatabase {
-    /// Create a new vehicle database
     pub fn new() -> Self {
         Self {
             players: HashMap::new(),
         }
     }
 
-    /// Get or create player vehicle data
     pub fn get_or_create_player(&mut self, wallet_address: String) -> &mut PlayerVehicleData {
         self.players
             .entry(wallet_address.clone())
             .or_insert_with(|| PlayerVehicleData::new(wallet_address))
     }
 
-    /// Get player vehicle data
     pub fn get_player(&self, wallet_address: &str) -> Option<&PlayerVehicleData> {
         self.players.get(wallet_address)
     }
 
-    /// Save player vehicle data (in a real implementation, this would write to disk/DB)
     pub fn save_player(&mut self, wallet_address: &str) -> Result<(), String> {
         match self.players.get(wallet_address) {
             Some(_) => {
-                // In a real implementation, serialize and write to storage
                 Ok(())
             }
             None => Err("Player not found".to_string()),
         }
     }
 
-    /// Load player vehicle data (in a real implementation, this would read from disk/DB)
     pub fn load_player(&mut self, _wallet_address: &str) -> Result<(), String> {
-        // In a real implementation, deserialize and load from storage
         Ok(())
     }
 
-    /// Save all player data
     pub fn save_all(&mut self) -> Result<(), String> {
         let keys: Vec<String> = self.players.keys().cloned().collect();
         for wallet_address in keys {
@@ -188,7 +163,6 @@ mod tests {
 
         assert!(data.equip_vehicle(1));
         assert_eq!(data.equipped_vehicle_index, Some(1));
-        // purchased flag is unchanged — it tracks ownership, not equipment
         assert!(data.vehicles[0].purchased);
         assert!(data.vehicles[1].purchased);
     }
@@ -212,7 +186,6 @@ mod tests {
 
         assert!(data.unequip_vehicle());
         assert_eq!(data.equipped_vehicle_index, None);
-        // purchased flag is unchanged — ownership persists
         assert!(data.vehicles[0].purchased);
     }
 
@@ -260,17 +233,14 @@ mod tests {
     fn test_vehicle_database() {
         let mut db = VehicleDatabase::new();
 
-        // Create player data
         let player_data = db.get_or_create_player("0x1234".to_string());
         assert_eq!(player_data.wallet_address, "0x1234");
 
-        // Add vehicle
         player_data.add_vehicle(VehicleSaveData {
             vehicle_type: Vehicle::Boat,
             purchased: true,
         });
 
-        // Load player data
         let loaded = db.get_player("0x1234").unwrap();
         assert_eq!(loaded.vehicles.len(), 1);
     }

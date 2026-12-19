@@ -1,13 +1,8 @@
-//! Economy primitives — the only place gold/XP/eco balances change.
-//!
-//! Spec 010: server-authoritative, no negative balances, full ledger.
-
 use spacetimedb::{ReducerContext, Table};
 use crate::types::{
     eco_transaction, now_secs, player, transaction, Player, Transaction,
 };
 
-/// Spend gold. Returns Err(reason) if the balance is insufficient.
 pub fn spend_gold(
     ctx: &ReducerContext,
     p: &mut Player,
@@ -25,7 +20,6 @@ pub fn spend_gold(
     Ok(())
 }
 
-/// Add gold.
 pub fn add_gold(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) {
     p.gold = p.gold.saturating_add(amount);
     p.lifetime_gold_earned = p.lifetime_gold_earned.saturating_add(amount);
@@ -33,7 +27,6 @@ pub fn add_gold(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str)
     ctx.db.player().address().update(p.clone());
 }
 
-/// Add XP and advance the level (Spec 017). Returns true on level-up.
 pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> bool {
     p.total_xp = p.total_xp.saturating_add(amount);
     let new_level = idlecore_core::progression::calculate_level(p.total_xp);
@@ -53,7 +46,6 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     leveled
 }
 
-/// Spec 020 T4.4/T6.7: per-action eco audit row (points + hex rating before/after).
 pub fn record_eco_tx(
     ctx: &ReducerContext,
     player: &str,
@@ -77,7 +69,6 @@ pub fn record_eco_tx(
     });
 }
 
-/// Add eco points (coerced to i32 range; never negative).
 pub fn add_eco_points(ctx: &ReducerContext, p: &mut Player, amount: i64, action: &str) {
     let before = p.eco_points as i64;
     let after = (before + amount).clamp(0, i32::MAX as i64) as u32;
@@ -96,7 +87,6 @@ pub fn spend_eco_points(ctx: &ReducerContext, p: &mut Player, amount: u32) -> Re
     Ok(())
 }
 
-/// Usdt helpers (6-decimal virtual balance; chain-backed in production).
 pub fn spend_usdt(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> Result<(), String> {
     if p.usdt < amount {
         return Err(format!("Insufficient USDT (need {amount}, have {})", p.usdt));
@@ -113,10 +103,9 @@ pub fn add_usdt(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str)
     ctx.db.player().address().update(p.clone());
 }
 
-/// Append a ledger row (Spec 010 FR7). The balance reported is gold.
 fn record(ctx: &ReducerContext, p: &Player, action: &str, gold: i64, xp: i64, eco: i64) {
     ctx.db.transaction().insert(Transaction {
-        tx_id: 0, // auto-inc
+        tx_id: 0,
         player: p.address.clone(),
         timestamp: now_secs(ctx),
         action: action.to_string(),
@@ -127,7 +116,6 @@ fn record(ctx: &ReducerContext, p: &Player, action: &str, gold: i64, xp: i64, ec
     });
 }
 
-/// Find a player row by address.
 pub fn find_player(ctx: &ReducerContext, address: &str) -> Option<Player> {
     ctx.db.player().address().find(address.to_string())
 }

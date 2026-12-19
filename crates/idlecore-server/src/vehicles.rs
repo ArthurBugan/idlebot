@@ -1,12 +1,8 @@
-//! Vehicles (Spec 006) — purchase with gold, equip/unequip, daily 5G/h
-//! maintenance (Ecosystem 2.1).
-
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::spend_gold;
 use crate::objects::add_item;
 use crate::types::{now_secs, player, player_vehicle, VEHICLE_MAINTENANCE_PER_HOUR};
 
-/// Vehicle catalog (Spec 006): speed multiplier and gold cost.
 pub fn catalog() -> [(&'static str, f32, u64); 5] {
     [
         ("Horse", 2.0, 100),
@@ -17,12 +13,8 @@ pub fn catalog() -> [(&'static str, f32, u64); 5] {
     ]
 }
 
-/// Legacy names kept readable forever: pre-rename rows store "Car"/"Bicycle";
-/// equip/multiplier/duplicate checks resolve them onto the canonical
-/// "Horse" catalog entry. Canonical type, or `None` when unknown.
 pub fn canonical_type(name: &str) -> Option<&'static str> {
     match name {
-        // Pre-rename vehicle strings (kept only for the no-migration rows).
         "Car" | "Bicycle" => Some("Horse"),
         "Horse" => Some("Horse"),
         "Scooter" => Some("Scooter"),
@@ -33,8 +25,6 @@ pub fn canonical_type(name: &str) -> Option<&'static str> {
     }
 }
 
-/// Speed multiplier for a vehicle type (1.0 when un-equipped/unknown).
-/// Single source of truth shared with movement/Spec 003.
 pub fn multiplier(vehicle_type: &str) -> f32 {
     let Some(t) = canonical_type(vehicle_type) else {
         return 1.0;
@@ -46,7 +36,6 @@ pub fn multiplier(vehicle_type: &str) -> f32 {
         .unwrap_or(1.0)
 }
 
-/// Pure purchase resolution: catalog lookup + duplicate check + affordability.
 pub fn resolve_purchase(
     gold: u64,
     owned_types: &[String],
@@ -70,8 +59,6 @@ pub fn resolve_purchase(
     Ok((cost, mult))
 }
 
-/// Pure equip resolution: ownership check; returns the previously equipped
-/// type (if any) that must be cleared.
 pub fn equip_resolution(owned_types: &[(String, bool)], vehicle_type: &str) -> Result<Option<String>, String> {
     if vehicle_type == "None" {
         return Ok(None);
@@ -82,12 +69,10 @@ pub fn equip_resolution(owned_types: &[(String, bool)], vehicle_type: &str) -> R
     Ok(owned_types.iter().find(|(_, e)| *e).map(|(t, _)| t.clone()))
 }
 
-/// Spec 006 FR1: buy a vehicle if affordable.
 pub fn buy_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) -> Result<String, String> {
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
-    // Legacy "Car"/"Bicycle" rows buy onto the canonical "Horse" entry.
     let vehicle_type = canonical_type(vehicle_type)
         .ok_or_else(|| "Unknown vehicle type".to_string())?;
 
@@ -110,20 +95,16 @@ pub fn buy_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) -> R
         durability: 100,
         last_maintenance_day: 0,
     });
-    // Surface the vehicle in the player's inventory (Spec 022-style item so it
-    // appears in the hotbar/inventory and can be equipped/unequipped there).
     add_item(ctx, &p.address, vehicle_type, 1);
 
     tracing::info!("VEHICLE: {} bought {vehicle_type} ({}x speed)", address, mult);
     Ok(format!("Purchased {vehicle_type} ({}x speed)", mult))
 }
 
-/// Spec 006 FR2: equip/unequip (only one equipped at a time).
 pub fn equip_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) -> Result<(), String> {
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
-    // Legacy "Car"/"Bicycle" rows equip as the canonical "Horse".
     let vehicle_type = if vehicle_type == "None" {
         "None"
     } else {
@@ -145,7 +126,6 @@ pub fn equip_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) ->
         return Ok(());
     }
 
-    // Unequip the previous one (rows may carry the legacy "Car" name).
     if let Some(prev_type) = prev {
         for mut v in ctx.db.player_vehicle().iter() {
             if v.player == p.address
@@ -174,8 +154,6 @@ pub fn equip_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) ->
     Ok(())
 }
 
-/// Daily maintenance: 5G/h → 120G/day per owned vehicle (Ecosystem 2.1).
-/// Called from the hourly maintenance tick once per day.
 pub fn charge_daily_maintenance(ctx: &ReducerContext, epoch_day: u32) {
     let mut charged = 0u64;
     for mut v in ctx.db.player_vehicle().iter() {
@@ -192,7 +170,6 @@ pub fn charge_daily_maintenance(ctx: &ReducerContext, epoch_day: u32) {
             ctx.db.player().address().update(p);
             charged += cost;
         } else {
-            // Insufficient gold: durability decays; at 0 the vehicle is lost.
             v.durability = v.durability.saturating_sub(10);
             tracing::warn!(
                 "MAINTENANCE: {} cannot pay {cost}G — durability {}",
@@ -276,7 +253,6 @@ mod tests_pure {
         let owned: Vec<String> = vec!["Horse".into()];
         let err = resolve_purchase(1_000_000, &owned, "Horse").unwrap_err();
         assert!(err.contains("already owned"), "{err}");
-        // A legacy pre-rename "Car" row also blocks the Horse purchase.
         let owned: Vec<String> = vec!["Car".into()];
         let err = resolve_purchase(1_000_000, &owned, "Horse").unwrap_err();
         assert!(err.contains("already owned"), "{err}");
@@ -288,7 +264,6 @@ mod tests_pure {
         assert_eq!(canonical_type("Bicycle"), Some("Horse"));
         assert_eq!(canonical_type("Horse"), Some("Horse"));
         assert_eq!(canonical_type("Rocket"), None);
-        // Old equipped rows keep their 2× speed.
         assert_eq!(multiplier("Car"), 2.0);
         assert_eq!(multiplier("Bicycle"), 2.0);
     }
@@ -296,12 +271,9 @@ mod tests_pure {
     #[test]
     fn equip_unequip_cycle() {
         let owned: Vec<(String, bool)> = vec![("Horse".into(), true), ("Boat".into(), false)];
-        // Equip Boat clears Horse.
         let prev = equip_resolution(&owned, "Boat").unwrap();
         assert_eq!(prev.as_deref(), Some("Horse"));
-        // Unequip all.
         assert_eq!(equip_resolution(&owned, "None").unwrap(), None);
-        // Not owned.
         assert!(equip_resolution(&owned, "Rocket").is_err());
     }
 
@@ -315,8 +287,6 @@ mod tests_pure {
 
     #[test]
     fn persistence_row_carry_all_state() {
-        // Spec 006 T7.5: the row persists vehicle + equip state (verified via
-        // public table replication; the row type carries every field).
         let row = crate::types::VehicleOwned {
             vehicle_id: 7,
             player: "0xabc".into(),

@@ -11,8 +11,8 @@ pub(super) struct MovePlayerArgs {
     pub dir_y: f32,
     pub intended_speed: f32,
     pub dt: f32,
-    pub to_x: f32,
-    pub to_y: f32,
+    pub to_x: f64,
+    pub to_y: f64,
 }
 
 impl From<MovePlayerArgs> for super::Reducer {
@@ -49,8 +49,8 @@ pub trait move_player {
         dir_y: f32,
         intended_speed: f32,
         dt: f32,
-        to_x: f32,
-        to_y: f32,
+        to_x: f64,
+        to_y: f64,
     ) -> __sdk::Result<()> {
         self.move_player_then(dir_x, dir_y, intended_speed, dt, to_x, to_y, |_, _| {})
     }
@@ -67,8 +67,8 @@ pub trait move_player {
         dir_y: f32,
         intended_speed: f32,
         dt: f32,
-        to_x: f32,
-        to_y: f32,
+        to_x: f64,
+        to_y: f64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -83,8 +83,8 @@ impl move_player for super::RemoteReducers {
         dir_y: f32,
         intended_speed: f32,
         dt: f32,
-        to_x: f32,
-        to_y: f32,
+        to_x: f64,
+        to_y: f64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

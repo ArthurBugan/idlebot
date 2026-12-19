@@ -1,13 +1,3 @@
-//! IdleBot SpacetimeDB module — server-authoritative game backend.
-//!
-//! Spec coverage: 001 (idle gains), 003/018/021 (movement, multiplayer state,
-//! anti-cheat), 004 (plant/harvest/clean), 005 (voice), 006 (vehicles),
-//! 007 (cosmetics), 008 (teleport), 010 (economy ledger), 011/012
-//! (marketplace + escrow + disputes), 013/014 (wallet auth), 015 (schedulers),
-//! 017 (progression), 019 (schema), 020 (eco).
-
-
-
 pub mod types;
 pub mod capital;
 pub mod defense;
@@ -17,8 +7,12 @@ pub mod economy;
 pub mod player;
 pub mod movement;
 pub mod combat;
+pub mod roam;
+pub mod loot;
 pub mod interactions;
 pub mod objects;
+pub mod crafting;
+pub mod bots;
 pub mod mobs;
 pub mod teleport;
 pub mod vehicles;
@@ -33,19 +27,14 @@ use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
 use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance, scheduled_mob_tick, scheduled_raid_tick, scheduled_combat_cleanup, scheduled_combat_tick };
 use std::time::Duration;
 
-/// Identity → address helper used by every reducre.
 fn address_of(ctx: &ReducerContext) -> Option<String> {
     crate::player::address_of_identity(ctx, &ctx.sender().to_string())
 }
 
-/// One-time module init: seed the spawn area and register the five recurring
-/// schedulers (Spec 015 FR1-FR5).
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
     tracing::info!("IdleBot module initializing");
 
-    // The planet is far too large to pre-generate; tiles materialize lazily
-    // around players (see world::ensure_tiles_around). Seed the spawn area.
     let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
     let count = crate::world::ensure_tiles_around(ctx, sq, sr);
     tracing::info!("Spawn area seeded at ({sq},{sr}): {count} hexes");
@@ -99,7 +88,6 @@ pub fn init(ctx: &ReducerContext) {
             payload: 0,
         });
     }
-    // Combat-event fx scrub (Spec 025 REV3 §10).
     if ctx.db.scheduled_combat_cleanup().iter().next().is_none() {
         ctx.db.scheduled_combat_cleanup().insert(crate::types::ScheduledCombatCleanup {
             scheduled_id: 0,
@@ -107,13 +95,11 @@ pub fn init(ctx: &ReducerContext) {
             payload: 0,
         });
     }
-    // Spec 037 — THE COMBAT CLOCK: 250 ms fine beats for strike schedules
-    // (the 1 s mob tick above keeps march/economy; this owns the beat FSM).
     if ctx.db.scheduled_combat_tick().iter().next().is_none() {
         ctx.db.scheduled_combat_tick().insert(crate::types::ScheduledCombatTick {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Interval(TimeDuration::from_micros(
-                250_000, // COMBAT_TICK_MS in µs — kept literal, TimeDuration wants i64
+                250_000,
             )),
             payload: 0,
         });
@@ -121,22 +107,16 @@ pub fn init(ctx: &ReducerContext) {
     tracing::info!("IdleBot schedulers registered");
 }
 
-// ---------------------------------------------------------------------------
-// Auth & lifecycle (Spec 013/014)
-// ---------------------------------------------------------------------------
-
-/// Login: binds the caller's SpacetimeDB identity to a wallet address
-/// (Spec 013 FR1). Signature verification is deferred to the chain SDK;
-/// the module enforces rate limits (Spec 014 FR2/FR3).
 #[reducer]
 pub fn login(ctx: &ReducerContext, wallet_address: String) {
     let address = wallet_address.to_lowercase();
     match crate::player::login(ctx, &address, &ctx.sender().to_string()) {
         Ok(_) => {
             tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
-            // Materialize the neighborhood of wherever this player lives.
+            crate::loot::migrate_legacy(ctx, &address);
             if let Some(p) = crate::economy::find_player(ctx, &address) {
                 let count = crate::world::ensure_tiles_around(ctx, p.hex_q, p.hex_r);
+                crate::world::ensure_deco_around(ctx, p.hex_q, p.hex_r);
                 tracing::info!("LOGIN ensured {count} tiles around ({},{})", p.hex_q, p.hex_r);
             }
         }
@@ -151,11 +131,9 @@ pub fn logout(ctx: &ReducerContext, wallet_address: String) {
 
 #[reducer(client_connected)]
 pub fn client_connected(ctx: &ReducerContext) {
-    // The client announces its wallet via `login` after connect.
     tracing::debug!("CLIENT-CONNECTED: {}", ctx.sender());
 }
 
-/// Spec 018 FR5: mark the player offline on disconnect.
 #[reducer(client_disconnected)]
 pub fn client_disconnected(ctx: &ReducerContext) {
     let sender = ctx.sender().to_string();
@@ -164,10 +142,6 @@ pub fn client_disconnected(ctx: &ReducerContext) {
         tracing::info!("DISCONNECT: {address}");
     }
 }
-
-// ---------------------------------------------------------------------------
-// Profile (Spec 014 FR4)
-// ---------------------------------------------------------------------------
 
 #[reducer]
 pub fn update_profile(
@@ -180,12 +154,6 @@ pub fn update_profile(
     let _ = crate::player::update_profile(ctx, &address, display_name, avatar, bio);
 }
 
-// ---------------------------------------------------------------------------
-// Movement (Spec 003/018/021)
-// ---------------------------------------------------------------------------
-
-/// Server-authoritative movement with speed validation, hex locking and
-/// occupancy enforcement.
 #[reducer]
 pub fn move_player(
     ctx: &ReducerContext,
@@ -193,27 +161,22 @@ pub fn move_player(
     dir_y: f32,
     intended_speed: f32,
     dt: f32,
-    to_x: f32,
-    to_y: f32,
+    to_x: f64,
+    to_y: f64,
 ) {
     let Some(address) = address_of(ctx) else { return };
     if let Err(e) =
         crate::movement::move_player(ctx, &address, dir_x, dir_y, intended_speed, dt, to_x, to_y)
     {
-        tracing::warn!("MOVE-REJECTED {address}: {e}");
+        spacetimedb::log::warn!("MOVE-REJECTED {address}: {e}");
     }
 }
 
-/// Heartbeat: keeps the player marked online and refreshes the hex lock.
 #[reducer]
 pub fn heartbeat(ctx: &ReducerContext) {
     let Some(address) = address_of(ctx) else { return };
     let _ = crate::movement::heartbeat(ctx, &address);
 }
-
-// ---------------------------------------------------------------------------
-// Interactions (Spec 004)
-// ---------------------------------------------------------------------------
 
 #[reducer]
 pub fn plant(ctx: &ReducerContext, hex_id: u64, plant_type: String) -> Result<(), String> {
@@ -245,10 +208,6 @@ pub fn clean(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
     result.into_result()
 }
 
-// ---------------------------------------------------------------------------
-// World objects: gather grass/trees, plant trees from seeds
-// ---------------------------------------------------------------------------
-
 #[reducer]
 pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -270,12 +229,6 @@ pub fn plant_tree(
     crate::objects::plant_tree(ctx, &address, hex_id, slot_x, slot_y)
 }
 
-// ---------------------------------------------------------------------------
-// Crafting (Spec 022): grass regrowth, logs, craft bench, discovery crafting
-// ---------------------------------------------------------------------------
-
-/// Plant a grass tuft on the selected empty plot, consuming one Grass item;
-/// it regrows over `GRASS_GROWTH_SECS` (Spec 022 §1).
 #[reducer]
 pub fn plant_grass(
     ctx: &ReducerContext,
@@ -289,40 +242,72 @@ pub fn plant_grass(
     crate::objects::plant_grass(ctx, &address, hex_id, slot_x, slot_y)
 }
 
-/// Build a craft bench on the selected empty plot, consuming 4 logs
-/// (Spec 022 §3) — placing IS building; no bench item exists.
 #[reducer]
-pub fn place_craft_bench(
-    ctx: &ReducerContext,
-    hex_id: u64,
-    slot_x: i32,
-    slot_y: i32,
-) -> Result<(), String> {
+pub fn place_station(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32, item: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::objects::place_craft_bench(ctx, &address, hex_id, slot_x, slot_y)
+    crate::crafting::place_station(ctx, &address, hex_id, slot_x, slot_y, &item)
 }
 
-/// Craft at the bench on the selected plot: four order-insensitive
-/// ingredients (Log ≡ Wood) matched against the fixed recipe table
-/// (Spec 022 §4). Unknown combinations consume nothing and reveal nothing.
 #[reducer]
-pub fn craft(
-    ctx: &ReducerContext,
-    hex_id: u64,
-    slot_x: i32,
-    slot_y: i32,
-    ingredients: Vec<String>,
-) -> Result<(), String> {
+pub fn craft_recipe(ctx: &ReducerContext, recipe_id: String, times: u32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::objects::craft(ctx, &address, hex_id, slot_x, slot_y, ingredients)
+    crate::crafting::craft_recipe(ctx, &address, &recipe_id, times).map(|_| ())
 }
 
-/// Till the selected 16px slot with the Hoe: turns loose soil (no seed
-/// consumed). Plant a seed on it, then water it to grow (Spec 022 §5).
+#[reducer]
+pub fn gather_deco(ctx: &ReducerContext, deco_id: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::crafting::gather_deco(ctx, &address, deco_id)
+}
+
+#[reducer]
+pub fn use_item(ctx: &ReducerContext, item: String) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::crafting::use_item(ctx, &address, &item)
+}
+
+#[reducer]
+pub fn backfill_hex_coords(ctx: &ReducerContext) {
+    use crate::types::{defense_structure, ground_deco, world_object};
+    for mut o in ctx.db.world_object().iter().filter(|o| (o.hex_q, o.hex_r) == (0, 0) && o.hex_id != 0).collect::<Vec<_>>() {
+        (o.hex_q, o.hex_r) = crate::types::hex_qr(o.hex_id);
+        ctx.db.world_object().object_id().update(o);
+    }
+    for mut d in ctx.db.ground_deco().iter().filter(|d| (d.hex_q, d.hex_r) == (0, 0) && d.hex_id != 0).collect::<Vec<_>>() {
+        (d.hex_q, d.hex_r) = crate::types::hex_qr(d.hex_id);
+        ctx.db.ground_deco().deco_id().update(d);
+    }
+    for mut st in ctx.db.defense_structure().iter().filter(|s| (s.hex_q, s.hex_r) == (0, 0) && s.hex_id != 0).collect::<Vec<_>>() {
+        (st.hex_q, st.hex_r) = crate::types::hex_qr(st.hex_id);
+        ctx.db.defense_structure().structure_id().update(st);
+    }
+}
+
+#[reducer]
+pub fn spawn_bots(ctx: &ReducerContext, count: u32) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::bots::spawn_near(ctx, &address, count)
+}
+
+#[reducer]
+pub fn remove_bots(ctx: &ReducerContext) -> Result<(), String> {
+    if address_of(ctx).is_none() {
+        return Err("Not logged in — connect first".to_string());
+    }
+    crate::bots::remove_all(ctx);
+    Ok(())
+}
+
 #[reducer]
 pub fn till(
     ctx: &ReducerContext,
@@ -338,8 +323,6 @@ pub fn till(
     result.into_result()
 }
 
-/// Plant a seed on a tilled plot (Spec 022 §5). The crop does not grow until
-/// watered.
 #[reducer]
 pub fn plant_plot(
     ctx: &ReducerContext,
@@ -356,7 +339,6 @@ pub fn plant_plot(
     result.into_result()
 }
 
-/// Water a planted plot with the WateringCan (Spec 022 §5).
 #[reducer]
 pub fn water_plot(
     ctx: &ReducerContext,
@@ -372,7 +354,6 @@ pub fn water_plot(
     result.into_result()
 }
 
-/// Harvest a mature, watered plot (Spec 022 §5).
 #[reducer]
 pub fn harvest_plot(
     ctx: &ReducerContext,
@@ -388,12 +369,6 @@ pub fn harvest_plot(
     result.into_result()
 }
 
-// ---------------------------------------------------------------------------
-// Tower-defense layer (Spec 023): capital city + land claims
-// ---------------------------------------------------------------------------
-
-/// Found the Capital City on a legal hex, consuming the Capital Core item
-/// (Spec 023 §3.1). Placing IS founding: the hex becomes owned territory.
 #[reducer]
 pub fn place_capital(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -402,8 +377,6 @@ pub fn place_capital(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
     crate::capital::place_capital(ctx, &address, hex_id)
 }
 
-/// Claim an unclaimed land hex adjacent to your territory, paying
-/// 5 Wood + 3 Stone (Spec 023 §3.2). Only claimed land allows defenses.
 #[reducer]
 pub fn claim_land(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -412,13 +385,6 @@ pub fn claim_land(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
     crate::capital::claim_land(ctx, &address, hex_id)
 }
 
-// ---------------------------------------------------------------------------
-// Tower defense (Spec 023): build / remove structures
-// ---------------------------------------------------------------------------
-
-/// Build a defense structure (Arrow Tower / Ballista / Bone Barricade) on an
-/// owned hex at the selected ground slot, consuming the exact item cost
-/// (Spec 023 §3.4).
 #[reducer]
 pub fn build_defense(
     ctx: &ReducerContext,
@@ -433,8 +399,6 @@ pub fn build_defense(
     crate::defense::build_defense(ctx, &address, hex_id, slot_x, slot_y, &kind)
 }
 
-/// Remove one of your own structures; refunds 50% of the build cost
-/// (Spec 023 §3.4).
 #[reducer]
 pub fn remove_defense(ctx: &ReducerContext, structure_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -443,8 +407,6 @@ pub fn remove_defense(ctx: &ReducerContext, structure_id: u64) -> Result<(), Str
     crate::defense::remove_defense(ctx, &address, structure_id)
 }
 
-/// DEBUG (Spec 023): force a raid wave against YOUR capital, bypassing the
-/// grace/reattack timers — balance-tuning button on the debug panel (F1).
 #[reducer]
 pub fn debug_force_wave(ctx: &ReducerContext) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -453,7 +415,6 @@ pub fn debug_force_wave(ctx: &ReducerContext) -> Result<(), String> {
     crate::mobs::debug_force_wave(ctx, &address)
 }
 
-/// Spec 027 §5.1: weapon strike in one of 8 headings (0 = east, 45° steps).
 #[reducer]
 pub fn player_attack(ctx: &ReducerContext, direction: i32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -462,7 +423,46 @@ pub fn player_attack(ctx: &ReducerContext, direction: i32) -> Result<(), String>
     crate::combat::player_attack(ctx, &address, direction)
 }
 
-/// Spec 027 §5.2: dash burst (6 s cooldown, 0.4 s i-frames).
+#[reducer]
+pub fn player_strike(ctx: &ReducerContext, angle: f32) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::combat::player_strike(ctx, &address, angle)
+}
+
+#[reducer]
+pub fn player_special(ctx: &ReducerContext, angle: f32) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::combat::player_special(ctx, &address, angle)
+}
+
+#[reducer]
+pub fn equip_gear(ctx: &ReducerContext, gear_id: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::loot::equip(ctx, &address, gear_id)
+}
+
+#[reducer]
+pub fn unequip_gear(ctx: &ReducerContext, gear_id: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::loot::unequip(ctx, &address, gear_id)
+}
+
+#[reducer]
+pub fn salvage_gear(ctx: &ReducerContext, gear_id: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::loot::salvage(ctx, &address, gear_id)
+}
+
 #[reducer]
 pub fn player_dash(ctx: &ReducerContext, direction: i32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -471,7 +471,6 @@ pub fn player_dash(ctx: &ReducerContext, direction: i32) -> Result<(), String> {
     crate::combat::player_dash(ctx, &address, direction)
 }
 
-/// Spec 027 §4: equip a weapon tier; first equip of a tier buys it once.
 #[reducer]
 pub fn equip_weapon(ctx: &ReducerContext, tier: u8) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
@@ -480,40 +479,15 @@ pub fn equip_weapon(ctx: &ReducerContext, tier: u8) -> Result<(), String> {
     crate::combat::equip_weapon(ctx, &address, tier)
 }
 
-/// Spec 027 §14.2: craft a batch of Arrows (2 Wood + 1 Stone each).
 #[reducer]
-pub fn craft_arrows(ctx: &ReducerContext, count: u32) -> Result<(), String> {
+pub fn teleport_player(ctx: &ReducerContext, target_q: i32, target_r: i32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::combat::craft_arrows(ctx, &address, count)
+    let (x, y) = crate::teleport::teleport(ctx, &address, target_q, target_r)?;
+    tracing::info!("TELEPORT: {address} -> ({target_q},{target_r}) at ({x},{y})");
+    Ok(())
 }
-
-/// Spec 033: buy an armor piece (permanent item; owning it grants defense).
-#[reducer]
-pub fn craft_armor(ctx: &ReducerContext, id: u8) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    crate::combat::craft_armor(ctx, &address, id)
-}
-
-// ---------------------------------------------------------------------------
-// Teleport (Spec 008)
-// ---------------------------------------------------------------------------
-
-#[reducer]
-pub fn teleport_player(ctx: &ReducerContext, target_q: i32, target_r: i32) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::teleport::teleport(ctx, &address, target_q, target_r) {
-        Ok(_) => tracing::info!("TELEPORT: {address} -> ({target_q},{target_r})"),
-        Err(e) => tracing::warn!("TELEPORT-REJECTED {address}: {e}"),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Vehicles (Spec 006)
-// ---------------------------------------------------------------------------
 
 #[reducer]
 pub fn buy_vehicle(ctx: &ReducerContext, vehicle_type: String) {
@@ -530,10 +504,6 @@ pub fn equip_vehicle(ctx: &ReducerContext, vehicle_type: String) {
     let _ = crate::vehicles::equip_vehicle(ctx, &address, &vehicle_type);
 }
 
-// ---------------------------------------------------------------------------
-// Cosmetics (Spec 007)
-// ---------------------------------------------------------------------------
-
 #[reducer]
 pub fn buy_cosmetic(ctx: &ReducerContext, category: String, tier: String) {
     let Some(address) = address_of(ctx) else { return };
@@ -548,10 +518,6 @@ pub fn equip_cosmetic(ctx: &ReducerContext, cosmetic_id: u32) {
     let Some(address) = address_of(ctx) else { return };
     let _ = crate::cosmetics::equip_cosmetic(ctx, &address, cosmetic_id);
 }
-
-// ---------------------------------------------------------------------------
-// Marketplace (Spec 011)
-// ---------------------------------------------------------------------------
 
 #[reducer]
 pub fn publish_listing(
@@ -604,12 +570,6 @@ pub fn dispute_listing(ctx: &ReducerContext, listing_id: u64) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Idle gains (Spec 001)
-// ---------------------------------------------------------------------------
-
-/// Claim accumulated offline gains (Spec 001 FR2). The scheduler accrues
-/// into the ledger every 5 minutes; claiming transfers to balances.
 #[reducer]
 pub fn claim_idle_gains(ctx: &ReducerContext) {
     let Some(address) = address_of(ctx) else { return };
@@ -618,10 +578,6 @@ pub fn claim_idle_gains(ctx: &ReducerContext) {
         Err(e) => tracing::warn!("IDLE-CLAIM-REJECTED {address}: {e}"),
     }
 }
-
-// ---------------------------------------------------------------------------
-// Voice (Spec 005)
-// ---------------------------------------------------------------------------
 
 #[reducer]
 pub fn voice_join(ctx: &ReducerContext, hex_id: u64) {

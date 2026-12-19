@@ -1,20 +1,10 @@
-//! Tiny* pixel-art helpers — chroma-keying for tiles with baked backdrops.
-//!
-//! Kenney's Tiny* character/prop tiles ship with an opaque dark backdrop
-//! blob (RGB 63,38,49) around the sprite plus pre-cut transparent corners.
-//! [`key_background_flood`] flood-fills from the tile borders through both,
-//! so it can never eat interior sprite pixels.
-
 use bevy::prelude::*;
 
-/// Kenney Tiny* baked backdrop color.
 pub(crate) const BACKDROP: (u8, u8, u8) = (63, 38, 49);
 
-/// Handles awaiting background key-out once their assets load.
 #[derive(Resource, Default)]
 pub struct TinyKeyQueue(pub Vec<Handle<Image>>);
 
-/// Key out every queued tile whose asset has loaded; retries the rest.
 pub fn process_key_queue(mut images: ResMut<Assets<Image>>, mut queue: ResMut<TinyKeyQueue>) {
     let mut remaining = Vec::new();
     for handle in queue.0.drain(..) {
@@ -38,11 +28,6 @@ pub fn process_key_queue(mut images: ResMut<Assets<Image>>, mut queue: ResMut<Ti
     queue.0 = remaining;
 }
 
-/// Flood-fill transparency from the tile borders: clears pre-cut transparent
-/// pixels and the baked backdrop ring, never interior sprite pixels.
-/// Backdrop-colored pixels that hug the sprite are KEPT — that's the 1px
-/// dark outline ring, so keyed props keep the crisp look of the source tile
-/// instead of dissolving into a soft blob.
 pub(crate) fn key_background_flood(data: &mut [u8], w: usize, h: usize) {
     const TOL: f32 = 30.0;
     let idx = |x: usize, y: usize| (y * w + x) * 4;
@@ -81,8 +66,6 @@ pub(crate) fn key_background_flood(data: &mut [u8], w: usize, h: usize) {
             continue;
         }
         if backdrop {
-            // Outline ring: a backdrop pixel touching an opaque sprite pixel
-            // stays — it is the tile's drawn border, not backdrop.
             let touches_sprite = [
                 at(data, w, h, x as i64 - 1, y as i64),
                 at(data, w, h, x as i64 + 1, y as i64),

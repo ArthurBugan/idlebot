@@ -21,6 +21,8 @@ pub struct DefenseStructure {
     pub built_at: u64,
     pub level: u8,
     pub total_xp: u64,
+    pub hex_q: i32,
+    pub hex_r: i32,
 }
 
 impl __sdk::InModule for DefenseStructure {
@@ -45,6 +47,8 @@ pub struct DefenseStructureCols {
     pub built_at: __sdk::__query_builder::Col<DefenseStructure, u64>,
     pub level: __sdk::__query_builder::Col<DefenseStructure, u8>,
     pub total_xp: __sdk::__query_builder::Col<DefenseStructure, u64>,
+    pub hex_q: __sdk::__query_builder::Col<DefenseStructure, i32>,
+    pub hex_r: __sdk::__query_builder::Col<DefenseStructure, i32>,
 }
 
 impl __sdk::__query_builder::HasCols for DefenseStructure {
@@ -65,6 +69,8 @@ impl __sdk::__query_builder::HasCols for DefenseStructure {
             built_at: __sdk::__query_builder::Col::new(table_name, "built_at"),
             level: __sdk::__query_builder::Col::new(table_name, "level"),
             total_xp: __sdk::__query_builder::Col::new(table_name, "total_xp"),
+            hex_q: __sdk::__query_builder::Col::new(table_name, "hex_q"),
+            hex_r: __sdk::__query_builder::Col::new(table_name, "hex_r"),
         }
     }
 }

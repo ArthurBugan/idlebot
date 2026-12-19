@@ -1,5 +1,3 @@
-//! Test 2D UI rendering
-
 use bevy::prelude::*;
 
 pub struct Test2dPlugin;
@@ -16,8 +14,7 @@ fn setup_ui_test(
 ) {
     let font = asset_server.load("fonts/FiraSans-Bold.ttf");
     let font_source = FontSource::Handle(font);
-    
-    // UI Panel
+
     commands.spawn((
         Name::new("ui_panel"),
         Node {
@@ -34,8 +31,7 @@ fn setup_ui_test(
         },
         BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.8)),
     ));
-    
-    // Text
+
     commands.spawn((
         Name::new("ui_text"),
         Text::new("TEST"),
@@ -51,8 +47,7 @@ fn setup_ui_test(
         ),
         TextShadow::default(),
     ));
-    
-    // Camera2d on top
+
     commands.spawn((
         Name::new("ui_camera"),
         Camera2d,

@@ -1,17 +1,7 @@
-//! UI system -- HUD overlay, interaction buttons, vehicle menu, teleport UI.
-//!
-//! Uses console-based output for local single-player testing.
-//! In production, would use Bevy UI (Button, Text, Image nodes).
-
 use crate::economy;
 use crate::teleport;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-// ---------------------------------------------------------------------------
-// HUD Display Data
-// ---------------------------------------------------------------------------
-
-/// Player status display (rendered as text in HUD)
 #[derive(Debug, Clone)]
 pub struct HuddData {
     pub gold: u64,
@@ -31,13 +21,11 @@ impl HuddData {
     pub fn render(&self) -> String {
         let mut out = String::new();
 
-        // Top bar
         out.push_str(&format!(
             "\n\x1b[1m[ {} ]\x1b[0m\n",
             self.player_name
         ));
 
-        // Status line
         let _vehicle_tag = if self.vehicle.is_empty() {
             "(no vehicle)"
         } else {
@@ -48,7 +36,6 @@ impl HuddData {
             self.level, self.gold, self.xp, self.xp_for_level(),
         ));
 
-        // Eco / hex info
         out.push_str(&format!(
             "  Eco: {} | Hex: {} | Terrain: {} | Players: {}/{}\x1b[0m\n\n",
             self.eco_points,
@@ -58,12 +45,10 @@ impl HuddData {
             economy::MAX_HEX_PLAYERS,
         ));
 
-        // Action buttons
         for action in &self.actions_available {
             out.push_str(&format!("  [{}] {}\n", self.render_action_icon(action), action));
         }
 
-        // Cooldown indicator
         if self.cooldown_remaining > 0 {
             let mins = self.cooldown_remaining / 60;
             let secs = self.cooldown_remaining % 60;
@@ -79,7 +64,6 @@ impl HuddData {
         out
     }
 
-    /// Generate full output
     pub fn render_full(&self) -> String {
         let hud = self.render();
         let teleport_cost_str = teleport::get_teleport_cost_display(self.level);
@@ -137,14 +121,8 @@ impl HuddData {
         items.push("  {Templates, Agents, Code}");
         items.join("\n")
     }
-
 }
 
-// ---------------------------------------------------------------------------
-// Interaction UI State
-// ---------------------------------------------------------------------------
-
-/// State for the interaction buttons (bottom screen area)
 #[derive(Debug, Clone)]
 pub struct InteractionUi {
     pub available: Vec<String>,
@@ -167,7 +145,6 @@ impl InteractionUi {
         }
     }
 
-    /// Check if action is available (5s cooldown)
     pub fn update_available(gs: &economy::LocalGameState) -> Self {
         let can_act = gs.can_act();
         let _cooldown_secs = if can_act { 0 } else { 5 };
@@ -190,7 +167,6 @@ impl InteractionUi {
         }
     }
 
-    /// Render interaction bar
     pub fn render(&self) -> String {
         let mut out = String::new();
         out.push_str(&format!(
@@ -207,15 +183,10 @@ impl InteractionUi {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Teleport UI
-// ---------------------------------------------------------------------------
-
-/// Teleport UI state
 #[derive(Debug, Clone)]
 pub struct TeleportUi {
     pub targets: Vec<teleport::TeleportTarget>,
-    pub target_selected: Option<(u64, i32)>, // (hex_id, distance)
+    pub target_selected: Option<(u64, i32)>,
     pub selected_name: Option<String>,
 }
 
@@ -228,7 +199,6 @@ impl TeleportUi {
         }
     }
 
-    /// Populate with nearby hexes
     pub fn populate(gs: &economy::LocalGameState, player_hex: u64) -> Self {
         let targets = teleport::get_teleport_options(gs, player_hex);
         Self {
@@ -265,7 +235,7 @@ impl TeleportUi {
         }
 
         if let Some((_, dist)) = self.target_selected {
-            let cost = teleport::calc_teleport_cost(0); // placeholder
+            let cost = teleport::calc_teleport_cost(0);
             out.push_str(&format!(
                 "\n  Target: hex {}, {} away\n  Cost: {}G\n",
                 self.targets.iter()
@@ -281,14 +251,9 @@ impl TeleportUi {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Vehicle Purchase Menu
-// ---------------------------------------------------------------------------
-
-/// Vehicle purchase menu UI state
 #[derive(Debug, Clone)]
 pub struct VehicleMenu {
-    pub selected_vehicle: Option<(String, u64, f32)>, // (name, cost, speed)
+    pub selected_vehicle: Option<(String, u64, f32)>,
 }
 
 impl VehicleMenu {
@@ -320,7 +285,6 @@ impl VehicleMenu {
         out
     }
 
-    /// Select a vehicle
     pub fn select_vehicle(&mut self, vehicle_name: &str) -> Option<(String, u64, f32)> {
         for v in economy::VEHICLE_DEFINITIONS {
             let name = if v.cost == 0 {
@@ -343,26 +307,19 @@ impl VehicleMenu {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Console Rendering (for local testing)
-// ---------------------------------------------------------------------------
-
-/// Render full game state to console
 pub fn render_console(gs: &economy::LocalGameState) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let _ = now; // suppress warning
+    let _ = now;
 
     let mut out = String::new();
 
-    // Header
     out.push_str(&format!(
         "\n\x1b[1;42m╔══════════════════════════════════════════════╗\x1b[0m\n║          IDLEBOT -- Local Testing Mode       ║\n╚══════════════════════════════════════════════╝\n"
     ));
 
-    // Player status
     let _hud = HuddData {
         gold: gs.gold,
         xp: gs.xp,
@@ -377,17 +334,14 @@ pub fn render_console(gs: &economy::LocalGameState) {
         cooldown_remaining: 0,
     };
 
-    // Interaction UI
     let interaction = InteractionUi::update_available(gs);
     out.push_str(&interaction.render());
 
-    // HUD data
     out.push_str(&format!(
         "\n\x1b[1;34mHUD:\x1b[0m Gold: {}G | XP: {}/{} | Lvl: {} | Eco: {}\n",
         gs.gold, gs.xp, economy::xp_for_next_level(gs.level), gs.level, gs.eco_points,
     ));
 
-    // Cooldown
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -412,7 +366,6 @@ pub fn render_console(gs: &economy::LocalGameState) {
         }
     }
 
-    // Teleport UI
     let player_hex = gs.current_hex_id;
     let _teleport_ui = TeleportUi::populate(gs, player_hex);
     let _teleport_str = teleport::get_teleport_cost_display(gs.level);
@@ -421,7 +374,6 @@ pub fn render_console(gs: &economy::LocalGameState) {
         teleport::format_teleport_cost(gs.economy.gold),
     ));
 
-    // Debug commands
     out.push_str(&format!(
         "\n\x1b[1;31m[ DEBUG COMMANDS ]\x1b[0m\n  /add_gold <amount>  -- Add gold\n  /teleport <hex_id>  -- Teleport to hex\n  /teleport          -- Show nearby hexes\n  /menu              -- Show all options\n  /reset             -- Reset game state\n"
     ));
@@ -433,7 +385,6 @@ pub fn render_console(gs: &economy::LocalGameState) {
     println!("{}", out);
 }
 
-/// Print quick status update
 pub fn print_status(gs: &economy::LocalGameState) {
     println!("\n[STATUS] {} | Gold: {}G | XP: {} | Lvl: {} | Eco: {} | Hex: {}",
         gs.player_address, gs.gold, gs.xp, gs.level, gs.eco_points, gs.current_hex_id);

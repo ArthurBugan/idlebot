@@ -1,9 +1,3 @@
-//! 2D asset helpers (Spec 016 T2.2/T2.3) and trail VFX (Spec 016 T5.5).
-//!
-//! World tiles come from the isometric sprite packs under `assets/models/`
-//! (loaded by `world_floor`); vehicles/cosmetics render as 2D sprites;
-//! trails and bursts are expanding colored diamonds.
-
 use bevy::prelude::*;
 use bevy::time::Time;
 use idlecore_core::assets::{CosmeticAssetType, VehicleAssetType, vehicle_material_spec};
@@ -12,7 +6,6 @@ use idlecore_core::Vehicle;
 use crate::player::ClientPlayer;
 use crate::plugins::player::PhysicsBody;
 
-/// Maps a server `Vehicle` to the asset pipeline's `VehicleAssetType`.
 pub fn to_asset_type(vehicle: &Vehicle) -> VehicleAssetType {
     match vehicle {
         Vehicle::None => VehicleAssetType::None,
@@ -24,38 +17,27 @@ pub fn to_asset_type(vehicle: &Vehicle) -> VehicleAssetType {
     }
 }
 
-/// Initializes the 2D VFX resources (trail, burst, cosmetic layers).
 pub fn load_all_assets(mut commands: Commands) {
     commands.init_resource::<TrailFx>();
     commands.init_resource::<BurstFx>();
     commands.init_resource::<CosmeticLayers>();
 }
 
-/// Draw-order helpers: everything VFX-related renders above tiles
-/// (z = 1000 - y, see `world_floor`) but below the player (+50).
 fn vfx_depth(y: f32, offset: f32) -> f32 {
     crate::world_floor::prop_depth(y) + offset
 }
 
-// ============================================================================
-// Trail VFX (Spec 016 T5.5)
-// ============================================================================
-
-/// Per-vehicle flyweight spawned at the player position while riding.
 #[derive(Component)]
 pub struct TrailParticle {
     pub remaining: f32,
 }
 
-/// Trail VFX controller (Spec 016 T5.5).
 #[derive(Resource, Default)]
 pub struct TrailFx {
     pub accumulator: f32,
     pub active: bool,
 }
 
-/// Emits small colored diamonds behind the player while a trailing vehicle is
-/// equipped and the player is moving.
 #[allow(clippy::too_many_arguments)]
 pub fn update_trail_vfx(
     body: Query<(&Transform, &ClientPlayer), (With<PhysicsBody>, Without<TrailParticle>)>,
@@ -108,7 +90,6 @@ pub fn update_trail_vfx(
     }
 }
 
-/// Fades out and despawns expired trail particles.
 pub fn expire_trail_particles(
     mut commands: Commands,
     mut particles: Query<(&mut TrailParticle, Entity)>,
@@ -135,8 +116,6 @@ mod tests {
         let spec = vehicle_material_spec(VehicleAssetType::Bicycle);
         assert!(spec.metallic > 0.5);
         assert!(spec.roughness < 0.5);
-        // Playtest REV: the Horse rides this variant — its diamond trail
-        // read as a streaking artifact, so the spec carries none.
         assert!(!spec.has_trail);
     }
 
@@ -164,11 +143,6 @@ mod tests {
     }
 }
 
-// ============================================================================
-// Cosmetic layers on the avatar (Spec 016 T4.2/T4.3 — 2D sprites)
-// ============================================================================
-
-/// Which cosmetic layer set is currently displayed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CosmeticMode {
     #[default]
@@ -178,7 +152,6 @@ pub enum CosmeticMode {
     Both,
 }
 
-/// Cycles None → Hat → Aura → Both → None (pure, testable).
 pub fn next_cosmetic_mode(mode: CosmeticMode) -> CosmeticMode {
     match mode {
         CosmeticMode::None => CosmeticMode::Hat,
@@ -193,13 +166,9 @@ pub struct CosmeticLayers {
     pub mode: CosmeticMode,
 }
 
-/// Marks a spawned cosmetic layer and its category.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct CosmeticLayerKind(pub CosmeticAssetType);
 
-/// Spawns the hat (orange square above the head) and the aura ring (green
-/// diamond behind the player), both hidden until toggled. Children of the
-/// player body; the aura sits at z -1 so it renders behind the sprite.
 pub fn spawn_cosmetic_layers(
     mut commands: Commands,
     bodies: Query<Entity, With<PhysicsBody>>,
@@ -208,7 +177,6 @@ pub fn spawn_cosmetic_layers(
     if !already_spawned.is_empty() {
         return;
     }
-    // Player root may not exist on the first frames; retry until it does.
     let Ok(player_root) = bodies.single() else { return };
     commands.spawn((
         Name::new("cosmetic-hat"),
@@ -237,7 +205,6 @@ pub fn spawn_cosmetic_layers(
     ));
 }
 
-/// Shows layers per the current `CosmeticLayers.mode`.
 pub fn sync_cosmetic_layers(
     state: Option<Res<CosmeticLayers>>,
     mut layers: Query<(&CosmeticLayerKind, &mut Visibility)>,
@@ -255,7 +222,6 @@ pub fn sync_cosmetic_layers(
     }
 }
 
-/// J cycles through cosmetic layer modes.
 pub fn toggle_cosmetic_layers(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<CosmeticLayers>,
@@ -320,7 +286,6 @@ mod cosmetic_tests {
 
     #[test]
     fn sync_no_ops_without_state() {
-        // Res<CosmeticLayers> missing: system must be skipped gracefully.
         let mut app = App::new();
         app.world_mut().spawn((CosmeticLayerKind(CosmeticAssetType::Hat), Visibility::Hidden));
         app.add_systems(Update, sync_cosmetic_layers);
@@ -328,11 +293,6 @@ mod cosmetic_tests {
     }
 }
 
-// ============================================================================
-// Burst / explosion VFX (Spec 016 T5.6 — optional, done on teleport arrival)
-// ============================================================================
-
-/// One expanding diamond of a teleport burst.
 #[derive(Component)]
 pub struct ExpandingParticle {
     pub t: f32,
@@ -340,17 +300,14 @@ pub struct ExpandingParticle {
     pub dir: Vec3,
 }
 
-/// Progress 0..1 of a burst particle's lifetime (pure).
 pub fn burst_step(t: f32, life: f32) -> f32 {
     (t / life).clamp(0.0, 1.0)
 }
 
-/// Size multiplier while an expanding particle lives: 1.0 → 3.0.
 pub fn burst_scale(progress: f32) -> f32 {
     1.0 + 2.0 * progress
 }
 
-/// Pending burst requests (filled by net_drain on teleport/explosion).
 #[derive(Resource, Default)]
 pub struct BurstFx {
     pub pending: Vec<Vec3>,
@@ -366,7 +323,6 @@ const BURST_PARTICLES: usize = 8;
 const BURST_LIFE: f32 = 0.6;
 const BURST_SPREAD: f32 = 1.2;
 
-/// Consumes pending requests and spawns an 8-diamond expanding ring.
 pub fn update_burst_vfx(
     mut burst: ResMut<BurstFx>,
     time: Res<Time>,
@@ -392,8 +348,6 @@ pub fn update_burst_vfx(
     let _ = time;
 }
 
-/// Ages and despawns burst particles; expansion is applied by
-/// `apply_burst_expansion` (separate system, borrow-clean).
 pub fn expire_burst_particles(
     mut commands: Commands,
     mut particles: Query<(Entity, &mut ExpandingParticle)>,
@@ -408,7 +362,6 @@ pub fn expire_burst_particles(
     }
 }
 
-/// Applies outward expansion + scale growth to living burst particles.
 pub fn apply_burst_expansion(
     mut particles: Query<(&ExpandingParticle, &mut Transform)>,
 ) {

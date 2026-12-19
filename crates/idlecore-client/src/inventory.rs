@@ -1,20 +1,14 @@
-//! Minecraft-style inventory + quick-access bar (hotbar).
-//!
-//! Items themselves are server-authoritative (`player_item` replication);
-//! this module owns their *arrangement*: 36 client-side slots — 27 storage +
-//! a 9-slot hotbar mirrored at the bottom of the screen. Controls:
-//!   • 1–9 select the active hotbar slot
-//!   • Tab opens/closes the inventory panel
-//!   • click a cell, then another, to move a stack between cells
-
 use bevy::prelude::*;
-// 0.20: the old `bevy::ui::Button` is now a deprecated private type
-// alias, so spawn/query the headless `ui_widgets::Button` instead.
 use bevy::ui_widgets::Button;
 use bevy::ui::FocusPolicy;
 use bevy::input::mouse::MouseButton;
 use spacetimedb_sdk::Table;
 use crate::net::gen::player_item_table::PlayerItemTableAccess;
+use crate::net::gen::gear_table::GearTableAccess;
+use crate::net::gen::equip_gear_reducer::equip_gear;
+use crate::net::gen::unequip_gear_reducer::unequip_gear;
+use crate::net::gen::salvage_gear_reducer::salvage_gear;
+use idlecore_core::action_combat as ac;
 use crate::net::gen::player_vehicle_table::PlayerVehicleTableAccess;
 use crate::net::gen::defense_structure_table::DefenseStructureTableAccess;
 use crate::net::gen::chest_item_table::ChestItemTableAccess;
@@ -23,16 +17,14 @@ use crate::net::gen::chest_withdraw_reducer::chest_withdraw;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::gen::equip_vehicle_reducer::equip_vehicle;
 use crate::net::gen::equip_weapon_reducer::equip_weapon;
-use crate::net::gen::place_craft_bench_reducer::place_craft_bench;
+use crate::net::gen::place_station_reducer::place_station;
 use crate::net::gen::gather_object_reducer::gather_object;
 use crate::net::gen::world_object_table::WorldObjectTableAccess;
-use crate::net::plugin::NetEvent;
 use crate::player::ClientPlayer;
 use crate::plugins::player::PhysicsBody;
 use crate::ui::panel::{CommandPanel, Tab, TabContent};
 use crate::world_floor::ActionTarget;
 
-/// Icon texture per item name, loaded once at startup.
 #[derive(Resource, Default)]
 pub struct ItemIcons {
     pub by_item: std::collections::HashMap<String, Handle<Image>>,
@@ -42,6 +34,7 @@ pub fn load_item_icons(
     mut commands: Commands,
     props: Option<Res<crate::world_floor::PropTextures>>,
     td: Option<Res<crate::net::td::TdTextures>>,
+    sliced: Res<crate::slice::SlicedAtlas>,
     mut done: Local<bool>,
 ) {
     if *done {
@@ -49,9 +42,8 @@ pub fn load_item_icons(
     }
     let Some(props) = props.as_ref() else { return };
     if !props.ready {
-        return; // icons not built yet (waiting on the sliced atlas)
+        return;
     }
-    // Spec 023: tower-defense icons load through the TD texture set.
     let Some(td) = td.filter(|t| t.ready) else {
         return;
     };
@@ -60,27 +52,18 @@ pub fn load_item_icons(
     by_item.insert("Wood".to_string(), props.icon_wood.clone());
     by_item.insert("Stone".to_string(), props.icon_stone.clone());
     by_item.insert("Grass".to_string(), props.icon_grass.clone());
-    // Spec 022: logs + crafted tools (inventory icons only).
     by_item.insert("Log".to_string(), props.icon_log.clone());
     by_item.insert("Pickaxe".to_string(), props.icon_pickaxe.clone());
     by_item.insert("Axe".to_string(), props.icon_axe.clone());
     by_item.insert("Shovel".to_string(), props.icon_shovel.clone());
     by_item.insert("Hoe".to_string(), props.icon_hoe.clone());
     by_item.insert("WateringCan".to_string(), props.icon_watering_can.clone());
-    // Picked-up / placeable craft bench (Spec 022 §3).
     by_item.insert("Workbench".to_string(), props.bench.clone());
-    // Tower-defense items (Spec 023 §3.3): capital core, drops, placables.
     by_item.insert("CapitalCore".to_string(), td.icon_core.clone());
     by_item.insert("MetalPart".to_string(), td.icon_part.clone());
     by_item.insert("Bone".to_string(), td.icon_bone.clone());
-    // REV (drop icons): every mob drop renders a real sprite — SlimeGel is
-    // the green potion vial crop from our own Extras sheet.
     by_item.insert("SlimeGel".to_string(), td.icon_gel.clone());
-    // Spec 027 §14: real weapon icons + the proper arrow art (the tower
-    // "arrow" icon is a scarecrow crop — never an ammo pictogram).
     by_item.insert("Arrow".to_string(), props.icon_arrow_item.clone());
-    // Spec 033: the whole material × weapon matrix + armor pieces, keyed by
-    // the exact item names the server grants.
     for w in idlecore_core::player_combat::weapons() {
         if let Some(icon) = props.weapon_icons.get(&w.name) {
             by_item.insert(w.name.clone(), icon.clone());
@@ -91,22 +74,51 @@ pub fn load_item_icons(
             by_item.insert(a.name.clone(), icon.clone());
         }
     }
+    by_item.insert("Charm".to_string(), td.icon_part.clone());
     by_item.insert("BoneBarricade".to_string(), td.icon_barricade.clone());
     by_item.insert("ArrowTower".to_string(), td.icon_arrow.clone());
     by_item.insert("Ballista".to_string(), td.icon_ballista.clone());
-    // Vehicles appear as inventory items (equip/unequip from the panel).
-    // REV (playtest): the Horse gets its OWN icon (mount-sheet front view);
-    // the wheeled/boat tiers keep the bus crop as the vehicle family art.
     by_item.insert("Horse".to_string(), props.icon_horse.clone());
     for v in ["Bicycle", "Car", "Scooter", "Motorcycle", "Boat", "Airplane"] {
         by_item.insert(v.to_string(), props.icon_car.clone());
+    }
+    use crate::world_floor::atlas as a;
+    use idlecore_core::crafting as cr;
+    let extra = [
+        (cr::STICK, a::ICON_STICK),
+        (cr::FIBER, a::G_TUFT),
+        (cr::PEBBLE, a::ICON_PEBBLE),
+        (cr::ROPE, a::ICON_ROPE),
+        (cr::LEATHER, a::ICON_LEATHER),
+        (cr::FEATHER, a::ICON_FEATHER),
+        (cr::SPORE, a::ICON_SPORE),
+        (cr::MUSHROOM, a::G_MUSH_TAN),
+        (cr::COAL, a::ICON_COAL),
+        (cr::COPPER_ORE, a::ICON_COPPER_ORE),
+        (cr::IRON_ORE, a::ICON_IRON_ORE),
+        (cr::COPPER_INGOT, a::ICON_COPPER_INGOT),
+        (cr::IRON_INGOT, a::ICON_IRON_INGOT),
+        (cr::GOLD_ORE, a::ICON_GOLD_ORE),
+        (cr::GOLD_INGOT, a::ICON_GOLD_INGOT),
+        (cr::BANDAGE, a::ICON_BANDAGE),
+        (cr::POTION, a::ICON_POTION),
+        (cr::FURNACE, a::FURNACE),
+        (cr::ANVIL, a::ANVIL),
+    ];
+    for (item, key) in extra {
+        let Some(h) = sliced.items.get(key) else { return };
+        by_item.insert(item.to_string(), h.clone());
+    }
+    for (piece, wood_name) in [("Helmet", "Wood Helmet"), ("Chestplate", "Wood Chestplate"), ("Leggings", "Wood Leggings"), ("Boots", "Wood Boots")] {
+        if let Some(icon) = by_item.get(wood_name).cloned() {
+            by_item.insert(format!("Leather {piece}"), icon);
+        }
     }
     commands.insert_resource(ItemIcons { by_item });
     *done = true;
 }
 
 const SLOT_SIZE: f32 = 48.0;
-/// Full hotbar row width (9 slots + the 2px horizontal margins each).
 const HOTBAR_W: f32 = SLOT_SIZE * 9.0 + 4.0 * 9.0;
 const CELL_SIZE: f32 = 44.0;
 const HOTBAR_BASE: usize = 27;
@@ -114,29 +126,63 @@ const TOTAL_SLOTS: usize = 36;
 
 const SLOT_BG: Color = Color::srgba(0.10, 0.10, 0.14, 0.88);
 const SLOT_BORDER: Color = Color::srgb(0.35, 0.35, 0.40);
-// Spec 029: gold accents + the panel chrome now live in `ui::panel`; this
-// module imports instead of redefining them.
-const CRAFT_BORDER: Color = crate::ui::panel::ACCENT;
 const ACTIVE_BORDER: Color = Color::srgb(1.0, 0.95, 0.6);
 const PICKED_BORDER: Color = Color::srgb(1.0, 0.7, 0.1);
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
 
-/// Inventory state: arrangement, active hotbar slot, panel/pick state and
-/// live counts mirrored from the `player_item` table.
 #[derive(Resource)]
 pub struct Inventory {
-    /// Slot → item name. Indices 0..27 storage, 27..36 hotbar.
     pub slots: [Option<String>; TOTAL_SLOTS],
-    /// Active hotbar index 0..9.
     pub active: usize,
     pub open: bool,
-    /// First-clicked cell awaiting the destination (stack moving).
     pub picked: Option<usize>,
-    /// Item selected for click-to-place into the crafting grid (set by
-    /// clicking an inventory slot; cleared when placing or selecting empty).
     pub held: Option<String>,
-    /// Live totals per item from replication.
     pub counts: std::collections::HashMap<String, u64>,
+    pub gear: std::collections::HashMap<String, GearInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GearInfo {
+    pub id: u64,
+    pub slot: u8,
+    pub weapon_id: u8,
+    pub base: String,
+    pub name: String,
+    pub rarity: u8,
+    pub item_level: u32,
+    pub dmg: u32,
+    pub def: u32,
+    pub hp: u32,
+    pub crit_pct: u32,
+    pub equipped: bool,
+}
+
+static ARROWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn ammo_count(item: &str) -> u64 {
+    if item == "Arrow" {
+        ARROWS.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        0
+    }
+}
+
+pub fn gear_key(id: u64) -> String {
+    format!("gear:{id}")
+}
+
+impl Inventory {
+    pub fn equipped_in(&self, slot: u8) -> Option<&GearInfo> {
+        self.gear.values().find(|g| g.equipped && g.slot == slot)
+    }
+
+    pub fn icon<'a>(&self, icons: &'a ItemIcons, name: &str) -> Option<&'a Handle<Image>> {
+        match self.gear.get(name) {
+            Some(g) if g.slot == ac::SLOT_CHARM => icons.by_item.get("Charm"),
+            Some(g) => icons.by_item.get(&g.base),
+            None => icons.by_item.get(name),
+        }
+    }
 }
 
 impl Default for Inventory {
@@ -148,6 +194,7 @@ impl Default for Inventory {
             picked: None,
             held: None,
             counts: std::collections::HashMap::new(),
+            gear: std::collections::HashMap::new(),
         }
     }
 }
@@ -158,7 +205,6 @@ impl Inventory {
     }
 }
 
-/// Visual badge for an item kind: (background tint, glyph).
 fn item_badge(item: &str) -> (Color, &'static str) {
     match item {
         "Seed" => (Color::srgb(0.52, 0.78, 0.34), "Se"),
@@ -172,9 +218,6 @@ fn item_badge(item: &str) -> (Color, &'static str) {
         "Shovel" => (Color::srgb(0.50, 0.58, 0.62), "Sh"),
         "Hoe" => (Color::srgb(0.58, 0.50, 0.58), "Ho"),
         "WateringCan" => (Color::srgb(0.45, 0.62, 0.85), "Wc"),
-        // "Horse" is canonical; "Bicycle"/"Car" are the pre-rename rows.
-        // REV (playtest): the glyph only shows when the texture icon is
-        // missing — the Horse now has its own mount-sheet icon.
         "Horse" => (Color::srgb(0.40, 0.44, 0.54), "Ho"),
         "Bicycle" => (Color::srgb(0.40, 0.44, 0.54), "Ca"),
         "Car" => (Color::srgb(0.40, 0.44, 0.54), "Ca"),
@@ -186,8 +229,6 @@ fn item_badge(item: &str) -> (Color, &'static str) {
     }
 }
 
-// --- UI markers ---
-
 #[derive(Component)]
 struct HotbarSlot(usize);
 
@@ -195,30 +236,66 @@ struct HotbarSlot(usize);
 struct InvSlot(usize);
 
 #[derive(Component)]
+struct EquipSlot(u8);
+
+fn gear_tooltip(g: &GearInfo) -> String {
+    let mut lines = vec![
+        g.name.clone(),
+        format!(
+            "{} · {} · nível {}",
+            crate::net::loot::rarity_label(g.rarity),
+            ac::slot_name(g.slot),
+            g.item_level
+        ),
+    ];
+    if g.slot == ac::SLOT_WEAPON {
+        if let Some(w) = idlecore_core::player_combat::weapon(g.weapon_id) {
+            lines.push(format!("Dano base {}", w.dmg));
+        }
+    }
+    let mut bonus = Vec::new();
+    if g.dmg > 0 {
+        bonus.push(format!("+{} dano", g.dmg));
+    }
+    if g.def > 0 {
+        bonus.push(format!("+{} defesa", g.def));
+    }
+    if g.hp > 0 {
+        bonus.push(format!("+{} vida", g.hp));
+    }
+    if g.crit_pct > 0 {
+        bonus.push(format!("{}% crítico", g.crit_pct));
+    }
+    if !bonus.is_empty() {
+        lines.push(bonus.join(" · "));
+    }
+    lines.push(if g.equipped { "Equipado".to_string() } else { String::new() });
+    lines.push(format!(
+        "[Botão direito] {} · [Shift + direito] Desmontar",
+        if g.equipped { "Tirar" } else { "Equipar" }
+    ));
+    lines.retain(|l| !l.is_empty());
+    lines.join("\n")
+}
+
+#[derive(Component)]
 struct SlotIcon;
 
 #[derive(Component)]
 struct SlotCount;
 
-/// Floating hover tooltip: the hovered slot's item (`name ×count`), parked
-/// just off the cursor. One entity for all slots.
 #[derive(Component)]
 struct SlotTooltip;
 
-/// Entity of the tooltip node, filled by [`spawn_inventory_panel`].
 #[derive(Resource, Default)]
 struct TooltipRoot(Option<Entity>);
 
-/// The chest the player is standing on (`structure_id`), or None when not
-/// near an own StorageChest — drives the inventory panel's chest tab
-/// (Spec 024 §2.3).
 #[derive(Resource, Default)]
 pub struct ChestNear(pub Option<u64>);
 
 #[derive(Component)]
 struct ChestTabRoot;
 
-/// The rows-carrying node — `update_chest_tab` rebuilds its children.
 #[derive(Component)]
 struct ChestRowList;
 
@@ -229,58 +306,23 @@ struct ChestRow {
     count: u64,
 }
 
-/// "Deposit all" button inside the chest tab → chest_deposit of the
-/// active hotbar item's full stack.
 #[derive(Component)]
 struct ChestDepositBtn;
 
-/// Text above the hotbar flashing the active item's name.
 #[derive(Component)]
 struct ActiveItemLabel;
 
-/// One-line feedback (action errors/results) above the hotbar — stays
-/// visible even when the debug panel is hidden.
 #[derive(Component)]
 struct ToastText;
 
-// --- Inventory crafting grid (Minecraft-style workbench recipe) ---
-
-#[derive(Component)]
-struct InvCraftCell(usize);
-
-#[derive(Component)]
-struct InvCraftResult;
-
-#[derive(Component)]
-struct InvCraftResultLabel;
-
-#[derive(Component)]
-struct InvCraftStatus;
-
-/// Transient 2x2 crafting grid shown in the inventory: each cell holds the
-/// material the player has placed (click to cycle), and a matching layout
-/// (4 Logs) yields a Workbench in the result slot.
-#[derive(Resource, Default)]
-pub struct InventoryCraftGrid {
-    pub cells: [Option<String>; 4],
-}
-
-/// Drag-and-drop state for moving an inventory item onto the crafting grid.
 #[derive(Resource, Default)]
 pub struct DragState {
-    /// Item currently being dragged (from an inventory slot), if any.
     pub item: Option<String>,
-    /// Floating ghost entity following the cursor while dragging.
     pub ghost: Option<Entity>,
 }
 
-/// Marker for the floating drag ghost (an item icon that follows the cursor).
 #[derive(Component)]
 struct DragGhost;
-
-/// Icon shown in the crafting result slot when a Workbench is ready.
-#[derive(Component)]
-struct InvCraftResultIcon;
 
 pub struct InventoryPlugin;
 
@@ -289,7 +331,6 @@ impl Plugin for InventoryPlugin {
         app.init_resource::<Inventory>()
             .init_resource::<TooltipRoot>()
             .init_resource::<ChestNear>()
-            .init_resource::<InventoryCraftGrid>()
             .init_resource::<DragState>()
             .add_systems(Startup, (spawn_hotbar, spawn_inventory_panel))
             .add_systems(
@@ -310,19 +351,14 @@ impl Plugin for InventoryPlugin {
                     auto_unequip_on_deselect,
                     auto_equip_weapon_on_select,
                     update_toast,
-                    update_inv_craft_ui,
-                    handle_inv_craft_clicks,
                     handle_world_click,
                     update_hotbar_xp_bar,
                     update_hotbar_cooldown,
                 ),
-            );
+            )
+            .add_systems(Update, (update_equip_slots, gear_right_click));
     }
 }
-
-// ============================================================================
-// Spawning
-// ============================================================================
 
 fn slot_bundle(marker: impl Component, size: f32) -> impl Bundle {
     (
@@ -344,7 +380,7 @@ fn slot_bundle(marker: impl Component, size: f32) -> impl Bundle {
     )
 }
 
-fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: usize) {
+fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, _slot: usize) {
     parent.spawn((
         Name::new("slot-icon"),
         SlotIcon,
@@ -371,8 +407,6 @@ fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: usi
     ));
 }
 
-/// Cooldown ink for one HOTBAR slot only (default hidden); amber bar drains
-/// downward + live "Ns" readout while the global 5 s action cooldown runs.
 fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: usize) {
     parent
         .spawn((
@@ -462,8 +496,6 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 },
                 TextColor(Color::srgb(0.9, 0.95, 1.0)),
             ));
-            // Minecraft-style XP header row above the bar: green level
-            // number centered, small "xp / needed" readout at the right.
             bar.spawn((
                 Name::new("hotbar-xp-header"),
                 Node {
@@ -510,8 +542,6 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                     XpNeededText,
                 ));
             });
-            // Minecraft-style XP bar: thin dark trough with a green fill,
-            // hugs the hotbar's full width.
             bar.spawn((
                 Name::new("hotbar-xp-bar"),
                 Node {
@@ -552,40 +582,29 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
         });
 }
 
-/// Green level number atop the hotbar XP bar (Minecraft-style).
 #[derive(Component)]
 struct XpLevelText;
 
-/// Small "xp into level / xp needed" readout at the bar's right end.
 #[derive(Component)]
 struct XpNeededText;
 
-/// Hotbar XP bar fill (width = XP progress through the current level).
 #[derive(Component)]
 struct XpBarFill;
 
-/// 5 s action-cooldown ink over one hotbar slot (shown on the active slot);
-/// the index ties the veil/fill/readout to their slot.
 #[derive(Component)]
 struct CooldownVeil(pub usize);
 
-/// Bottom-up amber drain bar inside [`CooldownVeil`].
 #[derive(Component)]
 struct CooldownFill(pub usize);
 
-/// Live "3s" readout inside [`CooldownVeil`].
 #[derive(Component)]
 struct CooldownText(pub usize);
 
-/// Refresh the hotbar XP bar from the server-synced player: green level
-/// number, `xp / needed` readout, fill fraction across the current level
-/// ring. Throttled because both the bar width and the numbers churn the UI.
 fn update_hotbar_xp_bar(
     player: Query<&ClientPlayer>,
     time: Res<Time>,
     mut throttle: Local<f32>,
     mut fills: Query<&mut Node, With<XpBarFill>>,
-    // Two Text writers — ParamSet avoids the Without dance.
     mut texts: ParamSet<(
         Query<&mut Text, With<XpLevelText>>,
         Query<&mut Text, With<XpNeededText>>,
@@ -612,16 +631,10 @@ fn update_hotbar_xp_bar(
     }
 }
 
-/// Unix seconds now (cooldown endpoints come from the server clock).
-/// Web-safe: `SystemTime` panics on wasm (time_ext has the js Date path).
 fn unix_now_secs() -> u64 {
     crate::time_ext::now_unix_secs()
 }
 
-/// Animated 5 s action-cooldown over the ACTIVE hotbar slot (global game
-/// rule: every accepted action, any kind, sets `player.last_action_at`).
-/// The ink fades in, an amber bar drains top-down, and a live countdown
-/// shows the seconds left so spamming reads as "on cooldown", not broken.
 fn update_hotbar_cooldown(
     player: Query<&ClientPlayer>,
     inventory: Res<Inventory>,
@@ -661,9 +674,6 @@ fn update_hotbar_cooldown(
 
 fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
-    // Spec 029: the inventory is the Bag tab of the shared command panel —
-    // no own wrapper/root; the content root carries `TabContent` and is
-    // adopted + display-driven by `ui::panel`.
     let panel_id = commands
         .spawn((
             Name::new("inventory-tab"),
@@ -677,6 +687,37 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
             },
         ))
         .with_children(|panel| {
+            panel.spawn((
+                Text::new("Equipamento"),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                TextColor(crate::ui::panel::HEAD_TEXT),
+            ));
+            panel
+                .spawn(Node {
+                    display: Display::Flex,
+                    justify_content: JustifyContent::Center,
+                    column_gap: Val::Px(6.0),
+                    margin: UiRect::bottom(Val::Px(6.0)),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for slot in ac::EQUIP_SLOTS {
+                        row.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|col| {
+                            col.spawn(slot_bundle(EquipSlot(slot), CELL_SIZE))
+                                .with_children(|cell| spawn_texts(cell, &font, 0));
+                            col.spawn((
+                                Text::new(ac::slot_name(slot)),
+                                TextFont { font: FontSource::Handle(font.clone()), font_size: 9.0.into(), ..default() },
+                                TextColor(crate::ui::panel::BODY_TEXT),
+                            ));
+                        });
+                    }
+                });
             for row in 0..4 {
                 panel
                     .spawn((Node {
@@ -695,114 +736,21 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                     });
             }
             panel.spawn((
-                Text::new("[Tab] close · click two cells to move a stack"),
+                Text::new("[Tab] fechar · clique em duas células para mover · botão direito num equipamento: equipar/tirar"),
                 TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
                 TextColor(crate::ui::panel::BODY_TEXT),
                 Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
             ));
 
-            // --- Crafting: Minecraft-style 2x2 grid to build a Workbench
-            // (Spec 022 §3: 4 Logs -> bench). Click a box to cycle the
-            // material you carry; a matching layout shows the Workbench in
-            // the result slot — click it to build (consumes 4 Logs at the
-            // aimed empty plot).
             panel.spawn((
-                Text::new("Crafting"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-                TextColor(crate::ui::panel::HEAD_TEXT),
-                Node { margin: UiRect::top(Val::Px(10.0)), ..default() },
-            ));
-            panel
-                .spawn((
-                    Node {
-                        display: Display::Flex,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(10.0),
-                        ..default()
-                    },
-                ))
-                .with_children(|row| {
-                    // 2x2 input grid (two rows of two cells).
-                    row.spawn((
-                        Node {
-                            display: Display::Flex,
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|grid| {
-                        for r in 0..2 {
-                            grid.spawn((
-                                Node {
-                                    display: Display::Flex,
-                                    column_gap: Val::Px(2.0),
-                                    ..default()
-                                },
-                            ))
-                            .with_children(|grid_row| {
-                                for c in 0..2 {
-                                    let idx = r * 2 + c;
-                                    grid_row
-                                        .spawn(slot_bundle(InvCraftCell(idx), CELL_SIZE))
-                                        .with_children(|cell| spawn_texts(cell, &font, idx));
-                                }
-                            });
-                        }
-                    });
-                    // Arrow.
-                    row.spawn((
-                        Text::new("→"),
-                        TextFont { font: FontSource::Handle(font.clone()), font_size: 18.0.into(), ..default() },
-                        TextColor(Color::srgb(0.8, 0.85, 0.95)),
-                    ));
-                    // Result slot.
-                    row.spawn((
-                        InvCraftResult,
-                        Button,
-                        Node {
-                            width: Val::Px(CELL_SIZE),
-                            height: Val::Px(CELL_SIZE),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(Val::Px(2.0)),
-                            ..default()
-                        },
-                        BackgroundColor(SLOT_BG),
-                        BorderColor::all(CRAFT_BORDER),
-                        Interaction::default(),
-                    ))
-                    .with_children(|res| {
-                        res.spawn((
-                            InvCraftResultLabel,
-                            Text::new(""),
-                            TextFont { font: FontSource::Handle(font.clone()), font_size: 18.0.into(), ..default() },
-                            TextColor(Color::srgb(1.0, 0.8, 0.4)),
-                        ));
-                        // Workbench icon (hidden until the recipe is ready).
-                        res.spawn((
-                            InvCraftResultIcon,
-                            Node {
-                                width: Val::Percent(82.0),
-                                height: Val::Percent(82.0),
-                                ..default()
-                            },
-                            ImageNode::default(),
-                            Visibility::Hidden,
-                        ));
-                    });
-                });
-            panel.spawn((
-                InvCraftStatus,
-                Text::new(""),
+                Text::new("[G] crafting · [E] coletar do chão / usar item"),
                 TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
-                TextColor(crate::ui::panel::BODY_TEXT),
-                Node { margin: UiRect::top(Val::Px(2.0)), ..default() },
+                TextColor(crate::ui::panel::HEAD_TEXT),
+                Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
             ));
         })
         .id();
 
-    // Chest tab (Spec 024 §2.3): hidden until standing on an own chest.
     let chest_id = commands
         .spawn((
             Name::new("chest-tab"),
@@ -843,7 +791,6 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                 TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
                 TextColor(TEXT_COLOR),
             ));
-            // Chest rows live here — rebuilt by `update_chest_tab`.
             tab.spawn((
                 Name::new("chest-rows"),
                 Node {
@@ -858,7 +805,6 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
         .id();
     commands.entity(panel_id).add_child(chest_id);
 
-    // Floating slot tooltip — top-level so it never inherits panel clipping.
     let tip_id = commands
         .spawn((
             Name::new("slot-tooltip"),
@@ -879,13 +825,12 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
             TextColor(TEXT_COLOR),
             TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
             Visibility::Hidden,
+            GlobalZIndex(10_000),
         ))
         .id();
     commands.insert_resource(TooltipRoot(Some(tip_id)));
 }
 
-/// Which chest sits on the player's current hex (0.25 s). None when the
-/// hex has no own StorageChest — hides the inventory chest tab.
 fn update_chest_near(
     net: Res<crate::net::plugin::Net>,
     player: Query<&ClientPlayer>,
@@ -915,8 +860,6 @@ fn update_chest_near(
     }
 }
 
-/// Rebuild the chest rows every 0.25 s while the tab is open: one
-/// "Take" button per stored stack (Spec 024 §2.3).
 fn update_chest_tab(
     mut commands: Commands,
     net: Res<crate::net::plugin::Net>,
@@ -936,7 +879,6 @@ fn update_chest_tab(
     if let Ok(mut node) = tabs.single_mut() {
         node.display = if open { Display::Flex } else { Display::None };
     }
-    // No chest around → the stale rows vanish with the tab.
     for e in &existing {
         commands.entity(e).despawn();
     }
@@ -992,7 +934,6 @@ fn update_chest_tab(
     }
 }
 
-/// Click a chest row → withdraw the whole stack into the inventory.
 fn chest_row_clicks(
     mut net: ResMut<crate::net::plugin::Net>,
     rows: Query<(&Interaction, &ChestRow), Changed<Interaction>>,
@@ -1016,7 +957,6 @@ fn chest_row_clicks(
     }
 }
 
-/// Click "Deposit all" → send the active hotbar item's full stack in.
 fn chest_deposit_click(
     mut net: ResMut<crate::net::plugin::Net>,
     inv: Res<Inventory>,
@@ -1050,14 +990,13 @@ fn chest_deposit_click(
     }
 }
 
-/// (Spec 024 polish: without it you have to click a slot to identify it.)
-/// Hover a slot → the tooltip follows the cursor with `name ×count`.
 fn update_slot_tooltip(
     inv: Res<Inventory>,
     tooltip: Res<TooltipRoot>,
     mut tip: Query<(&mut Text, &mut Node, &mut Visibility), With<SlotTooltip>>,
     hot_q: Query<(&Interaction, &HotbarSlot)>,
     inv_q: Query<(&Interaction, &InvSlot)>,
+    equip_q: Query<(&Interaction, &EquipSlot)>,
     windows: Query<&Window>,
 ) {
     let Some(entity) = tooltip.0 else { return };
@@ -1075,11 +1014,29 @@ fn update_slot_tooltip(
                 .map(|(_, s)| s.0)
         });
 
-    let show = hovered
-        .and_then(|idx| inv.slots[idx].as_ref())
+    let worn = equip_q
+        .iter()
+        .find(|(i, _)| **i == Interaction::Hovered)
+        .and_then(|(_, s)| inv.equipped_in(s.0).map(|g| gear_key(g.id)).or_else(|| Some(format!("empty:{}", s.0))));
+    let show = worn
+        .or_else(|| hovered.and_then(|idx| inv.slots[idx].clone()))
         .map(|item| {
+            if let Some(slot) = item.strip_prefix("empty:").and_then(|s| s.parse::<u8>().ok()) {
+                return format!("{} — vazio", ac::slot_name(slot));
+            }
+            if let Some(g) = inv.gear.get(&item) {
+                return gear_tooltip(g);
+            }
             let count = inv.counts.get(item.as_str()).copied().unwrap_or(0);
-            format!("{} ×{}", normalize_item_name(item), count)
+            let name = normalize_item_name(&item);
+            let mut label = format!("{} ×{}", crate::net::forge::item_label(name), count);
+            let uses: Vec<&str> = idlecore_core::crafting::used_in(name).map(|r| r.label).collect();
+            if !uses.is_empty() {
+                let shown = uses.iter().take(4).copied().collect::<Vec<_>>().join(", ");
+                let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
+                label.push_str(&format!("\nUsado em: {shown}{more}"));
+            }
+            label
         });
     let cursor = windows.single().ok().and_then(|w| w.cursor_position());
     match (show, cursor) {
@@ -1109,10 +1066,6 @@ fn update_slot_tooltip(
     }
 }
 
-// ============================================================================
-// Input
-// ============================================================================
-
 fn handle_inventory_input(
     keys: Res<ButtonInput<KeyCode>>,
     mut inv: ResMut<Inventory>,
@@ -1133,15 +1086,8 @@ fn handle_inventory_input(
             inv.active = i;
         }
     }
-    // Spec 029: Tab / I / ESC / the touch bag button are the command
-    // panel's keys now (`ui::panel` owns them); everything else — digits —
-    // stays here. The open flag + pick state sync from the shared shell
-    // in `sync_inventory_from_panel`.
 }
 
-/// Mirror the shared command panel into the legacy `Inventory.open` view
-/// (touch controls + world-click guards still read it). Closing the Bag tab
-/// also drops any in-flight stack pick.
 fn sync_inventory_from_panel(
     panel: Res<CommandPanel>,
     mut inv: ResMut<Inventory>,
@@ -1155,8 +1101,6 @@ fn sync_inventory_from_panel(
     }
 }
 
-/// True for item names that correspond to a `Vehicle` type (so they can be
-/// equipped/unequipped from the inventory panel).
 fn is_vehicle_item(name: &str) -> bool {
     matches!(
         name,
@@ -1164,10 +1108,6 @@ fn is_vehicle_item(name: &str) -> bool {
     )
 }
 
-/// Display name for an inventory item. The legacy pre-rename vehicle rows
-/// are still stored as "Car"/"Bicycle" in the DB; surface them as "Horse"
-/// everywhere they are shown (the server keeps the old rows, per the
-/// no-migration decision).
 pub fn normalize_item_name<'a>(name: &'a str) -> &'a str {
     match name {
         "Bicycle" | "Car" => "Horse",
@@ -1175,8 +1115,6 @@ pub fn normalize_item_name<'a>(name: &'a str) -> &'a str {
     }
 }
 
-/// Equip a vehicle item, or unequip it if it is already equipped. Reads the
-/// current state from the local `ClientPlayer`.
 fn toggle_vehicle_equip(
     name: &str,
     player_q: &Query<&ClientPlayer, With<PhysicsBody>>,
@@ -1202,12 +1140,6 @@ fn toggle_vehicle_equip(
     }
 }
 
-/// The quick slot is authoritative for the mount state:
-///   • moving *onto* a vehicle slot (1–9 or click) mounts it,
-///   • moving *off* a vehicle slot dismounts (back to walking).
-/// Only acts on the transition, and never toggles an already-mounted vehicle
-/// off, so a vehicle equipped via another path (e.g. the HUD button) is left
-/// alone until the selection is actually taken off the vehicle slot.
 fn auto_unequip_on_deselect(
     inv: Res<Inventory>,
     player_q: Query<&ClientPlayer, With<PhysicsBody>>,
@@ -1226,7 +1158,6 @@ fn auto_unequip_on_deselect(
     let curr_is_vehicle = curr_item.as_deref().map(is_vehicle_item).unwrap_or(false);
 
     if prev_was_vehicle && !curr_is_vehicle {
-        // Moved off a vehicle -> dismount.
         let equipped = player_q
             .single()
             .ok()
@@ -1245,7 +1176,6 @@ fn auto_unequip_on_deselect(
             );
         }
     } else if curr_is_vehicle && !prev_was_vehicle {
-        // Moved onto a vehicle -> mount it (unless already mounted).
         let already = player_q
             .single()
             .ok()
@@ -1272,10 +1202,6 @@ fn auto_unequip_on_deselect(
     *prev_active = active;
 }
 
-/// Selecting a WEAPON in the hotbar equips it (§14: the attack system uses
-/// the equipped tier). Fires once per selection change and only for a tier
-/// different from the already-equipped one; other items leave the current
-/// weapon in hand.
 fn auto_equip_weapon_on_select(
     inv: Res<Inventory>,
     player_q: Query<&ClientPlayer, With<crate::plugins::player::PhysicsBody>>,
@@ -1291,6 +1217,13 @@ fn auto_equip_weapon_on_select(
         Some(n) => n,
         None => return,
     };
+    if let Some(g) = inv.gear.get(name) {
+        if g.slot == ac::SLOT_WEAPON && !g.equipped && net.address.is_some() {
+            let (id, tx) = (g.id, net.sender());
+            send_reducer(&mut net, |r| r.equip_gear_then(id, reducer_report("equip", tx, 0)));
+        }
+        return;
+    }
     let Some(tier) = idlecore_core::player_combat::weapons()
         .iter()
         .find(|w| w.name == name)
@@ -1313,164 +1246,65 @@ fn auto_equip_weapon_on_select(
     );
 }
 
-/// True when the bench can be placed: the 2x2 grid holds 4 Logs *and* the
-/// player carries >= 4 Logs, or the player already holds a picked-up
-/// Workbench item (either path satisfies `place_craft_bench`).
-fn inv_craft_ready(grid: &InventoryCraftGrid, counts: &std::collections::HashMap<String, u64>) -> bool {
-    let has_bench = counts.get("Workbench").copied().unwrap_or(0) >= 1;
-    let logs_ready = grid.cells.iter().all(|c| c.as_deref() == Some("Log"))
-        && counts.get("Log").copied().unwrap_or(0) >= 4;
-    has_bench || logs_ready
+fn layout_key(address: &str) -> String {
+    let safe: String = address.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect();
+    format!("idlebot_inventory_{safe}")
 }
-/// Refresh the inventory crafting grid: cell icons + result slot + status.
-#[allow(clippy::type_complexity)]
-fn update_inv_craft_ui(
-    inv: Res<Inventory>,
-    grid: Res<InventoryCraftGrid>,
-    icons: Option<Res<ItemIcons>>,
-    cells_q: Query<(Entity, &InvCraftCell, &Children)>,
-    mut icon_q: Query<(&mut ImageNode, &mut Visibility), (With<SlotIcon>, Without<InvCraftResultIcon>)>,
-    mut count_q: Query<&mut Text, (With<SlotCount>, Without<InvCraftStatus>, Without<InvCraftResultLabel>)>,
-    mut result_label: Query<&mut Text, (With<InvCraftResultLabel>, Without<SlotCount>, Without<InvCraftStatus>)>,
-    mut result_bg: Query<&mut BackgroundColor, With<InvCraftResult>>,
-    mut result_icon: Query<(&mut ImageNode, &mut Visibility), (With<InvCraftResultIcon>, Without<SlotIcon>)>,
-    mut status_q: Query<&mut Text, (With<InvCraftStatus>, Without<SlotCount>, Without<InvCraftResultLabel>)>,
-) {
-    let ready = inv_craft_ready(&grid, &inv.counts);
-    for (_, cell, children) in &cells_q {
-        let item = grid.cells[cell.0].clone();
-        let count = item
-            .as_ref()
-            .and_then(|n| inv.counts.get(n))
-            .copied()
-            .unwrap_or(0);
-        for child in children.iter() {
-            if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
-                let want_visible = item.is_some();
-                let want = if want_visible {
-                    Visibility::Visible
-                } else {
-                    Visibility::Hidden
-                };
-                if *vis != want {
-                    *vis = want;
-                }
-                if let (Some(name), Some(ic)) = (&item, icons.as_ref()) {
-                    if let Some(handle) = ic.by_item.get(name) {
-                        if image.image.id() != handle.id() {
-                            image.image = handle.clone();
-                        }
-                    }
-                }
-            } else if let Ok(mut text) = count_q.get_mut(child) {
-                let label = if count > 0 { count.to_string() } else { String::new() };
-                if text.0 != label {
-                    text.0 = label;
-                }
+
+pub fn encode_layout(slots: &[Option<String>]) -> String {
+    serde_json::to_string(slots).unwrap_or_default()
+}
+
+pub fn decode_layout(text: &str) -> Option<[Option<String>; TOTAL_SLOTS]> {
+    let saved: Vec<Option<String>> = serde_json::from_str(text).ok()?;
+    let mut out: [Option<String>; TOTAL_SLOTS] = std::array::from_fn(|_| None);
+    let mut seen = std::collections::HashSet::new();
+    for (i, slot) in saved.into_iter().take(TOTAL_SLOTS).enumerate() {
+        if let Some(name) = slot {
+            if seen.insert(name.clone()) {
+                out[i] = Some(name);
             }
         }
     }
-    if let Ok(mut label) = result_label.single_mut() {
-        // The result slot now shows a Workbench icon when ready; keep the text
-        // empty so it doesn't overlap the icon.
-        if label.0 != String::new() {
-            label.0 = String::new();
-        }
-    }
-    if let Ok((mut image, mut vis)) = result_icon.single_mut() {
-        let want = if ready { Visibility::Visible } else { Visibility::Hidden };
-        if *vis != want {
-            *vis = want;
-        }
-        if let Some(icons) = icons.as_ref() {
-            if let Some(handle) = icons.by_item.get("Workbench") {
-                if image.image.id() != handle.id() {
-                    image.image = handle.clone();
-                }
-            }
-        }
-    }
-    if let Ok(mut bg) = result_bg.single_mut() {
-        let want = if ready {
-            Color::srgba(0.18, 0.16, 0.10, 0.95)
-        } else {
-            SLOT_BG
-        };
-        if bg.0 != want {
-            bg.0 = want;
-        }
-    }
-    if let Ok(mut status) = status_q.single_mut() {
-        let want = if ready {
-            "Ready — click the result (or a Workbench in your bag), then aim at an empty tile".to_string()
-        } else {
-            "Place 4 Logs in the grid, or carry a Workbench, to build one".to_string()
-        };
-        if status.0 != want {
-            status.0 = want;
-        }
+    Some(out)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn load_layout(address: &str) -> Option<String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    std::fs::read_to_string(std::path::Path::new(&home).join(format!(".{}.json", layout_key(address)))).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn store_layout(address: &str, text: &str) {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let _ = std::fs::write(std::path::Path::new(&home).join(format!(".{}.json", layout_key(address))), text);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn load_layout(address: &str) -> Option<String> {
+    web_sys::window()?.local_storage().ok()??.get_item(&layout_key(address)).ok()?
+}
+
+#[cfg(target_arch = "wasm32")]
+fn store_layout(address: &str, text: &str) {
+    if let Some(Ok(Some(storage))) = web_sys::window().map(|w| w.local_storage()) {
+        let _ = storage.set_item(&layout_key(address), text);
     }
 }
 
-/// Click a crafting cell to place the held item there (or clear it when
-/// nothing is held); click the result to build the workbench at the aimed
-/// empty plot (consumes 4 Logs, or a carried Workbench item).
-fn handle_inv_craft_clicks(
-    mut net: ResMut<crate::net::plugin::Net>,
-    mut grid: ResMut<InventoryCraftGrid>,
-    mut inv: ResMut<Inventory>,
-    target: Res<ActionTarget>,
-    cell_q: Query<(&Interaction, &InvCraftCell), Changed<Interaction>>,
-    result_q: Query<&Interaction, (With<InvCraftResult>, Changed<Interaction>)>,
-) {
-    for (interaction, cell) in &cell_q {
-        if *interaction != Interaction::Pressed {
-            continue;
-        }
-        // Place the held item (if the player actually carries at least one),
-        // otherwise clear the cell.
-        match inv.held.clone() {
-            Some(name) if inv.counts.get(&name).copied().unwrap_or(0) >= 1 => {
-                grid.cells[cell.0] = Some(name);
-            }
-            _ => {
-                grid.cells[cell.0] = None;
-            }
-        }
-    }
-    for interaction in &result_q {
-        if *interaction != Interaction::Pressed {
-            continue;
-        }
-        if !inv_craft_ready(&grid, &inv.counts) {
-            net.push(NetEvent::ServerMessage(
-                "Crafting: place 4 Logs in the grid (or carry a Workbench)".to_string(),
-            ));
-            continue;
-        }
-        let hex_id = idlecore_core::grid::TileCoord::new(target.x, target.y).to_id();
-        let (slot_x, slot_y) = (target.slot_x, target.slot_y);
-        let tx = net.sender();
-        send_reducer(&mut net, |r| {
-            r.place_craft_bench_then(
-                hex_id,
-                slot_x,
-                slot_y,
-                reducer_report("place_craft_bench", tx.clone(), hex_id),
-            )
-        });
-        grid.cells = [None, None, None, None];
-        inv.held = None;
-    }
+#[derive(Default)]
+struct LayoutMemory {
+    restored_for: Option<String>,
+    last_saved: String,
 }
 
-/// Mirror replicated `player_item` rows into arrangement + live counts.
-/// Throttled: the table scan + map rebuilds are not free per-frame work.
 fn sync_inventory(
     time: Res<Time>,
     net: Res<crate::net::plugin::Net>,
     mut inv: ResMut<Inventory>,
     mut next_run: Local<f64>,
+    mut layout: Local<LayoutMemory>,
 ) {
     if time.elapsed_secs_f64() < *next_run {
         return;
@@ -1486,45 +1320,98 @@ fn sync_inventory(
             inv.counts.insert(row.item.clone(), row.count);
         }
     }
-    // Owned vehicles surface as inventory items too (so a vehicle bought
-    // before the add_item change — or without a player_item row — still
-    // shows up, can be equipped/unequipped from the panel, etc.).
     for row in conn.db.player_vehicle().iter() {
         if row.player == mine {
             inv.counts.entry(row.vehicle_type.clone()).or_insert(1);
         }
     }
+    ARROWS.store(inv.counts.get("Arrow").copied().unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    let mut gear = std::collections::HashMap::new();
+    for g in conn.db.gear().iter() {
+        if g.owner == mine {
+            let key = gear_key(g.gear_id);
+            inv.counts.insert(key.clone(), 1);
+            gear.insert(
+                key,
+                GearInfo {
+                    id: g.gear_id,
+                    slot: g.slot,
+                    weapon_id: g.weapon_id,
+                    base: g.base.clone(),
+                    name: g.name.clone(),
+                    rarity: g.rarity,
+                    item_level: g.item_level,
+                    dmg: g.dmg,
+                    def: g.def,
+                    hp: g.hp,
+                    crit_pct: g.crit_pct,
+                    equipped: g.equipped,
+                },
+            );
+        }
+    }
+    if inv.gear != gear {
+        inv.gear = gear;
+    }
 
-    // Drop items that vanished.
-    let counts = inv.counts.clone();
+    let mut counts = inv.counts.clone();
+    counts.retain(|name, _| !inv.gear.get(name).is_some_and(|g| g.equipped));
+    let restored = layout.restored_for.as_deref() == Some(mine.as_str());
+    if !restored && !counts.is_empty() {
+        if let Some(saved) = load_layout(&mine).as_deref().and_then(decode_layout) {
+            inv.slots = saved;
+        }
+        layout.last_saved = encode_layout(&inv.slots);
+        layout.restored_for = Some(mine.clone());
+    }
     let mut placed: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for slot in inv.slots.iter_mut() {
+    let mut vacated: Vec<usize> = Vec::new();
+    for (i, slot) in inv.slots.iter_mut().enumerate() {
         match slot {
             Some(name) if counts.contains_key(name) => {
                 placed.insert(name.clone());
             }
-            _ => *slot = None,
+            Some(_) => {
+                vacated.push(i);
+                *slot = None;
+            }
+            None => {}
         }
     }
 
-    // Auto-place newly acquired items, preferring the hotbar (like pickup).
-    for name in counts.keys() {
+    let mut names: Vec<&String> = counts.keys().collect();
+    names.sort();
+    for name in names {
         if placed.contains(name) {
             continue;
         }
-        let target = (HOTBAR_BASE..TOTAL_SLOTS)
-            .chain(0..HOTBAR_BASE)
-            .find(|i| inv.slots[*i].is_none());
+        let piece = inv.gear.get(name).cloned();
+        if piece.is_some() {
+            if let Some(pos) = vacated.iter().position(|i| inv.slots[*i].is_none()) {
+                let i = vacated.remove(pos);
+                inv.slots[i] = Some(name.clone());
+                continue;
+            }
+        }
+        let bag_first = piece.is_some();
+        let target = if bag_first {
+            (0..HOTBAR_BASE).chain(HOTBAR_BASE..TOTAL_SLOTS).find(|i| inv.slots[*i].is_none())
+        } else {
+            (HOTBAR_BASE..TOTAL_SLOTS).chain(0..HOTBAR_BASE).find(|i| inv.slots[*i].is_none())
+        };
         if let Some(i) = target {
             inv.slots[i] = Some(name.clone());
         }
     }
+    if layout.restored_for.as_deref() == Some(mine.as_str()) && inv.picked.is_none() && inv.held.is_none() {
+        let text = encode_layout(&inv.slots);
+        if text != layout.last_saved {
+            store_layout(&mine, &text);
+            layout.last_saved = text;
+        }
+    }
 }
 
-/// Click a cell: pick up a stack, place/move it, or select a hotbar slot.
-/// Clicking an item also selects it as the crafting "brush" (for click-to-
-/// place into the 2x2 grid) and begins a drag (for drag-and-drop). Clicking a
-/// Workbench in the bag places it at the aimed empty plot.
 fn handle_slot_clicks(
     mut inv: ResMut<Inventory>,
     mut net: ResMut<crate::net::plugin::Net>,
@@ -1537,14 +1424,10 @@ fn handle_slot_clicks(
 ) {
     for (interaction, slot) in &hotbar_q {
         if *interaction == Interaction::Pressed {
-            // Selecting a slot just changes the active quick slot; mount /
-            // dismount is handled by `auto_unequip_on_deselect` based on
-            // whether the selected slot holds a vehicle.
             inv.active = slot.0;
         }
     }
     if !inv.open {
-        // Drop any in-flight drag if the panel was closed.
         if let Some(g) = drag.ghost.take() {
             commands.entity(g).despawn();
         }
@@ -1556,10 +1439,9 @@ fn handle_slot_clicks(
             continue;
         }
         let idx = slot.0;
-        // Clicking a Workbench in the bag builds it at the aimed plot.
         if let Some(name) = inv.slots[idx].clone() {
-            if name == "Workbench" {
-                try_place_bench(&mut net, &target);
+            if idlecore_core::crafting::Station::of_item(&name).is_some() {
+                try_place_station(&mut net, &target, &name);
                 inv.picked = None;
                 inv.held = None;
                 continue;
@@ -1570,8 +1452,6 @@ fn handle_slot_clicks(
                 continue;
             }
         }
-        // Select this item as the "brush" for click-to-place into the grid,
-        // and begin a drag so the same press can be dropped on a grid cell.
         inv.held = inv.slots[idx].clone();
         if let Some(name) = inv.slots[idx].clone() {
             if drag.item.is_none() {
@@ -1598,7 +1478,6 @@ fn handle_slot_clicks(
                 commands.entity(g).despawn();
             }
         }
-        // Existing stack-move (click two cells to swap).
         match inv.picked {
             None => {
                 if inv.slots[idx].is_some() {
@@ -1617,25 +1496,16 @@ fn handle_slot_clicks(
     }
 }
 
-/// Place a craft bench at the aimed empty plot (consumes a carried Workbench
-/// item if present, else 4 Logs on the server). Shared by the inventory
-/// Workbench click and the crafting result slot.
-fn try_place_bench(net: &mut ResMut<crate::net::plugin::Net>, target: &ActionTarget) {
+fn try_place_station(net: &mut ResMut<crate::net::plugin::Net>, target: &ActionTarget, item: &str) {
     let hex_id = idlecore_core::grid::TileCoord::new(target.x, target.y).to_id();
     let (slot_x, slot_y) = (target.slot_x, target.slot_y);
     let tx = net.sender();
+    let item = item.to_string();
     send_reducer(net, |r| {
-        r.place_craft_bench_then(
-            hex_id,
-            slot_x,
-            slot_y,
-            reducer_report("place_craft_bench", tx.clone(), hex_id),
-        )
+        r.place_station_then(hex_id, slot_x, slot_y, item.clone(), reducer_report("place_station", tx.clone(), hex_id))
     });
 }
 
-/// Drag-and-drop: float a ghost icon at the cursor while dragging an item
-/// from the inventory, and drop it into a hovered crafting cell on release.
 fn update_drag_ghost(
     windows: Query<&Window>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -1643,14 +1513,10 @@ fn update_drag_ghost(
     mut commands: Commands,
     mut ghost_q: Query<(&mut Node, &mut ImageNode, &mut Visibility), With<DragGhost>>,
     icons: Option<Res<ItemIcons>>,
-    craft_cells: Query<(Entity, &InvCraftCell, &Interaction)>,
-    mut grid: ResMut<InventoryCraftGrid>,
-    inv: Res<Inventory>,
 ) {
     let Some(item) = drag.item.clone() else {
         return;
     };
-    // Follow the cursor with the ghost icon.
     if let Ok(window) = windows.single() {
         if let Some(cursor) = window.cursor_position() {
             if let Some(g) = drag.ghost {
@@ -1669,15 +1535,7 @@ fn update_drag_ghost(
             }
         }
     }
-    // Drop on mouse release.
     if mouse.just_released(MouseButton::Left) {
-        if let Some((_, cell, _interaction)) =
-            craft_cells.iter().find(|(_, _, i)| matches!(i, Interaction::Hovered))
-        {
-            if inv.counts.get(&item).copied().unwrap_or(0) >= 1 {
-                grid.cells[cell.0] = Some(item.clone());
-            }
-        }
         if let Some(g) = drag.ghost.take() {
             commands.entity(g).despawn();
         }
@@ -1685,9 +1543,6 @@ fn update_drag_ghost(
     }
 }
 
-/// Left-click a placed craft bench in the world to pick it up into the
-/// inventory (grants a Workbench item via `gather_object`). Mirrors the
-/// targeting logic of `interact_key_press` but acts only on benches.
 fn handle_world_click(
     mouse: Res<ButtonInput<MouseButton>>,
     mut net: Option<ResMut<crate::net::plugin::Net>>,
@@ -1700,11 +1555,9 @@ fn handle_world_click(
         return;
     }
     let Some(net) = net.as_deref_mut() else { return };
-    // UI open (any tab) keeps world clicks natural (Spec 029 §3.5).
     if net.address.is_none() || inv.open || panel.open {
         return;
     }
-    // Ignore clicks that land on a UI widget (panels, buttons, touch controls).
     if widgets
         .iter()
         .any(|i| matches!(i, Interaction::Hovered | Interaction::Pressed))
@@ -1748,11 +1601,6 @@ fn handle_world_click(
     }
 }
 
-// ============================================================================
-// Rendering state → UI
-// ============================================================================
-
-/// Refresh all visible slot UIs (icon, count, fill tint, borders, panel).
 #[allow(clippy::type_complexity)]
 fn update_slot_uis(
     inv: Res<Inventory>,
@@ -1765,9 +1613,6 @@ fn update_slot_uis(
     mut borders: Query<&mut BorderColor, With<Button>>,
     mut active_label: Query<&mut Text, With<ActiveItemLabel>>,
 ) {
-    // Panel visibility is owned by `ui::panel` now (Spec 029).
-
-    // Active item name above the hotbar.
     if let Ok(mut label) = active_label.single_mut() {
         let raw = inv.active_item().cloned().unwrap_or_default();
         let want = normalize_item_name(&raw).to_string();
@@ -1794,7 +1639,15 @@ fn update_slot_uis(
                 .and_then(|n| inv.counts.get(n))
                 .copied()
                 .unwrap_or(0);
-            let tint = item.as_deref().map(item_badge).map(|(c, _)| c);
+            let piece = item.as_ref().and_then(|n| inv.gear.get(n));
+            let tint = match piece {
+                Some(g) => Some(crate::net::loot::rarity_color(g.rarity, 1.0)),
+                None => item.as_deref().map(item_badge).map(|(c, _)| c),
+            };
+            let icon = match (&item, icons.as_ref()) {
+                (Some(n), Some(ic)) => inv.icon(ic, n).cloned(),
+                _ => None,
+            };
 
             if let Ok(mut bg) = colors.get_mut(entity) {
                 let want = match &tint {
@@ -1822,7 +1675,7 @@ fn update_slot_uis(
             }
             for child in children.iter() {
                 if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
-                    let want_visible = item.is_some();
+                    let want_visible = item.is_some() && icon.is_some();
                     if *vis != (if want_visible { Visibility::Visible } else { Visibility::Hidden })
                     {
                         *vis = if want_visible {
@@ -1832,8 +1685,6 @@ fn update_slot_uis(
                         };
                     }
                     if let Some(name) = &item {
-                        // Grass: a classic-meadow green stand, matching the
-                        // world-floor grass tint rather than golden wheat.
                         let want_color = if name == "Grass" {
                             Color::srgb(0.42, 0.72, 0.38)
                         } else {
@@ -1842,18 +1693,23 @@ fn update_slot_uis(
                         if image.color != want_color {
                             image.color = want_color;
                         }
-                        if let Some(icons) = icons.as_ref() {
-                            if let Some(handle) = icons.by_item.get(name) {
-                                if image.image.id() != handle.id() {
-                                    image.image = handle.clone();
-                                }
+                        let _ = name;
+                        if let Some(handle) = icon.as_ref() {
+                            if image.image.id() != handle.id() {
+                                image.image = handle.clone();
                             }
                         }
                     }
                     continue;
                 }
                 if let Ok(mut text) = count_texts.get_mut(child) {
-                    let label = if count > 0 { count.to_string() } else { String::new() };
+                    let label = match (&item, piece) {
+                        (_, Some(g)) if g.equipped => "E".to_string(),
+                        (_, Some(_)) => String::new(),
+                        (Some(n), None) if icon.is_none() => item_badge(n).1.to_string(),
+                        _ if count > 1 || (count == 1 && piece.is_none()) => count.to_string(),
+                        _ => String::new(),
+                    };
                     if text.0 != label {
                         text.0 = label;
                     }
@@ -1862,8 +1718,6 @@ fn update_slot_uis(
         };
 
     for (entity, slot, children) in &hotbar_q {
-        // Hotbar entities are numbered 0..9 but live in the top band of the
-        // arrangement — render from the hotbar slice, not storage.
         write_slot(entity, children, HOTBAR_BASE + slot.0, &mut colors, &mut borders, &icons, &mut icon_q, &mut count_texts);
     }
     for (entity, slot, children) in &inv_q {
@@ -1871,8 +1725,6 @@ fn update_slot_uis(
     }
 }
 
-/// Surface the newest server/log line above the hotbar for a few seconds,
-/// so action results stay visible even with the debug panel hidden.
 fn update_toast(
     net: Res<crate::net::plugin::Net>,
     time: Res<Time>,
@@ -1893,5 +1745,103 @@ fn update_toast(
     };
     if text.0 != want {
         text.0 = want;
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn update_equip_slots(
+    inv: Res<Inventory>,
+    icons: Option<Res<ItemIcons>>,
+    slots: Query<(&EquipSlot, &Children, Entity)>,
+    mut colors: Query<&mut BackgroundColor, With<Button>>,
+    mut borders: Query<&mut BorderColor, With<Button>>,
+    mut icon_q: Query<(&mut ImageNode, &mut Visibility), With<SlotIcon>>,
+) {
+    if !inv.is_changed() && icons.as_ref().is_none_or(|i| !i.is_changed()) {
+        return;
+    }
+    for (slot, children, ent) in &slots {
+        let worn = inv.equipped_in(slot.0);
+        let (bg, border) = match worn {
+            Some(g) => {
+                let c = crate::net::loot::rarity_color(g.rarity, 1.0).to_srgba();
+                (Color::srgba(c.red * 0.35, c.green * 0.35, c.blue * 0.35, 0.92), Color::srgb(c.red, c.green, c.blue))
+            }
+            None => (SLOT_BG, SLOT_BORDER),
+        };
+        if let Ok(mut b) = colors.get_mut(ent) {
+            b.0 = bg;
+        }
+        if let Ok(mut b) = borders.get_mut(ent) {
+            *b = BorderColor::all(border);
+        }
+        let icon = match (worn, icons.as_ref()) {
+            (Some(g), Some(ic)) => inv.icon(ic, &gear_key(g.id)).cloned(),
+            _ => None,
+        };
+        for child in children.iter() {
+            if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
+                *vis = if icon.is_some() { Visibility::Visible } else { Visibility::Hidden };
+                if let Some(h) = &icon {
+                    if image.image.id() != h.id() {
+                        image.image = h.clone();
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn gear_right_click(
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    inv: Res<Inventory>,
+    mut net: ResMut<crate::net::plugin::Net>,
+    hot_q: Query<(&Interaction, &HotbarSlot)>,
+    inv_q: Query<(&Interaction, &InvSlot)>,
+    equip_q: Query<(&Interaction, &EquipSlot)>,
+) {
+    if !mouse.just_pressed(MouseButton::Right) || net.address.is_none() {
+        return;
+    }
+    let hovered = |i: &Interaction| *i == Interaction::Hovered || *i == Interaction::Pressed;
+    let key = equip_q
+        .iter()
+        .find(|(i, _)| hovered(i))
+        .and_then(|(_, s)| inv.equipped_in(s.0).map(|g| gear_key(g.id)))
+        .or_else(|| hot_q.iter().find(|(i, _)| hovered(i)).and_then(|(_, s)| inv.slots[HOTBAR_BASE + s.0].clone()))
+        .or_else(|| {
+            if !inv.open {
+                return None;
+            }
+            inv_q.iter().find(|(i, _)| hovered(i)).and_then(|(_, s)| inv.slots[s.0].clone())
+        });
+    let Some(g) = key.and_then(|k| inv.gear.get(&k)) else { return };
+    let (id, tx) = (g.id, net.sender());
+    let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    if shift {
+        send_reducer(&mut net, |r| r.salvage_gear_then(id, reducer_report("salvage", tx, 0)));
+    } else if g.equipped {
+        send_reducer(&mut net, |r| r.unequip_gear_then(id, reducer_report("unequip", tx, 0)));
+    } else {
+        send_reducer(&mut net, |r| r.equip_gear_then(id, reducer_report("equip", tx, 0)));
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn layout_round_trips_and_drops_duplicates() {
+        let mut slots: [Option<String>; TOTAL_SLOTS] = std::array::from_fn(|_| None);
+        slots[3] = Some("Rope".into());
+        slots[HOTBAR_BASE] = Some("gear:7".into());
+        let back = decode_layout(&encode_layout(&slots)).unwrap();
+        assert_eq!(back, slots);
+        let dup = decode_layout(r#"["Rope","Rope",null]"#).unwrap();
+        assert_eq!(dup[0].as_deref(), Some("Rope"));
+        assert!(dup[1].is_none());
+        assert!(decode_layout("not json").is_none());
     }
 }
