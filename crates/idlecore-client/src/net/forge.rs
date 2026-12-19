@@ -40,6 +40,7 @@ struct CraftList;
 pub struct CraftView {
     pub known: std::collections::HashSet<String>,
     pub near: Vec<Station>,
+    pub level: u32,
     next: f64,
 }
 
@@ -270,6 +271,7 @@ fn refresh_view(
     use spacetimedb_sdk::Table;
     view.known = conn.db.item_known().iter().filter(|k| k.player == me).map(|k| k.item).collect();
     let Some(p) = conn.db.player().address().find(&me) else { return };
+    view.level = p.level.max(1);
     let mut near = vec![Station::Hand];
     for o in conn.db.world_object().iter() {
         let Some(st) = Station::of_object(&o.kind) else { continue };
@@ -323,7 +325,7 @@ fn update_craft_panel(
             continue;
         }
         *shown_by_station.entry(r.station).or_default() += 1;
-        let ok = view.near.contains(&r.station) && craftable_times(r, &inv) > 0;
+        let ok = view.near.contains(&r.station) && craftable_times(r, &inv) > 0 && view.level >= cr::required_level(r);
         let tint = if ok { Color::srgba(0.12, 0.18, 0.13, 0.95) } else { panel::ROW_BG };
         if bg.0 != tint {
             bg.0 = tint;
@@ -346,14 +348,18 @@ fn update_craft_panel(
                 format!("{name} {have}/{n}")
             })
             .collect();
-        let want = s.join("  ·  ");
+        let need = cr::required_level(r);
+        let mut want = s.join("  ·  ");
+        if need > view.level.max(1) {
+            want = format!("Requer nível {need}  ·  {want}");
+        }
         if t.0 != want {
             t.0 = want;
         }
     }
     for (b, mut bg) in &mut buttons {
         let r = &RECIPES[b.0];
-        let ok = view.near.contains(&r.station) && craftable_times(r, &inv) >= b.1 as u64;
+        let ok = view.near.contains(&r.station) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= cr::required_level(r);
         let tint = if ok { Color::srgba(0.18, 0.30, 0.16, 0.95) } else { Color::srgba(0.12, 0.10, 0.10, 0.8) };
         if bg.0 != tint {
             bg.0 = tint;

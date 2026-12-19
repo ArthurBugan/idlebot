@@ -1,0 +1,191 @@
+use crate::earth::Biome;
+
+pub const LEVEL_CAP: u32 = 60;
+pub const REGION_TILES: i32 = 64;
+pub const STARTER_MAX_LEVEL: u32 = 4;
+
+pub fn band(biome: Biome) -> (u32, u32) {
+    match biome {
+        Biome::Grass | Biome::Grassland => (1, 12),
+        Biome::Forest => (8, 20),
+        Biome::Desert => (18, 32),
+        Biome::City => (22, 36),
+        Biome::Taiga => (28, 40),
+        Biome::Tundra | Biome::Mountain => (38, 50),
+        Biome::Rainforest => (45, 56),
+        Biome::PolarIce => (54, 60),
+        Biome::Water | Biome::Lake => (1, 1),
+    }
+}
+
+pub fn zone_name(biome: Biome) -> &'static str {
+    match biome {
+        Biome::Grass | Biome::Grassland => "Campos",
+        Biome::Forest => "Floresta",
+        Biome::Desert => "Deserto",
+        Biome::City => "Ruínas",
+        Biome::Taiga => "Taiga",
+        Biome::Tundra => "Tundra",
+        Biome::Mountain => "Montanhas",
+        Biome::Rainforest => "Selva",
+        Biome::PolarIce => "Gelo Eterno",
+        Biome::Water | Biome::Lake => "Águas",
+    }
+}
+
+fn hash2(x: i32, y: i32) -> f32 {
+    let mut h = (x as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (y as i64 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    h ^= h >> 31;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 29;
+    (h >> 40) as f32 / (1u64 << 24) as f32
+}
+
+pub fn region_noise(q: i32, r: i32) -> f32 {
+    let fx = q.div_euclid(REGION_TILES);
+    let fy = r.div_euclid(REGION_TILES);
+    let tx = q.rem_euclid(REGION_TILES) as f32 / REGION_TILES as f32;
+    let ty = r.rem_euclid(REGION_TILES) as f32 / REGION_TILES as f32;
+    let s = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (sx, sy) = (s(tx), s(ty));
+    let a = hash2(fx, fy) + (hash2(fx + 1, fy) - hash2(fx, fy)) * sx;
+    let b = hash2(fx, fy + 1) + (hash2(fx + 1, fy + 1) - hash2(fx, fy + 1)) * sx;
+    a + (b - a) * sy
+}
+
+pub fn level_in_band(biome: Biome, noise: f32) -> u32 {
+    let (lo, hi) = band(biome);
+    let t = noise.clamp(0.0, 1.0);
+    (lo as f32 + (hi - lo) as f32 * t).round() as u32
+}
+
+pub fn zone_level(q: i32, r: i32) -> u32 {
+    let Some(biome) = crate::earth::biome_at_tile(q, r) else { return 1 };
+    level_in_band(biome, region_noise(q, r))
+}
+
+pub fn is_starter_tile(q: i32, r: i32) -> bool {
+    crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= STARTER_MAX_LEVEL
+}
+
+pub fn random_starter_tile(mut next_u64: impl FnMut() -> u64, attempts: u32) -> (i32, i32) {
+    let mut unit = || (next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+    let mut fallback = None;
+    for _ in 0..attempts {
+        let lon = unit() * 360.0 - 180.0;
+        let lat = (unit() * 2.0 - 1.0).asin().to_degrees();
+        let (q, r) = crate::earth::lonlat_to_tile(lon, lat);
+        if is_starter_tile(q, r) {
+            return (q, r);
+        }
+        if fallback.is_none() && crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= 12 {
+            fallback = Some((q, r));
+        }
+    }
+    fallback.unwrap_or_else(crate::earth::resolve_spawn_tile)
+}
+
+pub fn mob_dmg_for_level(base: u32, level: u32, elite: bool) -> u32 {
+    let scaled = base as f32 * (1.0 + 0.11 * level.saturating_sub(1) as f32);
+    let d = if elite { scaled * 1.4 } else { scaled };
+    (d.round() as u32).max(1)
+}
+
+pub fn base_kill_xp(mob_level: u32) -> u64 {
+    12 + 6 * mob_level as u64
+}
+
+pub fn level_gap_factor(mob_level: u32, player_level: u32) -> f32 {
+    let gap = mob_level as i32 - player_level as i32;
+    match gap {
+        g if g <= -8 => 0.05,
+        g if g <= -5 => 0.25,
+        g if g < 0 => 1.0 + 0.1 * g as f32,
+        g => (1.0 + 0.1 * g as f32).min(1.5),
+    }
+}
+
+pub fn kill_xp(mob_level: u32, player_level: u32, mult: u64) -> u64 {
+    if player_level >= LEVEL_CAP {
+        return 0;
+    }
+    let xp = base_kill_xp(mob_level) as f32 * level_gap_factor(mob_level, player_level);
+    ((xp.round() as u64).max(1)) * mult.max(1)
+}
+
+pub fn gear_level_ok(item_level: u32, player_level: u32) -> bool {
+    item_level <= player_level + 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::progression::{calculate_level, xp_for_next_level};
+
+    #[test]
+    fn bands_climb_with_danger_and_stay_under_the_cap() {
+        let order = [Biome::Grassland, Biome::Forest, Biome::Desert, Biome::Taiga, Biome::Tundra, Biome::Rainforest, Biome::PolarIce];
+        for w in order.windows(2) {
+            assert!(band(w[1]).0 > band(w[0]).0);
+        }
+        for b in order {
+            let (lo, hi) = band(b);
+            assert!(lo >= 1 && hi <= LEVEL_CAP && lo < hi);
+        }
+        assert_eq!(level_in_band(Biome::Grassland, 0.0), 1);
+        assert_eq!(level_in_band(Biome::PolarIce, 1.0), LEVEL_CAP);
+    }
+
+    #[test]
+    fn new_players_start_in_low_zones() {
+        let mut seed = 42u64;
+        for _ in 0..20 {
+            let (q, r) = random_starter_tile(|| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); seed }, 512);
+            assert!(zone_level(q, r) <= 12, "spawned in a level {} zone", zone_level(q, r));
+        }
+    }
+
+    #[test]
+    fn region_noise_is_smooth_and_bounded() {
+        for q in (-500..500).step_by(7) {
+            let a = region_noise(q, 33);
+            let b = region_noise(q + 1, 33);
+            assert!((0.0..=1.0).contains(&a));
+            assert!((a - b).abs() < 0.08, "jump at {q}: {a} -> {b}");
+        }
+    }
+
+    #[test]
+    fn farming_far_below_your_level_is_pointless() {
+        assert!(kill_xp(10, 10, 1) > kill_xp(5, 10, 1) * 3);
+        assert!(kill_xp(1, 20, 1) <= 1);
+        assert!(kill_xp(14, 10, 1) > kill_xp(10, 10, 1));
+        assert_eq!(kill_xp(60, LEVEL_CAP, 1), 0);
+    }
+
+    #[test]
+    fn mobs_hit_harder_in_deeper_zones() {
+        assert!(mob_dmg_for_level(6, 30, false) > 3 * mob_dmg_for_level(6, 1, false));
+        assert!(mob_dmg_for_level(6, 10, true) > mob_dmg_for_level(6, 10, false));
+    }
+
+    pub const KILLS_PER_HOUR: f64 = 140.0;
+
+    pub fn hours_to(level: u32) -> f64 {
+        let mut hours = 0.0;
+        for l in 1..level {
+            let per_kill = kill_xp(l, l, 1) as f64;
+            hours += xp_for_next_level(l) as f64 / per_kill / KILLS_PER_HOUR;
+        }
+        hours
+    }
+
+    #[test]
+    fn progression_takes_months_for_a_daily_player() {
+        let first_zone = hours_to(12);
+        let cap = hours_to(LEVEL_CAP);
+        assert!(first_zone < 8.0, "leaving the starter fields took {first_zone:.1}h");
+        assert!((180.0..=420.0).contains(&cap), "cap took {cap:.0}h");
+        assert_eq!(calculate_level(0), 1);
+    }
+}

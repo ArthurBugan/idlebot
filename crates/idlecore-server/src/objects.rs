@@ -324,7 +324,9 @@ pub fn gather_object(
                 crate::types::gear_weapon_ids(ctx, &p.address).into_iter(),
             );
             let roll = ctx.random::<u64>();
-            for (item, n) in idlecore_core::crafting::rock_yield(tier, roll) {
+            let (zq, zr) = crate::types::hex_qr(obj.hex_id);
+            let zone = idlecore_core::zones::zone_level(zq, zr);
+            for (item, n) in idlecore_core::crafting::rock_yield(tier, roll, zone) {
                 add_item(ctx, &p.address, item, n as u64);
             }
             if tier.is_some() || obj.hits + 1 >= idlecore_core::crafting::ROCK_HAND_HITS {

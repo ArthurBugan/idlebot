@@ -91,7 +91,7 @@ pub fn login(
         );
     }
     if outcome.created {
-        let (sq, sr) = idlecore_core::earth::random_land_tile(|| ctx.random::<u64>(), 256);
+        let (sq, sr) = idlecore_core::zones::random_starter_tile(|| ctx.random::<u64>(), 512);
         let (sx, sy) = tile_center(sq, sr);
         outcome.player.hex_q = sq;
         outcome.player.hex_r = sr;

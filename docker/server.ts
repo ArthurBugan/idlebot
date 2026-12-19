@@ -41,14 +41,11 @@ const server = Bun.serve({
     };
 
     const enc = (req.headers.get("accept-encoding") ?? "").toLowerCase();
-    // .wasm gets gzip only (universal wasm decoding); text assets prefer brotli.
-    const precompressed = path.endsWith(".wasm")
-      ? (enc.includes("gzip") ? path + ".gz" : null)
-      : enc.includes("br")
-        ? path + ".br"
-        : enc.includes("gzip")
-          ? path + ".gz"
-          : null;
+    const precompressed = enc.includes("br")
+      ? path + ".br"
+      : enc.includes("gzip")
+        ? path + ".gz"
+        : null;
 
     let file = precompressed && (await Bun.file("public" + precompressed).exists())
       ? Bun.file("public" + precompressed)

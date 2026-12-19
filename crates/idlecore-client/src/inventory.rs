@@ -248,6 +248,9 @@ fn gear_tooltip(g: &GearInfo) -> String {
             g.item_level
         ),
     ];
+    if g.item_level > 2 {
+        lines.push(format!("Requer nível {}", g.item_level - 2));
+    }
     if g.slot == ac::SLOT_WEAPON {
         if let Some(w) = idlecore_core::player_combat::weapon(g.weapon_id) {
             lines.push(format!("Dano base {}", w.dmg));

@@ -257,7 +257,22 @@ pub fn used_in(item: &str) -> impl Iterator<Item = &'static Recipe> + '_ {
 pub const ROCK_HAND_HITS: u8 = 3;
 pub const TREE_SHAKES: u8 = 3;
 
-pub fn rock_yield(tier: Option<u8>, roll: u64) -> Vec<(&'static str, u32)> {
+pub const IRON_ZONE_LEVEL: u32 = 15;
+pub const GOLD_ZONE_LEVEL: u32 = 30;
+
+pub fn required_level(recipe: &Recipe) -> u32 {
+    let id = recipe.id;
+    match () {
+        _ if id.starts_with("gold") => 30,
+        _ if id.starts_with("iron") => 18,
+        _ if id.starts_with("copper") || id == "anvil" || id == "metal_parts" => 8,
+        _ if id == "furnace" || id == "potion" => 5,
+        _ if id.starts_with("leather") => 3,
+        _ => 1,
+    }
+}
+
+pub fn rock_yield(tier: Option<u8>, roll: u64, zone_level: u32) -> Vec<(&'static str, u32)> {
     match tier {
         None => vec![(PEBBLE, 2)],
         Some(t) => {
@@ -268,10 +283,10 @@ pub fn rock_yield(tier: Option<u8>, roll: u64) -> Vec<(&'static str, u32)> {
             if (roll / 7) % 100 < 20 {
                 out.push((COAL, 1));
             }
-            if t >= 1 && (roll / 13) % 100 < 30 {
+            if t >= 1 && zone_level >= IRON_ZONE_LEVEL && (roll / 13) % 100 < 30 {
                 out.push((IRON_ORE, 1));
             }
-            if t >= 2 && (roll / 17) % 100 < 15 {
+            if t >= 2 && zone_level >= GOLD_ZONE_LEVEL && (roll / 17) % 100 < 15 {
                 out.push((GOLD_ORE, 1));
             }
             out
@@ -312,7 +327,7 @@ mod tests {
                 obtainable.insert(dr.item);
             }
         }
-        for (i, _) in rock_yield(Some(1), 0).into_iter().chain(rock_yield(Some(1), 35 * 7 * 13 + 3)) {
+        for (i, _) in rock_yield(Some(1), 0, 60).into_iter().chain(rock_yield(Some(1), 35 * 7 * 13 + 3, 60)) {
             obtainable.insert(i);
         }
         obtainable.insert(COPPER_ORE);
@@ -360,8 +375,13 @@ mod tests {
 
     #[test]
     fn rocks_need_a_pickaxe_for_stone() {
-        assert_eq!(rock_yield(None, 0), vec![(PEBBLE, 2)]);
-        assert!(rock_yield(Some(0), 1).iter().any(|(i, _)| *i == STONE));
+        assert_eq!(rock_yield(None, 0, 1), vec![(PEBBLE, 2)]);
+        assert!(rock_yield(Some(0), 1, 1).iter().any(|(i, _)| *i == STONE));
+        let deep = 35 * 7 * 13 * 17 * 5 + 1;
+        let shallow: Vec<_> = (0..400u64).flat_map(|r| rock_yield(Some(2), r * 7919 + deep, 5)).collect();
+        assert!(shallow.iter().all(|(i, _)| *i != IRON_ORE && *i != GOLD_ORE));
+        let rich: Vec<_> = (0..400u64).flat_map(|r| rock_yield(Some(2), r * 7919, 40)).collect();
+        assert!(rich.iter().any(|(i, _)| *i == IRON_ORE) && rich.iter().any(|(i, _)| *i == GOLD_ORE));
         assert_eq!(pickaxe_tier([1u8, 21, 22].into_iter()), Some(1));
         assert_eq!(pickaxe_tier([1u8, 11].into_iter()), None);
     }
