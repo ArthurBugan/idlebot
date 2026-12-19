@@ -1,24 +1,34 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::io::Cursor;
 
-use bevy::audio::{AudioSource, PlaybackSettings, Volume};
 use bevy::prelude::*;
+use bevy_kira_audio::prelude::{AudioApp, AudioChannel, AudioControl, AudioPlugin, AudioSource, Decibels, StaticSoundData};
 
 use crate::inventory::Inventory;
 use crate::skins::PlayerSkins;
 
 pub const RATE: u32 = 22_050;
+pub const MUSIC_VOLUME: f32 = 0.35;
 
 pub struct GameAudioPlugin;
 
 impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Sfx>()
+        app.add_plugins(AudioPlugin)
+            .add_audio_channel::<SfxChannel>()
+            .add_audio_channel::<MusicChannel>()
+            .init_resource::<Sfx>()
             .init_resource::<AudioWatch>()
             .add_systems(Startup, build_sounds)
             .add_systems(Update, (play_game_sfx, toggle_music));
     }
 }
+
+#[derive(Resource)]
+pub struct SfxChannel;
+
+#[derive(Resource)]
+pub struct MusicChannel;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Cue {
@@ -29,13 +39,15 @@ pub enum Cue {
     Craft,
 }
 
+pub const ALL_CUES: [Cue; 5] = [Cue::Swing, Cue::Hit, Cue::Hurt, Cue::Pickup, Cue::Craft];
+
 #[derive(Resource, Default)]
 pub struct Sfx {
     cues: HashMap<Cue, Handle<AudioSource>>,
     music: Option<Handle<AudioSource>>,
 }
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 struct AudioWatch {
     attacking: bool,
     hurt: f32,
@@ -44,10 +56,35 @@ struct AudioWatch {
     gear: usize,
     primed: bool,
     muted: bool,
+    rng: Noise,
 }
 
-#[derive(Component)]
-struct Music;
+impl Default for AudioWatch {
+    fn default() -> Self {
+        Self {
+            attacking: false,
+            hurt: 0.0,
+            hitstop: 0.0,
+            items: 0,
+            gear: 0,
+            primed: false,
+            muted: false,
+            rng: Noise(0x2545_F491),
+        }
+    }
+}
+
+pub fn linear_to_db(volume: f32) -> Decibels {
+    if volume <= 0.001 {
+        Decibels::SILENCE
+    } else {
+        Decibels(20.0 * volume.log10())
+    }
+}
+
+pub fn pitch_variation(roll: f32) -> f64 {
+    1.0 + roll.clamp(-1.0, 1.0) as f64 * 0.07
+}
 
 pub fn wav_bytes(samples: &[f32]) -> Vec<u8> {
     let data_len = (samples.len() * 2) as u32;
@@ -139,32 +176,40 @@ pub fn synth_music() -> Vec<f32> {
     })
 }
 
-fn source(samples: &[f32]) -> AudioSource {
-    AudioSource { bytes: Arc::from(wav_bytes(samples)) }
-}
-
-fn build_sounds(mut sfx: ResMut<Sfx>, mut sources: ResMut<Assets<AudioSource>>, mut commands: Commands) {
-    for cue in [Cue::Swing, Cue::Hit, Cue::Hurt, Cue::Pickup, Cue::Craft] {
-        sfx.cues.insert(cue, sources.add(source(&synth(cue))));
+fn source(samples: &[f32]) -> Option<AudioSource> {
+    match StaticSoundData::from_cursor(Cursor::new(wav_bytes(samples))) {
+        Ok(sound) => Some(AudioSource { sound }),
+        Err(e) => {
+            warn!("audio: failed to decode generated sound: {e}");
+            None
+        }
     }
-    let music = sources.add(source(&synth_music()));
-    sfx.music = Some(music.clone());
-    commands.spawn((
-        Name::new("music"),
-        Music,
-        AudioPlayer::new(music),
-        PlaybackSettings::LOOP.with_volume(Volume::Linear(0.35)),
-    ));
 }
 
-fn play(commands: &mut Commands, sfx: &Sfx, cue: Cue, volume: f32) {
+fn build_sounds(mut sfx: ResMut<Sfx>, mut sources: ResMut<Assets<AudioSource>>, music: Res<AudioChannel<MusicChannel>>) {
+    for cue in ALL_CUES {
+        if let Some(src) = source(&synth(cue)) {
+            sfx.cues.insert(cue, sources.add(src));
+        }
+    }
+    if let Some(src) = source(&synth_music()) {
+        let handle = sources.add(src);
+        music.play(handle.clone()).looped().with_volume(linear_to_db(MUSIC_VOLUME));
+        sfx.music = Some(handle);
+    }
+}
+
+fn play(channel: &AudioChannel<SfxChannel>, sfx: &Sfx, rng: &mut Noise, cue: Cue, volume: f32) {
     if let Some(h) = sfx.cues.get(&cue) {
-        commands.spawn((AudioPlayer::new(h.clone()), PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume))));
+        channel
+            .play(h.clone())
+            .with_volume(linear_to_db(volume))
+            .with_playback_rate(pitch_variation(rng.next()));
     }
 }
 
 fn play_game_sfx(
-    mut commands: Commands,
+    channel: Res<AudioChannel<SfxChannel>>,
     sfx: Res<Sfx>,
     mut watch: ResMut<AudioWatch>,
     skins: Res<PlayerSkins>,
@@ -174,19 +219,21 @@ fn play_game_sfx(
     let items: u64 = inv.counts.values().sum();
     let gear = inv.gear.len();
     let attacking = skins.attack.is_some();
-    if watch.primed && !watch.muted {
-        if attacking && !watch.attacking {
-            play(&mut commands, &sfx, Cue::Swing, 0.5);
+    let w = &mut *watch;
+    let rng = &mut w.rng;
+    if w.primed && !w.muted {
+        if attacking && !w.attacking {
+            play(&channel, &sfx, rng, Cue::Swing, 0.5);
         }
-        if fx.hurt_flash > watch.hurt + 0.1 {
-            play(&mut commands, &sfx, Cue::Hurt, 0.6);
-        } else if fx.hitstop_left > watch.hitstop + 0.01 {
-            play(&mut commands, &sfx, Cue::Hit, 0.7);
+        if fx.hurt_flash > w.hurt + 0.1 {
+            play(&channel, &sfx, rng, Cue::Hurt, 0.6);
+        } else if fx.hitstop_left > w.hitstop + 0.01 {
+            play(&channel, &sfx, rng, Cue::Hit, 0.7);
         }
-        if gear > watch.gear {
-            play(&mut commands, &sfx, Cue::Craft, 0.55);
-        } else if items > watch.items {
-            play(&mut commands, &sfx, Cue::Pickup, 0.45);
+        if gear > w.gear {
+            play(&channel, &sfx, rng, Cue::Craft, 0.55);
+        } else if items > w.items {
+            play(&channel, &sfx, rng, Cue::Pickup, 0.45);
         }
     }
     watch.primed = watch.primed || items > 0 || gear > 0;
@@ -197,21 +244,15 @@ fn play_game_sfx(
     watch.gear = gear;
 }
 
-fn toggle_music(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut watch: ResMut<AudioWatch>,
-    mut sinks: Query<&mut AudioSink, With<Music>>,
-) {
+fn toggle_music(keys: Res<ButtonInput<KeyCode>>, mut watch: ResMut<AudioWatch>, music: Res<AudioChannel<MusicChannel>>) {
     if !keys.just_pressed(KeyCode::KeyO) {
         return;
     }
     watch.muted = !watch.muted;
-    for mut sink in &mut sinks {
-        if watch.muted {
-            sink.mute();
-        } else {
-            sink.unmute();
-        }
+    if watch.muted {
+        music.pause();
+    } else {
+        music.resume();
     }
 }
 
@@ -230,11 +271,26 @@ mod tests {
 
     #[test]
     fn every_cue_is_short_audible_and_bounded() {
-        for cue in [Cue::Swing, Cue::Hit, Cue::Hurt, Cue::Pickup, Cue::Craft] {
+        for cue in ALL_CUES {
             let s = synth(cue);
             assert!(!s.is_empty() && s.len() < RATE as usize);
             let peak = s.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             assert!(peak > 0.05 && peak <= 1.2, "{cue:?} peak {peak}");
+        }
+    }
+
+    #[test]
+    fn volume_and_pitch_mapping() {
+        assert_eq!(linear_to_db(1.0), Decibels(0.0));
+        assert!((linear_to_db(0.5).0 + 6.02).abs() < 0.05);
+        assert_eq!(linear_to_db(0.0), Decibels::SILENCE);
+        assert!(pitch_variation(-5.0) > 0.929 && pitch_variation(5.0) < 1.071);
+    }
+
+    #[test]
+    fn generated_sounds_decode() {
+        for cue in ALL_CUES {
+            assert!(source(&synth(cue)).is_some(), "{cue:?}");
         }
     }
 

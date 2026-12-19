@@ -316,7 +316,8 @@ fn resolve_attack(ctx: &ReducerContext, row: &mut Mob, kind: &cfg::MobKind, targ
     let origin = (row.position_x, row.position_y);
     let aim = (row.aim_x, row.aim_y);
     let mult = if row.elite { ac::ELITE_DMG_MULT } else { 1.0 };
-    let dmg = ((kind.dps.max(1) as f32) * atk.dmg_mult * mult).round() as u32;
+    let base = idlecore_core::zones::mob_dmg_for_level(kind.dps.max(1), row.mob_level, false);
+    let dmg = ((base as f32) * atk.dmg_mult * mult).round() as u32;
     for t in targets.iter().filter(|t| !t.grace) {
         if ac::shape_hits(shape, origin, aim, row.attack_size, row.attack_width, (t.x, t.y), ac::PLAYER_RADIUS) {
             if let Some(p) = ctx.db.player().address().find(&t.address) {
@@ -537,11 +538,12 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
             }
             let Some(biome) = earth::biome_at_tile(q, r) else { continue };
             let roster = ac::biome_roster(biome);
-            let level = p.level.max(1);
+            let zone = idlecore_core::zones::zone_level(q, r);
+            let level = (zone + rng.gen_range(0..=2u32)).min(idlecore_core::zones::LEVEL_CAP);
             let pack = now_s.wrapping_mul(1_000_003) ^ ctx.random::<u32>() as u64;
             let roll = rng.gen_range(0..100u64);
             if roll < ac::BOSS_CHANCE_PCT {
-                spawn_one(ctx, "Big Slime", at, level, false, pack, now_s);
+                spawn_one(ctx, "Big Slime", at, (zone + 3).min(idlecore_core::zones::LEVEL_CAP), false, pack, now_s);
                 spacetimedb::log::info!("ROAM-SPAWN boss near {} at ({:.0},{:.0})", p.address, at.0, at.1);
                 break;
             }

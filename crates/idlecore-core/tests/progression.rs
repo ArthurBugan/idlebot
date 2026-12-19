@@ -53,7 +53,7 @@ impl Sim {
             cr::STONE if tier.is_none() => deco("pebbles_stone_a"),
             cr::STONE | cr::COPPER_ORE | cr::COAL | cr::IRON_ORE | cr::GOLD_ORE => {
                 let roll = self.rand();
-                cr::rock_yield(tier, roll)
+                cr::rock_yield(tier, roll, 40)
             }
             cr::LEATHER | cr::BONE => self.kill("Spear Goblin"),
             cr::FEATHER => self.kill("Archer Goblin"),

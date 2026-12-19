@@ -12,6 +12,7 @@ mod player;
 
 mod inventory;
 mod onboarding;
+mod zone_hud;
 mod audio;
 mod minimap;
 mod time_ext;
@@ -107,6 +108,7 @@ fn main() {
         .add_plugins(ui::panel::PanelPlugin)
         .add_plugins(inventory::InventoryPlugin)
         .add_plugins(onboarding::OnboardingPlugin)
+        .add_plugins(zone_hud::ZoneHudPlugin)
         .add_plugins(audio::GameAudioPlugin)
         .add_plugins(touch::TouchPlugin)
         .insert_resource(PlayerTransform::default())

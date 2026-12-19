@@ -133,9 +133,12 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
     for (item, qty) in idlecore_core::crafting::roll_drops(kind.name, || r.below(1_000_000)) {
         put_material(ctx, m, item, qty, killer, now_s);
     }
-    let xp = combat::ROAMER_XP * if boss { 6 } else if m.elite { 3 } else { 1 };
+    let mult = if boss { 6 } else if m.elite { 3 } else { 1 };
     if let Some(mut p) = crate::economy::find_player(ctx, killer) {
-        crate::economy::add_xp(ctx, &mut p, xp, "roamer_kill");
+        let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
+        if xp > 0 {
+            crate::economy::add_xp(ctx, &mut p, xp, "roamer_kill");
+        }
     }
 }
 
@@ -380,6 +383,10 @@ pub fn equip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), Stri
     let g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
     if g.owner != owner {
         return Err("Not your item".to_string());
+    }
+    let level = crate::economy::find_player(ctx, owner).map(|p| p.level.max(1)).unwrap_or(1);
+    if !g.equipped && !idlecore_core::zones::gear_level_ok(g.item_level, level) {
+        return Err(format!("Requer nível {}", g.item_level.saturating_sub(2)));
     }
     for mut o in ctx.db.gear().gear_by_owner().filter(owner).filter(|o| o.equipped && o.slot == g.slot) {
         if o.gear_id != g.gear_id {

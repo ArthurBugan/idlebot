@@ -6,7 +6,8 @@ default-run = "idlecore-client"
 
 [dependencies]
 idlecore-core = { path = "../idlecore-core" }
-bevy = { workspace = true, features = ["wav"] }
+bevy = { workspace = true }
+bevy_kira_audio = { version = "0.27", default-features = false, features = ["wav"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 spacetimedb-sdk = { workspace = true }

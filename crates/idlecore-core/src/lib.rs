@@ -31,6 +31,7 @@ pub mod world_biome;
 pub mod world_detail;
 pub mod world_deco;
 pub mod crafting;
+pub mod zones;
 pub mod world_water;
 pub mod world_mesh;
 pub mod world_persist;

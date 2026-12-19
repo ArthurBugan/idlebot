@@ -56,6 +56,10 @@ pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times:
     let recipe = cr::recipe(recipe_id).ok_or("Receita desconhecida")?;
     let times = times.clamp(1, 20);
     let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    let need = cr::required_level(recipe);
+    if p.level.max(1) < need {
+        return Err(format!("Requer nível {need}"));
+    }
     if !station_near(ctx, &p, recipe.station) {
         return Err(format!("Precisa estar perto de uma {}", recipe.station.label()));
     }

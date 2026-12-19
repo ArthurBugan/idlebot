@@ -447,8 +447,5 @@ pub(super) fn cursor_angle(
 }
 
 pub(super) fn unix_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+    crate::time_ext::now_unix_ms()
 }
