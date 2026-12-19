@@ -11,6 +11,12 @@ RUN apt-get update \
 RUN rustup target add wasm32-unknown-unknown \
     && cargo install wasm-bindgen-cli --version 0.2.130
 
+ARG BINARYEN_VERSION=version_134.a
+RUN arch="$(uname -m)" \
+    && curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-${arch}-linux.tar.gz" \
+        | tar -xz -C /opt \
+    && ln -s /opt/binaryen-${BINARYEN_VERSION}/bin/wasm-opt /usr/local/bin/wasm-opt
+
 WORKDIR /app
 
 # Copy the whole workspace (only the client bin is built, so the other
@@ -25,6 +31,8 @@ COPY . .
 # within the VM. Env override so the local `cargo build --release`
 # profile in Cargo.toml stays untouched.
 ENV CARGO_PROFILE_RELEASE_LTO=thin
+ENV CARGO_PROFILE_RELEASE_OPT_LEVEL=z
+ENV CARGO_PROFILE_RELEASE_STRIP=debuginfo
 
 # Build the release wasm and generate the web bundle into /app/dist.
 RUN cargo build -p idlecore-client --bin idlecore-client \
@@ -32,6 +40,10 @@ RUN cargo build -p idlecore-client --bin idlecore-client \
     && mkdir -p dist \
     && wasm-bindgen target/wasm32-unknown-unknown/release/idlecore-client.wasm \
         --out-dir dist --target web --out-name idlecore_client \
+    && wasm-opt -Oz --strip-debug --strip-producers \
+        --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+        --enable-mutable-globals --enable-reference-types --enable-multivalue \
+        -o dist/idlecore_client_bg.wasm dist/idlecore_client_bg.wasm \
     && cp -R crates/idlecore-client/assets/* dist/ \
     && cp docker/index.html dist/index.html
 
