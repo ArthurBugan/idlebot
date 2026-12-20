@@ -21,6 +21,7 @@ impl Plugin for DevShotPlugin {
                 "E" => Some(KeyCode::KeyE),
                 "D" => Some(KeyCode::KeyD),
                 "7" => Some(KeyCode::Digit7),
+                "P" => Some(KeyCode::KeyP),
                 _ => None,
             })
             .collect();

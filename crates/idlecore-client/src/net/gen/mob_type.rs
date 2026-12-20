@@ -41,6 +41,7 @@ pub struct Mob {
     pub elite: bool,
     pub max_hp: u32,
     pub mob_level: u32,
+    pub affixes: u8,
 }
 
 impl __sdk::InModule for Mob {
@@ -85,6 +86,7 @@ pub struct MobCols {
     pub elite: __sdk::__query_builder::Col<Mob, bool>,
     pub max_hp: __sdk::__query_builder::Col<Mob, u32>,
     pub mob_level: __sdk::__query_builder::Col<Mob, u32>,
+    pub affixes: __sdk::__query_builder::Col<Mob, u8>,
 }
 
 impl __sdk::__query_builder::HasCols for Mob {
@@ -125,6 +127,7 @@ impl __sdk::__query_builder::HasCols for Mob {
             elite: __sdk::__query_builder::Col::new(table_name, "elite"),
             max_hp: __sdk::__query_builder::Col::new(table_name, "max_hp"),
             mob_level: __sdk::__query_builder::Col::new(table_name, "mob_level"),
+            affixes: __sdk::__query_builder::Col::new(table_name, "affixes"),
         }
     }
 }

@@ -240,7 +240,9 @@ pub fn update_status(
         if img.image.id() != want.id() {
             img.image = want.clone();
         }
-        let tint = if *flash > 0.0 { Color::srgb(1.0, 1.0, 1.0).mix(&Color::srgb(1.0, 0.55, 0.55), *flash / 0.35) } else { Color::WHITE };
+        let poisoned = p.poisoned_until_utc > crate::time_ext::now_unix_secs();
+        let base = if poisoned { Color::srgb(0.55, 1.0, 0.45) } else { Color::WHITE };
+        let tint = if *flash > 0.0 { base.mix(&Color::srgb(1.0, 0.55, 0.55), *flash / 0.35) } else { base };
         if img.color != tint {
             img.color = tint;
         }

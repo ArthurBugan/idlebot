@@ -63,11 +63,21 @@ pub mod login_reducer;
 pub mod logout_reducer;
 pub mod market_listing_table;
 pub mod market_listing_type;
+pub mod mob_blast_table;
+pub mod mob_blast_type;
 pub mod mob_table;
 pub mod mob_type;
 pub mod move_player_reducer;
 pub mod object_removed_table;
 pub mod object_removed_type;
+pub mod party_accept_reducer;
+pub mod party_decline_reducer;
+pub mod party_invitation_table;
+pub mod party_invite_reducer;
+pub mod party_invite_type;
+pub mod party_leave_reducer;
+pub mod party_member_table;
+pub mod party_member_type;
 pub mod place_capital_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
@@ -96,6 +106,7 @@ pub mod remove_defense_reducer;
 pub mod renew_listing_reducer;
 pub mod respawn_point_table;
 pub mod respawn_point_type;
+pub mod revive_ally_reducer;
 pub mod salvage_gear_reducer;
 pub mod scenery_stump_table;
 pub mod scenery_stump_type;
@@ -197,11 +208,21 @@ pub use login_reducer::login;
 pub use logout_reducer::logout;
 pub use market_listing_table::*;
 pub use market_listing_type::MarketListing;
+pub use mob_blast_table::*;
+pub use mob_blast_type::MobBlast;
 pub use mob_table::*;
 pub use mob_type::Mob;
 pub use move_player_reducer::move_player;
 pub use object_removed_table::*;
 pub use object_removed_type::ObjectRemoved;
+pub use party_accept_reducer::party_accept;
+pub use party_decline_reducer::party_decline;
+pub use party_invitation_table::*;
+pub use party_invite_reducer::party_invite;
+pub use party_invite_type::PartyInvite;
+pub use party_leave_reducer::party_leave;
+pub use party_member_table::*;
+pub use party_member_type::PartyMember;
 pub use place_capital_reducer::place_capital;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
@@ -230,6 +251,7 @@ pub use remove_defense_reducer::remove_defense;
 pub use renew_listing_reducer::renew_listing;
 pub use respawn_point_table::*;
 pub use respawn_point_type::RespawnPoint;
+pub use revive_ally_reducer::revive_ally;
 pub use salvage_gear_reducer::salvage_gear;
 pub use scenery_stump_table::*;
 pub use scenery_stump_type::SceneryStump;
@@ -374,6 +396,16 @@ pub enum Reducer {
         to_x: f64,
         to_y: f64,
     },
+    PartyAccept {
+        from: String,
+    },
+    PartyDecline {
+        from: String,
+    },
+    PartyInvite {
+        target: String,
+    },
+    PartyLeave,
     PlaceCapital {
         hex_id: u64,
     },
@@ -434,6 +466,9 @@ pub enum Reducer {
     },
     RenewListing {
         listing_id: u64,
+    },
+    ReviveAlly {
+        target: String,
     },
     SalvageGear {
         gear_id: u64,
@@ -515,6 +550,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::Login { .. } => "login",
             Reducer::Logout { .. } => "logout",
             Reducer::MovePlayer { .. } => "move_player",
+            Reducer::PartyAccept { .. } => "party_accept",
+            Reducer::PartyDecline { .. } => "party_decline",
+            Reducer::PartyInvite { .. } => "party_invite",
+            Reducer::PartyLeave => "party_leave",
             Reducer::PlaceCapital { .. } => "place_capital",
             Reducer::PlaceStation { .. } => "place_station",
             Reducer::Plant { .. } => "plant",
@@ -531,6 +570,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::RemoveBots => "remove_bots",
             Reducer::RemoveDefense { .. } => "remove_defense",
             Reducer::RenewListing { .. } => "renew_listing",
+            Reducer::ReviveAlly { .. } => "revive_ally",
             Reducer::SalvageGear { .. } => "salvage_gear",
             Reducer::SpawnBots { .. } => "spawn_bots",
             Reducer::TeleportPlayer { .. } => "teleport_player",
@@ -697,6 +737,20 @@ impl __sdk::Reducer for Reducer {
                 to_x: to_x.clone(),
                 to_y: to_y.clone(),
             }),
+            Reducer::PartyAccept { from } => {
+                __sats::bsatn::to_vec(&party_accept_reducer::PartyAcceptArgs { from: from.clone() })
+            }
+            Reducer::PartyDecline { from } => {
+                __sats::bsatn::to_vec(&party_decline_reducer::PartyDeclineArgs {
+                    from: from.clone(),
+                })
+            }
+            Reducer::PartyInvite { target } => {
+                __sats::bsatn::to_vec(&party_invite_reducer::PartyInviteArgs {
+                    target: target.clone(),
+                })
+            }
+            Reducer::PartyLeave => __sats::bsatn::to_vec(&party_leave_reducer::PartyLeaveArgs {}),
             Reducer::PlaceCapital { hex_id } => {
                 __sats::bsatn::to_vec(&place_capital_reducer::PlaceCapitalArgs {
                     hex_id: hex_id.clone(),
@@ -800,6 +854,11 @@ impl __sdk::Reducer for Reducer {
                     listing_id: listing_id.clone(),
                 })
             }
+            Reducer::ReviveAlly { target } => {
+                __sats::bsatn::to_vec(&revive_ally_reducer::ReviveAllyArgs {
+                    target: target.clone(),
+                })
+            }
             Reducer::SalvageGear { gear_id } => {
                 __sats::bsatn::to_vec(&salvage_gear_reducer::SalvageGearArgs {
                     gear_id: gear_id.clone(),
@@ -895,7 +954,10 @@ pub struct DbUpdate {
     item_known: __sdk::TableUpdate<ItemKnown>,
     market_listing: __sdk::TableUpdate<MarketListing>,
     mob: __sdk::TableUpdate<Mob>,
+    mob_blast: __sdk::TableUpdate<MobBlast>,
     object_removed: __sdk::TableUpdate<ObjectRemoved>,
+    party_invitation: __sdk::TableUpdate<PartyInvite>,
+    party_member: __sdk::TableUpdate<PartyMember>,
     player: __sdk::TableUpdate<Player>,
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_item: __sdk::TableUpdate<PlayerItem>,
@@ -971,9 +1033,18 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "mob" => db_update
                     .mob
                     .append(mob_table::parse_table_update(table_update)?),
+                "mob_blast" => db_update
+                    .mob_blast
+                    .append(mob_blast_table::parse_table_update(table_update)?),
                 "object_removed" => db_update
                     .object_removed
                     .append(object_removed_table::parse_table_update(table_update)?),
+                "party_invitation" => db_update
+                    .party_invitation
+                    .append(party_invitation_table::parse_table_update(table_update)?),
+                "party_member" => db_update
+                    .party_member
+                    .append(party_member_table::parse_table_update(table_update)?),
                 "player" => db_update
                     .player
                     .append(player_table::parse_table_update(table_update)?),
@@ -1111,9 +1182,18 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.mob = cache
             .apply_diff_to_table::<Mob>("mob", &self.mob)
             .with_updates_by_pk(|row| &row.mob_id);
+        diff.mob_blast = cache
+            .apply_diff_to_table::<MobBlast>("mob_blast", &self.mob_blast)
+            .with_updates_by_pk(|row| &row.blast_id);
         diff.object_removed = cache
             .apply_diff_to_table::<ObjectRemoved>("object_removed", &self.object_removed)
             .with_updates_by_pk(|row| &row.key);
+        diff.party_invitation = cache
+            .apply_diff_to_table::<PartyInvite>("party_invitation", &self.party_invitation)
+            .with_updates_by_pk(|row| &row.key);
+        diff.party_member = cache
+            .apply_diff_to_table::<PartyMember>("party_member", &self.party_member)
+            .with_updates_by_pk(|row| &row.player);
         diff.player = cache
             .apply_diff_to_table::<Player>("player", &self.player)
             .with_updates_by_pk(|row| &row.address);
@@ -1256,8 +1336,17 @@ impl __sdk::DbUpdate for DbUpdate {
                 "mob" => db_update
                     .mob
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "mob_blast" => db_update
+                    .mob_blast
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "party_invitation" => db_update
+                    .party_invitation
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "party_member" => db_update
+                    .party_member
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player" => db_update
                     .player
@@ -1383,8 +1472,17 @@ impl __sdk::DbUpdate for DbUpdate {
                 "mob" => db_update
                     .mob
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "mob_blast" => db_update
+                    .mob_blast
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "party_invitation" => db_update
+                    .party_invitation
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "party_member" => db_update
+                    .party_member
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player" => db_update
                     .player
@@ -1482,7 +1580,10 @@ pub struct AppliedDiff<'r> {
     item_known: __sdk::TableAppliedDiff<'r, ItemKnown>,
     market_listing: __sdk::TableAppliedDiff<'r, MarketListing>,
     mob: __sdk::TableAppliedDiff<'r, Mob>,
+    mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
     object_removed: __sdk::TableAppliedDiff<'r, ObjectRemoved>,
+    party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
+    party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
     player: __sdk::TableAppliedDiff<'r, Player>,
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
@@ -1553,9 +1654,20 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
+        callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
         callbacks.invoke_table_row_callbacks::<ObjectRemoved>(
             "object_removed",
             &self.object_removed,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<PartyInvite>(
+            "party_invitation",
+            &self.party_invitation,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<PartyMember>(
+            "party_member",
+            &self.party_member,
             event,
         );
         callbacks.invoke_table_row_callbacks::<Player>("player", &self.player, event);
@@ -2391,7 +2503,10 @@ impl __sdk::SpacetimeModule for RemoteModule {
         item_known_table::register_table(client_cache);
         market_listing_table::register_table(client_cache);
         mob_table::register_table(client_cache);
+        mob_blast_table::register_table(client_cache);
         object_removed_table::register_table(client_cache);
+        party_invitation_table::register_table(client_cache);
+        party_member_table::register_table(client_cache);
         player_table::register_table(client_cache);
         player_cosmetic_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
@@ -2431,7 +2546,10 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "item_known",
         "market_listing",
         "mob",
+        "mob_blast",
         "object_removed",
+        "party_invitation",
+        "party_member",
         "player",
         "player_cosmetic",
         "player_item",

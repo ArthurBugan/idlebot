@@ -514,12 +514,21 @@ pub fn redraw_minimap(
             dot(&mut buf, n, x, y, if m.elite { 2 } else { 1 }, c);
         }
         let now = crate::time_ext::now_unix_secs();
+        let mates: Vec<String> = me
+            .as_ref()
+            .and_then(|a| {
+                use crate::net::gen::PartyMemberTableAccess;
+                let pid = conn.db.party_member().player().find(a)?.party_id;
+                Some(conn.db.party_member().iter().filter(|m| m.party_id == pid).map(|m| m.player).collect())
+            })
+            .unwrap_or_default();
         for p in conn.db.player().iter() {
             if Some(&p.address) == me.as_ref() || p.death_until > now {
                 continue;
             }
             let (x, y) = to_img(p.position_x, p.position_y);
-            dot(&mut buf, n, x, y, 1, [90, 200, 255, 255]);
+            let c = if mates.contains(&p.address) { [90, 255, 120, 255] } else { [90, 200, 255, 255] };
+            dot(&mut buf, n, x, y, 1, c);
         }
     }
     arrow(&mut buf, n, half, half, state.facing_angle);

@@ -63,6 +63,7 @@ pub struct Player {
     pub gear_crit: u32,
     pub armor_look: u32,
     pub rested_until: u64,
+    pub poisoned_until: u64,
 }
 
 impl __sdk::InModule for Player {
@@ -129,6 +130,7 @@ pub struct PlayerCols {
     pub gear_crit: __sdk::__query_builder::Col<Player, u32>,
     pub armor_look: __sdk::__query_builder::Col<Player, u32>,
     pub rested_until: __sdk::__query_builder::Col<Player, u64>,
+    pub poisoned_until: __sdk::__query_builder::Col<Player, u64>,
 }
 
 impl __sdk::__query_builder::HasCols for Player {
@@ -209,6 +211,7 @@ impl __sdk::__query_builder::HasCols for Player {
             gear_crit: __sdk::__query_builder::Col::new(table_name, "gear_crit"),
             armor_look: __sdk::__query_builder::Col::new(table_name, "armor_look"),
             rested_until: __sdk::__query_builder::Col::new(table_name, "rested_until"),
+            poisoned_until: __sdk::__query_builder::Col::new(table_name, "poisoned_until"),
         }
     }
 }

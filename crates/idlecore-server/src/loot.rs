@@ -137,10 +137,15 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
         put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, killer, now_s);
     }
     let mult = if boss { 6 } else if m.elite { 3 } else { 1 };
-    if let Some(mut p) = crate::economy::find_player(ctx, killer) {
-        let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
-        if xp > 0 {
-            crate::economy::add_xp(ctx, &mut p, xp, "roamer_kill");
+    if let Some(k) = crate::economy::find_player(ctx, killer) {
+        let group = crate::party::share_targets(ctx, &k);
+        let n = group.len();
+        for mut p in group {
+            let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
+            let xp = idlecore_core::party::share_xp(xp, n);
+            if xp > 0 {
+                crate::economy::add_xp(ctx, &mut p, xp, if n > 1 { "party_kill" } else { "roamer_kill" });
+            }
         }
     }
 }
@@ -164,7 +169,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
         }
         let taker = players
             .iter()
-            .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || d.owner_lock == p.address)
+            .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || crate::party::same_party(ctx, &d.owner_lock, &p.address))
             .filter(|p| {
                 let (dx, dy) = (p.position_x - d.position_x, p.position_y - d.position_y);
                 (dx * dx + dy * dy).sqrt() <= ac::PICKUP_RADIUS

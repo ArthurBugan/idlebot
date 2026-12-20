@@ -603,6 +603,7 @@ struct MobRow {
     elite: bool,
     max_hp: u32,
     level: u32,
+    affixes: u8,
     shape: u8,
     aim: Vec2,
     attack_size: f32,
@@ -650,6 +651,16 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
             state_until_ms: m.state_until_ms,
             windup_ms: m.windup_ms,
         })
+        .chain(snap.blasts.iter().map(|(id, at, radius, until)| Telegraph {
+            mob_id: u64::MAX - id,
+            shape: idlecore_core::action_combat::Shape::Circle as u8,
+            origin: *at,
+            aim: *at,
+            size: *radius,
+            width: 0.0,
+            state_until_ms: *until,
+            windup_ms: idlecore_core::affixes::BLAST_DELAY_MS as u32,
+        }))
         .collect()
 }
 
@@ -661,6 +672,7 @@ struct TdSnapshot {
     structures: Vec<StructRow>,
     mobs: Vec<MobRow>,
     events: Vec<FxEventRow>,
+    blasts: Vec<(u64, Vec2, f32, u64)>,
     now: u64,
     now_ms: u64,
 }
@@ -713,6 +725,21 @@ fn mob_level_label(level: u32, elite: bool, bar_y: f32, font: Option<&Handle<Fon
         TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, -1.0) },
         bevy::sprite::Anchor::CENTER_RIGHT,
         Transform::from_xyz(-0.95, bar_y, 0.05).with_scale(Vec3::splat(0.032)),
+    )
+}
+
+fn mob_affix_label(affixes: u8, bar_y: f32, font: Option<&Handle<Font>>) -> impl Bundle {
+    (
+        Text2d::new(idlecore_core::affixes::names(affixes).join(" · ")),
+        TextFont {
+            font: font.map(bevy::text::FontSource::from).unwrap_or_default(),
+            font_size: 13.0.into(),
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 0.62, 0.25)),
+        TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, -1.0) },
+        bevy::sprite::Anchor::BOTTOM_CENTER,
+        Transform::from_xyz(0.0, bar_y + 0.3, 0.05).with_scale(Vec3::splat(0.032)),
     )
 }
 
@@ -872,6 +899,7 @@ fn sync_td_entities(
                 elite: m.elite,
                 max_hp: m.max_hp,
                 level: m.mob_level,
+                affixes: m.affixes,
                 shape: m.attack_shape,
                 aim: crate::floating_origin::server_to_local(m.aim_x, m.aim_y),
                 attack_size: m.attack_size,
@@ -880,6 +908,14 @@ fn sync_td_entities(
                 }
             })
             .collect();
+        let blasts: Vec<(u64, Vec2, f32, u64)> = {
+            use crate::net::gen::MobBlastTableAccess;
+            conn.db
+                .mob_blast()
+                .iter()
+                .map(|b| (b.blast_id, crate::floating_origin::server_to_local(b.x, b.y), b.radius, b.detonate_at_ms))
+                .collect()
+        };
         let events: Vec<FxEventRow> = conn
             .db
             .combat_event()
@@ -905,6 +941,7 @@ fn sync_td_entities(
                 structures,
                 mobs,
                 events,
+                blasts,
                 now: unix_now_secs(),
                 now_ms: crate::time_ext::now_unix_ms(),
             },
@@ -1126,6 +1163,9 @@ fn sync_td_entities(
             let mut entity = commands.entity(ent);
             entity.despawn_children();
             entity.with_child(mob_level_label(row.level, row.elite, bar_y, fx.font_dmg.as_ref()));
+            if row.affixes != 0 {
+                entity.with_child(mob_affix_label(row.affixes, bar_y, fx.font_dmg.as_ref()));
+            }
             if let Some((_fill_w, _fill_x)) = bar {
                 entity.with_child((
                     Sprite {
@@ -1183,6 +1223,9 @@ fn sync_td_entities(
                 ))
                 .id();
             commands.entity(spawned).with_child(mob_level_label(row.level, row.elite, bar_y, fx.font_dmg.as_ref()));
+            if row.affixes != 0 {
+                commands.entity(spawned).with_child(mob_affix_label(row.affixes, bar_y, fx.font_dmg.as_ref()));
+            }
             if let Some((fill_w, fill_x)) = bar {
                 commands.entity(spawned).with_child((
                     Sprite {

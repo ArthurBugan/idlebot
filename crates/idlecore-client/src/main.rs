@@ -12,6 +12,7 @@ mod player;
 
 mod inventory;
 mod status_hud;
+mod party_hud;
 mod onboarding;
 mod zone_hud;
 mod ground_art;
@@ -92,6 +93,7 @@ fn main() {
         .init_resource::<slice::SlicedAtlas>()
         .add_plugins(floating_origin::FloatingOriginPlugin)
         .add_plugins(world_map::WorldMapPlugin)
+        .add_plugins(party_hud::PartyHudPlugin)
         .add_plugins(plugins::player::PlayerPlugin)
         .add_plugins(plugins::camera::CameraPlugin)
         .add_plugins(plugins::world::WorldPlugin)
@@ -220,6 +222,7 @@ fn setup(mut commands: Commands) {
             death_until_utc: 0,
             grace_until_utc: 0,
             rested_until_utc: 0,
+            poisoned_until_utc: 0,
             move_lock_until_ms: 0,
             dodge_until_ms: 0,
             attack_cd_until_ms: 0,

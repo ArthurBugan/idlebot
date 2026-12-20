@@ -1,3 +1,4 @@
+use idlecore_core::affixes as fx;
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
@@ -265,7 +266,8 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
                         start_windup(ctx, &mut row, atk, tp, t.hex_id, now_ms);
                     } else if !prof.rooted && !pinned {
                         let sprint = if d > atk.trigger_range as f64 + CHASE_SPRINT_GAP { CHASE_SPRINT } else { 1.0 };
-                        let step = prof.speed as f64 * sprint * DT;
+                        let swift = if fx::has(row.affixes, fx::SWIFT) { fx::SWIFT_SPEED_MULT } else { 1.0 };
+                        let step = prof.speed as f64 * sprint * swift * DT;
                         let to = if prof.keep_away > 0.0 && d < prof.keep_away as f64 {
                             let (ux, uy) = ac::unit(tp, here);
                             (here.0 + ux * 10.0, here.1 + uy * 10.0)
@@ -377,7 +379,7 @@ fn resolve_attack(ctx: &ReducerContext, row: &mut Mob, kind: &cfg::MobKind, targ
                     dist(aim, (p.position_x, p.position_y)),
                     dist(origin, (p.position_x, p.position_y)),
                 );
-                hurt_player(ctx, &p, dmg, row, now_ms);
+                hurt_player(ctx, &p, dmg, &row.kind, row.mob_id, row.mob_level, row.affixes, now_ms);
             }
         }
     }
@@ -394,11 +396,26 @@ fn resolve_attack(ctx: &ReducerContext, row: &mut Mob, kind: &cfg::MobKind, targ
             .filter(|o| o.capital_id == 0 && o.pack_id == row.pack_id && o.kind == "Slime")
             .count();
         if adds < 2 {
-            spawn_one(ctx, "Slime", (origin.0 + 4.0, origin.1), row.mob_level, false, row.pack_id, now_ms / 1000);
+            spawn_one(ctx, "Slime", (origin.0 + 4.0, origin.1), row.mob_level, false, 0, row.pack_id, now_ms / 1000);
+        }
+    }
+    if fx::has(row.affixes, fx::SUMMONER) && row.beat_count % fx::SUMMON_EVERY_BEATS == 0 {
+        let adds = ctx
+            .db
+            .mob()
+            .iter()
+            .filter(|o| o.capital_id == 0 && o.pack_id == row.pack_id && !o.elite && o.mob_id != row.mob_id)
+            .count();
+        if adds < fx::SUMMON_MAX + 2 {
+            let a = (row.beat_count as f64) * 2.1;
+            let at = (origin.0 + a.cos() * 3.0, origin.1 + a.sin() * 3.0);
+            spawn_one(ctx, &row.kind, at, row.mob_level.saturating_sub(2).max(1), false, 0, row.pack_id, now_ms / 1000);
+            emit_player_event(ctx, crate::types::CE_SPLASH, row.hex_id, 0, row.mob_id, "summon", now_ms / 1000);
         }
     }
     row.ai_state = ac::AI_RECOVER;
     let recover = if row.elite { atk.recover_ms * ac::ELITE_RECOVER_PCT / 100 } else { atk.recover_ms };
+    let recover = if fx::has(row.affixes, fx::SWIFT) { recover * fx::SWIFT_RECOVER_PCT / 100 } else { recover };
     let recover = (recover as f32 * idlecore_core::zones::windup_scale(row.mob_level)).round() as u64;
     row.state_until_ms = now_ms + recover;
     row.attack_shape = 0;
@@ -423,28 +440,33 @@ fn circle_step(here: (f64, f64), player: (f64, f64), mob_id: u64, step: f64, kee
     walk(here, goal, step.max(radial.abs()))
 }
 
-fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, m: &Mob, now_ms: u64) {
+#[allow(clippy::too_many_arguments)]
+pub fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, kind: &str, mob_id: u64, mob_level: u32, affixes: u8, now_ms: u64) {
     let now_s = now_ms / 1000;
     if p.dodge_until_ms > now_ms {
-        emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, 0, m.mob_id, &m.kind, now_s);
+        emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, 0, mob_id, kind, now_s);
         return;
     }
-    let dmg = (dmg as f32 * idlecore_core::zones::incoming_gap_mult(m.mob_level, p.level)).round() as u32;
+    let dmg = (dmg as f32 * idlecore_core::zones::incoming_gap_mult(mob_level, p.level)).round() as u32;
     let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
-    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, m.mob_id, &format!("{}|{dmg}|@{}", m.kind, p.address), now_s);
+    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, mob_id, &format!("{kind}|{dmg}|@{}", p.address), now_s);
     let cur = hp_of(p);
     let mut s = p.clone();
     if cur > dmg {
         s.player_hp = cur - dmg;
         s.hostile_until = now_s + combat::MOB_AGGRO_SECS;
+        if fx::has(affixes, fx::POISON) {
+            s.poisoned_until = now_s + fx::POISON_SECS;
+        }
     } else {
         s.player_hp = 0;
-        s.death_until = now_s + combat::DEATH_RESPAWN_SECS;
+        s.poisoned_until = 0;
+        s.death_until = now_s + if crate::party::has_party(ctx, &p.address) { idlecore_core::party::DOWNED_SECS } else { combat::DEATH_RESPAWN_SECS };
         s.dash_until = 0;
         s.dodge_until_ms = 0;
         s.hostile_until = 0;
         s.combo_step = 0;
-        spacetimedb::log::info!("PLAYER-DIED {} to {}", p.address, m.kind);
+        spacetimedb::log::info!("PLAYER-DIED {} to {}", p.address, kind);
         crate::loot::drop_on_death(ctx, &p.address, p.position_x, p.position_y, now_s);
     }
     ctx.db.player().address().update(s);
@@ -489,7 +511,8 @@ pub fn on_player_hit(m: &mut Mob, attacker: &str, attacker_level: u32, from: (f6
     }
 }
 
-fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), level: u32, elite: bool, pack: u64, now_s: u64) {
+#[allow(clippy::too_many_arguments)]
+fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), level: u32, elite: bool, affixes: u8, pack: u64, now_s: u64) {
     let Some(kind) = cfg::mob_kind(kind_name) else { return };
     let hp = ac::mob_hp_for_level(kind.hp, level, elite);
     let (q, r) = global_to_tile(at.0, at.1);
@@ -528,6 +551,7 @@ fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), level: u32, 
         elite,
         max_hp: hp,
         mob_level: level.max(1),
+        affixes,
     });
 }
 
@@ -590,7 +614,7 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
             let pack = now_s.wrapping_mul(1_000_003) ^ ctx.random::<u32>() as u64;
             let roll = rng.gen_range(0..100u64);
             if roll < ac::BOSS_CHANCE_PCT {
-                spawn_one(ctx, "Big Slime", at, (zone + 3).min(idlecore_core::zones::LEVEL_CAP), false, pack, now_s);
+                spawn_one(ctx, "Big Slime", at, (zone + 3).min(idlecore_core::zones::LEVEL_CAP), false, 0, pack, now_s);
                 spacetimedb::log::info!("ROAM-SPAWN boss near {} at ({:.0},{:.0})", p.address, at.0, at.1);
                 break;
             }
@@ -608,7 +632,8 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
                     if earth::is_land_global(o.0, o.1) { o } else { at }
                 };
                 let elite = i == 0 && rng.gen_range(0..100u64) < ac::ELITE_CHANCE_PCT;
-                spawn_one(ctx, kind, off, level, elite, pack, now_s);
+                let affixes = if elite { idlecore_core::affixes::roll(level, |n| rng.gen_range(0..n)) } else { 0 };
+                spawn_one(ctx, kind, off, level, elite, affixes, pack, now_s);
             }
             break;
         }

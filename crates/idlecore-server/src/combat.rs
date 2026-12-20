@@ -7,7 +7,7 @@ use idlecore_core::defense_config as cfg;
 
 use crate::objects::add_item;
 use crate::types::{
-    combat_event,
+    combat_event, mob_blast,
     capital as cap_table, defense_structure, hex_coords_of, hex_tile, mob, now_ms,
     now_secs,
     player, tile_center, tile_distance, tile_id_of, Capital, Mob, Player, CE_MOB_WIND,
@@ -110,7 +110,13 @@ pub(crate) fn kill_or_wound(
     damage: u32,
     capitals: &HashMap<u64, Capital>,
     credit_fallback: Option<&str>,
-) {    if mob_row.hp > damage {
+) {
+    let damage = if mob_row.capital_id == 0 {
+        idlecore_core::affixes::taken_damage(mob_row.affixes, mob_row.hp, mob_row.max_hp.max(1), damage)
+    } else {
+        damage
+    };
+    if mob_row.hp > damage {
         let mut m = mob_row.clone();
         m.hp -= damage;
         ctx.db.mob().mob_id().update(m);
@@ -128,6 +134,19 @@ pub(crate) fn kill_or_wound(
     ctx.db.mob().mob_id().delete(mob_row.mob_id);
     let Some(kind) = cfg::mob_kind(&mob_row.kind) else { return };
     let now = now_secs(ctx);
+    if idlecore_core::affixes::has(mob_row.affixes, idlecore_core::affixes::VOLATILE) {
+        let base = idlecore_core::zones::mob_dmg_for_level(kind.dps.max(1), mob_row.mob_level, false);
+        ctx.db.mob_blast().insert(crate::types::MobBlast {
+            blast_id: 0,
+            x: mob_row.position_x,
+            y: mob_row.position_y,
+            radius: idlecore_core::affixes::BLAST_RADIUS,
+            dmg: (base as f32 * idlecore_core::affixes::BLAST_DMG_MULT).round() as u32,
+            mob_level: mob_row.mob_level,
+            kind: mob_row.kind.clone(),
+            detonate_at_ms: clock_now(ctx) + idlecore_core::affixes::BLAST_DELAY_MS,
+        });
+    }
 
     if mob_row.capital_id == 0 {
         if let Some(credit) = credit_fallback {
@@ -442,10 +461,30 @@ pub fn tick(ctx: &ReducerContext) {
     let now = now_secs(ctx);
     crate::roam::spawner_pass(ctx, now);
     player_pass(ctx, now);
+    crate::party::expire_invites(ctx, now);
+}
+
+fn blast_pass(ctx: &ReducerContext, now_ms: u64) {
+    use crate::types::mob_blast;
+    let due: Vec<crate::types::MobBlast> = ctx.db.mob_blast().iter().filter(|b| b.detonate_at_ms <= now_ms).collect();
+    for b in due {
+        ctx.db.mob_blast().blast_id().delete(b.blast_id);
+        let hit: Vec<Player> = ctx
+            .db
+            .player()
+            .iter()
+            .filter(|p| is_alive(p, now_ms / 1000) && p.grace_until <= now_ms / 1000)
+            .filter(|p| (p.position_x - b.x).hypot(p.position_y - b.y) <= b.radius as f64 + ac::PLAYER_RADIUS as f64)
+            .collect();
+        for p in hit {
+            crate::roam::hurt_player(ctx, &p, b.dmg, &b.kind, 0, b.mob_level, 0, now_ms);
+        }
+    }
 }
 
 pub fn combat_tick(ctx: &ReducerContext) {
     let now = clock_now(ctx);
+    blast_pass(ctx, now);
     mob_strike_pass_ms(ctx, now);
     crate::roam::tick_ms(ctx, now);
     crate::loot::pickup_pass(ctx, now);
@@ -884,6 +923,7 @@ fn boss_summon_beat(ctx: &ReducerContext, mob_row: &Mob, now: u64) {
             elite: false,
             max_hp: 0,
             mob_level: 1,
+            affixes: 0,
         });
         emit_player_event(
             ctx,
@@ -1042,6 +1082,12 @@ fn player_pass(ctx: &ReducerContext, now: u64) {
         remember_safe_spot(ctx, &p, now);
         let max = max_hp_of(&p);
         let cur = hp_of(&p);
+        if p.poisoned_until > now && cur > 1 {
+            let mut s = p.clone();
+            s.player_hp = cur.saturating_sub(idlecore_core::affixes::poison_tick(max)).max(1);
+            ctx.db.player().address().update(s);
+            continue;
+        }
         if cur < max && cur > 0 && p.hostile_until < now {
             let mut s = p.clone();
             let regen = if p.rested_until > now { combat::PLAYER_REGEN_PER_TICK * idlecore_core::crafting::RESTED_REGEN_MULT } else { combat::PLAYER_REGEN_PER_TICK };
@@ -1477,6 +1523,7 @@ mod tests {
         gear_crit: 0,
         armor_look: 0,
         rested_until: 0,
+        poisoned_until: 0,
         }
     }
 }

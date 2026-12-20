@@ -171,6 +171,7 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         gear_crit: 0,
         armor_look: 0,
         rested_until: 0,
+        poisoned_until: 0,
     }
 }
 
