@@ -94,6 +94,8 @@ pub mod release_escrow_reducer;
 pub mod remove_bots_reducer;
 pub mod remove_defense_reducer;
 pub mod renew_listing_reducer;
+pub mod respawn_point_table;
+pub mod respawn_point_type;
 pub mod salvage_gear_reducer;
 pub mod scenery_stump_table;
 pub mod scenery_stump_type;
@@ -226,6 +228,8 @@ pub use release_escrow_reducer::release_escrow;
 pub use remove_bots_reducer::remove_bots;
 pub use remove_defense_reducer::remove_defense;
 pub use renew_listing_reducer::renew_listing;
+pub use respawn_point_table::*;
+pub use respawn_point_type::RespawnPoint;
 pub use salvage_gear_reducer::salvage_gear;
 pub use scenery_stump_table::*;
 pub use scenery_stump_type::SceneryStump;
@@ -898,6 +902,7 @@ pub struct DbUpdate {
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     raid_wave: __sdk::TableUpdate<RaidWave>,
     recipe_known: __sdk::TableUpdate<RecipeKnown>,
+    respawn_point: __sdk::TableUpdate<RespawnPoint>,
     scenery_stump: __sdk::TableUpdate<SceneryStump>,
     scheduled_combat_cleanup: __sdk::TableUpdate<ScheduledCombatCleanup>,
     scheduled_combat_tick: __sdk::TableUpdate<ScheduledCombatTick>,
@@ -987,6 +992,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "recipe_known" => db_update
                     .recipe_known
                     .append(recipe_known_table::parse_table_update(table_update)?),
+                "respawn_point" => db_update
+                    .respawn_point
+                    .append(respawn_point_table::parse_table_update(table_update)?),
                 "scenery_stump" => db_update
                     .scenery_stump
                     .append(scenery_stump_table::parse_table_update(table_update)?),
@@ -1124,6 +1132,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.recipe_known = cache
             .apply_diff_to_table::<RecipeKnown>("recipe_known", &self.recipe_known)
             .with_updates_by_pk(|row| &row.key);
+        diff.respawn_point = cache
+            .apply_diff_to_table::<RespawnPoint>("respawn_point", &self.respawn_point)
+            .with_updates_by_pk(|row| &row.player);
         diff.scenery_stump = cache
             .apply_diff_to_table::<SceneryStump>("scenery_stump", &self.scenery_stump)
             .with_updates_by_pk(|row| &row.key);
@@ -1266,6 +1277,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "recipe_known" => db_update
                     .recipe_known
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "respawn_point" => db_update
+                    .respawn_point
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "scenery_stump" => db_update
                     .scenery_stump
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1390,6 +1404,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "recipe_known" => db_update
                     .recipe_known
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "respawn_point" => db_update
+                    .respawn_point
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "scenery_stump" => db_update
                     .scenery_stump
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1472,6 +1489,7 @@ pub struct AppliedDiff<'r> {
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
     recipe_known: __sdk::TableAppliedDiff<'r, RecipeKnown>,
+    respawn_point: __sdk::TableAppliedDiff<'r, RespawnPoint>,
     scenery_stump: __sdk::TableAppliedDiff<'r, SceneryStump>,
     scheduled_combat_cleanup: __sdk::TableAppliedDiff<'r, ScheduledCombatCleanup>,
     scheduled_combat_tick: __sdk::TableAppliedDiff<'r, ScheduledCombatTick>,
@@ -1556,6 +1574,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<RecipeKnown>(
             "recipe_known",
             &self.recipe_known,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<RespawnPoint>(
+            "respawn_point",
+            &self.respawn_point,
             event,
         );
         callbacks.invoke_table_row_callbacks::<SceneryStump>(
@@ -2375,6 +2398,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_vehicle_table::register_table(client_cache);
         raid_wave_table::register_table(client_cache);
         recipe_known_table::register_table(client_cache);
+        respawn_point_table::register_table(client_cache);
         scenery_stump_table::register_table(client_cache);
         scheduled_combat_cleanup_table::register_table(client_cache);
         scheduled_combat_tick_table::register_table(client_cache);
@@ -2414,6 +2438,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player_vehicle",
         "raid_wave",
         "recipe_known",
+        "respawn_point",
         "scenery_stump",
         "scheduled_combat_cleanup",
         "scheduled_combat_tick",

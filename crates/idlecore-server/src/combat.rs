@@ -1013,16 +1013,26 @@ fn player_pass(ctx: &ReducerContext, now: u64) {
                 }
             } else if p.death_until <= now {
                 let mut s = p.clone();
+                let (rq, rr) = respawn_tile(ctx, &p);
+                let (rx, ry) = tile_center(rq, rr);
+                s.hex_id = crate::types::tile_id_of(rq, rr);
+                s.hex_q = rq;
+                s.hex_r = rr;
+                s.position_x = rx;
+                s.position_y = ry;
                 s.player_hp = max_hp_of(&p);
                 s.grace_until = now + combat::RESPAWN_GRACE_SECS;
                 s.death_until = 0;
                 s.dash_until = 0;
                 s.hostile_until = 0;
                 ctx.db.player().address().update(s);
-                tracing::info!("PLAYER-RESPAWN {} (in place)", p.address);
+                crate::world::ensure_tiles_around(ctx, rq, rr);
+                crate::world::ensure_deco_around(ctx, rq, rr);
+                tracing::info!("PLAYER-RESPAWN {} at ({rq},{rr})", p.address);
             }
             continue;
         }
+        remember_safe_spot(ctx, &p, now);
         let max = max_hp_of(&p);
         let cur = hp_of(&p);
         if cur < max && cur > 0 && p.hostile_until < now {
@@ -1031,6 +1041,38 @@ fn player_pass(ctx: &ReducerContext, now: u64) {
             ctx.db.player().address().update(s);
         }
     }
+}
+
+const SAFE_SPOT_CALM_SECS: u64 = 8;
+
+fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
+    use crate::types::{respawn_point, RespawnPoint};
+    if p.status != "online" || p.hostile_until + SAFE_SPOT_CALM_SECS > now {
+        return;
+    }
+    let here = (p.hex_q, p.hex_r);
+    let stored = ctx.db.respawn_point().player().find(&p.address);
+    if stored.as_ref().is_some_and(|s| (s.hex_q, s.hex_r) == here) {
+        return;
+    }
+    if !idlecore_core::zones::is_safe_for(here.0, here.1, p.level) {
+        return;
+    }
+    let row = RespawnPoint { player: p.address.clone(), hex_q: here.0, hex_r: here.1, set_at: now };
+    if stored.is_some() {
+        ctx.db.respawn_point().player().update(row);
+    } else {
+        ctx.db.respawn_point().insert(row);
+    }
+}
+
+pub fn respawn_tile(ctx: &ReducerContext, p: &Player) -> (i32, i32) {
+    use crate::types::respawn_point;
+    if let Some(r) = ctx.db.respawn_point().player().find(&p.address) {
+        return (r.hex_q, r.hex_r);
+    }
+    idlecore_core::zones::nearest_safe_tile(p.hex_q, p.hex_r, p.level, idlecore_core::zones::SAFE_SEARCH_RADIUS)
+        .unwrap_or((p.hex_q, p.hex_r))
 }
 
 pub fn raider_strike(ctx: &ReducerContext, mob_row: &Mob, now: u64) -> bool {

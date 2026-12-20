@@ -1,4 +1,5 @@
 use spacetimedb::{ReducerContext, Table};
+use crate::types::respawn_point;
 use crate::types::{
     tile_center, tile_id_of, now_secs, player, Player, RAPID_LOGIN_BAN_SECS, RAPID_LOGIN_WINDOW_SECS,
     STARTING_GOLD,
@@ -101,6 +102,7 @@ pub fn login(
         let (lon, lat) = idlecore_core::earth::tile_lonlat(sq, sr);
         tracing::info!("SPAWN {lower}: tile ({sq},{sr}) lon {lon:.3} lat {lat:.3}");
         ctx.db.player().insert(outcome.player.clone());
+        ctx.db.respawn_point().insert(crate::types::RespawnPoint { player: lower.clone(), hex_q: sq, hex_r: sr, set_at: now });
         crate::world::ensure_tiles_around(ctx, sq, sr);
         crate::world::ensure_deco_around(ctx, sq, sr);
     } else {

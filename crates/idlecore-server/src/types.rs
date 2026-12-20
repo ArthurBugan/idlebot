@@ -511,6 +511,15 @@ pub fn gear_weapon_ids(ctx: &spacetimedb::ReducerContext, owner: &str) -> Vec<u8
         .collect()
 }
 
+#[spacetimedb::table(accessor = respawn_point, public)]
+pub struct RespawnPoint {
+    #[primary_key]
+    pub player: String,
+    pub hex_q: i32,
+    pub hex_r: i32,
+    pub set_at: u64,
+}
+
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = recipe_known,

@@ -113,6 +113,37 @@ pub fn windup_scale(mob_level: u32) -> f32 {
     1.0 - 0.3 * (mob_level.saturating_sub(1) as f32 / (LEVEL_CAP - 1) as f32).min(1.0)
 }
 
+pub const SAFE_MARGIN: u32 = 2;
+pub const SAFE_SEARCH_RADIUS: i32 = 48;
+
+pub fn is_safe_for(q: i32, r: i32, level: u32) -> bool {
+    crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= level.max(STARTER_MAX_LEVEL).saturating_sub(SAFE_MARGIN).max(STARTER_MAX_LEVEL)
+}
+
+pub fn nearest_safe_tile(q: i32, r: i32, level: u32, radius: i32) -> Option<(i32, i32)> {
+    if is_safe_for(q, r, level) {
+        return Some((q, r));
+    }
+    for ring in (2..=radius).step_by(2) {
+        let mut best: Option<((i32, i32), i32)> = None;
+        for d in (-ring..=ring).step_by(2) {
+            for (dq, dr) in [(d, -ring), (d, ring), (-ring, d), (ring, d)] {
+                let (tq, tr) = (q + dq, r + dr);
+                if is_safe_for(tq, tr, level) {
+                    let cost = dq * dq + dr * dr;
+                    if best.is_none_or(|(_, c)| cost < c) {
+                        best = Some(((tq, tr), cost));
+                    }
+                }
+            }
+        }
+        if let Some((t, _)) = best {
+            return Some(t);
+        }
+    }
+    None
+}
+
 pub fn base_kill_xp(mob_level: u32) -> u64 {
     12 + 6 * mob_level as u64
 }
@@ -161,6 +192,25 @@ mod tests {
         let hit = mob_dmg_for_level(5, 50, false) as f32 * incoming_gap_mult(50, 7);
         assert!(hit >= 100.0);
         assert!(windup_scale(60) < windup_scale(1));
+    }
+
+    #[test]
+    fn safe_respawn_avoids_dangerous_zones() {
+        let mut seed = 0x1234_5678_9abc_def0u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for _ in 0..20 {
+            let (q, r) = random_starter_tile(&mut next, 512);
+            assert_eq!(nearest_safe_tile(q, r, 1, 4), Some((q, r)));
+            let (fq, fr) = (q + 9, r - 7);
+            let (sq, sr) = nearest_safe_tile(fq, fr, 7, SAFE_SEARCH_RADIUS).expect("a safe tile near a starter tile");
+            assert!(is_safe_for(sq, sr, 7));
+            assert!(zone_level(sq, sr) <= 5);
+        }
     }
 
     #[test]
