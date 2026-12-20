@@ -79,14 +79,7 @@ fn main() {
         .insert_resource(CameraZoom::default())
         .insert_resource(plugins::world::StreamingWorldResource::default())
         .insert_resource(minimap::MinimapState::default())
-        .insert_resource(minimap::MinimapWaypoints::default())
-        .insert_resource(minimap::MinimapMarkers::default())
-        .insert_resource(minimap::HexEntityMap::default())
-        .insert_resource(minimap::ExploredHexes::default())
-        .insert_resource(minimap::WaypointEntityMap::default())
-        .insert_resource(minimap::CapitalMarkerEntityMap::default())
         .insert_resource(minimap::ChunkLoadState::default())
-        .insert_resource(minimap::MergedMapImage::default())
         .insert_resource(world_floor::FloorTiles::default())
         .insert_resource(world_floor::WaterTextures::default())
         .insert_resource(world_floor::SolidFloorTextures::default())
@@ -135,28 +128,8 @@ fn main() {
                 .after(minimap::handle_input),
             minimap::load_nearby_chunks
                 .after(minimap::sync_player_state),
-            minimap::render_visible_tiles
+            minimap::redraw_minimap
                 .after(minimap::load_nearby_chunks),
-            minimap::render_waypoints
-                .after(minimap::render_visible_tiles)
-                .after(minimap::handle_input),
-            minimap::render_capital_markers
-                .after(minimap::render_visible_tiles)
-                .after(minimap::handle_input),
-            minimap::render_nav_markers
-                .after(minimap::render_visible_tiles),
-            minimap::render_remote_players
-                .after(minimap::render_nav_markers)
-                .after(minimap::sync_player_state),
-            minimap::render_selection_marker
-                .after(minimap::render_remote_players),
-            minimap::resize_minimap_container
-                .after(minimap::handle_input),
-            minimap::update_player_marker
-                .after(minimap::sync_player_state),
-            minimap::restore_explored_on_login,
-            minimap::autosave_explored,
-            minimap::save_explored_on_exit,
             world_floor::update_plant_visuals,
             world_floor::update_plot_visuals,
             (world_floor::update_world_object_visuals, world_floor::shake_hit_objects),

@@ -1842,11 +1842,14 @@ fn update_td_hud(
     *throttle = 0.0;
 
     if let Ok(mut node) = nodes.p0().single_mut() {
-        node.display = if tdview.incoming.is_some() {
+        let want = if tdview.incoming.is_some() {
             Display::Flex
         } else {
             Display::None
         };
+        if node.display != want {
+            node.display = want;
+        }
     }
     if tdview.incoming.is_some() {
         if let Ok(mut text) = spans.p0().single_mut() {
@@ -1882,11 +1885,14 @@ fn update_td_hud(
     };
     let raided = tdview.incoming.is_some();
     if let Ok((mut root, mut root_border)) = nodes.p1().single_mut() {
-        root.display = if tdview.capital.is_some() {
+        let want = if tdview.capital.is_some() {
             Display::Flex
         } else {
             Display::None
         };
+        if root.display != want {
+            root.display = want;
+        }
         root_border.set_all(if raided {
             Color::srgb(0.85, 0.25, 0.2)
         } else {
@@ -1894,7 +1900,7 @@ fn update_td_hud(
         });
     }
     if let Ok((mut text, mut color)) = spans.p1().single_mut() {
-        text.0 = countdown;
+        text.set_if_neq(Text(countdown));
         color.0 = if raided {
             Color::srgb(1.0, 0.4, 0.35)
         } else {
@@ -1902,32 +1908,40 @@ fn update_td_hud(
         };
     }
     if let Ok((mut bar, mut bar_color)) = nodes.p2().single_mut() {
-        bar.width = Val::Px((NEXT_RAID_BAR_W * bar_fill).max(2.0));
+        if bar.width != Val::Px((NEXT_RAID_BAR_W * bar_fill).max(2.0)) {
+            bar.width = Val::Px((NEXT_RAID_BAR_W * bar_fill).max(2.0));
+        }
         bar_color.0 = accent;
     }
 
     if let Ok(mut root) = nodes.p3().single_mut() {
-        root.display = Display::Flex;
+        if root.display != Display::Flex {
+            root.display = Display::Flex;
+        }
     }
     let gold = player.single().map(|p| p.gold).unwrap_or(0);
     if let Ok(mut text) = spans.p2().single_mut() {
-        text.0 = fmt_short(gold);
+        text.set_if_neq(Text(fmt_short(gold)));
     }
     if let Some(cap) = tdview.capital.as_ref() {
         let max_hp = cfg::capital_max_hp(cap.level);
         let ratio = clamp_ratio(cap.hp as f32, max_hp as f32);
         if let Ok(mut text) = spans.p3().single_mut() {
-            text.0 = format!("L{}", cap.level);
+            text.set_if_neq(Text(format!("L{}", cap.level)));
         }
         if let Ok(mut text) = spans.p4().single_mut() {
-            text.0 = format!("{} / {}", cap.hp, max_hp);
+            text.set_if_neq(Text(format!("{} / {}", cap.hp, max_hp)));
         }
         if let Ok((mut bar, mut bar_color)) = nodes.p4().single_mut() {
-            bar.width = Val::Percent(100.0 * ratio);
+            if bar.width != Val::Percent(100.0 * ratio) {
+                bar.width = Val::Percent(100.0 * ratio);
+            }
             bar_color.0 = hp_bar_color(ratio);
         }
     } else if let Ok((mut bar, mut bar_color)) = nodes.p4().single_mut() {
-        bar.width = Val::Px(2.0);
+        if bar.width != Val::Px(2.0) {
+            bar.width = Val::Px(2.0);
+        }
         bar_color.0 = hp_bar_color(0.0);
     }
 }

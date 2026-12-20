@@ -16,6 +16,10 @@ const DT: f64 = idlecore_core::combat_clock::COMBAT_TICK_MS as f64 / 1000.0;
 const GLOBAL_ROAMER_CAP: usize = 600;
 const SEPARATION: f64 = 2.6;
 const WANDER_RADIUS: f64 = 10.0;
+const PACK_CALL_RADIUS: f64 = 24.0;
+const CHASE_SPRINT: f64 = 1.35;
+const CHASE_SPRINT_GAP: f64 = 6.0;
+const POISE_GAP: u32 = 5;
 
 #[derive(Clone)]
 struct Target {
@@ -24,6 +28,17 @@ struct Target {
     y: f64,
     grace: bool,
     hex_id: u64,
+    level: u32,
+}
+
+fn level_reach(mob_level: u32, player_level: u32) -> f64 {
+    if mob_level >= player_level + POISE_GAP {
+        1.3
+    } else if player_level >= mob_level + 10 {
+        0.4
+    } else {
+        1.0
+    }
 }
 
 fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -117,6 +132,7 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
             y: p.position_y,
             grace: p.grace_until > now_s,
             hex_id: p.hex_id,
+            level: p.level.max(1),
         })
         .collect();
     let roamers: Vec<Mob> = ctx
@@ -127,6 +143,12 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
         .collect();
     let spots: Vec<(u64, f64, f64)> = roamers.iter().map(|m| (m.mob_id, m.position_x, m.position_y)).collect();
     let mut attackers: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut pack_targets: std::collections::HashMap<u64, (String, f64, f64)> = std::collections::HashMap::new();
+    for m in &roamers {
+        if m.pack_id != 0 && !m.aggro_target.is_empty() && m.aggro_until_secs > now_s {
+            pack_targets.entry(m.pack_id).or_insert((m.aggro_target.clone(), m.position_x, m.position_y));
+        }
+    }
     for m in &roamers {
         if m.ai_state == ac::AI_WINDUP && !m.aggro_target.is_empty() {
             *attackers.entry(m.aggro_target.clone()).or_default() += 1;
@@ -158,15 +180,27 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
             }
         }
         if target.is_none() && row.ai_state != ac::AI_WINDUP {
-            if !row.aggro_target.is_empty() {
+            let lost = !row.aggro_target.is_empty();
+            if lost {
                 row.aggro_target.clear();
                 row.aggro_until_secs = 0;
             }
+            let radius = if row.elite { prof.aggro_radius * 1.3 } else { prof.aggro_radius } as f64;
             target = targets
                 .iter()
-                .filter(|t| !t.grace && dist(here, (t.x, t.y)) <= prof.aggro_radius as f64)
+                .filter(|t| !t.grace && dist(here, (t.x, t.y)) <= radius * level_reach(row.mob_level, t.level))
                 .min_by(|a, b| dist(here, (a.x, a.y)).total_cmp(&dist(here, (b.x, b.y))))
                 .cloned();
+            if target.is_none() {
+                if let Some((addr, px, py)) = pack_targets.get(&row.pack_id) {
+                    if row.pack_id != 0 && dist(here, (*px, *py)) <= PACK_CALL_RADIUS {
+                        target = targets
+                            .iter()
+                            .find(|t| &t.address == addr && !t.grace && dist(here, (t.x, t.y)) <= prof.leash as f64)
+                            .cloned();
+                    }
+                }
+            }
             if let Some(t) = &target {
                 row.aggro_target = t.address.clone();
                 row.aggro_until_secs = now_s + combat::MOB_AGGRO_SECS;
@@ -174,8 +208,13 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
                     row.ai_state = ac::AI_NOTICE;
                     row.state_until_ms = now_ms + ac::NOTICE_MS;
                 }
-            } else if row.ai_state == ac::AI_CHASE {
-                row.ai_state = ac::AI_IDLE;
+            } else {
+                if lost && row.max_hp > 0 {
+                    row.hp = row.max_hp;
+                }
+                if row.ai_state == ac::AI_CHASE {
+                    row.ai_state = ac::AI_IDLE;
+                }
             }
         }
         let pinned = row.pinned_until_secs > now_s;
@@ -225,7 +264,8 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
                         *attackers.entry(t.address.clone()).or_default() += 1;
                         start_windup(ctx, &mut row, atk, tp, t.hex_id, now_ms);
                     } else if !prof.rooted && !pinned {
-                        let step = prof.speed as f64 * DT;
+                        let sprint = if d > atk.trigger_range as f64 + CHASE_SPRINT_GAP { CHASE_SPRINT } else { 1.0 };
+                        let step = prof.speed as f64 * sprint * DT;
                         let to = if prof.keep_away > 0.0 && d < prof.keep_away as f64 {
                             let (ux, uy) = ac::unit(tp, here);
                             (here.0 + ux * 10.0, here.1 + uy * 10.0)
@@ -299,9 +339,10 @@ fn start_windup(
 ) {
     let here = (row.position_x, row.position_y);
     let aim = aim_for(&atk, here, target);
+    let windup = (atk.windup_ms as f32 * idlecore_core::zones::windup_scale(row.mob_level)).round() as u64;
     row.ai_state = ac::AI_WINDUP;
-    row.state_until_ms = now_ms + atk.windup_ms;
-    row.windup_ms = atk.windup_ms as u32;
+    row.state_until_ms = now_ms + windup;
+    row.windup_ms = windup as u32;
     row.attack_shape = atk.shape as u8;
     row.attack_size = atk.size;
     row.attack_width = atk.width;
@@ -358,6 +399,7 @@ fn resolve_attack(ctx: &ReducerContext, row: &mut Mob, kind: &cfg::MobKind, targ
     }
     row.ai_state = ac::AI_RECOVER;
     let recover = if row.elite { atk.recover_ms * ac::ELITE_RECOVER_PCT / 100 } else { atk.recover_ms };
+    let recover = (recover as f32 * idlecore_core::zones::windup_scale(row.mob_level)).round() as u64;
     row.state_until_ms = now_ms + recover;
     row.attack_shape = 0;
 }
@@ -387,6 +429,7 @@ fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, m: &Mob, now_ms: u64)
         emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, 0, m.mob_id, &m.kind, now_s);
         return;
     }
+    let dmg = (dmg as f32 * idlecore_core::zones::incoming_gap_mult(m.mob_level, p.level)).round() as u32;
     let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
     emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, m.mob_id, &format!("{}|{dmg}|@{}", m.kind, p.address), now_s);
     let cur = hp_of(p);
@@ -407,7 +450,8 @@ fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, m: &Mob, now_ms: u64)
     ctx.db.player().address().update(s);
 }
 
-pub fn on_player_hit(m: &mut Mob, attacker: &str, from: (f64, f64), knockback: f32, staggers: bool, now_ms: u64) {
+#[allow(clippy::too_many_arguments)]
+pub fn on_player_hit(m: &mut Mob, attacker: &str, attacker_level: u32, from: (f64, f64), knockback: f32, staggers: bool, now_ms: u64) {
     let now_s = now_ms / 1000;
     m.aggro_target = attacker.to_string();
     m.aggro_until_secs = now_s + combat::MOB_AGGRO_SECS;
@@ -418,6 +462,9 @@ pub fn on_player_hit(m: &mut Mob, attacker: &str, from: (f64, f64), knockback: f
     if m.ai_state == ac::AI_IDLE {
         m.ai_state = ac::AI_CHASE;
     }
+    let outclassed = m.mob_level >= attacker_level + POISE_GAP;
+    let prof = ac::MobProfile { interruptible: prof.interruptible && !outclassed, ..prof };
+    let knockback = if outclassed { knockback * 0.2 } else { knockback };
     if staggers && prof.interruptible && !m.elite && m.ai_state == ac::AI_WINDUP {
         m.ai_state = ac::AI_STAGGER;
         m.state_until_ms = now_ms + ac::POISE_BREAK_MS;

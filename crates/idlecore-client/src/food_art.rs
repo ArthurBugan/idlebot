@@ -8,28 +8,33 @@ pub struct Slice {
 }
 
 pub const FOODS: [(&str, &str); 13] = [
-    ("Bread", "Bread .png"),
-    ("Baked Potato", "Baked Potato.png"),
-    ("Corn on the Cob", "Corn on the Cob.png"),
-    ("Fried Mushrooms", "Fried Mushrooms.png"),
+    ("Bread", "Bread.png"),
+    ("Baked Potato", "Baked_Potato.png"),
+    ("Corn on the Cob", "Corn_on_the_Cob.png"),
+    ("Fried Mushrooms", "Fried_Mushrooms.png"),
     ("Salad", "Salad.png"),
-    ("Vegetable Mix", "Vegetable Mix.png"),
-    ("Rice Bowl", "Rice Bowl.png"),
-    ("Pumpkin Soup", "Pumpkin Soup.png"),
-    ("Baked Fish", "Baked Fish.png"),
-    ("Maki Sushi", "Maki Sushi.png"),
-    ("Fish Stew", "Fish Stew.png"),
-    ("Tarte aux fraises", "Tarte aux fraises.png"),
-    ("Tarte aux myrtilles", "Tarte aux myrtilles.png"),
+    ("Vegetable Mix", "Vegetable_Mix.png"),
+    ("Rice Bowl", "Rice_Bowl.png"),
+    ("Pumpkin Soup", "Pumpkin_Soup.png"),
+    ("Baked Fish", "Baked_Fish.png"),
+    ("Maki Sushi", "Maki_Sushi.png"),
+    ("Fish Stew", "Fish_Stew.png"),
+    ("Tarte aux fraises", "Tarte_aux_fraises.png"),
+    ("Tarte aux myrtilles", "Tarte_aux_myrtilles.png"),
 ];
 
 pub const POT_FRAMES: u32 = 5;
 pub const SCROLL_ICON: &str = "Scroll";
-pub const SCROLL_PATH: &str = "models/Icons/RPG icons/Extras/Books.png";
+pub const SCROLL_PATH: &str = "models/Icons/RPG_icons/Extras/Books.png";
 pub const BOBBER_KEY: &str = "fish_bobber";
 
+pub fn asset_name(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join("_")
+}
+
 pub fn crop_path(c: &Crop) -> String {
-    format!("models/Crops/{}.png", c.sheet)
+    let sheet: Vec<String> = c.sheet.split('/').map(asset_name).collect();
+    format!("models/Crops/{}.png", sheet.join("/"))
 }
 
 pub fn crop_frame_key(c: &Crop, frame: u32) -> String {
@@ -46,7 +51,7 @@ pub fn item_key(item: &str) -> String {
 
 fn fish_path(name: &str, water: Water) -> String {
     let dir = if water == Water::River { "River" } else { "Sea" };
-    format!("models/Icons/Fish/{dir}/{name}.png")
+    format!("models/Icons/Fish/{dir}/{}.png", asset_name(name))
 }
 
 pub fn slices() -> Vec<Slice> {
@@ -62,22 +67,22 @@ pub fn slices() -> Vec<Slice> {
         push(item_key(c.name), path, (c.produce_frame * 16, top, 16, 16));
     }
     for (item, file) in FOODS {
-        push(item_key(item), format!("models/Icons/Food Icons/{file}"), (0, 0, 16, 16));
+        push(item_key(item), format!("models/Icons/Food_Icons/{file}"), (0, 0, 16, 16));
     }
     for f in FISH {
         push(item_key(f.name), fish_path(f.name, f.water), (0, 0, 16, 16));
     }
     push(
         item_key(idlecore_core::crafting::FISHING_ROD),
-        "models/Icons/RPG icons/Weapons and Armor/1. Wood/Fishing Rod.png".into(),
+        "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Fishing_Rod.png".into(),
         (0, 0, 16, 16),
     );
-    let pot = "models/Objects/Work Benches/Kitchen pot.png".to_string();
+    let pot = "models/Objects/Work_Benches/Kitchen_pot.png".to_string();
     for f in 0..POT_FRAMES {
         push(pot_key(f), pot.clone(), (f * 32, 0, 32, 32));
     }
     push(item_key(idlecore_core::crafting::COOKING_POT), pot, (0, 0, 32, 32));
-    push(BOBBER_KEY.into(), "models/Icons/Fish/Worm bait.png".into(), (0, 0, 16, 16));
+    push(BOBBER_KEY.into(), "models/Icons/Fish/Worm_bait.png".into(), (0, 0, 16, 16));
     push(item_key(SCROLL_ICON), SCROLL_PATH.into(), (16, 48, 16, 16));
     out
 }

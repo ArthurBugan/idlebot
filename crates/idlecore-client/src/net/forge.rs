@@ -57,7 +57,7 @@ impl Plugin for ForgePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CraftView>()
             .add_systems(Startup, spawn_craft_panel)
-            .add_systems(Update, (refresh_view, update_craft_panel, handle_craft_clicks, handle_scroll_clicks, craft_wheel_scroll, bot_keys, update_craft_icons));
+            .add_systems(Update, (refresh_view, sync_craft_rows, update_craft_panel, handle_craft_clicks, handle_scroll_clicks, craft_wheel_scroll, bot_keys, update_craft_icons));
     }
 }
 
@@ -240,6 +240,41 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
     commands.entity(root).add_children(&[status, list]);
+}
+
+#[derive(Default)]
+struct BuiltRows {
+    built: Option<usize>,
+}
+
+fn sync_craft_rows(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    panel: Res<CommandPanel>,
+    view: Res<CraftView>,
+    mut state: Local<BuiltRows>,
+    list: Query<(Entity, Option<&Children>), With<CraftList>>,
+) {
+    let Ok((list, children)) = list.single() else { return };
+    let open = panel.is_open(Tab::Forge);
+    let want = open.then_some(view.recipes.len());
+    if state.built == want {
+        return;
+    }
+    if let Some(children) = children {
+        for c in children.iter() {
+            commands.entity(c).despawn();
+        }
+    }
+    state.built = want;
+    if open {
+        let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+        spawn_rows(&mut commands, &font, list, &view.recipes);
+    }
+}
+
+fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known: &std::collections::HashSet<String>) {
+    let font = font.clone();
     let sections = [Some(Station::Hand), Some(Station::Workbench), Some(Station::Furnace), Some(Station::Anvil), Some(Station::Kitchen), None];
     for station in sections {
         let title = station.map(|s| s.label()).unwrap_or("Construções");
@@ -251,7 +286,7 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             Kind::Craft(r) => Some(r.station) == station,
             Kind::Build(_) => station.is_none(),
         };
-        for (i, r) in blueprints().iter().enumerate().filter(|(_, b)| in_section(b)) {
+        for (i, r) in blueprints().iter().enumerate().filter(|(_, b)| in_section(b) && known.contains(b.id)) {
             let row = commands
                 .spawn((
                     RecipeRow(i),
@@ -333,7 +368,7 @@ fn update_craft_icons(
         if view.known.contains(item) {
             set(item, &mut img, &mut vis);
         } else if *vis != Visibility::Hidden {
-            *vis = Visibility::Hidden;
+            vis.set_if_neq(Visibility::Hidden);
         }
     }
 }
@@ -417,7 +452,6 @@ fn update_craft_panel(
     let known = |i: &str| {
         view.known.contains(i) || (i == cr::ANY_FISH && idlecore_core::fishing::FISH.iter().any(|f| view.known.contains(f.name)))
     };
-    let mut hidden = 0;
     let mut shown_by_station: std::collections::HashMap<Option<Station>, usize> = Default::default();
     for (row, mut node, mut bg) in &mut rows {
         let r = &blueprints()[row.0];
@@ -427,7 +461,6 @@ fn update_craft_panel(
             node.display = want;
         }
         if !visible {
-            hidden += 1;
             continue;
         }
         *shown_by_station.entry(station_of(r)).or_default() += 1;
@@ -476,7 +509,7 @@ fn update_craft_panel(
         let want = format!(
             "Perto: {}   ·   {} receitas por descobrir\nDescubra coletando materiais, derrotando monstros ou lendo pergaminhos [E].\nQuem conhece uma receita pode copiá-la num Pergaminho (3 Fibras + 1 Graveto) para vender ou trocar.",
             if near.is_empty() { "nenhuma estação".to_string() } else { near.join(", ") },
-            hidden
+            blueprints().iter().filter(|b| !view.recipes.contains(b.id)).count()
         );
         if t.0 != want {
             t.0 = want;

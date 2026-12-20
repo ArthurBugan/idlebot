@@ -105,16 +105,16 @@ fn update_zone_hud(
     let me = {
         let guard = net.conn.lock().unwrap();
         let (Some(conn), Some(addr)) = (guard.as_ref(), net.address.as_ref()) else {
-            *root_vis = Visibility::Hidden;
+            root_vis.set_if_neq(Visibility::Hidden);
             return;
         };
         conn.db.player().address().find(addr)
     };
     let Some(me) = me else {
-        *root_vis = Visibility::Hidden;
+        root_vis.set_if_neq(Visibility::Hidden);
         return;
     };
-    *root_vis = Visibility::Inherited;
+    root_vis.set_if_neq(Visibility::Inherited);
     let player_level = me.level.max(1);
     let biome = idlecore_core::earth::biome_at_tile(me.hex_q, me.hex_r);
     let level = zones::zone_level(me.hex_q, me.hex_r);
@@ -124,7 +124,7 @@ fn update_zone_hud(
         if t.0 != line {
             t.0 = line;
         }
-        c.0 = danger_color(level, player_level);
+        c.set_if_neq(TextColor(danger_color(level, player_level)));
     }
     let (_, into, need, frac) = idlecore_core::progression::level_progress(me.total_xp);
     let capped = player_level >= zones::LEVEL_CAP;
@@ -135,7 +135,10 @@ fn update_zone_hud(
         }
     }
     if let Ok(mut n) = fill_q.single_mut() {
-        n.width = Val::Percent(if capped { 100.0 } else { frac * 100.0 });
+        let w = Val::Percent(if capped { 100.0 } else { frac * 100.0 });
+        if n.width != w {
+            n.width = w;
+        }
     }
     let Ok((mut t, mut c, mut vis)) = toast_q.single_mut() else { return };
     if memory.name != Some(name) {
@@ -150,9 +153,9 @@ fn update_zone_hud(
     if memory.toast_left > 0.0 {
         memory.toast_left -= time.delta_secs();
         c.0 = danger_color(level, player_level).with_alpha((memory.toast_left / 0.8).clamp(0.0, 1.0));
-        *vis = Visibility::Inherited;
+        vis.set_if_neq(Visibility::Inherited);
     } else if *vis != Visibility::Hidden {
-        *vis = Visibility::Hidden;
+        vis.set_if_neq(Visibility::Hidden);
     }
 }
 

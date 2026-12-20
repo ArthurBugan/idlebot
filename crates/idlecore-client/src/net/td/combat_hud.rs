@@ -160,14 +160,18 @@ pub(super) fn update_combat_hud(
             **text = String::new();
         }
         if let Ok(mut node) = ps.p1().single_mut() {
-            node.display = Display::None;
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
         }
         return;
     }
 
     if p.death_until_utc > now {
         if let Ok(mut node) = ps.p1().single_mut() {
-            node.display = Display::Flex;
+            if node.display != Display::Flex {
+                node.display = Display::Flex;
+            }
         }
         if let Ok(mut text) = ps.p5().single_mut() {
             **text = format!("You fell. Respawning in {}s", p.death_until_utc - now);
@@ -175,14 +179,18 @@ pub(super) fn update_combat_hud(
         return;
     }
     if let Ok(mut node) = ps.p1().single_mut() {
-        node.display = Display::None;
+        if node.display != Display::None {
+            node.display = Display::None;
+        }
     }
 
     let max = idlecore_core::player_combat::player_max_hp(p.level) + p.gear_hp;
     let hp = if p.hp == 0 { max } else { p.hp };
     let ratio = combat_hp_ratio(hp, max);
     if let Ok((mut node, mut bg)) = ps.p0().single_mut() {
-        node.width = Val::Percent(ratio * 100.0);
+        if node.width != Val::Percent(ratio * 100.0) {
+            node.width = Val::Percent(ratio * 100.0);
+        }
         *bg = BackgroundColor(hp_bar_color(ratio));
     }
     let in_combat = p.hostile_until_utc > now;

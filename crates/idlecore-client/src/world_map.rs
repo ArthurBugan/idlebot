@@ -156,7 +156,7 @@ fn update_world_map(
     if px_per_unit >= SHOW_BELOW_ZOOM {
         for (_, mut vis, _) in &mut tiles {
             if *vis != Visibility::Hidden {
-                *vis = Visibility::Hidden;
+                vis.set_if_neq(Visibility::Hidden);
             }
         }
         return;
