@@ -26,6 +26,7 @@ pub struct MobAnims {
     pub hurt: Clip,
     pub dead: Clip,
     pub frame_px: u32,
+    pub frame_w: u32,
     pub body_top: f32,
     pub strike_col: usize,
     pub foot_px: u32,
@@ -34,6 +35,10 @@ pub struct MobAnims {
 impl MobAnims {
     pub fn size_wu(&self) -> f32 {
         self.frame_px as f32 * WU_PER_PX
+    }
+
+    pub fn size_vec(&self) -> Vec2 {
+        Vec2::new(self.frame_w as f32, self.frame_px as f32) * WU_PER_PX
     }
 
     pub fn foot_anchor(&self) -> bevy::sprite::Anchor {
@@ -62,6 +67,7 @@ struct Spec {
     kinds: &'static [&'static str],
     dir: &'static str,
     px: u32,
+    pw: u32,
     idle: Sheet,
     walk: Sheet,
     attack: Sheet,
@@ -79,6 +85,7 @@ fn specs() -> Vec<Spec> {
         kinds,
         dir,
         px: 32,
+        pw: 32,
         idle: SLIME.0,
         walk: SLIME.1,
         attack: SLIME.1,
@@ -88,10 +95,25 @@ fn specs() -> Vec<Spec> {
         strike_col: 2,
         foot_px: 11,
     };
+    let sprout = |kinds: &'static [&'static str], dir: &'static str| Spec {
+        kinds,
+        dir,
+        px: 32,
+        pw: 16,
+        idle: ("Idle", 2, 4),
+        walk: ("Walk", 4, 4),
+        attack: ("Walk", 4, 4),
+        hurt: ("Damage", 4, 4),
+        dead: ("Dead", 8, 4),
+        body_top: 0.75,
+        strike_col: 2,
+        foot_px: 2,
+    };
     let myconid = |kinds: &'static [&'static str], dir: &'static str| Spec {
         kinds,
         dir,
         px: 32,
+        pw: 32,
         idle: ("Idle", 4, 4),
         walk: ("Walk", 6, 4),
         attack: ("Attack", 6, 4),
@@ -107,11 +129,12 @@ fn specs() -> Vec<Spec> {
         slime(&["Pink Slime"], "Slimes/Pink/Slime"),
         slime(&["Pupple Slime"], "Slimes/Pupple/Slime"),
         slime(&["Black Slime"], "Slimes/Black/Slime"),
-        Spec { body_top: 0.85, foot_px: 10, ..slime(&["Big Slime"], "Slimes/Golden/Big_Slime") },
+        Spec { body_top: 0.85, foot_px: 10, ..slime(&["Big Slime"], "Slimes/Golden/Big Slime") },
         Spec {
             kinds: &["Spear Goblin"],
-            dir: "Goblins/Spear_Goblin",
+            dir: "Goblins/Spear Goblin",
             px: 32,
+            pw: 32,
             idle: ("Idle", 4, 4),
             walk: ("Walk", 6, 4),
             attack: ("Spear", 6, 4),
@@ -123,8 +146,9 @@ fn specs() -> Vec<Spec> {
         },
         Spec {
             kinds: &["Archer Goblin"],
-            dir: "Goblins/Archer_Goblin",
+            dir: "Goblins/Archer Goblin",
             px: 32,
+            pw: 32,
             idle: ("Idle", 4, 4),
             walk: ("Walk", 6, 4),
             attack: ("Bow", 7, 4),
@@ -136,11 +160,12 @@ fn specs() -> Vec<Spec> {
         },
         Spec {
             kinds: &["Bomb Goblin"],
-            dir: "Goblins/Bomb_Goblin",
+            dir: "Goblins/Bomb Goblin",
             px: 32,
-            idle: ("Idle_bomb", 4, 4),
-            walk: ("Walk_bomb", 6, 4),
-            attack: ("Throw_a_bomb", 5, 4),
+            pw: 32,
+            idle: ("Idle bomb", 4, 4),
+            walk: ("Walk bomb", 6, 4),
+            attack: ("Throw a bomb", 5, 4),
             hurt: ("Damage", 4, 4),
             dead: ("Dead", 4, 4),
             body_top: 0.85,
@@ -154,8 +179,9 @@ fn specs() -> Vec<Spec> {
         myconid(&["Myconid Red"], "Myconid/Red"),
         Spec {
             kinds: &["Venom Bloom"],
-            dir: "Venom_Bloom/Purple",
+            dir: "Venom Bloom/Purple",
             px: 48,
+            pw: 48,
             idle: ("Idle", 3, 1),
             walk: ("Idle", 3, 1),
             attack: ("Attack", 4, 1),
@@ -165,6 +191,23 @@ fn specs() -> Vec<Spec> {
             strike_col: 2,
             foot_px: 2,
         },
+        sprout(&["Blue Sprout Slime"], "Sprout Slime/Blue"),
+        sprout(&["Pink Sprout Slime"], "Sprout Slime/Pink"),
+        sprout(&["Purple Sprout Slime"], "Sprout Slime/Purple"),
+        Spec {
+            kinds: &["Spike"],
+            dir: "Spike",
+            px: 32,
+            pw: 32,
+            idle: ("idle", 4, 4),
+            walk: ("idle", 4, 4),
+            attack: ("spitting", 5, 4),
+            hurt: ("damage", 2, 4),
+            dead: ("dead", 5, 4),
+            body_top: 0.6,
+            strike_col: 2,
+            foot_px: 6,
+        },
     ]
 }
 
@@ -173,13 +216,13 @@ pub fn load_mob_anims(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) -> MobAnimLib {
     let mut lib = MobAnimLib::default();
-    let mut cache: HashMap<(u32, u32, u32), Handle<TextureAtlasLayout>> = HashMap::new();
+    let mut cache: HashMap<(u32, u32, u32, u32), Handle<TextureAtlasLayout>> = HashMap::new();
     for spec in specs() {
         let mut clip = |s: Sheet| {
             let layout = cache
-                .entry((spec.px, s.1, s.2))
+                .entry((spec.pw, spec.px, s.1, s.2))
                 .or_insert_with(|| {
-                    layouts.add(TextureAtlasLayout::from_grid(UVec2::splat(spec.px), s.1, s.2, None, None))
+                    layouts.add(TextureAtlasLayout::from_grid(UVec2::new(spec.pw, spec.px), s.1, s.2, None, None))
                 })
                 .clone();
             Clip {
@@ -196,6 +239,7 @@ pub fn load_mob_anims(
             hurt: clip(spec.hurt),
             dead: clip(spec.dead),
             frame_px: spec.px,
+            frame_w: spec.pw,
             body_top: spec.body_top,
             strike_col: spec.strike_col,
             foot_px: spec.foot_px,
@@ -235,10 +279,11 @@ mod tests {
         for s in specs() {
             for (file, cols, rows) in [s.idle, s.walk, s.attack, s.hurt, s.dead] {
                 let path = format!("{root}/{}/{file}.png", s.dir);
+                assert!(crate::skins::exists_exact_case(&format!("models/Enemy/{}/{file}.png", s.dir)), "case {path}");
                 let bytes = std::fs::read(&path).unwrap_or_else(|_| panic!("missing {path}"));
                 let w = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
                 let h = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
-                assert_eq!((w, h), (cols * s.px, rows * s.px), "{path}");
+                assert_eq!((w, h), (cols * s.pw, rows * s.px), "{path}");
             }
         }
     }

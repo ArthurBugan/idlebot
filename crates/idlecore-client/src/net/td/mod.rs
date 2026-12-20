@@ -94,6 +94,7 @@ impl Plugin for TdPlugin {
                     td_upgrade_keys,
                     td_build_row_clicks,
                     td_build_row_tint,
+                    td_build_row_known,
                     td_build_icons,
                     update_td_hud,
                 ),
@@ -289,12 +290,13 @@ pub struct TdMobAnim {
 }
 
 pub(crate) fn mob_body_scale(kind: &str, elite: bool) -> f32 {
+    let base = if kind.ends_with("Sprout Slime") { 0.8 } else { 1.0 };
     if kind == "Big Slime" {
         1.6
     } else if elite {
-        1.3
+        1.3 * base
     } else {
-        1.0
+        base
     }
 }
 
@@ -327,7 +329,7 @@ struct TdMobFade {
 
 const MOB_DEATH_FRAME: f32 = 0.11;
 
-const MOB_ATLAS: [(&str, &str, &str, &str); 15] = [
+const MOB_ATLAS: [(&str, &str, &str, &str); 19] = [
     ("Slime", atlas::TD_SLIME, atlas::TD_SLIME_W0, atlas::TD_SLIME_W1),
     ("Blue Slime", atlas::TD_SLIME_BLUE, atlas::TD_SLIME_BLUE_W0, atlas::TD_SLIME_BLUE_W1),
     ("Pink Slime", atlas::TD_SLIME_PINK, atlas::TD_SLIME_PINK_W0, atlas::TD_SLIME_PINK_W1),
@@ -343,6 +345,10 @@ const MOB_ATLAS: [(&str, &str, &str, &str); 15] = [
     ("Myconid Purple", atlas::TD_MYCONID_PURPLE, atlas::TD_MYCONID_PURPLE_W0, atlas::TD_MYCONID_PURPLE_W1),
     ("Myconid Red", atlas::TD_MYCONID_RED, atlas::TD_MYCONID_RED_W0, atlas::TD_MYCONID_RED_W1),
     ("Venom Bloom", atlas::TD_VENOM_BLOOM, atlas::TD_VENOM_BLOOM, atlas::TD_VENOM_BLOOM),
+    ("Blue Sprout Slime", atlas::TD_BLUE_SPROUT, atlas::TD_BLUE_SPROUT_W0, atlas::TD_BLUE_SPROUT_W1),
+    ("Pink Sprout Slime", atlas::TD_PINK_SPROUT, atlas::TD_PINK_SPROUT_W0, atlas::TD_PINK_SPROUT_W1),
+    ("Purple Sprout Slime", atlas::TD_PURPLE_SPROUT, atlas::TD_PURPLE_SPROUT_W0, atlas::TD_PURPLE_SPROUT_W1),
+    ("Spike", atlas::TD_SPIKE, atlas::TD_SPIKE_W0, atlas::TD_SPIKE_W1),
 ];
 
 fn load_td_mob_anims(
@@ -1006,7 +1012,7 @@ fn sync_td_entities(
                     custom_size: Some(Vec2::splat(WorldGenConfig::TILE_SIZE * 0.92)),
                     ..default()
                 },
-                Transform::from_xyz(cx, cy, prop_depth(cy) + 3.0),
+                Transform::from_xyz(cx, cy, prop_depth(cy) + 0.03),
             ));
         }
     }
@@ -1026,7 +1032,7 @@ fn sync_td_entities(
         let ratio = clamp_ratio(row.hp as f32, max as f32);
         let aspect = td_tex.capital.1;
         let height = 11.0;
-        let pos = Vec3::new(cx, cy + 0.8, prop_depth(cy) + 18.0);
+        let pos = Vec3::new(cx, cy + 0.8, prop_depth(cy) + 0.18);
         commands.spawn((
             TdCapitalMarker(row.capital_id),
             Sprite {
@@ -1056,7 +1062,7 @@ fn sync_td_entities(
         let Some(def) = cfg::defense_kind(&row.kind) else { continue };
         let (image, aspect, color, height) = structure_sprite(&td_tex, &row.kind);
         let ratio = clamp_ratio(row.hp as f32, cfg::structure_max_hp(def, row.level) as f32);
-        let pos = Vec3::new(row.x, row.y + 0.4, prop_depth(row.y) + 12.0);
+        let pos = Vec3::new(row.x, row.y + 0.4, prop_depth(row.y) + 0.12);
         commands.spawn((
             TdStructureMarker,
             Sprite {
@@ -1113,7 +1119,7 @@ fn sync_td_entities(
                 speed
             };
             if mob_should_snap(mv.target.distance(target)) {
-                xf.translation = Vec3::new(row.x, row.y, prop_depth(row.y) + 40.0);
+                xf.translation = Vec3::new(row.x, row.y, prop_depth(row.y) + 0.4);
             }
             mv.target = target;
             mv.speed = speed;
@@ -1141,7 +1147,7 @@ fn sync_td_entities(
                 ));
             }
         } else {
-            let pos = Vec3::new(row.x, row.y, prop_depth(row.y) + 40.0);
+            let pos = Vec3::new(row.x, row.y, prop_depth(row.y) + 0.4);
             let spawned = commands
                 .spawn((
                     TdMobMarker,
@@ -1169,7 +1175,7 @@ fn sync_td_entities(
                             index: 0,
                         }),
                         color: Color::WHITE,
-                        custom_size: Some(Vec2::splat(body)),
+                        custom_size: Some(anims.size_vec() * mob_body_scale(&row.kind, row.elite)),
                         ..default()
                     },
                     anims.foot_anchor(),
@@ -1213,7 +1219,7 @@ fn sync_td_entities(
                     image: clip.image.clone(),
                     texture_atlas: Some(TextureAtlas { layout: clip.layout.clone(), index: clip.index(0, anim.row) }),
                     color: if anim.elite { Color::srgb(1.25, 1.05, 0.45) } else { Color::WHITE },
-                    custom_size: Some(Vec2::splat(anims.size_wu() * mob_body_scale(&anim.kind, anim.elite))),
+                    custom_size: Some(anims.size_vec() * mob_body_scale(&anim.kind, anim.elite)),
                     ..default()
                 },
                 anims.foot_anchor(),
@@ -1306,7 +1312,7 @@ struct TdCapHpVal;
 const NEXT_RAID_BAR_W: f32 = 132.0;
 
 fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = asset_server.load("fonts/FiraSans-Bold.ttf").into();
+    let font: bevy::text::FontSource = asset_server.load("fonts/PixelifySans.ttf").into();
 
     commands
         .spawn((
@@ -1361,7 +1367,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.09, 0.85)),
+            BackgroundColor(Color::srgba(0.13, 0.09, 0.07, 0.85)),
             BorderColor::all(Color::srgb(0.55, 0.4, 0.0)),
         ))
         .with_children(|parent| {
@@ -1432,8 +1438,8 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.09, 0.85)),
-            BorderColor::all(Color::srgb(0.35, 0.33, 0.6)),
+            BackgroundColor(Color::srgba(0.13, 0.09, 0.07, 0.85)),
+            BorderColor::all(Color::srgb(0.66, 0.48, 0.28)),
         ))
         .with_children(|parent| {
             parent
@@ -1445,7 +1451,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 })
                 .with_children(|row| {
                     row.spawn((
-                        Text::new("⛁ GOLD"),
+                        Text::new("GOLD"),
                         TextFont {
                             font: font.clone(),
                             font_size: FontSize::Px(12.0),
@@ -1490,7 +1496,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                         })
                         .with_children(|inner| {
                             inner.spawn((
-                                Text::new("⛨ CAPITAL"),
+                                Text::new("CAPITAL"),
                                 TextFont {
                                     font: font.clone(),
                                     font_size: FontSize::Px(12.0),
@@ -1556,7 +1562,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .with_children(|panel| {
                 panel.spawn((
-                    Text::new("pick one → press E on a lit hex; ESC cancels"),
+                    Text::new("pick one > press E on a lit hex; ESC cancels"),
                     TextFont {
                         font: font.clone(),
                         font_size: FontSize::Px(10.0),
@@ -1660,7 +1666,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.9)),
+            BackgroundColor(Color::srgba(0.15, 0.10, 0.08, 0.9)),
             BorderColor::all(Color::srgb(0.28, 0.62, 0.5)),
         ))
         .with_children(|panel| {
@@ -1847,9 +1853,9 @@ fn update_td_hud(
             let count = tdview.incoming.unwrap_or(0);
             **text = match tdview.wave_banner {
                 Some((n, pattern)) => {
-                    format!("⚔ Wave {n} — {pattern}: {count} raiders march on your capital")
+                    format!("Wave {n} — {pattern}: {count} raiders march on your capital")
                 }
-                None => format!("⚔ RAID! {count} raiders marching on your capital"),
+                None => format!("RAID! {count} raiders marching on your capital"),
             };
         }
     }
@@ -1911,7 +1917,7 @@ fn update_td_hud(
         let max_hp = cfg::capital_max_hp(cap.level);
         let ratio = clamp_ratio(cap.hp as f32, max_hp as f32);
         if let Ok(mut text) = spans.p3().single_mut() {
-            text.0 = format!("⛨ L{}", cap.level);
+            text.0 = format!("L{}", cap.level);
         }
         if let Ok(mut text) = spans.p4().single_mut() {
             text.0 = format!("{} / {}", cap.hp, max_hp);
@@ -2002,7 +2008,7 @@ mod stat_tests {
         assert_eq!(
             choose_upgrade_target("me", me, &rows),
             Some(11),
-            "nearest own neighbor wins (tie → lowest id), enemies ignored"
+            "nearest own neighbor wins (tie > lowest id), enemies ignored"
         );
         assert_eq!(choose_upgrade_target("me", TileCoord::new(9, 9), &rows), None);
         assert_eq!(choose_upgrade_target("nobody", me, &rows), None);
@@ -2130,14 +2136,14 @@ mod tests_spec026_select {
         let tower = cfg::defense_kind(cfg::ITEM_ARROW_TOWER).unwrap();
         assert_eq!(
             upgrade_delta_line(tower, 1).as_deref(),
-            Some("hp 80→104 dps 10→12"),
+            Some("hp 80>104 dps 10>12"),
             "L2: +30% hp over base (10·L), +25% dps floored"
         );
         assert_eq!(upgrade_delta_line(tower, 5), None, "cap hides the row");
         let wall = cfg::defense_kind(cfg::ITEM_WOOD_WALL).unwrap();
         assert_eq!(
             upgrade_delta_line(wall, 1).as_deref(),
-            Some("hp 70→91"),
+            Some("hp 70>91"),
             "extra text trimmed on wall tiers"
         );
     }
@@ -2328,12 +2334,12 @@ mod tests_fx {
 
     #[test]
     fn next_owned_tier_cycles_owned_masks() {
-        assert_eq!(next_owned_tier(0, 0), 0, "only fists owned → stay fists");
+        assert_eq!(next_owned_tier(0, 0), 0, "only fists owned > stay fists");
         assert_eq!(next_owned_tier(4, 0), 0, "reads normalize to owned set");
         assert_eq!(next_owned_tier(0, 0b1_0010), 1, "next owned above current");
         assert_eq!(next_owned_tier(1, 0b1_0010), 4, "wraps to the top owned");
-        assert_eq!(next_owned_tier(4, 0b1_0010), 0, "top → lowest owned (fists)");
-        assert_eq!(next_owned_tier(1, 0), 0, "no owned tiers → fists");
+        assert_eq!(next_owned_tier(4, 0b1_0010), 0, "top > lowest owned (fists)");
+        assert_eq!(next_owned_tier(1, 0), 0, "no owned tiers > fists");
     }
 
     #[test]

@@ -13,6 +13,12 @@ mod player;
 mod inventory;
 mod onboarding;
 mod zone_hud;
+mod ground_art;
+mod nature_art;
+mod food_art;
+mod village;
+#[cfg(not(target_arch = "wasm32"))]
+mod devshot;
 mod audio;
 mod minimap;
 mod time_ext;
@@ -37,8 +43,8 @@ fn main() {
             .init();
     }
 
-    App::new()
-        .add_plugins(
+    let mut app = App::new();
+    app.add_plugins(
             DefaultPlugins
                 .set(ImagePlugin::default_nearest())
                 .set(bevy::asset::AssetPlugin {
@@ -155,7 +161,7 @@ fn main() {
             world_floor::update_plot_visuals,
             (world_floor::update_world_object_visuals, world_floor::shake_hit_objects),
             world_floor::update_ground_deco,
-            world_floor::animate_ground_deco,
+            (world_floor::animate_ground_deco, world_floor::animate_water, world_floor::sync_scenery_stumps),
             world_floor::update_action_box,
         ))
         .add_systems(Update, (
@@ -179,8 +185,10 @@ fn main() {
             assets::update_burst_vfx,
             assets::apply_burst_expansion,
             assets::expire_burst_particles,
-        ))
-        .run();
+        ));
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_plugins(devshot::DevShotPlugin);
+    app.run();
 }
 
 fn setup(mut commands: Commands) {
@@ -213,7 +221,7 @@ fn setup(mut commands: Commands) {
             ..default()
         },
         crate::skins::PLAYER_FOOT_ANCHOR,
-        Transform::from_xyz(wx, wy, crate::world_floor::prop_depth(wy) + 50.0),
+        Transform::from_xyz(wx, wy, crate::world_floor::prop_depth(wy) + 0.5),
         GlobalTransform::default(),
         player::ClientPlayer {
             position: Vec3::new(wx, wy, 0.0),

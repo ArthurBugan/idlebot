@@ -29,6 +29,9 @@ pub const FURNACE: &str = "Furnace";
 pub const ANVIL: &str = "Anvil";
 pub const CAPITAL_CORE: &str = "CapitalCore";
 pub const WATERING_CAN: &str = "WateringCan";
+pub const COOKING_POT: &str = "Cooking Pot";
+pub const FISHING_ROD: &str = crate::fishing::FISHING_ROD;
+pub const ANY_FISH: &str = crate::fishing::ANY_FISH;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Station {
@@ -36,6 +39,7 @@ pub enum Station {
     Workbench,
     Furnace,
     Anvil,
+    Kitchen,
 }
 
 impl Station {
@@ -45,6 +49,7 @@ impl Station {
             Station::Workbench => Some("CraftBench"),
             Station::Furnace => Some("Furnace"),
             Station::Anvil => Some("Anvil"),
+            Station::Kitchen => Some("CookingPot"),
         }
     }
 
@@ -54,6 +59,7 @@ impl Station {
             Station::Workbench => "Bancada",
             Station::Furnace => "Fornalha",
             Station::Anvil => "Bigorna",
+            Station::Kitchen => "Panela",
         }
     }
 
@@ -62,6 +68,7 @@ impl Station {
             WORKBENCH => Some(Station::Workbench),
             FURNACE => Some(Station::Furnace),
             ANVIL => Some(Station::Anvil),
+            COOKING_POT => Some(Station::Kitchen),
             _ => None,
         }
     }
@@ -71,6 +78,7 @@ impl Station {
             "CraftBench" => Some(Station::Workbench),
             "Furnace" => Some(Station::Furnace),
             "Anvil" => Some(Station::Anvil),
+            "CookingPot" => Some(Station::Kitchen),
             _ => None,
         }
     }
@@ -126,6 +134,21 @@ pub const RECIPES: &[Recipe] = &[
     armor("leather_legs", "Leather Leggings", "Calça de couro", Workbench, &[(LEATHER, 4), (ROPE, 1)], SLOT_LEGS, 2),
     armor("leather_boots", "Leather Boots", "Botas de couro", Workbench, &[(LEATHER, 3)], SLOT_BOOTS, 1),
     item("potion", "Poção de cura", Workbench, &[(MUSHROOM, 2), (SPORE, 1), (SLIME_GEL, 1)], POTION, 1),
+    item("cooking_pot", "Panela", Workbench, &[(STONE, 8), (WOOD, 4), (PEBBLE, 4)], COOKING_POT, 1),
+    item("fishing_rod", "Vara de pesca", Workbench, &[(STICK, 4), (ROPE, 2), (FIBER, 2)], FISHING_ROD, 1),
+    item("bread", "Pão", Kitchen, &[("Wheat", 3)], "Bread", 1),
+    item("baked_potato", "Batata assada", Kitchen, &[("Potato", 1), (WOOD, 1)], "Baked Potato", 1),
+    item("corn_cob", "Milho cozido", Kitchen, &[("Corn", 1)], "Corn on the Cob", 1),
+    item("fried_mushrooms", "Cogumelos fritos", Kitchen, &[(MUSHROOM, 3)], "Fried Mushrooms", 1),
+    item("salad", "Salada", Kitchen, &[("Cabbage", 1), ("Tomato", 1), ("Carrot", 1)], "Salad", 1),
+    item("vegetable_mix", "Legumes refogados", Kitchen, &[("Carrot", 1), ("Beetroot", 1), ("Onion", 1)], "Vegetable Mix", 1),
+    item("rice_bowl", "Tigela de arroz", Kitchen, &[("Rice", 2), ("Carrot", 1)], "Rice Bowl", 1),
+    item("pumpkin_soup", "Sopa de abóbora", Kitchen, &[("Pumpkin", 1), ("Onion", 1)], "Pumpkin Soup", 1),
+    item("baked_fish", "Peixe assado", Kitchen, &[(ANY_FISH, 1), (WOOD, 1)], "Baked Fish", 1),
+    item("maki_sushi", "Sushi", Kitchen, &[("Rice", 2), (ANY_FISH, 1)], "Maki Sushi", 1),
+    item("fish_stew", "Ensopado de peixe", Kitchen, &[(ANY_FISH, 2), ("Potato", 1), ("Onion", 1)], "Fish Stew", 1),
+    item("strawberry_tart", "Torta de morango", Kitchen, &[("Strawberry", 3), ("Wheat", 2)], "Tarte aux fraises", 1),
+    item("blueberry_tart", "Torta de mirtilo", Kitchen, &[("Blueberry", 3), ("Wheat", 2)], "Tarte aux myrtilles", 1),
     item("furnace", "Fornalha", Workbench, &[(STONE, 12), (WOOD, 2)], FURNACE, 1),
     item("capital_core", "Núcleo da capital", Workbench, &[(STONE, 10), (WOOD, 6), (BONE, 4), (SLIME_GEL, 2)], CAPITAL_CORE, 1),
     item("coal", "Carvão", Furnace, &[(WOOD, 2)], COAL, 1),
@@ -168,13 +191,41 @@ pub fn discovered(recipe: &Recipe, known: impl Fn(&str) -> bool) -> bool {
     recipe.inputs.iter().any(|(i, _)| known(i)) || known(recipe.name)
 }
 
+pub fn input_items(item: &'static str) -> Vec<&'static str> {
+    if item == ANY_FISH {
+        crate::fishing::FISH.iter().map(|f| f.name).collect()
+    } else {
+        vec![item]
+    }
+}
+
+pub fn have_input(item: &'static str, have: impl Fn(&str) -> u64) -> u64 {
+    input_items(item).into_iter().map(have).sum()
+}
+
+pub fn take_plan(item: &'static str, need: u64, have: impl Fn(&str) -> u64) -> Vec<(&'static str, u64)> {
+    let mut left = need;
+    let mut plan = Vec::new();
+    for i in input_items(item) {
+        if left == 0 {
+            break;
+        }
+        let take = have(i).min(left);
+        if take > 0 {
+            plan.push((i, take));
+            left -= take;
+        }
+    }
+    plan
+}
+
 pub fn missing(recipe: &Recipe, have: impl Fn(&str) -> u64, times: u32) -> Vec<(&'static str, u64)> {
     recipe
         .inputs
         .iter()
         .filter_map(|(i, n)| {
             let need = *n as u64 * times.max(1) as u64;
-            let got = have(i);
+            let got = have_input(i, &have);
             (got < need).then(|| (*i, need - got))
         })
         .collect()
@@ -185,7 +236,20 @@ pub fn heal_of(item: &str) -> Option<u32> {
         BANDAGE => Some(25),
         POTION => Some(60),
         MUSHROOM => Some(6),
-        _ => None,
+        "Bread" => Some(22),
+        "Baked Potato" => Some(18),
+        "Corn on the Cob" => Some(16),
+        "Fried Mushrooms" => Some(24),
+        "Salad" => Some(35),
+        "Vegetable Mix" => Some(32),
+        "Rice Bowl" => Some(30),
+        "Pumpkin Soup" => Some(42),
+        "Baked Fish" => Some(28),
+        "Maki Sushi" => Some(40),
+        "Fish Stew" => Some(60),
+        "Tarte aux fraises" | "Tarte aux myrtilles" => Some(48),
+        i if crate::fishing::is_fish(i) => Some(crate::fishing::RAW_FISH_HEAL),
+        i => crate::farming::crop(i).map(|c| c.heal).filter(|h| *h > 0),
     }
 }
 
@@ -211,6 +275,8 @@ pub fn mob_drops(kind: &str) -> &'static [Drop] {
         "Archer Goblin" => { const T: &[Drop] = &[d(FEATHER, 85, 1, 3), d(LEATHER, 40, 1, 1), d(BONE, 40, 1, 1)]; T },
         "Bomb Goblin" => { const T: &[Drop] = &[d(COAL, 65, 1, 2), d(METAL_PART, 35, 1, 1), d(LEATHER, 30, 1, 1)]; T },
         "Venom Bloom" => { const T: &[Drop] = &[d(SPORE, 85, 1, 2), d(FIBER, 70, 2, 3)]; T },
+        k if k.ends_with("Sprout Slime") => { const T: &[Drop] = &[d(SLIME_GEL, 60, 1, 2), d(SEED, 45, 1, 2), d(FIBER, 40, 1, 2)]; T },
+        "Spike" => { const T: &[Drop] = &[d(BONE, 60, 1, 2), d(PEBBLE, 60, 1, 3), d(SPORE, 30, 1, 1)]; T },
         k if k.starts_with("Myconid") => { const T: &[Drop] = &[d(SPORE, 70, 1, 2), d(MUSHROOM, 55, 1, 2)]; T },
         _ => { const T: &[Drop] = &[d(BONE, 40, 1, 1)]; T },
     }
@@ -333,6 +399,10 @@ mod tests {
         obtainable.insert(COPPER_ORE);
         obtainable.insert(IRON_ORE);
         obtainable.insert(GOLD_ORE);
+        for c in crate::farming::CROPS {
+            obtainable.insert(c.name);
+        }
+        obtainable.insert(ANY_FISH);
         let mut changed = true;
         while changed {
             changed = false;

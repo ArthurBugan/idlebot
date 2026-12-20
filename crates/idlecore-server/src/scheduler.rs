@@ -61,6 +61,7 @@ pub fn idle_gains_tick_body(ctx: &ReducerContext) {
 }
 
 pub fn plant_growth_tick_body(ctx: &ReducerContext) {
+    crate::crafting::clear_regrown_stumps(ctx);
     let now = now_secs(ctx);
     let mature: usize = ctx
         .db

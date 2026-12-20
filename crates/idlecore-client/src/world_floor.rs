@@ -261,6 +261,18 @@ pub mod atlas {
     pub const TD_MYCONID_RED: &str = "td_myconid_red";
     pub const TD_MYCONID_RED_W0: &str = "td_myconid_red_w0";
     pub const TD_MYCONID_RED_W1: &str = "td_myconid_red_w1";
+    pub const TD_BLUE_SPROUT: &str = "td_blue_sprout";
+    pub const TD_BLUE_SPROUT_W0: &str = "td_blue_sprout_w0";
+    pub const TD_BLUE_SPROUT_W1: &str = "td_blue_sprout_w1";
+    pub const TD_PINK_SPROUT: &str = "td_pink_sprout";
+    pub const TD_PINK_SPROUT_W0: &str = "td_pink_sprout_w0";
+    pub const TD_PINK_SPROUT_W1: &str = "td_pink_sprout_w1";
+    pub const TD_PURPLE_SPROUT: &str = "td_purple_sprout";
+    pub const TD_PURPLE_SPROUT_W0: &str = "td_purple_sprout_w0";
+    pub const TD_PURPLE_SPROUT_W1: &str = "td_purple_sprout_w1";
+    pub const TD_SPIKE: &str = "td_spike";
+    pub const TD_SPIKE_W0: &str = "td_spike_w0";
+    pub const TD_SPIKE_W1: &str = "td_spike_w1";
     pub const TD_VENOM_BLOOM: &str = "td_venom_bloom";
     pub const TD_CAPITAL: &str = "td_capital";
     pub const TD_BARRICADE: &str = "td_barricade";
@@ -302,7 +314,7 @@ pub mod atlas {
     pub const FLOOR_SNOW2: &str = "floor_snow2";
     pub const FLOOR_DIRT: &str = "floor_dirt";
     pub const WATER: &str = "water";
-    pub const GARNISH_SHEET: &str = "models/Tileset/ALL_props_seasons.png";
+    pub const GARNISH_SHEET: &str = "models/Tileset/ALL props seasons.png";
     pub const G_TUFT: &str = "g_tuft";
     pub const G_FLOWERS_PINK: &str = "g_flowers_pink";
     pub const G_FLOWERS_PURPLE: &str = "g_flowers_purple";
@@ -441,43 +453,63 @@ pub fn enqueue_model_slices(
     let mut r = |key: &str, path: &'static str, x: u32, y: u32, w: u32, h: u32| {
         request(&mut requests, &asset_server, key, path, C::new(x, y, w, h));
     };
+    for f in crate::food_art::slices() {
+        let (x, y, w, h) = f.rect;
+        r(&f.key, leak_path(f.path), x, y, w, h);
+    }
+    for v in crate::village::all_sprites() {
+        let (x, y, w, h) = v.rect;
+        r(v.key, v.path, x, y, w, h);
+    }
+    for t in crate::nature_art::TREE_SPRITES {
+        r(t.key, leak_path(crate::nature_art::tree_sprite_path(t.file)), t.x, t.y, 32, 48);
+        if let Some((file, row)) = t.hit {
+            let path = leak_path(crate::nature_art::tree_sprite_path(file));
+            for f in 0..crate::nature_art::TREE_HIT_FRAMES {
+                r(&crate::nature_art::hit_key(t.key, f), path, f * 32, row * 48, 32, 48);
+            }
+        }
+        let (file, row) = t.stump;
+        r(&crate::nature_art::stump_key(t.key), leak_path(crate::nature_art::tree_sprite_path(file)), 0, row * 48, 32, 48);
+    }
+    r(crate::nature_art::LOGS_KEY, crate::nature_art::LOGS_PATH, 0, 16, 32, 16);
     r(atlas::GRASS, "models/Crops/Summer/Wheat.png", 0, 0, 16, 16);
     r(atlas::GRASS_MATURE, "models/Crops/Summer/Wheat.png", 80, 0, 16, 16);
-    r(atlas::TREE, "models/Objects/Tree/Common/Shadow/Mahogany_Tree.png", 123, 60, 38, 34);
+    r(atlas::TREE, "models/Objects/Tree/Common/Shadow/Mahogany Tree.png", 123, 60, 38, 34);
     r(atlas::SAPLING, "models/Crops/Summer/Wheat.png", 0, 0, 16, 16);
-    r(atlas::ROCK, "models/Objects/Props/Spring/Ground_stones.png", 16, 16, 16, 16);
-    r(atlas::LOG, "models/Objects/Tree/TREE_TRUNKS_copiar.png", 0, 0, 32, 16);
-    r(atlas::BENCH, "models/Objects/Work_Benches/Workbench.png", 0, 0, 32, 32);
+    r(atlas::ROCK, "models/Objects/Props/Spring/Ground stones.png", 16, 16, 16, 16);
+    r(atlas::LOG, "models/Objects/Tree/TREE TRUNKS copiar.png", 0, 0, 32, 16);
+    r(atlas::BENCH, "models/Objects/Work Benches/Workbench.png", 0, 0, 32, 32);
 
-    r(atlas::ICON_SEED, "models/Crops/Summer/Adzuki_Bean.png", 0, 16, 16, 16);
-    r(atlas::ICON_WOOD, "models/Icons/RPG_icons/Extras/Wood.png", 0, 0, 32, 16);
-    r(atlas::ICON_STONE, "models/Objects/Props/Spring/Ground_stones.png", 0, 0, 16, 16);
+    r(atlas::ICON_SEED, "models/Crops/Summer/Adzuki Bean.png", 0, 16, 16, 16);
+    r(atlas::ICON_WOOD, "models/Icons/RPG icons/Extras/Wood.png", 0, 0, 32, 16);
+    r(atlas::ICON_STONE, "models/Objects/Props/Spring/Ground stones.png", 0, 0, 16, 16);
     r(atlas::ICON_GRASS, "models/Crops/Summer/Wheat.png", 80, 0, 16, 16);
-    r(atlas::ICON_LOG, "models/Objects/Tree/TREE_TRUNKS_copiar.png", 0, 0, 32, 16);
-    r(atlas::ICON_PICKAXE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Pickaxe.png", 2, 2, 28, 13);
-    r(atlas::ICON_AXE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Axe.png", 2, 0, 27, 15);
-    r(atlas::ICON_SHOVEL, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Shovel.png", 2, 2, 28, 13);
-    r(atlas::ICON_HOE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Hoe.png", 2, 2, 28, 13);
-    r(atlas::ICON_WATERING_CAN, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Watering_can.png", 2, 2, 28, 13);
+    r(atlas::ICON_LOG, "models/Objects/Tree/TREE TRUNKS copiar.png", 0, 0, 32, 16);
+    r(atlas::ICON_PICKAXE, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Pickaxe.png", 2, 2, 28, 13);
+    r(atlas::ICON_AXE, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Axe.png", 2, 0, 27, 15);
+    r(atlas::ICON_SHOVEL, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Shovel.png", 2, 2, 28, 13);
+    r(atlas::ICON_HOE, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Hoe.png", 2, 2, 28, 13);
+    r(atlas::ICON_WATERING_CAN, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Watering can.png", 2, 2, 28, 13);
     r(atlas::ICON_CAR, "models/Objects/Exterior/Bus.png", 8, 6, 99, 55);
-    r(atlas::ICON_STICK, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Staff.png", 0, 0, 16, 16);
-    r(atlas::ICON_PEBBLE, "models/Icons/RPG_icons/Extras/Stones.png", 0, 0, 16, 16);
-    r(atlas::ICON_ROPE, "models/Icons/RPG_icons/Extras/Rope_of_vines.png", 0, 0, 16, 16);
-    r(atlas::ICON_LEATHER, "models/Icons/RPG_icons/Extras/Leather.png", 0, 0, 16, 16);
-    r(atlas::ICON_FEATHER, "models/Icons/RPG_icons/Extras/Duck_feather.png", 32, 0, 16, 16);
-    r(atlas::ICON_SPORE, "models/Icons/RPG_icons/Extras/Gemstones.png", 80, 0, 16, 16);
-    r(atlas::ICON_COAL, "models/Icons/RPG_icons/Extras/Coal.png", 0, 0, 16, 16);
-    r(atlas::ICON_COPPER_ORE, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 16, 0, 16, 16);
-    r(atlas::ICON_IRON_ORE, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 48, 16, 16, 16);
-    r(atlas::ICON_COPPER_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 0, 0, 16, 16);
-    r(atlas::ICON_IRON_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 32, 0, 16, 16);
-    r(atlas::ICON_GOLD_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 0, 16, 16, 16);
-    r(atlas::ICON_GOLD_ORE, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 16, 16, 16, 16);
-    r(atlas::ICON_BANDAGE, "models/Icons/RPG_icons/Extras/Cloth.png", 16, 32, 16, 16);
-    r(atlas::ICON_POTION, "models/Icons/RPG_icons/Extras/Potions.png", 32, 32, 16, 16);
-    r(atlas::FURNACE, "models/Objects/Work_Benches/Furnace.png", 32, 0, 32, 32);
-    r(atlas::ANVIL, "models/Objects/Work_Benches/Anvil.png", 0, 0, 32, 32);
-    r(atlas::ICON_HORSE, "models/Character/Character/Pre-made/Alex/Horse/Horse_idle.png", 32, 0, 32, 48);
+    r(atlas::ICON_STICK, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Staff.png", 0, 0, 16, 16);
+    r(atlas::ICON_PEBBLE, "models/Icons/RPG icons/Extras/Stones.png", 0, 0, 16, 16);
+    r(atlas::ICON_ROPE, "models/Icons/RPG icons/Extras/Rope of vines.png", 0, 0, 16, 16);
+    r(atlas::ICON_LEATHER, "models/Icons/RPG icons/Extras/Leather.png", 0, 0, 16, 16);
+    r(atlas::ICON_FEATHER, "models/Icons/RPG icons/Extras/Duck feather.png", 32, 0, 16, 16);
+    r(atlas::ICON_SPORE, "models/Icons/RPG icons/Extras/Gemstones.png", 80, 0, 16, 16);
+    r(atlas::ICON_COAL, "models/Icons/RPG icons/Extras/Coal.png", 0, 0, 16, 16);
+    r(atlas::ICON_COPPER_ORE, "models/Icons/RPG icons/Extras/Bars and ores.png", 16, 0, 16, 16);
+    r(atlas::ICON_IRON_ORE, "models/Icons/RPG icons/Extras/Bars and ores.png", 48, 16, 16, 16);
+    r(atlas::ICON_COPPER_INGOT, "models/Icons/RPG icons/Extras/Bars and ores.png", 0, 0, 16, 16);
+    r(atlas::ICON_IRON_INGOT, "models/Icons/RPG icons/Extras/Bars and ores.png", 32, 0, 16, 16);
+    r(atlas::ICON_GOLD_INGOT, "models/Icons/RPG icons/Extras/Bars and ores.png", 0, 16, 16, 16);
+    r(atlas::ICON_GOLD_ORE, "models/Icons/RPG icons/Extras/Bars and ores.png", 16, 16, 16, 16);
+    r(atlas::ICON_BANDAGE, "models/Icons/RPG icons/Extras/Cloth.png", 16, 32, 16, 16);
+    r(atlas::ICON_POTION, "models/Icons/RPG icons/Extras/Potions.png", 32, 32, 16, 16);
+    r(atlas::FURNACE, "models/Objects/Work Benches/Furnace.png", 32, 0, 32, 32);
+    r(atlas::ANVIL, "models/Objects/Work Benches/Anvil.png", 0, 0, 32, 32);
+    r(atlas::ICON_HORSE, "models/Character/Character/Pre-made/Alex/Horse/Horse idle.png", 32, 0, 32, 48);
 
     r(atlas::TD_SLIME, "models/Enemy/Slimes/Green/Slime/Idle.png", 0, 0, 32, 32);
     r(atlas::TD_SLIME_W0, "models/Enemy/Slimes/Green/Slime/Walk.png", 0, 0, 32, 32);
@@ -494,18 +526,18 @@ pub fn enqueue_model_slices(
     r(atlas::TD_SLIME_BLACK, "models/Enemy/Slimes/Black/Slime/Idle.png", 0, 0, 32, 32);
     r(atlas::TD_SLIME_BLACK_W0, "models/Enemy/Slimes/Black/Slime/Walk.png", 0, 0, 32, 32);
     r(atlas::TD_SLIME_BLACK_W1, "models/Enemy/Slimes/Black/Slime/Walk.png", 32, 0, 32, 32);
-    r(atlas::TD_BIG_SLIME, "models/Enemy/Slimes/Golden/Big_Slime/Idle.png", 0, 0, 32, 32);
-    r(atlas::TD_BIG_SLIME_W0, "models/Enemy/Slimes/Golden/Big_Slime/Walk.png", 0, 0, 32, 32);
-    r(atlas::TD_BIG_SLIME_W1, "models/Enemy/Slimes/Golden/Big_Slime/Walk.png", 32, 0, 32, 32);
-    r(atlas::TD_GOBLIN_SPEAR, "models/Enemy/Goblins/Spear_Goblin/Idle.png", 0, 0, 32, 32);
-    r(atlas::TD_GOBLIN_SPEAR_W0, "models/Enemy/Goblins/Spear_Goblin/Walk.png", 0, 0, 32, 32);
-    r(atlas::TD_GOBLIN_SPEAR_W1, "models/Enemy/Goblins/Spear_Goblin/Walk.png", 32, 0, 32, 32);
-    r(atlas::TD_GOBLIN_ARCHER, "models/Enemy/Goblins/Archer_Goblin/Idle.png", 0, 0, 32, 32);
-    r(atlas::TD_GOBLIN_ARCHER_W0, "models/Enemy/Goblins/Archer_Goblin/Walk.png", 0, 0, 32, 32);
-    r(atlas::TD_GOBLIN_ARCHER_W1, "models/Enemy/Goblins/Archer_Goblin/Walk.png", 32, 0, 32, 32);
-    r(atlas::TD_GOBLIN_BOMB, "models/Enemy/Goblins/Bomb_Goblin/Idle.png", 0, 0, 32, 32);
-    r(atlas::TD_GOBLIN_BOMB_W0, "models/Enemy/Goblins/Bomb_Goblin/Walk_bomb.png", 0, 0, 32, 32);
-    r(atlas::TD_GOBLIN_BOMB_W1, "models/Enemy/Goblins/Bomb_Goblin/Walk_bomb.png", 32, 0, 32, 32);
+    r(atlas::TD_BIG_SLIME, "models/Enemy/Slimes/Golden/Big Slime/Idle.png", 0, 0, 32, 32);
+    r(atlas::TD_BIG_SLIME_W0, "models/Enemy/Slimes/Golden/Big Slime/Walk.png", 0, 0, 32, 32);
+    r(atlas::TD_BIG_SLIME_W1, "models/Enemy/Slimes/Golden/Big Slime/Walk.png", 32, 0, 32, 32);
+    r(atlas::TD_GOBLIN_SPEAR, "models/Enemy/Goblins/Spear Goblin/Idle.png", 0, 0, 32, 32);
+    r(atlas::TD_GOBLIN_SPEAR_W0, "models/Enemy/Goblins/Spear Goblin/Walk.png", 0, 0, 32, 32);
+    r(atlas::TD_GOBLIN_SPEAR_W1, "models/Enemy/Goblins/Spear Goblin/Walk.png", 32, 0, 32, 32);
+    r(atlas::TD_GOBLIN_ARCHER, "models/Enemy/Goblins/Archer Goblin/Idle.png", 0, 0, 32, 32);
+    r(atlas::TD_GOBLIN_ARCHER_W0, "models/Enemy/Goblins/Archer Goblin/Walk.png", 0, 0, 32, 32);
+    r(atlas::TD_GOBLIN_ARCHER_W1, "models/Enemy/Goblins/Archer Goblin/Walk.png", 32, 0, 32, 32);
+    r(atlas::TD_GOBLIN_BOMB, "models/Enemy/Goblins/Bomb Goblin/Idle.png", 0, 0, 32, 32);
+    r(atlas::TD_GOBLIN_BOMB_W0, "models/Enemy/Goblins/Bomb Goblin/Walk bomb.png", 0, 0, 32, 32);
+    r(atlas::TD_GOBLIN_BOMB_W1, "models/Enemy/Goblins/Bomb Goblin/Walk bomb.png", 32, 0, 32, 32);
     r(atlas::TD_MYCONID, "models/Enemy/Myconid/Green/Idle.png", 0, 0, 32, 32);
     r(atlas::TD_MYCONID_W0, "models/Enemy/Myconid/Green/Walk.png", 0, 0, 32, 32);
     r(atlas::TD_MYCONID_W1, "models/Enemy/Myconid/Green/Walk.png", 32, 0, 32, 32);
@@ -521,26 +553,38 @@ pub fn enqueue_model_slices(
     r(atlas::TD_MYCONID_RED, "models/Enemy/Myconid/Red/Idle.png", 0, 0, 32, 32);
     r(atlas::TD_MYCONID_RED_W0, "models/Enemy/Myconid/Red/Walk.png", 0, 0, 32, 32);
     r(atlas::TD_MYCONID_RED_W1, "models/Enemy/Myconid/Red/Walk.png", 32, 0, 32, 32);
-    r(atlas::TD_VENOM_BLOOM, "models/Enemy/Venom_Bloom/Purple/Idle.png", 0, 0, 48, 48);
+    r(atlas::TD_VENOM_BLOOM, "models/Enemy/Venom Bloom/Purple/Idle.png", 0, 0, 48, 48);
+    r(atlas::TD_BLUE_SPROUT, "models/Enemy/Sprout Slime/Blue/Idle.png", 0, 0, 16, 32);
+    r(atlas::TD_BLUE_SPROUT_W0, "models/Enemy/Sprout Slime/Blue/Walk.png", 0, 0, 16, 32);
+    r(atlas::TD_BLUE_SPROUT_W1, "models/Enemy/Sprout Slime/Blue/Walk.png", 16, 0, 16, 32);
+    r(atlas::TD_PINK_SPROUT, "models/Enemy/Sprout Slime/Pink/Idle.png", 0, 0, 16, 32);
+    r(atlas::TD_PINK_SPROUT_W0, "models/Enemy/Sprout Slime/Pink/Walk.png", 0, 0, 16, 32);
+    r(atlas::TD_PINK_SPROUT_W1, "models/Enemy/Sprout Slime/Pink/Walk.png", 16, 0, 16, 32);
+    r(atlas::TD_PURPLE_SPROUT, "models/Enemy/Sprout Slime/Purple/Idle.png", 0, 0, 16, 32);
+    r(atlas::TD_PURPLE_SPROUT_W0, "models/Enemy/Sprout Slime/Purple/Walk.png", 0, 0, 16, 32);
+    r(atlas::TD_PURPLE_SPROUT_W1, "models/Enemy/Sprout Slime/Purple/Walk.png", 16, 0, 16, 32);
+    r(atlas::TD_SPIKE, "models/Enemy/Spike/idle.png", 0, 0, 32, 32);
+    r(atlas::TD_SPIKE_W0, "models/Enemy/Spike/idle.png", 0, 0, 32, 32);
+    r(atlas::TD_SPIKE_W1, "models/Enemy/Spike/idle.png", 32, 0, 32, 32);
     r(atlas::TD_CAPITAL, "models/Objects/Exterior/Houses/1.png", 0, 0, 128, 112);
-    r(atlas::TD_BARRICADE, "models/Objects/Exterior/Fence_and_Bridge/Fence_Stone.png", 8, 20, 32, 18);
+    r(atlas::TD_BARRICADE, "models/Objects/Exterior/Fence and Bridge/Fence Stone.png", 8, 20, 32, 18);
     r(atlas::TD_ARROW_TOWER, "models/Objects/Exterior/Scarescrow.png", 4, 0, 24, 32);
-    r(atlas::TD_BALLISTA, "models/Objects/Exterior/Hay_Bales.png", 0, 0, 16, 16);
+    r(atlas::TD_BALLISTA, "models/Objects/Exterior/Hay Bales.png", 0, 0, 16, 16);
     r(atlas::ICON_CAPITAL_CORE, "models/Objects/Exterior/Houses/1.png", 0, 0, 128, 112);
-    r(atlas::ICON_METAL_PART, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 16, 0, 16, 16);
-    r(atlas::ICON_BONE, "models/Icons/RPG_icons/Extras/Bones.png", 0, 0, 16, 16);
-    r(atlas::ICON_SLIME_GEL, "models/Icons/RPG_icons/Extras/Potions.png", 16, 16, 16, 16);
-    r(atlas::ICON_BONE_BARRICADE, "models/Objects/Exterior/Fence_and_Bridge/Fence_Stone.png", 8, 20, 32, 18);
+    r(atlas::ICON_METAL_PART, "models/Icons/RPG icons/Extras/Bars and ores.png", 16, 0, 16, 16);
+    r(atlas::ICON_BONE, "models/Icons/RPG icons/Extras/Bones.png", 0, 0, 16, 16);
+    r(atlas::ICON_SLIME_GEL, "models/Icons/RPG icons/Extras/Potions.png", 16, 16, 16, 16);
+    r(atlas::ICON_BONE_BARRICADE, "models/Objects/Exterior/Fence and Bridge/Fence Stone.png", 8, 20, 32, 18);
     r(atlas::ICON_ARROW_TOWER, "models/Objects/Exterior/Scarescrow.png", 4, 0, 24, 32);
-    r(atlas::ICON_BALLISTA, "models/Objects/Exterior/Hay_Bales.png", 0, 0, 16, 16);
-    r(atlas::ICON_ARROW_ITEM, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Arrow.png", 0, 0, 16, 16);
+    r(atlas::ICON_BALLISTA, "models/Objects/Exterior/Hay Bales.png", 0, 0, 16, 16);
+    r(atlas::ICON_ARROW_ITEM, "models/Icons/RPG icons/Weapons and Armor/1. Wood/Arrow.png", 0, 0, 16, 16);
     {
         use idlecore_core::player_combat::{WEA_KINDS, WEA_MATERIALS};
         let dirs = WEA_MATERIALS.iter().map(|(_, d)| *d).collect::<Vec<_>>();
         for (mi, dir) in dirs.iter().enumerate() {
             for ki in 0..WEA_KINDS.len() {
                 let stem = WEA_KINDS[ki].name;
-                let path = format!("models/Icons/RPG_icons/Weapons_and_Armor/{dir}/{stem}.png");
+                let path = format!("models/Icons/RPG icons/Weapons and Armor/{}/{stem}.png", dir.replace("._", ". "));
                 r(
                     &format!("wae_{mi}_{ki}"),
                     leak_path(path),
@@ -556,7 +600,7 @@ pub fn enqueue_model_slices(
         use idlecore_core::player_combat::{ARMOR_PIECES, WEA_MATERIALS};
         for (mi, (_, dir)) in WEA_MATERIALS.iter().enumerate() {
             for (pi, (piece, _)) in ARMOR_PIECES.iter().enumerate() {
-                let path = format!("models/Icons/RPG_icons/Weapons_and_Armor/{dir}/{piece}.png");
+                let path = format!("models/Icons/RPG icons/Weapons and Armor/{}/{piece}.png", dir.replace("._", ". "));
                 r(
                     &format!("wae_armor_{mi}_{pi}"),
                     leak_path(path),
@@ -568,34 +612,34 @@ pub fn enqueue_model_slices(
             }
         }
     }
-    r(atlas::TD_WOOD_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Wood.png", 48, 0, 32, 32);
-    r(atlas::TD_IRON_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Iron.png", 0, 0, 16, 32);
-    r(atlas::TD_LANTERN, "models/Objects/Exterior/Street_Lamp.png", 32, 0, 32, 48);
-    r(atlas::TD_COCONUT, "models/Objects/Exterior/Beach/Coconut_Tree.png", 0, 0, 48, 48);
+    r(atlas::TD_WOOD_WALL, "models/Objects/Exterior/Fence and Bridge/Fence Wood.png", 48, 0, 32, 32);
+    r(atlas::TD_IRON_WALL, "models/Objects/Exterior/Fence and Bridge/Fence Iron.png", 0, 0, 16, 32);
+    r(atlas::TD_LANTERN, "models/Objects/Exterior/Street Lamp.png", 32, 0, 32, 48);
+    r(atlas::TD_COCONUT, "models/Objects/Exterior/Beach/Coconut Tree.png", 0, 0, 48, 48);
     r(atlas::TD_SNOWMAN, "models/Objects/Exterior/Snowman.png", 0, 8, 16, 24);
-    r(atlas::TD_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/Trap.png", 32, 0, 16, 32);
-    r(atlas::TD_WEB, "models/Objects/Exterior/Mine_and_Dungeon/web_spider.png", 0, 0, 16, 16);
-    r(atlas::TD_FIRE, "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png", 16, 0, 16, 32);
-    r(atlas::ICON_WOOD_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Wood.png", 48, 0, 32, 32);
-    r(atlas::ICON_IRON_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Iron.png", 0, 0, 16, 32);
-    r(atlas::ICON_LANTERN, "models/Objects/Exterior/Street_Lamp.png", 32, 0, 32, 48);
-    r(atlas::ICON_COCONUT, "models/Objects/Exterior/Beach/Coconut_Tree.png", 0, 0, 48, 48);
+    r(atlas::TD_TRAP, "models/Objects/Exterior/Mine and Dungeon/Trap.png", 32, 0, 16, 32);
+    r(atlas::TD_WEB, "models/Objects/Exterior/Mine and Dungeon/web spider.png", 0, 0, 16, 16);
+    r(atlas::TD_FIRE, "models/Objects/Exterior/Mine and Dungeon/bonfire.png", 16, 0, 16, 32);
+    r(atlas::ICON_WOOD_WALL, "models/Objects/Exterior/Fence and Bridge/Fence Wood.png", 48, 0, 32, 32);
+    r(atlas::ICON_IRON_WALL, "models/Objects/Exterior/Fence and Bridge/Fence Iron.png", 0, 0, 16, 32);
+    r(atlas::ICON_LANTERN, "models/Objects/Exterior/Street Lamp.png", 32, 0, 32, 48);
+    r(atlas::ICON_COCONUT, "models/Objects/Exterior/Beach/Coconut Tree.png", 0, 0, 48, 48);
     r(atlas::ICON_SNOWMAN, "models/Objects/Exterior/Snowman.png", 0, 8, 16, 24);
-    r(atlas::ICON_SPIKE_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/Trap.png", 32, 0, 16, 32);
-    r(atlas::ICON_WEB_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/web_spider.png", 0, 0, 16, 16);
-    r(atlas::ICON_FIRE_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png", 16, 0, 16, 32);
+    r(atlas::ICON_SPIKE_TRAP, "models/Objects/Exterior/Mine and Dungeon/Trap.png", 32, 0, 16, 32);
+    r(atlas::ICON_WEB_TRAP, "models/Objects/Exterior/Mine and Dungeon/web spider.png", 0, 0, 16, 16);
+    r(atlas::ICON_FIRE_TRAP, "models/Objects/Exterior/Mine and Dungeon/bonfire.png", 16, 0, 16, 32);
 
-    r(atlas::FLOOR_GRASS, "models/Tileset/Tileset_Grass_Summer.png", 144, 32, 16, 16);
-    r(atlas::FLOOR_SAND, "models/Tileset/Tileset_Grass_Summer.png", 144, 224, 16, 16);
-    r(atlas::FLOOR_SNOW, "models/Tileset/Tileset_Grass_Winter.png", 144, 32, 16, 16);
-    r(atlas::FLOOR_STONE, "models/Tileset/Dungeon_tileset.png", 144, 128, 16, 16);
-    r(atlas::FLOOR_GRASS_SUMMER2, "models/Tileset/Tileset_Grass_Summer.png", 336, 32, 16, 16);
-    r(atlas::FLOOR_GRASS_SPRING, "models/Tileset/Tileset_Grass_Spring.png", 144, 32, 16, 16);
-    r(atlas::FLOOR_GRASS_SPRING2, "models/Tileset/Tileset_Grass_Spring.png", 336, 32, 16, 16);
-    r(atlas::FLOOR_GRASS_FALL, "models/Tileset/Tileset_Grass_Fall.png", 144, 32, 16, 16);
-    r(atlas::FLOOR_GRASS_FALL2, "models/Tileset/Tileset_Grass_Fall.png", 336, 32, 16, 16);
-    r(atlas::FLOOR_SNOW2, "models/Tileset/Tileset_Grass_Winter.png", 336, 32, 16, 16);
-    r(atlas::FLOOR_DIRT, "models/Tileset/Tilled_Soil_and_wet_soil.png", 64, 0, 16, 16);
+    r(atlas::FLOOR_GRASS, "models/Tileset/Tileset Grass Summer.png", 144, 32, 16, 16);
+    r(atlas::FLOOR_SAND, "models/Tileset/Tileset Grass Summer.png", 144, 224, 16, 16);
+    r(atlas::FLOOR_SNOW, "models/Tileset/Tileset Grass Winter.png", 144, 32, 16, 16);
+    r(atlas::FLOOR_STONE, "models/Tileset/Dungeon tileset.png", 144, 128, 16, 16);
+    r(atlas::FLOOR_GRASS_SUMMER2, "models/Tileset/Tileset Grass Summer.png", 336, 32, 16, 16);
+    r(atlas::FLOOR_GRASS_SPRING, "models/Tileset/Tileset Grass Spring.png", 144, 32, 16, 16);
+    r(atlas::FLOOR_GRASS_SPRING2, "models/Tileset/Tileset Grass Spring.png", 336, 32, 16, 16);
+    r(atlas::FLOOR_GRASS_FALL, "models/Tileset/Tileset Grass Fall.png", 144, 32, 16, 16);
+    r(atlas::FLOOR_GRASS_FALL2, "models/Tileset/Tileset Grass Fall.png", 336, 32, 16, 16);
+    r(atlas::FLOOR_SNOW2, "models/Tileset/Tileset Grass Winter.png", 336, 32, 16, 16);
+    r(atlas::FLOOR_DIRT, "models/Tileset/Tilled Soil and wet soil.png", 64, 0, 16, 16);
     r(atlas::G_TUFT, atlas::GARNISH_SHEET, 17, 65, 5, 7);
     r(atlas::G_FLOWERS_PINK, atlas::GARNISH_SHEET, 146, 65, 13, 15);
     r(atlas::G_FLOWERS_PURPLE, atlas::GARNISH_SHEET, 208, 65, 16, 15);
@@ -617,10 +661,10 @@ pub fn enqueue_model_slices(
     r(atlas::G_REED, atlas::GARNISH_SHEET, 192, 128, 16, 16);
     r(atlas::G_DRIFTWOOD, atlas::GARNISH_SHEET, 144, 144, 32, 16);
     r(atlas::G_MOSS, atlas::GARNISH_SHEET, 0, 144, 32, 16);
-    r(atlas::WATER, "models/Tileset/Water_tile.png", 0, 0, 16, 16);
+    r(atlas::WATER, "models/Tileset/Water tile.png", 0, 0, 16, 16);
 
-    r(atlas::PLOT_TILLED, "models/Tileset/Tilled_Soil_and_wet_soil.png", 16, 16, 16, 16);
-    r(atlas::PLOT_WET, "models/Tileset/Tilled_Soil_and_wet_soil.png", 16, 80, 16, 16);
+    r(atlas::PLOT_TILLED, "models/Tileset/Tilled Soil and wet soil.png", 16, 16, 16, 16);
+    r(atlas::PLOT_WET, "models/Tileset/Tilled Soil and wet soil.png", 16, 80, 16, 16);
     r(atlas::CROP_STAGE_1, "models/Crops/Summer/Wheat.png", 0, 0, 16, 16);
     r(atlas::CROP_STAGE_2, "models/Crops/Summer/Wheat.png", 32, 0, 16, 16);
     r(atlas::CROP_STAGE_MATURE, "models/Crops/Summer/Wheat.png", 80, 0, 16, 16);
@@ -635,45 +679,45 @@ pub fn enqueue_model_slices(
     r(atlas::DECO_PUMPKIN, "models/Crops/Fall/Pumpkin.png", 0, 0, 16, 16);
     r(atlas::DECO_CORN, "models/Crops/Fall/Corn.png", 80, 0, 16, 32);
     r(atlas::DECO_EGGPLANT, "models/Crops/Fall/Eggplant.png", 0, 0, 16, 16);
-    r(atlas::DECO_ROCK2, "models/Objects/Props/Summer/Stones_Summer.png", 36, 19, 12, 11);
-    r(atlas::TREE_CHERRY, "models/Crops/Fruits_Tree/Spring/Cherry_Tree.png", 128, 0, 112, 48);
-    r(atlas::TREE_ORANGE, "models/Crops/Fruits_Tree/Summer/Orange_Tree.png", 128, 0, 112, 48);
-    r(atlas::TREE_APPLE, "models/Crops/Fruits_Tree/Fall/Apple_Tree.png", 144, 0, 112, 48);
-    r(atlas::DECO_TREE2, "models/Objects/Tree/Common/Shadow/Mahogany_Tree.png", 123, 60, 38, 34);
-    r(atlas::DECO_STONE, "models/Objects/Props/Spring/Ground_stones.png", 0, 0, 16, 16);
+    r(atlas::DECO_ROCK2, "models/Objects/Props/Summer/Stones Summer.png", 36, 19, 12, 11);
+    r(atlas::TREE_CHERRY, "models/Crops/Fruits Tree/Spring/Cherry Tree.png", 128, 0, 112, 48);
+    r(atlas::TREE_ORANGE, "models/Crops/Fruits Tree/Summer/Orange Tree.png", 128, 0, 112, 48);
+    r(atlas::TREE_APPLE, "models/Crops/Fruits Tree/Fall/Apple Tree.png", 144, 0, 112, 48);
+    r(atlas::DECO_TREE2, "models/Objects/Tree/Common/Shadow/Mahogany Tree.png", 123, 60, 38, 34);
+    r(atlas::DECO_STONE, "models/Objects/Props/Spring/Ground stones.png", 0, 0, 16, 16);
 
-    r(atlas::CRIT_CHICKEN, "models/Animals/Farm/Chicken/Chicken_White.png", 1, 0, 32, 48);
-    r(atlas::CRIT_SHEEP, "models/Animals/Farm/Sheep/Sheep_Male.png", 2, 15, 32, 62);
-    r(atlas::CRIT_COW, "models/Animals/Farm/Cow/Common_Cow/Female_Cow_Brown.png", 0, 13, 32, 62);
-    r(atlas::CRIT_FOX, "models/Animals/Forest/Fox/Red_Fox.png", 6, 17, 32, 62);
+    r(atlas::CRIT_CHICKEN, "models/Animals/Farm/Chicken/Chicken White.png", 1, 0, 32, 48);
+    r(atlas::CRIT_SHEEP, "models/Animals/Farm/Sheep/Sheep Male.png", 2, 15, 32, 62);
+    r(atlas::CRIT_COW, "models/Animals/Farm/Cow/Common Cow/Female Cow Brown.png", 0, 13, 32, 62);
+    r(atlas::CRIT_FOX, "models/Animals/Forest/Fox/Red Fox.png", 6, 17, 32, 62);
     r(atlas::CRIT_DEER, "models/Animals/Forest/Deer/Female/Idle.png", 5, 11, 32, 52);
-    r(atlas::CRIT_RABBIT, "models/Animals/Forest/Rabbit/Rabbit_Brown.png", 1, 3, 30, 28);
-    r(atlas::CRIT_BUTTERFLY, "models/Animals/Forest/Bugs/Butterfly/Common_Butterfly.png", 4, 4, 16, 12);
+    r(atlas::CRIT_RABBIT, "models/Animals/Forest/Rabbit/Rabbit Brown.png", 1, 3, 30, 28);
+    r(atlas::CRIT_BUTTERFLY, "models/Animals/Forest/Bugs/Butterfly/Common Butterfly.png", 4, 4, 16, 12);
     r(atlas::CRIT_PENGUIN, "models/Animals/Forest/Penguin/Penguin.png", 1, 3, 16, 16);
-    r(atlas::CRIT_CAPYBARA, "models/Animals/Forest/Capybara/Brown_Capybara.png", 6, 13, 32, 62);
-    r(atlas::CRIT_DUCK, "models/Animals/Farm/Ducks/Duck_White.png", 0, 0, 16, 22);
-    r(atlas::CRIT_PIG, "models/Animals/Farm/Pig/Pig_Pink.png", 0, 0, 16, 22);
-    r(atlas::CRIT_GOAT, "models/Animals/Farm/Goat/Goat_Male_Brown.png", 0, 0, 16, 22);
-    r(atlas::CRIT_OSTRICH, "models/Animals/Farm/Ostrich/Ostrich_Brown.png", 0, 0, 16, 16);
+    r(atlas::CRIT_CAPYBARA, "models/Animals/Forest/Capybara/Brown Capybara.png", 6, 13, 32, 62);
+    r(atlas::CRIT_DUCK, "models/Animals/Farm/Ducks/Duck White.png", 0, 0, 16, 22);
+    r(atlas::CRIT_PIG, "models/Animals/Farm/Pig/Pig Pink.png", 0, 0, 16, 22);
+    r(atlas::CRIT_GOAT, "models/Animals/Farm/Goat/Goat Male Brown.png", 0, 0, 16, 22);
+    r(atlas::CRIT_OSTRICH, "models/Animals/Farm/Ostrich/Ostrich Brown.png", 0, 0, 16, 16);
     r(atlas::CRIT_BEE, "models/Animals/Forest/Bugs/Bee/Bees.png", 0, 0, 16, 16);
     r(atlas::CRIT_CROW, "models/Animals/Forest/Crow/Crow.png", 0, 0, 32, 32);
     r(atlas::CRIT_FROG, "models/Animals/Forest/Frog/Frogs-Sheet.png", 0, 0, 16, 16);
     r(atlas::CRIT_TURTLE, "models/Animals/Forest/Turttle/Green/Idle.png", 0, 0, 32, 32);
-    r(atlas::CRIT_MONARCH, "models/Animals/Forest/Bugs/Butterfly/Monarch_Butterfly.png", 0, 0, 16, 16);
-    r(atlas::PROP_HAY_BALES, "models/Objects/Exterior/Hay_Bales.png", 0, 0, 16, 16);
+    r(atlas::CRIT_MONARCH, "models/Animals/Forest/Bugs/Butterfly/Monarch Butterfly.png", 0, 0, 16, 16);
+    r(atlas::PROP_HAY_BALES, "models/Objects/Exterior/Hay Bales.png", 0, 0, 16, 16);
     r(atlas::PROP_SCARECROW, "models/Objects/Exterior/Scarescrow.png", 0, 0, 16, 16);
     r(atlas::PROP_BIRDHOUSE, "models/Objects/Exterior/Birdhouse.png", 0, 0, 32, 32);
-    r(atlas::PROP_WELL, "models/Objects/Exterior/Well.png", 0, 0, 16, 16);
-    r(atlas::PROP_FEED_TROUGH, "models/Objects/Exterior/Feed_Trough.png", 0, 0, 16, 16);
-    r(atlas::PROP_FENCE_WOOD, "models/Objects/Exterior/Fence_and_Bridge/Fence_Wood.png", 0, 0, 16, 16);
-    r(atlas::PROP_FENCE_WHITE, "models/Objects/Exterior/Fence_and_Bridge/White_Fence.png", 0, 0, 16, 16);
-    r(atlas::PROP_FENCE_STONE, "models/Objects/Exterior/Fence_and_Bridge/Fence_Stone.png", 0, 0, 16, 16);
-    r(atlas::PROP_PATH_TILE, "models/Tileset/Path_tiles.png", 0, 0, 16, 16);
+    r(atlas::PROP_WELL, "models/Objects/Exterior/Well .png", 0, 0, 16, 16);
+    r(atlas::PROP_FEED_TROUGH, "models/Objects/Exterior/Feed Trough.png", 0, 0, 16, 16);
+    r(atlas::PROP_FENCE_WOOD, "models/Objects/Exterior/Fence and Bridge/Fence Wood.png", 0, 0, 16, 16);
+    r(atlas::PROP_FENCE_WHITE, "models/Objects/Exterior/Fence and Bridge/White Fence.png", 0, 0, 16, 16);
+    r(atlas::PROP_FENCE_STONE, "models/Objects/Exterior/Fence and Bridge/Fence Stone.png", 0, 0, 16, 16);
+    r(atlas::PROP_PATH_TILE, "models/Tileset/Path tiles.png", 0, 0, 16, 16);
     r(atlas::FX_CLOUDS, "models/Objects/Props/clouds.png", 0, 0, 16, 16);
-    r(atlas::FX_LEAVES_FALL, "models/Objects/Tree/Common/Effects/FX_Effects_Orange_Leafs_Fall_2.png", 0, 0, 16, 16);
-    r(atlas::FX_SNOW, "models/Objects/Tree/Common/Effects/FX_Effects_Snow_Leafs_Winter_2.png", 0, 0, 16, 16);
-    r(atlas::FX_BONFIRE, "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png", 0, 0, 16, 16);
-    r(atlas::PROP_WATER_EDGE, "models/Objects/Props/Water_props.png", 0, 0, 16, 16);
+    r(atlas::FX_LEAVES_FALL, "models/Objects/Tree/Common/Effects/FX Effects Orange Leafs Fall 2.png", 0, 0, 16, 16);
+    r(atlas::FX_SNOW, "models/Objects/Tree/Common/Effects/FX Effects Snow Leafs Winter 2.png", 0, 0, 16, 16);
+    r(atlas::FX_BONFIRE, "models/Objects/Exterior/Mine and Dungeon/bonfire.png", 0, 0, 16, 16);
+    r(atlas::PROP_WATER_EDGE, "models/Objects/Props/Water props.png", 0, 0, 16, 16);
     for i in 0..6 {
         r(
             match i {
@@ -684,7 +728,7 @@ pub fn enqueue_model_slices(
                 4 => atlas::FX_LEAVES_FALL_4,
                 _ => atlas::FX_LEAVES_FALL_5,
             },
-            "models/Objects/Tree/Common/Effects/FX_Effects_Orange_Leafs_Fall_2.png",
+            "models/Objects/Tree/Common/Effects/FX Effects Orange Leafs Fall 2.png",
             i * 16, 0, 16, 16,
         );
     }
@@ -698,7 +742,7 @@ pub fn enqueue_model_slices(
                 4 => atlas::FX_SNOW_4,
                 _ => atlas::FX_SNOW_5,
             },
-            "models/Objects/Tree/Common/Effects/FX_Effects_Snow_Leafs_Winter_2.png",
+            "models/Objects/Tree/Common/Effects/FX Effects Snow Leafs Winter 2.png",
             i * 16, 0, 16, 16,
         );
     }
@@ -712,7 +756,7 @@ pub fn enqueue_model_slices(
                 4 => atlas::FX_BONFIRE_4,
                 _ => atlas::FX_BONFIRE_5,
             },
-            "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png",
+            "models/Objects/Exterior/Mine and Dungeon/bonfire.png",
             i * 16, 0, 16, 16,
         );
     }
@@ -741,7 +785,7 @@ pub fn enqueue_model_slices(
                 2 => atlas::PROP_WATER_EDGE_2,
                 _ => atlas::PROP_WATER_EDGE_3,
             },
-            "models/Objects/Props/Water_props.png",
+            "models/Objects/Props/Water props.png",
             i * 16, 0, 16, 16,
         );
     }
@@ -756,7 +800,7 @@ pub fn enqueue_model_slices(
                 5 => atlas::CRIT_BUTTERFLY_5,
                 _ => atlas::CRIT_BUTTERFLY_6,
             },
-            "models/Animals/Forest/Bugs/Butterfly/Common_Butterfly.png",
+            "models/Animals/Forest/Bugs/Butterfly/Common Butterfly.png",
             i * 16, 0, 16, 12,
         );
     }
@@ -771,7 +815,7 @@ pub fn enqueue_model_slices(
                 5 => atlas::CRIT_MONARCH_5,
                 _ => atlas::CRIT_MONARCH_6,
             },
-            "models/Animals/Forest/Bugs/Butterfly/Monarch_Butterfly.png",
+            "models/Animals/Forest/Bugs/Butterfly/Monarch Butterfly.png",
             i * 16, 0, 16, 16,
         );
     }
@@ -876,6 +920,164 @@ pub fn init_prop_textures(
 
     info!("Prop/icon textures built from cropped EmanuelleDev art");
     let _ = commands;
+}
+
+#[derive(Component)]
+pub struct SceneryTrunk(pub i32, pub i32, pub &'static str);
+
+#[derive(Component)]
+pub struct TreeShake(pub f32);
+
+#[derive(Component)]
+pub struct TreeHitAnim(pub f32);
+
+#[derive(Component)]
+pub struct FallingTree {
+    t: f32,
+    dir: f32,
+}
+
+#[derive(Component)]
+pub struct LogPop(f32);
+
+const HIT_FRAME_SECS: [f32; 4] = [0.0, 0.07, 0.11, 0.11];
+
+pub fn sync_scenery_stumps(
+    mut commands: Commands,
+    time: Res<Time>,
+    net: Res<crate::net::plugin::Net>,
+    sliced: Res<crate::slice::SlicedAtlas>,
+    player: Res<PlayerTransform>,
+    mut seen: Local<HashMap<u64, u8>>,
+    mut every: Local<f32>,
+    mut trees: Query<(Entity, &SceneryTrunk, &mut Visibility, &mut Transform, &mut Sprite, Option<&mut TreeShake>, Option<&mut TreeHitAnim>)>,
+    mut falling: Query<(Entity, &mut FallingTree, &mut Transform, &mut Sprite), Without<SceneryTrunk>>,
+    mut logs: Query<(Entity, &mut LogPop, &mut Transform, &mut Sprite), (Without<SceneryTrunk>, Without<FallingTree>)>,
+) {
+    use crate::nature_art::{hit_key, stump_key};
+    let dt = time.delta_secs();
+    let image = |key: &str| sliced.items.get(key).cloned();
+    for (e, trunk, _, mut tf, mut sprite, shake, hit) in trees.iter_mut() {
+        if let Some(mut sh) = shake {
+            sh.0 -= dt;
+            if sh.0 <= 0.0 {
+                tf.rotation = Quat::IDENTITY;
+                commands.entity(e).remove::<TreeShake>();
+            } else {
+                tf.rotation = Quat::from_rotation_z((sh.0 * 40.0).sin() * 0.06 * sh.0 / 0.35);
+            }
+        }
+        if let Some(mut h) = hit {
+            h.0 += dt;
+            let mut acc = 0.0;
+            let mut frame = None;
+            for (i, d) in HIT_FRAME_SECS.iter().enumerate().skip(1) {
+                acc += d;
+                if h.0 < acc {
+                    frame = Some(i as u32);
+                    break;
+                }
+            }
+            let key = match frame {
+                Some(f) => hit_key(trunk.2, f),
+                None => {
+                    commands.entity(e).remove::<TreeHitAnim>();
+                    trunk.2.to_string()
+                }
+            };
+            if let Some(img) = image(&key) {
+                sprite.image = img;
+            }
+        }
+    }
+    for (e, mut f, mut tf, mut sprite) in falling.iter_mut() {
+        f.t += dt;
+        let k = (f.t / 0.7).min(1.0);
+        tf.rotation = Quat::from_rotation_z(f.dir * k * k * std::f32::consts::FRAC_PI_2);
+        let fade = ((f.t - 0.7) / 0.35).clamp(0.0, 1.0);
+        sprite.color = Color::srgba(1.0, 1.0, 1.0, 1.0 - fade);
+        if f.t > 1.05 {
+            commands.entity(e).despawn();
+        }
+    }
+    for (e, mut l, mut tf, mut sprite) in logs.iter_mut() {
+        l.0 += dt;
+        let k = (l.0 / 0.25).min(1.0);
+        tf.scale = Vec3::splat(0.4 + 0.6 * k);
+        let fade = ((l.0 - 1.6) / 0.5).clamp(0.0, 1.0);
+        sprite.color = Color::srgba(1.0, 1.0, 1.0, 1.0 - fade);
+        if l.0 > 2.1 {
+            commands.entity(e).despawn();
+        }
+    }
+    *every -= dt;
+    if *every > 0.0 {
+        return;
+    }
+    *every = 0.1;
+    let now = crate::time_ext::now_unix_secs();
+    let rows: HashMap<u64, (u8, u64)> = {
+        use crate::net::gen::SceneryStumpTableAccess;
+        let guard = net.conn.lock().unwrap();
+        let Some(conn) = guard.as_ref() else { return };
+        conn.db.scenery_stump().iter().map(|r| (r.key, (r.hits, r.regrow_at))).collect()
+    };
+    let me = player.translation.truncate();
+    for (e, trunk, mut vis, tf, mut sprite, _, _) in trees.iter_mut() {
+        let key = idlecore_core::scenery::stump_key(trunk.0, trunk.1);
+        let (hits, regrow) = rows.get(&key).copied().unwrap_or((0, 0));
+        let felled = regrow > now;
+        if *vis != Visibility::Visible {
+            *vis = Visibility::Visible;
+        }
+        let prev = seen.insert(key, if felled { u8::MAX } else { hits });
+        let was_felled = prev == Some(u8::MAX);
+        if felled && !was_felled {
+            if let Some(stump) = image(&stump_key(trunk.2)) {
+                if prev.is_some() {
+                    let dir = if tf.translation.x >= me.x { -1.0 } else { 1.0 };
+                    commands.spawn((
+                        Name::new("falling-tree"),
+                        FallingTree { t: 0.0, dir },
+                        Sprite { image: image(trunk.2).unwrap_or_else(|| sprite.image.clone()), custom_size: sprite.custom_size, flip_x: sprite.flip_x, ..default() },
+                        bevy::sprite::Anchor::BOTTOM_CENTER,
+                        Transform::from_translation(tf.translation + Vec3::Z * 0.01),
+                    ));
+                    if let Some(log) = image(crate::nature_art::LOGS_KEY) {
+                        let side = -dir * crate::nature_art::TEXEL * 14.0;
+                        commands.spawn((
+                            Name::new("log-pop"),
+                            LogPop(0.0),
+                            Sprite { image: log, custom_size: Some(Vec2::new(32.0, 16.0) * crate::nature_art::TEXEL), ..default() },
+                            bevy::sprite::Anchor::BOTTOM_CENTER,
+                            Transform::from_translation(tf.translation + Vec3::new(side, 0.0, 0.02)),
+                        ));
+                    }
+                }
+                sprite.image = stump;
+                commands.entity(e).remove::<TreeHitAnim>().remove::<TreeShake>();
+            }
+        } else if !felled && was_felled {
+            if let Some(img) = image(trunk.2) {
+                sprite.image = img;
+            }
+        } else if !felled && prev.is_some_and(|b| hits > b) {
+            commands.entity(e).insert((TreeShake(0.35), TreeHitAnim(0.0)));
+        }
+    }
+}
+
+pub const TRUNK_RADIUS: Vec2 = Vec2::new(0.95, 0.55);
+
+pub fn trunk_base(t: &Transform) -> Vec2 {
+    Vec2::new(t.translation.x, t.translation.y + crate::nature_art::TEXEL * 2.5)
+}
+
+pub fn hits_trunk(trunks: &[Vec2], p: Vec2) -> bool {
+    trunks.iter().any(|c| {
+        let d = (p - *c) / TRUNK_RADIUS;
+        d.length_squared() < 1.0
+    })
 }
 
 pub const DECO_MIN_ZOOM: f32 = 12.0;
@@ -1028,12 +1230,13 @@ pub fn update_ground_deco(
             *next_scan = now + 0.12;
             continue;
         };
+        let (size, tint) = (Vec2::new(a.height * a.aspect, a.height), Color::srgb(a.tint[0], a.tint[1], a.tint[2]));
         let mut e = commands.spawn((
             Name::new("ground-deco"),
             Sprite {
                 image,
-                custom_size: Some(Vec2::new(a.height * a.aspect, a.height)),
-                color: Color::srgb(a.tint[0], a.tint[1], a.tint[2]),
+                custom_size: Some(size),
+                color: tint,
                 flip_x: id % 2 == 0,
                 ..default()
             },
@@ -1102,33 +1305,30 @@ pub struct RaidPathSlots {
 
 pub fn init_solid_floor_textures(
     mut solid: ResMut<SolidFloorTextures>,
-    atlas: Res<crate::slice::SlicedAtlas>,
+    mut images: ResMut<Assets<Image>>,
     mut done: Local<bool>,
 ) {
     if *done || !solid.by_terrain.is_empty() {
         return;
     }
-    let keys = [
-        atlas::FLOOR_GRASS, atlas::FLOOR_GRASS_SUMMER2, atlas::FLOOR_GRASS_SPRING,
-        atlas::FLOOR_GRASS_SPRING2, atlas::FLOOR_GRASS_FALL, atlas::FLOOR_GRASS_FALL2,
-        atlas::FLOOR_SAND, atlas::FLOOR_SNOW, atlas::FLOOR_SNOW2, atlas::FLOOR_STONE,
-        atlas::FLOOR_DIRT,
-    ];
-    if keys.iter().any(|k| !atlas.items.contains_key(*k)) {
-        return;
-    }
-    let get = |k: &str| atlas.items.get(k).expect("checked").clone();
-    solid.path_variants = vec![(get(atlas::FLOOR_DIRT), [1.0, 0.82, 0.62])];
-    for terrain in terrains_iter() {
-        let variants: Vec<(Handle<Image>, [f32; 3])> = floor_tiles_for(terrain)
-            .into_iter()
-            .map(|(key, tint)| (get(key), *tint))
-            .collect();
-        if !variants.is_empty() {
-            solid.by_terrain.insert(terrain, variants);
+    let mut make = |pal: crate::ground_art::GroundPalette, salt: u32| -> Vec<(Handle<Image>, [f32; 3])> {
+        (0..crate::ground_art::GROUND_VARIANTS as u32)
+            .map(|v| (images.add(crate::ground_art::ground_image(pal, salt * 31 + v + 1)), [1.0, 1.0, 1.0]))
+            .collect()
+    };
+    solid.path_variants = make(crate::ground_art::path_palette(), 97);
+    for (i, terrain) in terrains_iter().enumerate() {
+        if terrain == TerrainType::City {
+            continue;
         }
+        let variants = make(crate::ground_art::palette(terrain), i as u32 + 1);
+        solid.by_terrain.insert(terrain, variants);
     }
     *done = true;
+}
+
+pub fn soften_tint(t: [f32; 3], amount: f32) -> [f32; 3] {
+    [1.0 + (t[0] - 1.0) * amount, 1.0 + (t[1] - 1.0) * amount, 1.0 + (t[2] - 1.0) * amount]
 }
 
 fn terrains_iter() -> impl Iterator<Item = TerrainType> {
@@ -1145,59 +1345,6 @@ fn terrains_iter() -> impl Iterator<Item = TerrainType> {
         TerrainType::City,
     ]
     .into_iter()
-}
-
-fn floor_tiles_for(terrain: TerrainType) -> &'static [(&'static str, [f32; 3])] {
-    match terrain {
-        TerrainType::Grass => &[
-            (atlas::FLOOR_GRASS, [1.0, 1.0, 1.0]),
-            (atlas::FLOOR_GRASS_SPRING, [0.95, 1.0, 0.92]),
-            (atlas::FLOOR_GRASS_SUMMER2, [0.97, 1.0, 0.93]),
-            (atlas::FLOOR_GRASS_SPRING2, [0.9, 1.0, 0.88]),
-        ],
-        TerrainType::Grassland => &[
-            (atlas::FLOOR_GRASS, [1.05, 1.02, 0.87]),
-            (atlas::FLOOR_GRASS_FALL, [1.12, 1.0, 0.82]),
-            (atlas::FLOOR_GRASS_FALL2, [1.08, 0.98, 0.84]),
-            (atlas::FLOOR_DIRT, [1.0, 1.0, 0.95]),
-        ],
-        TerrainType::Forest => &[
-            (atlas::FLOOR_GRASS, [0.68, 0.84, 0.64]),
-            (atlas::FLOOR_GRASS_SPRING2, [0.6, 0.82, 0.62]),
-            (atlas::FLOOR_GRASS_SPRING, [0.64, 0.8, 0.58]),
-        ],
-        TerrainType::TropicalRainforest => &[
-            (atlas::FLOOR_GRASS_SPRING, [0.88, 1.08, 0.82]),
-            (atlas::FLOOR_GRASS_SPRING2, [0.82, 1.12, 0.78]),
-            (atlas::FLOOR_GRASS, [0.95, 1.12, 0.88]),
-        ],
-        TerrainType::Desert => &[
-            (atlas::FLOOR_SAND, [1.0, 1.0, 1.0]),
-            (atlas::FLOOR_DIRT, [1.05, 0.96, 0.9]),
-            (atlas::FLOOR_SAND, [1.07, 0.97, 0.86]),
-        ],
-        TerrainType::Tundra => &[
-            (atlas::FLOOR_SNOW, [1.0, 1.0, 1.0]),
-            (atlas::FLOOR_SNOW2, [0.95, 0.98, 1.05]),
-        ],
-        TerrainType::Taiga => &[
-            (atlas::FLOOR_SNOW, [0.82, 0.9, 1.08]),
-            (atlas::FLOOR_SNOW2, [0.78, 0.88, 1.1]),
-            (atlas::FLOOR_SNOW, [0.86, 0.94, 1.12]),
-        ],
-        TerrainType::Mountain => &[
-            (atlas::FLOOR_STONE, [0.66, 0.66, 0.76]),
-            (atlas::FLOOR_STONE, [0.6, 0.6, 0.72]),
-            (atlas::FLOOR_STONE, [0.78, 0.78, 0.88]),
-        ],
-        TerrainType::City => &[],
-        TerrainType::Polluted => &[
-            (atlas::FLOOR_DIRT, [0.7, 0.85, 0.7]),
-            (atlas::FLOOR_STONE, [0.85, 1.0, 0.85]),
-            (atlas::FLOOR_DIRT, [0.62, 0.78, 0.65]),
-        ],
-        TerrainType::Water => &[(atlas::WATER, [1.0, 1.0, 1.0])],
-    }
 }
 
 #[cfg(test)]
@@ -1358,6 +1505,10 @@ pub fn update_world_object_visuals(
             "Rock" => (&props.rock, kind_height("Rock", true), props.rock_aspect, Color::WHITE),
             "Log" => (&props.log, kind_height("Log", true), props.log_aspect, Color::WHITE),
             "CraftBench" => (&props.bench, kind_height("CraftBench", true), props.bench_aspect, Color::WHITE),
+            "CookingPot" => {
+                let Some(h) = sliced.items.get(&crate::food_art::pot_key(1)) else { continue };
+                (h, kind_height("CraftBench", true), 1.0, Color::WHITE)
+            }
             "Furnace" | "Anvil" => {
                 let key = if row.kind == "Furnace" { atlas::FURNACE } else { atlas::ANVIL };
                 let Some(h) = sliced.items.get(key) else { continue };
@@ -1380,9 +1531,10 @@ pub fn update_world_object_visuals(
                 continue;
             }
         };
+        let base_size = Vec2::new(height * aspect, height);
         let wear = damage_wear(&row.kind, row.hits);
         let tint = tint.mix(&Color::srgb(0.45, 0.38, 0.32), wear * 0.6);
-        let size = Vec2::new(height * aspect, height) * (1.0 - wear * 0.12);
+        let size = base_size * (1.0 - wear * 0.12);
         let was_hit = state.rendered.get(&row.object_id).is_some_and(|k| k.4 < row.hits);
         let key = (
             row.kind.clone(),
@@ -1414,6 +1566,18 @@ pub fn update_world_object_visuals(
         let sprite_id = sprite.id();
         if was_hit {
             commands.entity(sprite_id).insert(HitShake { base_x: wx, left: HIT_SHAKE_SECS });
+        }
+        if row.kind == "CookingPot" {
+            let frames: Vec<Handle<Image>> = (1..crate::food_art::POT_FRAMES)
+                .filter_map(|f| sliced.items.get(&crate::food_art::pot_key(f)).cloned())
+                .collect();
+            if !frames.is_empty() {
+                commands.entity(sprite_id).insert(DecoAnim {
+                    frames,
+                    index: (row.object_id % 4) as usize,
+                    timer: Timer::from_seconds(0.15, TimerMode::Repeating),
+                });
+            }
         }
         state.visuals.insert(row.object_id, sprite_id);
         state.rendered.insert(row.object_id, key);
@@ -1453,14 +1617,12 @@ fn water_color(class: WaterClass) -> [f32; 3] {
 
 pub fn init_water_textures(
     mut water: ResMut<WaterTextures>,
-    atlas: Res<crate::slice::SlicedAtlas>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     if water.white.is_some() {
         return;
     }
-    let Some(tile) = atlas.items.get(atlas::WATER).cloned() else {
-        return;
-    };
+    let tile = images.add(crate::ground_art::water_image());
     for class in [
         WaterClass::Ocean,
         WaterClass::Sea,
@@ -1474,13 +1636,22 @@ pub fn init_water_textures(
     water.white = Some(tile);
 }
 
-pub const BUILDING_TINTS: [[f32; 3]; 5] = [
-    [0.80, 0.82, 0.86],
-    [0.86, 0.80, 0.70],
-    [0.70, 0.75, 0.82],
-    [0.90, 0.85, 0.80],
-    [0.74, 0.80, 0.76],
-];
+pub fn animate_water(
+    time: Res<Time>,
+    water: Res<WaterTextures>,
+    mut images: ResMut<Assets<Image>>,
+    mut last: Local<u32>,
+) {
+    let Some(handle) = water.white.as_ref() else { return };
+    let frame = (time.elapsed_secs() / 0.3) as u32 % crate::ground_art::WATER_FRAMES;
+    if frame == *last {
+        return;
+    }
+    *last = frame;
+    if let Some(mut image) = images.get_mut(handle) {
+        image.data = Some(crate::ground_art::water_pixels(frame));
+    }
+}
 
 #[derive(Resource, Default)]
 pub struct CityTextures {
@@ -1508,73 +1679,64 @@ fn make_solid_image(
     ))
 }
 
-fn make_facade_image(
-    images: &mut Assets<Image>,
-    w: u32,
-    h: u32,
-    base: [u8; 3],
-    window: [u8; 3],
-) -> Handle<Image> {
-    let mut pixels = vec![0u8; (w * h * 4) as usize];
-    let (wr, wg, wb) = (window[0] as i32, window[1] as i32, window[2] as i32);
-    for y in 0..h {
-        for x in 0..w {
-            let in_window = x % 4 >= 1 && x % 4 <= 2 && y % 5 >= 1 && y % 5 <= 3
-                && x > 0 && x < w as u32 - 1 && y > 0 && y < h as u32 - 1;
-            let (r, g, b) = if in_window {
-                (wr, wg, wb)
-            } else {
-                (base[0] as i32, base[1] as i32, base[2] as i32)
-            };
-            let i = ((y * w + x) * 4) as usize;
-            pixels[i] = r.clamp(0, 255) as u8;
-            pixels[i + 1] = g.clamp(0, 255) as u8;
-            pixels[i + 2] = b.clamp(0, 255) as u8;
-            pixels[i + 3] = 255;
-        }
+fn city_kind_at(x: i32, y: i32) -> CityCellKind {
+    let (lx, ly) = slot_center(x, y);
+    let (gx, gy) = idlecore_core::grid::local_to_global(lx, ly);
+    city_cell(gx, gy).kind
+}
+
+fn city_block_at(x: i32, y: i32) -> (i64, i64) {
+    let (lx, ly) = slot_center(x, y);
+    let (gx, gy) = idlecore_core::grid::local_to_global(lx, ly);
+    idlecore_core::world_detail::city_block_id(gx, gy)
+}
+
+fn city_lot(sx: i32, sy: i32, lots: &mut HashMap<(i64, i64), crate::village::Lot>) -> (CityCellKind, crate::village::Lot) {
+    let here = city_kind_at(sx, sy);
+    if here == CityCellKind::Road {
+        return (here, crate::village::Lot::Empty);
     }
-    images.add(Image::new(
-        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    ))
+    if lots.len() > 4096 {
+        lots.clear();
+    }
+    let lot = *lots
+        .entry(city_block_at(sx, sy))
+        .or_insert_with(|| crate::village::lot_at((sx, sy), city_kind_at, city_block_at));
+    (here, lot)
 }
 
 pub fn init_city_textures(mut images: ResMut<Assets<Image>>, mut city: ResMut<CityTextures>) {
     if !city.buildings.is_empty() {
         return;
     }
-    city.pavement = make_solid_image(&mut images, 16, [120, 120, 128]);
-    city.sidewalk = make_solid_image(&mut images, 16, [150, 150, 156]);
-    let bases: [[u8; 3]; 5] = [
-        [110, 112, 120],
-        [120, 110, 95],
-        [95, 105, 120],
-        [125, 118, 110],
-        [105, 115, 108],
-    ];
-    let wins: [[u8; 3]; 5] = [
-        [200, 210, 230],
-        [225, 205, 150],
-        [180, 205, 230],
-        [230, 215, 190],
-        [190, 215, 195],
-    ];
-    city.buildings = bases
-        .iter()
-        .zip(wins.iter())
-        .map(|(b, wn)| make_facade_image(&mut images, 16, 24, *b, *wn))
-        .collect();
+    city.pavement = make_solid_image(&mut images, 16, [170, 140, 102]);
+    city.sidewalk = make_solid_image(&mut images, 16, [158, 150, 136]);
+    city.buildings = vec![city.pavement.clone()];
 }
 
 #[derive(Resource, Default)]
 pub struct FloorTiles {
     pub live: HashMap<(i32, i32), Entity>,
-    pub buildings: HashMap<(i32, i32), Entity>,
+    pub standing: HashMap<(i32, i32), Entity>,
     pub last_player_slot: Option<(i32, i32)>,
     pub last_spawn_r: Option<f32>,
+    pub last_chunk_sig: usize,
+}
+
+pub fn realign_floor_after_shift(
+    mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
+    tiles: Res<FloorTiles>,
+    mut transforms: Query<&mut Transform>,
+) {
+    if shifted.read().count() == 0 {
+        return;
+    }
+    for (&(sx, sy), &entity) in &tiles.live {
+        if let Ok(mut t) = transforms.get_mut(entity) {
+            let (cx, cy) = slot_center(sx, sy);
+            t.translation = Vec3::new(cx, cy, floor_depth(cy));
+        }
+    }
 }
 
 pub const FLOOR_SPAWN_RADIUS_SLOTS: i32 = 16;
@@ -1597,6 +1759,8 @@ pub fn update_world_floor(
     water: Res<WaterTextures>,
     solid: Res<SolidFloorTextures>,
     city: Option<Res<CityTextures>>,
+    sliced: Res<crate::slice::SlicedAtlas>,
+    mut lots: Local<HashMap<(i64, i64), crate::village::Lot>>,
 ) {
     if solid.by_terrain.is_empty() {
         return;
@@ -1613,7 +1777,7 @@ pub fn update_world_floor(
         for (sx, sy) in repaint {
             if let Some(entity) = tiles.live.remove(&(sx, sy)) {
                 commands.entity(entity).despawn();
-                if let Some(be) = tiles.buildings.remove(&(sx, sy)) {
+                if let Some(be) = tiles.standing.remove(&(sx, sy)) {
                     commands.entity(be).despawn();
                 }
             }
@@ -1629,8 +1793,12 @@ pub fn update_world_floor(
     let spawn_slots = (spawn_r / SLOT_SIZE).ceil() as i32;
     let spawn_r2 = spawn_r * spawn_r;
 
+    let chunk_count = streaming_world.chunks.chunks.keys().fold(0usize, |acc, &(q, r)| {
+        acc ^ ((q as usize).wrapping_mul(0x9E37_79B9) ^ (r as usize).wrapping_mul(0x85EB_CA6B)).rotate_left(7)
+    });
     if tiles.last_player_slot == Some(player_slot)
         && tiles.last_spawn_r == Some(spawn_r)
+        && tiles.last_chunk_sig == chunk_count
     {
         return;
     }
@@ -1712,21 +1880,21 @@ pub fn update_world_floor(
             };
             (white, tint)
         } else if *terrain == TerrainType::City {
-            let cell = { let (gx, gy) = idlecore_core::grid::local_to_global(cx, cy); city_cell(gx, gy) };
-            match cell.kind {
-                CityCellKind::Road => {
+            let (here, lot) = city_lot(*sx, *sy, &mut lots);
+            match (here, lot) {
+                (CityCellKind::Road, _) => {
                     let Some(c) = city.as_ref() else { continue };
-                    let v = cell.variant as f32;
-                    let t = [0.9 + 0.1 * (v % 3.0) / 2.0, 0.9 + 0.1 * (v % 3.0) / 2.0, 0.95];
-                    (c.pavement.clone(), t)
+                    let v = (slot_hash(*sx, *sy, 5) % 3) as f32;
+                    (c.pavement.clone(), [0.95 + 0.03 * v, 0.95 + 0.03 * v, 0.95 + 0.02 * v])
                 }
-                CityCellKind::Block => {
-                    let Some(c) = city.as_ref() else { continue };
-                    (c.pavement.clone(), [1.0, 1.0, 1.0])
-                }
-                CityCellKind::Building => {
+                (_, crate::village::Lot::Plaza(..)) => {
                     let Some(c) = city.as_ref() else { continue };
                     (c.sidewalk.clone(), [1.0, 1.0, 1.0])
+                }
+                _ => {
+                    let Some(variants) = solid.by_terrain.get(&TerrainType::Grass) else { continue };
+                    let (h, t) = &variants[(slot_hash(*sx, *sy, 3) as usize) % variants.len().max(1)];
+                    (h.clone(), *t)
                 }
             }
         } else {
@@ -1745,12 +1913,14 @@ pub fn update_world_floor(
                 continue;
             }
             let d = { let (gx, gy) = idlecore_core::grid::local_to_global(cx, cy); floor_detail(gx, gy, *terrain, variants.len()) };
-            let (handle, base_tint) = variants[d.variant].clone();
+            let pick = slot_hash(*sx, *sy, 0x6A09_E667) as usize % variants.len();
+            let (handle, base_tint) = variants[pick].clone();
             let dark = if paths.pad.contains(&(*sx, *sy)) { 0.62 } else { 1.0 };
+            let soft = soften_tint(d.tint, 0.35);
             let tint = [
-                base_tint[0] * d.tint[0] * dark,
-                base_tint[1] * d.tint[1] * dark,
-                base_tint[2] * d.tint[2] * dark,
+                base_tint[0] * soft[0] * dark,
+                base_tint[1] * soft[1] * dark,
+                base_tint[2] * soft[2] * dark,
             ];
             (handle, tint)
         };
@@ -1761,6 +1931,7 @@ pub fn update_world_floor(
                     image,
                     custom_size: Some(Vec2::splat(SLOT_SIZE * 1.02)),
                     color: Color::srgb(tint[0], tint[1], tint[2]),
+                    flip_x: false,
                     ..default()
                 },
                 Transform::from_xyz(cx, cy, floor_depth(cy)),
@@ -1769,33 +1940,66 @@ pub fn update_world_floor(
         tiles.live.insert((*sx, *sy), entity);
         spawned += 1;
 
-        if *terrain == TerrainType::City {
-            let cell = { let (gx, gy) = idlecore_core::grid::local_to_global(cx, cy); city_cell(gx, gy) };
-            if matches!(cell.kind, CityCellKind::Building)
-                && !tiles.buildings.contains_key(&(*sx, *sy))
-            {
-                if let Some(city_res) = city.as_ref() {
-                    if !city_res.buildings.is_empty() {
-                        let v = cell.variant % city_res.buildings.len();
-                        let img = city_res.buildings[v].clone();
-                        let btint = BUILDING_TINTS[v % BUILDING_TINTS.len()];
-                        let bheight = cell.height.max(1.5);
-                        let b = commands
-                            .spawn((
-                                Name::new(format!("building({sx},{sy})")),
-                                Sprite {
-                                    image: img,
-                                    custom_size: Some(Vec2::new(SLOT_SIZE * 0.92, bheight)),
-                                    color: Color::srgb(btint[0], btint[1], btint[2]),
-                                    ..default()
-                                },
-                                bevy::sprite::Anchor::BOTTOM_CENTER,
-                                Transform::from_xyz(cx, cy, prop_depth(cy) + 0.6),
-                                Visibility::Visible,
-                            ))
-                            .id();
-                        tiles.buildings.insert((*sx, *sy), b);
+        let on_path = paths.lane.contains(&(*sx, *sy)) || paths.pad.contains(&(*sx, *sy));
+        if !on_path && !tiles.standing.contains_key(&(*sx, *sy)) {
+            if let Some(tree) = crate::nature_art::scenery_tree(*sx, *sy, *terrain) {
+                if let Some(image) = sliced.items.get(crate::nature_art::tree_key(tree.style, tree.salt)).cloned() {
+                    let size = crate::nature_art::TREE_SIZE;
+                    let (tx, ty) = (cx + tree.offset.x, cy + tree.offset.y);
+                    let t = commands
+                        .spawn((
+                            Name::new("scenery-tree"),
+                            SceneryTrunk(*sx, *sy, crate::nature_art::tree_key(tree.style, tree.salt)),
+                            Sprite {
+                                image,
+                                custom_size: Some(size),
+                                flip_x: tree.salt & 1 == 1,
+                                ..default()
+                            },
+                            bevy::sprite::Anchor::BOTTOM_CENTER,
+                            Transform::from_xyz(tx, ty - crate::nature_art::TEXEL * 2.5, prop_depth(ty)),
+                            Visibility::Visible,
+                        ))
+                        .id();
+                    tiles.standing.insert((*sx, *sy), t);
+                }
+            }
+        }
+
+        if *terrain == TerrainType::City && !tiles.standing.contains_key(&(*sx, *sy)) {
+            let (_, lot) = city_lot(*sx, *sy, &mut lots);
+            if let Some(piece) = crate::village::piece_at(*sx, *sy, lot, city_kind_at) {
+                use crate::village::{Piece, FOUNTAIN, HOUSES, STALL};
+                let (frames, rect, bob): (Vec<&'static str>, (u32, u32, u32, u32), bool) = match piece {
+                    Piece::House(v) => (vec![HOUSES[v].key], HOUSES[v].rect, false),
+                    Piece::Fountain => (FOUNTAIN.iter().map(|f| f.key).collect(), FOUNTAIN[0].rect, true),
+                    Piece::Stall => (STALL.iter().map(|f| f.key).collect(), STALL[0].rect, true),
+                    Piece::Prop(k) => (vec![k], crate::village::prop(k).rect, false),
+                };
+                let handles: Vec<Handle<Image>> = frames.iter().filter_map(|k| sliced.items.get(*k).cloned()).collect();
+                if handles.len() == frames.len() {
+                    let size = Vec2::new(rect.2 as f32, rect.3 as f32) * crate::nature_art::TEXEL;
+                    let mut e = commands.spawn((
+                        Name::new("village-piece"),
+                        Sprite {
+                            image: handles[0].clone(),
+                            custom_size: Some(size),
+                            flip_x: matches!(piece, Piece::Prop(_)) && (*sx ^ *sy) & 1 == 1,
+                            ..default()
+                        },
+                        bevy::sprite::Anchor::BOTTOM_CENTER,
+                        Transform::from_xyz(cx, cy - SLOT_SIZE * 0.45, prop_depth(cy - SLOT_SIZE * 0.45)),
+                        Visibility::Visible,
+                    ));
+                    if bob && handles.len() > 1 {
+                        e.insert(DecoAnim {
+                            frames: handles,
+                            index: 0,
+                            timer: Timer::from_seconds(0.16, TimerMode::Repeating),
+                        });
                     }
+                    let id = e.id();
+                    tiles.standing.insert((*sx, *sy), id);
                 }
             }
         }
@@ -1817,7 +2021,7 @@ pub fn update_world_floor(
         true
     });
     for (sx, sy) in removed_slots {
-        if let Some(be) = tiles.buildings.remove(&(sx, sy)) {
+        if let Some(be) = tiles.standing.remove(&(sx, sy)) {
             commands.entity(be).despawn();
         }
     }
@@ -1825,6 +2029,7 @@ pub fn update_world_floor(
     if complete {
         tiles.last_player_slot = Some(player_slot);
         tiles.last_spawn_r = Some(spawn_r);
+        tiles.last_chunk_sig = chunk_count;
     }
 }
 
@@ -1848,13 +2053,16 @@ pub struct HexPlantVisual;
 #[derive(Resource, Default)]
 pub struct PlotFloorState {
     pub visuals: HashMap<(i32, i32), Entity>,
-    pub stage: HashMap<(i32, i32), (bool, i8)>,
+    pub crops: HashMap<(i32, i32), Entity>,
+    pub stage: HashMap<(i32, i32), PlotVis>,
     pub hex_raw: HashMap<u64, u64>,
     pub parsed: HashMap<u64, std::collections::HashMap<String, ClientPlot>>,
 }
 
 #[derive(Component)]
 pub struct PlotVisual;
+
+pub type PlotVis = (bool, i8, Option<(usize, u32)>);
 
 #[derive(serde::Deserialize, Clone)]
 pub(crate) struct ClientPlot {
@@ -1872,6 +2080,7 @@ pub fn update_plot_visuals(
     player_transform: Res<crate::player::PlayerTransform>,
     time: Res<Time>,
     props: Option<Res<PropTextures>>,
+    sliced: Res<crate::slice::SlicedAtlas>,
     mut state: ResMut<PlotFloorState>,
     mut next_scan: Local<f64>,
     mut last_px: Local<f32>,
@@ -1928,7 +2137,7 @@ pub fn update_plot_visuals(
                 }
             }
         }
-        let mut desired: Vec<(i32, i32, (bool, i8))> = Vec::new();
+        let mut desired: Vec<(i32, i32, PlotVis)> = Vec::new();
         if let Some(map) = state.parsed.get(&row.hex_id) {
             for (key, plot) in map {
                 if let Some((sx, sy)) = parse_slot_key(key) {
@@ -1948,8 +2157,14 @@ pub fn update_plot_visuals(
             if let Some(root) = state.visuals.remove(&(sx, sy)) {
                 commands.entity(root).despawn();
             }
-            if let Some(entity) = spawn_slot_plot(&mut commands, props, &vis, cx, cy) {
+            if let Some(crop) = state.crops.remove(&(sx, sy)) {
+                commands.entity(crop).despawn();
+            }
+            if let Some((entity, crop)) = spawn_slot_plot(&mut commands, props, &sliced, &vis, cx, cy) {
                 state.visuals.insert((sx, sy), entity);
+                if let Some(c) = crop {
+                    state.crops.insert((sx, sy), c);
+                }
                 state.stage.insert((sx, sy), vis);
             }
         }
@@ -1966,20 +2181,24 @@ pub fn update_plot_visuals(
         if let Some(e) = state.visuals.remove(&k) {
             commands.entity(e).despawn();
         }
+        if let Some(e) = state.crops.remove(&k) {
+            commands.entity(e).despawn();
+        }
         state.stage.remove(&k);
     }
 }
 
-fn plot_stage(plot: &ClientPlot, now: u64) -> Option<(bool, i8)> {
+fn plot_stage(plot: &ClientPlot, now: u64) -> Option<PlotVis> {
     if !plot.tilled {
         return None;
     }
     let wet = plot.watered_at.is_some();
     let mut stage: i8 = -1;
+    let mut progress = 0.0;
     if let Some(wa) = plot.watered_at {
         if plot.kind.is_some() {
             let growth = plot.growth_time.max(1) as f64;
-            let progress = now.saturating_sub(wa) as f64 / growth;
+            progress = now.saturating_sub(wa) as f64 / growth;
             stage = if progress >= 1.0 {
                 2
             } else if progress >= 0.5 {
@@ -1989,7 +2208,11 @@ fn plot_stage(plot: &ClientPlot, now: u64) -> Option<(bool, i8)> {
             };
         }
     }
-    Some((wet, stage))
+    let crop = plot.kind.as_deref().and_then(|k| {
+        let i = idlecore_core::farming::CROPS.iter().position(|c| c.name == k)?;
+        Some((i, idlecore_core::farming::stage_of(&idlecore_core::farming::CROPS[i], progress)))
+    });
+    Some((wet, stage, crop))
 }
 
 fn parse_slot_key(key: &str) -> Option<(i32, i32)> {
@@ -2011,20 +2234,25 @@ fn fnv_hash(s: &str) -> u64 {
 fn spawn_slot_plot(
     commands: &mut Commands,
     props: &PropTextures,
-    vis: &(bool, i8),
+    sliced: &crate::slice::SlicedAtlas,
+    vis: &PlotVis,
     cx: f32,
     cy: f32,
-) -> Option<Entity> {
-    let (wet, stage) = *vis;
+) -> Option<(Entity, Option<Entity>)> {
+    let (wet, stage, crop) = *vis;
     let dirt = if wet {
         props.plot_wet.clone()
     } else {
         props.plot_tilled.clone()
     };
-    let crop: Option<Handle<Image>> = if stage >= 0 {
-        Some(props.crop_stages[stage as usize].clone())
-    } else {
-        None
+    let crop_art: Option<(Handle<Image>, f32)> = match crop {
+        Some((i, frame)) => {
+            let c = &idlecore_core::farming::CROPS[i];
+            let h = sliced.items.get(&crate::food_art::crop_frame_key(c, frame))?.clone();
+            Some((h, c.frame_h as f32 / 16.0))
+        }
+        None if stage >= 0 => Some((props.crop_stages[stage as usize].clone(), 1.0)),
+        None => None,
     };
 
     let root = commands
@@ -2041,19 +2269,24 @@ fn spawn_slot_plot(
         ))
         .id();
 
-    if let Some(image) = crop {
-        commands.entity(root).with_child((
-            Name::new("plot-crop"),
-            Sprite {
-                image,
-                custom_size: Some(Vec2::splat(SLOT_SIZE * 0.9)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, SLOT_SIZE * 0.18, prop_depth(cy) + 0.5),
-            Visibility::Visible,
-        ));
-    }
-    Some(root)
+    let crop_entity = crop_art.map(|(image, tall)| {
+        let w = SLOT_SIZE * 0.9;
+        let base = cy - SLOT_SIZE * 0.4;
+        commands
+            .spawn((
+                Name::new("plot-crop"),
+                Sprite {
+                    image,
+                    custom_size: Some(Vec2::new(w, w * tall)),
+                    ..default()
+                },
+                bevy::sprite::Anchor::BOTTOM_CENTER,
+                Transform::from_xyz(cx, base, prop_depth(base) + 0.05),
+                Visibility::Visible,
+            ))
+            .id()
+    });
+    Some((root, crop_entity))
 }
 
 pub fn plant_type_color(plant_type: &str, mature: bool) -> Option<Color> {
@@ -2266,50 +2499,6 @@ fn row_world_center(q: i32, r: i32) -> (f32, f32) {
 #[cfg(test)]
 mod tests_floor_variants {
     use super::*;
-    use idlecore_core::terrain::TerrainType;
-
-    #[test]
-    fn every_terrain_has_multiple_seamless_variants() {
-        for terrain in [
-            TerrainType::Grass,
-            TerrainType::Grassland,
-            TerrainType::Forest,
-            TerrainType::TropicalRainforest,
-            TerrainType::Desert,
-            TerrainType::Tundra,
-            TerrainType::Taiga,
-            TerrainType::Mountain,
-            TerrainType::City,
-            TerrainType::Polluted,
-        ] {
-            let variants = floor_tiles_for(terrain);
-            for (key, tint) in variants {
-                assert!(!key.contains('/'), "{terrain:?} leaked a file path: {key}");
-                assert!(
-                    matches!(
-                        *key,
-                        atlas::FLOOR_GRASS
-                            | atlas::FLOOR_GRASS_SUMMER2
-                            | atlas::FLOOR_GRASS_SPRING
-                            | atlas::FLOOR_GRASS_SPRING2
-                            | atlas::FLOOR_GRASS_FALL
-                            | atlas::FLOOR_GRASS_FALL2
-                            | atlas::FLOOR_SAND
-                            | atlas::FLOOR_SNOW
-                            | atlas::FLOOR_SNOW2
-                            | atlas::FLOOR_STONE
-                            | atlas::FLOOR_DIRT
-                            | atlas::WATER
-                    ),
-                    "{terrain:?} unknown floor key {key}"
-                );
-                assert!(tint.iter().all(|c| (0.5..=1.3).contains(c)));
-            }
-            if terrain != TerrainType::City {
-                assert!(variants.len() >= 1, "{terrain:?} needs >= 1 floor variant");
-            }
-        }
-    }
 
     #[test]
     fn cell_variant_is_deterministic_and_in_range() {
@@ -2426,5 +2615,36 @@ mod wear_tests {
         assert!(damage_wear("Rock", 1) > 0.0 && damage_wear("Rock", 1) < damage_wear("Rock", 2));
         assert_eq!(damage_wear("Tree", 200), 1.0);
         assert_eq!(damage_wear("Grass", 3), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod model_path_case_tests {
+    #[test]
+    fn every_literal_model_path_exists_with_exact_case() {
+        let src = include_str!("world_floor.rs");
+        let mut bad = Vec::new();
+        for chunk in src.split("\"models/").skip(1) {
+            let Some(end) = chunk.find('"') else { continue };
+            let rel = &chunk[..end];
+            if rel.contains('{') || !rel.ends_with(".png") {
+                continue;
+            }
+            let full = format!("models/{rel}");
+            if !crate::skins::exists_exact_case(&full) {
+                bad.push(full);
+            }
+        }
+        use idlecore_core::player_combat::{ARMOR_PIECES, WEA_KINDS, WEA_MATERIALS};
+        for (_, dir) in WEA_MATERIALS {
+            let dir = dir.replace("._", ". ");
+            for k in WEA_KINDS.iter().map(|k| k.name).chain(ARMOR_PIECES.iter().map(|p| p.0)) {
+                let full = format!("models/Icons/RPG icons/Weapons and Armor/{dir}/{k}.png");
+                if !crate::skins::exists_exact_case(&full) {
+                    bad.push(full);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

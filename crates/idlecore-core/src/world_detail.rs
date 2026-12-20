@@ -176,6 +176,12 @@ pub struct CityCell {
 const CITY_BLOCK: f64 = 34.0;
 const CITY_ROAD: f64 = 6.0;
 
+pub fn city_block_id(world_x: f64, world_y: f64) -> (i64, i64) {
+    let wx = world_x + 14.0 * fbm(world_x * 0.008, world_y * 0.008, SEED ^ 0xE1, 2);
+    let wy = world_y + 14.0 * fbm(world_x * 0.008 + 31.0, world_y * 0.008 - 17.0, SEED ^ 0xF2, 2);
+    ((wx / CITY_BLOCK).floor() as i64, (wy / CITY_BLOCK).floor() as i64)
+}
+
 pub fn city_cell(world_x: f64, world_y: f64) -> CityCell {
     let x = world_x;
     let y = world_y;

@@ -287,14 +287,14 @@ fn main() {
         failures.push(format!("place_capital: no legal hex accepted ({cap_err})"));
     }
 
-    println!("[13] claim_land without 5 Wood + 3 Stone → cost gate");
+    println!("[13] claim_land without 5 Wood + 3 Stone > cost gate");
     std::thread::sleep(Duration::from_secs(6));
     match gate_probe(&conn, |r, cb| r.claim_land_then(7, cb)) {
         Some(msg) => println!("[13] note: gate tripped ({msg})"),
         None => failures.push("claim_land: free claim succeeded?!".to_string()),
     }
 
-    println!("[14] build_defense without resources → cost gate");
+    println!("[14] build_defense without resources > cost gate");
     match gate_probe(&conn, |r, cb| {
         r.build_defense_then(7, 0, 0, "ArrowTower".to_string(), cb)
     }) {

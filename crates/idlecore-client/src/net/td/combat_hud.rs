@@ -35,7 +35,7 @@ pub(super) fn next_owned_tier(current: u8, owned_mask: u16) -> u8 {
 }
 
 pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = asset_server.load("fonts/FiraSans-Bold.ttf").into();
+    let font: bevy::text::FontSource = asset_server.load("fonts/PixelifySans.ttf").into();
 
     commands
         .spawn((
@@ -52,7 +52,7 @@ pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetS
                 border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.09, 0.85)),
+            BackgroundColor(Color::srgba(0.13, 0.09, 0.07, 0.85)),
             BorderColor::all(Color::srgb(0.6, 0.15, 0.15)),
         ))
         .with_children(|parent| {
@@ -381,6 +381,13 @@ pub(super) fn fire_player_strike(
     player.combo_until_ms = now_ms + sw.recovery_ms + idlecore_core::action_combat::COMBO_WINDOW_MS;
     crate::net::telegraph::queue_swing(Vec2::new(player.position.x, player.position.y), angle, sw, step);
     let tx = net.sender();
+    if class != idlecore_core::action_combat::WeaponClass::Ranged {
+        let me = Vec2::new(player.position.x, player.position.y);
+        if let Some((sx, sy)) = crate::net::plugin::scenery_tree_in_swing(net, me, angle) {
+            let chop_tx = tx.clone();
+            send_reducer(net, |r| r.chop_scenery_then(sx, sy, reducer_report("chop", chop_tx, 0)));
+        }
+    }
     send_reducer(net, |r| {
         r.player_strike_then(angle, reducer_report("attack", tx, 0))
     });

@@ -469,8 +469,11 @@ pub fn is_auth_error(msg: &str) -> bool {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn identity_token_path() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-        .join(".idlebot_client_identity")
+    let file = match std::env::var("IDLEBOT_PROFILE") {
+        Ok(p) if !p.is_empty() => format!(".idlebot_client_identity_{p}"),
+        _ => ".idlebot_client_identity".to_string(),
+    };
+    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string())).join(file)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -488,7 +491,16 @@ fn load_saved_token() -> Option<String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn save_token(identity: &str, token: &str) {
-    let _ = std::fs::write(identity_token_path(), format!("{identity}\n{token}\n"));
+    let user = load_last_username().unwrap_or_default();
+    let _ = std::fs::write(identity_token_path(), identity_file(identity, token, &user));
+}
+
+pub fn identity_file(identity: &str, token: &str, user: &str) -> String {
+    if user.is_empty() {
+        format!("{identity}\n{token}\n")
+    } else {
+        format!("{identity}\n{token}\n{user}\n")
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -579,6 +591,8 @@ impl Plugin for NetPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Net::default())
             .init_resource::<PositionSync>()
+            .init_resource::<super::fishing::FishingSeen>()
+            .add_systems(Update, (super::fishing::update_fishing_visuals, super::fishing::update_player_pose))
             .add_plugins(super::login::LoginPlugin)
             .add_plugins(super::td::TdPlugin)
             .add_systems(Startup, auto_connect)
@@ -631,7 +645,8 @@ impl ClientPlotState {
 
 fn interact_key_press(
     keyboard: Res<ButtonInput<KeyCode>>,
-    _time: Res<Time>,
+    time: Res<Time>,
+    fishing: Res<super::fishing::FishingSeen>,
     mut net: ResMut<Net>,
     mut panel: ResMut<crate::ui::panel::CommandPanel>,
     player: Option<Query<&ClientPlayer>>,
@@ -678,7 +693,7 @@ fn interact_key_press(
                 let dist2 = dx * dx + dy * dy;
                 let mature = obj.mature_at == 0 || now >= obj.mature_at;
                 let kind = match &obj.kind[..] {
-                    k @ ("Grass" | "Rock" | "Tree" | "Log" | "CraftBench" | "Furnace" | "Anvil") => k,
+                    k @ ("Grass" | "Rock" | "Tree" | "Log" | "CraftBench" | "Furnace" | "Anvil" | "CookingPot") => k,
                     _ => continue,
                 };
                 nodes.push((dist2, obj.object_id, kind.to_string(), mature));
@@ -700,6 +715,32 @@ fn interact_key_press(
             super::hud::send_reducer(&mut net, |r| {
                 r.use_item_then(item.clone(), super::hud::reducer_report("use", tx.clone(), hex_id))
             });
+            return;
+        }
+        if let Some(scroll) = held.as_deref().filter(|h| idlecore_core::blueprints::scroll_of(h).is_some()) {
+            let item = scroll.to_string();
+            super::hud::send_reducer(&mut net, |r| {
+                r.read_scroll_then(item.clone(), super::hud::reducer_report("read_scroll", tx.clone(), hex_id))
+            });
+            return;
+        }
+        if held.as_deref() == Some(idlecore_core::crafting::FISHING_ROD) {
+            let mine = Vec2::new(me.position.x, me.position.y);
+            let prefer = Vec2::from(idlecore_core::slots::slot_center(target.slot_x, target.slot_y));
+            match super::fishing::rod_action(&net, &fishing, mine, prefer, time.elapsed_secs_f64()) {
+                super::fishing::RodAction::Reel(bit) => {
+                    crate::skins::queue_action(if bit { crate::skins::AttackAnim::Caught } else { crate::skins::AttackAnim::Missed });
+                    super::hud::send_reducer(&mut net, |r| {
+                        r.fish_reel_then(super::hud::reducer_report("fish", tx.clone(), hex_id))
+                    })
+                }
+                super::fishing::RodAction::Cast(x, y) => super::hud::send_reducer(&mut net, |r| {
+                    r.fish_cast_then(x, y, super::hud::reducer_report("cast", tx.clone(), hex_id))
+                }),
+                super::fishing::RodAction::NoWater => {
+                    net.push(NetEvent::ServerMessage("E: nenhuma água ao alcance para pescar".to_string()))
+                }
+            }
             return;
         }
         match held.as_deref() {
@@ -726,7 +767,12 @@ fn interact_key_press(
                     Some((_, false)) => {
                         net.push(NetEvent::ServerMessage("E: tree still growing".to_string()))
                     }
-                    None => net.push(NetEvent::ServerMessage("E: no tree here to chop".to_string())),
+                    None => match nearest_scenery_tree(&net, Vec2::new(me.position.x, me.position.y)) {
+                        Some((sx, sy)) => super::hud::send_reducer(&mut net, |r| {
+                            r.chop_scenery_then(sx, sy, super::hud::reducer_report("chop", tx.clone(), hex_id))
+                        }),
+                        None => net.push(NetEvent::ServerMessage("E: no tree here to chop".to_string())),
+                    },
                 }
                 return;
             }
@@ -838,6 +884,12 @@ fn interact_key_press(
         if let Some(deco_id) = deco {
             super::hud::send_reducer(&mut net, |r| {
                 r.gather_deco_then(deco_id, super::hud::reducer_report("forage", tx.clone(), hex_id))
+            });
+            return;
+        }
+        if let Some((sx, sy)) = nearest_scenery_tree(&net, Vec2::new(me.position.x, me.position.y)) {
+            super::hud::send_reducer(&mut net, |r| {
+                r.chop_scenery_then(sx, sy, super::hud::reducer_report("chop", tx.clone(), hex_id))
             });
             return;
         }
@@ -999,15 +1051,16 @@ fn interact_key_press(
                     }
                 });
             }
-            Some("Seed") => {
+            Some(seed) if seed == idlecore_core::crafting::SEED || idlecore_core::farming::crop_of_seed(seed).is_some() => {
                 let tilled = plots.get(&slot_key).map(|p| p.tilled).unwrap_or(false);
+                let seed = seed.to_string();
                 if tilled {
                     super::hud::send_reducer(&mut net, |r| {
                         r.plant_plot_then(
                             hex_id,
                             slot_x,
                             slot_y,
-                            Some("Wheat".to_string()),
+                            Some(seed.clone()),
                             super::hud::reducer_report("plant", tx.clone(), hex_id),
                         )
                     });
@@ -1080,7 +1133,7 @@ fn net_drain(
     for (q, r) in teleports {
         let (wx, wy) =
             idlecore_core::grid::WorldGrid::tile_center(q, r, WorldGenConfig::TILE_SIZE);
-        transform.translation = Vec3::new(wx, wy, crate::world_floor::prop_depth(wy) + 50.0);
+        transform.translation = Vec3::new(wx, wy, crate::world_floor::prop_depth(wy) + 0.5);
         player.position = Vec3::new(wx, wy, 0.0);
         player.current_hex = Some(crate::player::CurrentHex { x: q, y: r });
         player_transform.translation = transform.translation;
@@ -1267,7 +1320,7 @@ fn sync_remote_players(
                         t.translation = Vec3::new(
                             local.x,
                             local.y,
-                            crate::world_floor::prop_depth(local.y) + 50.0,
+                            crate::world_floor::prop_depth(local.y) + 0.5,
                         );
                     }
                     p.position = local.extend(0.0);
@@ -1310,7 +1363,7 @@ fn sync_remote_players(
         let pos = Vec3::new(
             local.x,
             local.y,
-            crate::world_floor::prop_depth(local.y) + 40.0,
+            crate::world_floor::prop_depth(local.y) + 0.4,
         );
         let mut found = false;
         for (entity, marker, transform, interp_slot, remote_skin) in markers.iter_mut() {
@@ -1566,4 +1619,56 @@ mod sync_tests {
         let (_, speed) = movement_report(Vec2::ZERO, Vec2::new(6.0, 0.0), 0.5).unwrap();
         assert!((speed - 12.0).abs() < 1e-5);
     }
+}
+
+pub fn stump_blocks(net: &Net, sx: i32, sy: i32) -> bool {
+    use crate::net::gen::SceneryStumpTableAccess;
+    let now = crate::time_ext::now_unix_secs();
+    let guard = net.conn.lock().unwrap();
+    guard
+        .as_ref()
+        .and_then(|c| c.db.scenery_stump().key().find(&idlecore_core::scenery::stump_key(sx, sy)))
+        .is_some_and(|s| s.regrow_at > now)
+}
+
+pub fn scenery_trunk_local(sx: i32, sy: i32, spot: &idlecore_core::scenery::TreeSpot) -> Vec2 {
+    let (q, r) = idlecore_core::slots::slot_tile(sx, sy);
+    let (cx, cy) = idlecore_core::grid::tile_center_global(q, r);
+    let (ox, oy) = idlecore_core::scenery::trunk_offset_in_tile(sx, sy, spot);
+    crate::floating_origin::server_to_local(cx + ox as f64, cy + oy as f64)
+}
+
+pub(crate) fn scenery_tree_in_swing(net: &Net, me: Vec2, angle: f32) -> Option<(i32, i32)> {
+    let facing = Vec2::from_angle(angle);
+    let (psx, psy) = idlecore_core::slots::world_pos_to_slot(me.x, me.y);
+    let reach = idlecore_core::scenery::CHOP_REACH as f32 - 0.4;
+    let mut best: Option<(f32, i32, i32)> = None;
+    for sx in psx - 2..=psx + 2 {
+        for sy in psy - 2..=psy + 2 {
+            let Some(spot) = idlecore_core::scenery::tree_at_slot(sx, sy) else { continue };
+            let to = scenery_trunk_local(sx, sy, &spot) - me;
+            let d = to.length();
+            let ahead = d < 0.8 || to.normalize_or_zero().dot(facing) > 0.2;
+            if d <= reach && ahead && best.is_none_or(|b| d < b.0) && !stump_blocks(net, sx, sy) {
+                best = Some((d, sx, sy));
+            }
+        }
+    }
+    best.map(|(_, sx, sy)| (sx, sy))
+}
+
+fn nearest_scenery_tree(net: &Net, me: Vec2) -> Option<(i32, i32)> {
+    let (psx, psy) = idlecore_core::slots::world_pos_to_slot(me.x, me.y);
+    let reach = idlecore_core::scenery::CHOP_REACH as f32 - 0.4;
+    let mut best: Option<(f32, i32, i32)> = None;
+    for sx in psx - 2..=psx + 2 {
+        for sy in psy - 2..=psy + 2 {
+            let Some(spot) = idlecore_core::scenery::tree_at_slot(sx, sy) else { continue };
+            let d = scenery_trunk_local(sx, sy, &spot).distance(me);
+            if d <= reach && best.is_none_or(|b| d < b.0) && !stump_blocks(net, sx, sy) {
+                best = Some((d, sx, sy));
+            }
+        }
+    }
+    best.map(|(_, sx, sy)| (sx, sy))
 }

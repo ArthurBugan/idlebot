@@ -34,7 +34,7 @@ struct ZoneMemory {
 }
 
 pub fn zone_line(name: &str, level: u32, player_level: u32) -> String {
-    let warn = if level > player_level + 4 { "  ⚠ perigoso" } else { "" };
+    let warn = if level > player_level + 4 { "  ! perigoso" } else { "" };
     format!("{name} · Nv {level}{warn}")
 }
 
@@ -49,7 +49,7 @@ pub fn danger_color(level: u32, player_level: u32) -> Color {
 }
 
 fn spawn_zone_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
     let tf = |size: f32| TextFont { font: FontSource::Handle(font.clone()), font_size: size.into(), ..default() };
     commands
         .spawn((

@@ -1,0 +1,113 @@
+use idlecore_core::farming::{Crop, CROPS};
+use idlecore_core::fishing::{Water, FISH};
+
+pub struct Slice {
+    pub key: String,
+    pub path: String,
+    pub rect: (u32, u32, u32, u32),
+}
+
+pub const FOODS: [(&str, &str); 13] = [
+    ("Bread", "Bread .png"),
+    ("Baked Potato", "Baked Potato.png"),
+    ("Corn on the Cob", "Corn on the Cob.png"),
+    ("Fried Mushrooms", "Fried Mushrooms.png"),
+    ("Salad", "Salad.png"),
+    ("Vegetable Mix", "Vegetable Mix.png"),
+    ("Rice Bowl", "Rice Bowl.png"),
+    ("Pumpkin Soup", "Pumpkin Soup.png"),
+    ("Baked Fish", "Baked Fish.png"),
+    ("Maki Sushi", "Maki Sushi.png"),
+    ("Fish Stew", "Fish Stew.png"),
+    ("Tarte aux fraises", "Tarte aux fraises.png"),
+    ("Tarte aux myrtilles", "Tarte aux myrtilles.png"),
+];
+
+pub const POT_FRAMES: u32 = 5;
+pub const SCROLL_ICON: &str = "Scroll";
+pub const SCROLL_PATH: &str = "models/Icons/RPG icons/Extras/Books.png";
+pub const BOBBER_KEY: &str = "fish_bobber";
+
+pub fn crop_path(c: &Crop) -> String {
+    format!("models/Crops/{}.png", c.sheet)
+}
+
+pub fn crop_frame_key(c: &Crop, frame: u32) -> String {
+    format!("crop_{}_{frame}", c.name)
+}
+
+pub fn pot_key(frame: u32) -> String {
+    format!("cooking_pot_{frame}")
+}
+
+pub fn item_key(item: &str) -> String {
+    format!("item_{item}")
+}
+
+fn fish_path(name: &str, water: Water) -> String {
+    let dir = if water == Water::River { "River" } else { "Sea" };
+    format!("models/Icons/Fish/{dir}/{name}.png")
+}
+
+pub fn slices() -> Vec<Slice> {
+    let mut out = Vec::new();
+    let mut push = |key: String, path: String, rect: (u32, u32, u32, u32)| out.push(Slice { key, path, rect });
+    for c in CROPS {
+        let path = crop_path(c);
+        let top = c.frame_h - 16;
+        for f in c.stages.iter().copied() {
+            push(crop_frame_key(c, f), path.clone(), (f * 16, 0, 16, c.frame_h));
+        }
+        push(item_key(c.seed), path.clone(), (0, top, 16, 16));
+        push(item_key(c.name), path, (c.produce_frame * 16, top, 16, 16));
+    }
+    for (item, file) in FOODS {
+        push(item_key(item), format!("models/Icons/Food Icons/{file}"), (0, 0, 16, 16));
+    }
+    for f in FISH {
+        push(item_key(f.name), fish_path(f.name, f.water), (0, 0, 16, 16));
+    }
+    push(
+        item_key(idlecore_core::crafting::FISHING_ROD),
+        "models/Icons/RPG icons/Weapons and Armor/1. Wood/Fishing Rod.png".into(),
+        (0, 0, 16, 16),
+    );
+    let pot = "models/Objects/Work Benches/Kitchen pot.png".to_string();
+    for f in 0..POT_FRAMES {
+        push(pot_key(f), pot.clone(), (f * 32, 0, 32, 32));
+    }
+    push(item_key(idlecore_core::crafting::COOKING_POT), pot, (0, 0, 32, 32));
+    push(BOBBER_KEY.into(), "models/Icons/Fish/Worm bait.png".into(), (0, 0, 16, 16));
+    push(item_key(SCROLL_ICON), SCROLL_PATH.into(), (16, 48, 16, 16));
+    out
+}
+
+pub fn icon_items() -> Vec<String> {
+    let mut items: Vec<String> = CROPS.iter().flat_map(|c| [c.seed.to_string(), c.name.to_string()]).collect();
+    items.extend(FOODS.iter().map(|(i, _)| i.to_string()));
+    items.extend(FISH.iter().map(|f| f.name.to_string()));
+    items.push(idlecore_core::crafting::FISHING_ROD.to_string());
+    items.push(idlecore_core::crafting::COOKING_POT.to_string());
+    items.push(SCROLL_ICON.to_string());
+    items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_slice_file_exists_with_exact_case() {
+        for s in slices() {
+            assert!(crate::skins::exists_exact_case(&s.path), "{}", s.path);
+        }
+    }
+
+    #[test]
+    fn every_cooked_food_has_an_icon_and_heals() {
+        for r in idlecore_core::crafting::RECIPES.iter().filter(|r| r.station == idlecore_core::crafting::Station::Kitchen) {
+            assert!(FOODS.iter().any(|(i, _)| *i == r.name), "{}", r.name);
+            assert!(idlecore_core::crafting::heal_of(r.name).is_some(), "{}", r.name);
+        }
+    }
+}

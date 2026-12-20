@@ -43,3 +43,5 @@ crates/idlecore-client/assets/**/*.import
 
 # Godot native addons (installed locally)
 idlebot-client-godot/addons/
+
+crates/idlecore-client/assets/audio/Humble Bundle*/

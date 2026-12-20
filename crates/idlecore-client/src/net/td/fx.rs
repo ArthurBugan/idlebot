@@ -427,7 +427,7 @@ pub(super) fn process_combat_events(
                 if row.wave_id != 0 && fx.toasted_waves.insert(row.wave_id) {
                     commands.spawn((
                         TdWorldToast { t: 0.0 },
-                        Text2d::new("⚑ Capital under attack!"),
+                        Text2d::new("Capital under attack!"),
                         TextFont { font_size: 22.0.into(), ..default() },
                         TextColor(Color::srgb(1.0, 0.35, 0.3)),
                         TextShadow {
@@ -612,7 +612,7 @@ pub(super) fn spawn_float_number(
 
 pub(super) fn load_dmg_font(mut fx: ResMut<TdFx>, asset: Res<AssetServer>) {
     if fx.font_dmg.is_none() {
-        fx.font_dmg = Some(asset.load("fonts/FiraSans-Bold.ttf"));
+        fx.font_dmg = Some(asset.load("fonts/PixelifySans.ttf"));
     }
 }
 

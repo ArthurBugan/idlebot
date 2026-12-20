@@ -553,7 +553,7 @@ pub fn spawn_minimap_ui(
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
     let font_clone = font.clone();
 
     let arrow_img = create_arrow_image(16, Color::srgba(0.2, 0.9, 1.0, 0.95));
@@ -594,7 +594,7 @@ pub fn spawn_minimap_ui(
                 bottom: Val::Px(0.0),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.05, 0.065, 0.95)),
+            BackgroundColor(Color::srgb(0.04, 0.05, 0.065)),
         ));
 
         parent.spawn((

@@ -40,6 +40,20 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         hex("defense_structure"),
         hex("hex_tile"),
         format!(
+            "SELECT * FROM scenery_stump WHERE slot_x >= {} AND slot_x <= {} AND slot_y >= {} AND slot_y <= {}",
+            q0 * idlecore_core::slots::SLOTS_PER_TILE,
+            (q1 + 1) * idlecore_core::slots::SLOTS_PER_TILE - 1,
+            r0 * idlecore_core::slots::SLOTS_PER_TILE,
+            (r1 + 1) * idlecore_core::slots::SLOTS_PER_TILE - 1
+        ),
+        format!(
+            "SELECT * FROM fishing_cast WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
+            cx - reach,
+            cx + reach,
+            cy - reach,
+            cy + reach
+        ),
+        format!(
             "SELECT * FROM ground_item WHERE position_x >= {} AND position_x <= {} AND position_y >= {} AND position_y <= {}",
             cx - reach,
             cx + reach,
@@ -49,6 +63,7 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM player_item WHERE player = '{addr}'"),
         format!("SELECT * FROM gear WHERE owner = '{addr}'"),
         format!("SELECT * FROM item_known WHERE player = '{addr}'"),
+        format!("SELECT * FROM recipe_known WHERE player = '{addr}'"),
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
         format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),

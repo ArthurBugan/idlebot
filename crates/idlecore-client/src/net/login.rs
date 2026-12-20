@@ -37,6 +37,8 @@ impl Plugin for LoginPlugin {
                 login_page_button,
                 login_page_sync,
             ));
+        #[cfg(not(target_arch = "wasm32"))]
+        app.add_systems(Startup, dev_autologin.after(load_saved_username));
         #[cfg(target_arch = "wasm32")]
         {
             app.init_resource::<wasm_login::LoginInputBridge>()
@@ -49,6 +51,13 @@ impl Plugin for LoginPlugin {
 fn load_saved_username(mut page: ResMut<LoginPage>) {
     if let Some(username) = load_last_username() {
         page.buffer = username;
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn dev_autologin(mut net: ResMut<Net>) {
+    if let Ok(name) = std::env::var("IDLEBOT_AUTOLOGIN") {
+        net.request_login(name);
     }
 }
 
@@ -65,7 +74,7 @@ fn spawn_login_page(mut commands: Commands) {
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.07, 0.92)),
+            BackgroundColor(Color::srgba(0.08, 0.05, 0.04, 0.92)),
         ))
         .with_children(|parent| {
             parent
@@ -78,7 +87,7 @@ fn spawn_login_page(mut commands: Commands) {
                         border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.97)),
+                    BackgroundColor(Color::srgba(0.15, 0.10, 0.08, 0.97)),
                     BorderColor::all(Color::srgba(0.22, 0.5, 0.32, 0.95)),
                 ))
                 .with_children(|panel| {
@@ -104,7 +113,7 @@ fn spawn_login_page(mut commands: Commands) {
                                 border: UiRect::all(Val::Px(1.0)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.02, 0.04, 0.06, 1.0)),
+                            BackgroundColor(Color::srgba(0.08, 0.05, 0.04, 1.0)),
                             BorderColor::all(Color::srgba(0.35, 0.4, 0.35, 0.9)),
                         ))
                         .with_child((

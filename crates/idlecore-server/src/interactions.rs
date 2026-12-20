@@ -221,12 +221,23 @@ pub fn plant_plot(
     if plot.kind.is_some() {
         return Outcome::err("This plot is already planted");
     }
-    if !crate::objects::remove_item(ctx, &p.address, ITEM_SEED, 1) {
-        return Outcome::err("No seeds — destroy tall grass first");
+    let requested = kind.unwrap_or_else(|| ITEM_SEED.to_string());
+    let (pt, seed_item) = match idlecore_core::farming::crop_of_seed(&requested) {
+        Some(c) => (c.name.to_string(), c.seed),
+        None => {
+            let wild = idlecore_core::farming::wild_crop(&hex.terrain, ctx.random::<u64>());
+            (wild.name.to_string(), ITEM_SEED)
+        }
+    };
+    if !crate::objects::remove_item(ctx, &p.address, seed_item, 1) {
+        return Outcome::err(if seed_item == ITEM_SEED {
+            "No seeds — destroy tall grass first".to_string()
+        } else {
+            format!("Sem {seed_item}")
+        });
     }
 
     let now = now_secs(ctx);
-    let pt = kind.unwrap_or_else(|| "Wheat".to_string());
     if !Plant::valid_type(&pt) {
         return Outcome::err("Unknown plant type");
     }
@@ -329,6 +340,16 @@ pub fn harvest_plot(
 
     add_gold(ctx, &mut p, HARVEST_GOLD_REWARD, "harvest");
     add_xp(ctx, &mut p, HARVEST_XP_REWARD, "harvest");
+    let mut produce = String::new();
+    if let Some(crop) = idlecore_core::farming::crop(&kind) {
+        let (qty, seed_back) = idlecore_core::farming::harvest_yield(crop, ctx.random::<u64>());
+        crate::objects::add_item(ctx, &p.address, crop.name, qty as u64);
+        produce = format!(" +{qty} {}", crop.label);
+        if seed_back {
+            crate::objects::add_item(ctx, &p.address, crop.seed, 1 + qty as u64 / 2);
+            produce.push_str(" + sementes");
+        }
+    }
     if kind == "Tree" {
         add_eco_points(ctx, &mut p, ECO_FOR_HARVEST_TREE, "harvest_tree");
         record_eco_tx(ctx, &p.address, hex_id, "harvest_tree", ECO_FOR_HARVEST_TREE, rating_before, (rating_before + RATING_FOR_HARVEST).min(100));
@@ -336,7 +357,7 @@ pub fn harvest_plot(
     ctx.db.player().address().update(p);
 
     Outcome::ok(format!(
-        "Harvested {kind} (+{HARVEST_GOLD_REWARD}G, +{HARVEST_XP_REWARD} XP)"
+        "Harvested {kind}{produce} (+{HARVEST_GOLD_REWARD}G, +{HARVEST_XP_REWARD} XP)"
     ))
 }
 

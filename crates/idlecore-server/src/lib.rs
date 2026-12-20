@@ -12,6 +12,7 @@ pub mod loot;
 pub mod interactions;
 pub mod objects;
 pub mod crafting;
+pub mod fishing;
 pub mod bots;
 pub mod mobs;
 pub mod teleport;
@@ -259,11 +260,51 @@ pub fn craft_recipe(ctx: &ReducerContext, recipe_id: String, times: u32) -> Resu
 }
 
 #[reducer]
+pub fn write_scroll(ctx: &ReducerContext, recipe_id: String) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::crafting::write_scroll(ctx, &address, &recipe_id)
+}
+
+#[reducer]
+pub fn read_scroll(ctx: &ReducerContext, item: String) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::crafting::read_scroll(ctx, &address, &item).map(|_| ())
+}
+
+#[reducer]
 pub fn gather_deco(ctx: &ReducerContext, deco_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
     crate::crafting::gather_deco(ctx, &address, deco_id)
+}
+
+#[reducer]
+pub fn chop_scenery(ctx: &ReducerContext, slot_x: i32, slot_y: i32) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::crafting::chop_scenery(ctx, &address, slot_x, slot_y).map(|_| ())
+}
+
+#[reducer]
+pub fn fish_cast(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::fishing::cast(ctx, &address, x, y)
+}
+
+#[reducer]
+pub fn fish_reel(ctx: &ReducerContext) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::fishing::reel(ctx, &address).map(|_| ())
 }
 
 #[reducer]

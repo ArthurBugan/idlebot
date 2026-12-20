@@ -129,7 +129,7 @@ impl Plant {
             "Sunflower" => 7_200,
             "Tree" => 21_600,
             "RareHerb" => 43_200,
-            _ => 3_600,
+            other => idlecore_core::farming::crop(other).map_or(3_600, |c| c.growth_secs),
         }
     }
 
@@ -148,7 +148,7 @@ impl Plant {
         matches!(
             pt,
             "Wheat" | "Corn" | "Sunflower" | "Tree" | "RareHerb"
-        )
+        ) || idlecore_core::farming::crop(pt).is_some()
     }
 
     pub fn is_mature(&self, now: u64) -> bool {
@@ -509,6 +509,41 @@ pub fn gear_weapon_ids(ctx: &spacetimedb::ReducerContext, owner: &str) -> Vec<u8
         .filter(|g| g.slot == idlecore_core::action_combat::SLOT_WEAPON)
         .map(|g| g.weapon_id)
         .collect()
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = recipe_known,
+    public,
+    index(accessor = recipes_by_player, btree(columns = [player]))
+)]
+pub struct RecipeKnown {
+    #[primary_key]
+    pub key: String,
+    pub player: String,
+    pub recipe: String,
+    pub learned_at: u64,
+}
+
+#[spacetimedb::table(accessor = fishing_cast, public)]
+pub struct FishingCast {
+    #[primary_key]
+    pub address: String,
+    pub x: f64,
+    pub y: f64,
+    pub cast_at_ms: u64,
+    pub bite_at_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = scenery_stump, public)]
+pub struct SceneryStump {
+    #[primary_key]
+    pub key: u64,
+    pub slot_x: i32,
+    pub slot_y: i32,
+    pub hits: u8,
+    pub regrow_at: u64,
 }
 
 #[derive(Clone, Debug)]

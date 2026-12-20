@@ -185,6 +185,7 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
 
 pub fn add_item(ctx: &ReducerContext, address: &str, item: &str, count: u64) {
     crate::crafting::mark_known(ctx, address, item);
+    crate::crafting::inspire(ctx, address, item);
     let key = format!("{address}|{item}");
     match ctx.db.player_item().key().find(key.clone()) {
         Some(mut row) => {
@@ -375,6 +376,7 @@ pub fn gather_object(
             let item = match k {
                 "Furnace" => idlecore_core::crafting::FURNACE,
                 "Anvil" => idlecore_core::crafting::ANVIL,
+                "CookingPot" => idlecore_core::crafting::COOKING_POT,
                 _ => ITEM_WORKBENCH,
             };
             add_item(ctx, &p.address, item, 1);

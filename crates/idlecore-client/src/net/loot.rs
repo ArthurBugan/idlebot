@@ -176,7 +176,7 @@ fn sync_ground_items(
                     custom_size: Some(Vec2::splat(if gear { 1.5 } else { 1.1 })),
                     ..default()
                 },
-                Transform::from_xyz(pos.x, pos.y, prop_depth(pos.y) + 30.0),
+                Transform::from_xyz(pos.x, pos.y, prop_depth(pos.y) + 0.3),
             ))
             .with_children(|c| {
                 c.spawn((
@@ -217,7 +217,7 @@ fn spawn_loot_ui(
     mut state: ResMut<LootState>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    state.font = asset_server.load("fonts/FiraSans-Bold.ttf");
+    state.font = asset_server.load("fonts/PixelifySans.ttf");
     state.glow = images.add(glow_image());
     commands.spawn((
         Name::new("loot-toasts"),
@@ -293,7 +293,7 @@ fn pickup_toasts(
         let qty: u32 = parts[2].parse().unwrap_or(1);
         let mut text = if qty > 1 { format!("+{qty} {}", parts[0]) } else { format!("+ {}", parts[0]) };
         if parts.get(4) == Some(&"up") {
-            text.push_str("  ▲ melhor que o equipado — [Tab]");
+            text.push_str("  ^ melhor que o equipado — [Tab]");
         }
         let Ok(col) = column.single() else { continue };
         let child = commands

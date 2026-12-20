@@ -47,11 +47,11 @@ impl Have {
 
 pub const STEPS: &[&str] = &[
     "Colete 3 fibras: chegue perto do capim e aperte [E]",
-    "Abra o crafting com [G] e faça uma Corda",
-    "Pegue gravetos sacudindo árvores com [E] e faça um Porrete [G]",
-    "Junte gravetos, pedrinhas (pedras com [E]) e faça uma Bancada [G]",
+    "Coletar materiais faz você descobrir receitas. Descubra a Corda e faça uma [G]",
+    "Pegue gravetos sacudindo árvores com [E]; descubra e faça um Porrete [G]",
+    "Junte gravetos e pedrinhas (pedras com [E]) até descobrir a Bancada [G]",
     "Clique na Bancada no inventário [I] para colocá-la no chão",
-    "Perto da bancada, faça uma Picareta de madeira [G]",
+    "Continue coletando para descobrir a Picareta de madeira [G]",
     "Derrote inimigos, junte couro e faça uma armadura de couro",
 ];
 
@@ -78,7 +78,7 @@ pub fn advance(progress: usize, h: &Have) -> usize {
 }
 
 fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
     commands.spawn((
         Name::new("onboarding-hint"),
         HintText,
@@ -88,13 +88,16 @@ fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
         TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Px(14.0),
+            bottom: Val::Px(122.0),
             left: Val::Percent(50.0),
             margin: UiRect::left(Val::Px(-240.0)),
             width: Val::Px(480.0),
             justify_content: JustifyContent::Center,
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+            border_radius: BorderRadius::all(Val::Px(6.0)),
             ..default()
         },
+        BackgroundColor(Color::srgba(0.12, 0.08, 0.06, 0.55)),
         TextLayout::justify(Justify::Center),
         Visibility::Hidden,
     ));

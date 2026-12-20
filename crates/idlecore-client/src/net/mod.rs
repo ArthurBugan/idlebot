@@ -9,4 +9,5 @@ pub mod td;
 pub mod telegraph;
 pub mod loot;
 pub mod mob_anim;
+pub mod fishing;
 
