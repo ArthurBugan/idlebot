@@ -63,6 +63,9 @@ pub struct MinimapRoot;
 #[derive(Component)]
 pub struct MinimapCanvas;
 
+#[derive(Component)]
+pub struct MinimapZoneText;
+
 #[derive(Resource, Default)]
 pub struct MinimapCanvasData {
     handle: Handle<Image>,
@@ -98,19 +101,22 @@ fn blank_image(size: u32) -> Image {
 }
 
 pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+    let font: Handle<Font> = crate::ui::panel::ui_font();
     let state = MinimapState::default();
     let size = state.image_size();
     let handle = images.add(blank_image(size));
     commands.insert_resource(MinimapCanvasData { handle: handle.clone(), size, ..default() });
+    let touch = crate::touch::is_touch_device();
     commands
         .spawn((
             Name::new("minimap-ui"),
             MinimapRoot,
+            crate::status_hud::GameHud,
             Node {
                 position_type: PositionType::Absolute,
-                right: Val::Px(MINIMAP_PADDING),
-                top: Val::Px(MINIMAP_PADDING),
+                left: Val::Px(MINIMAP_PADDING),
+                top: if touch { Val::Px(MINIMAP_PADDING) } else { Val::Auto },
+                bottom: if touch { Val::Auto } else { Val::Px(MINIMAP_PADDING) },
                 width: Val::Px(COMPACT_SIZE),
                 height: Val::Px(COMPACT_SIZE),
                 overflow: Overflow::clip(),
@@ -119,7 +125,8 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                 ..default()
             },
             BackgroundColor(Color::srgb(VOID[0], VOID[1], VOID[2])),
-            BorderColor::all(Color::srgb(0.55, 0.42, 0.26)),
+            BorderColor::all(crate::ui::panel::FRAME_BORDER),
+            Outline::new(Val::Px(2.0), Val::ZERO, crate::ui::panel::FRAME_OUTLINE),
         ))
         .with_children(|parent| {
             parent.spawn((
@@ -134,34 +141,55 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                 },
                 ImageNode::new(handle),
             ));
-            parent.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(5.0),
-                    top: Val::Px(2.0),
-                    ..default()
-                },
-                Text::new("N"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: FontSize::Px(10.0), ..default() },
-                TextColor(Color::srgba(1.0, 0.95, 0.8, 0.85)),
-            ));
+            parent
+                .spawn((
+                    Name::new("minimap-header"),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(0.0),
+                        right: Val::Px(0.0),
+                        top: Val::Px(0.0),
+                        height: Val::Px(20.0),
+                        padding: UiRect::horizontal(Val::Px(6.0)),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.04, 0.03, 0.78)),
+                ))
+                .with_children(|h| {
+                    h.spawn((
+                        MinimapZoneText,
+                        Text::new(""),
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                        TextColor(Color::WHITE),
+                        crate::ui::panel::text_shadow(),
+                    ));
+                    h.spawn((
+                        Text::new("N"),
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                        TextColor(crate::ui::panel::GOLD_TEXT),
+                        crate::ui::panel::text_shadow(),
+                    ));
+                });
             parent
                 .spawn((
                     Name::new("minimap-fps"),
                     Node {
                         position_type: PositionType::Absolute,
                         right: Val::Px(4.0),
-                        bottom: Val::Px(2.0),
+                        bottom: Val::Px(3.0),
                         padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
+                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
                 ))
                 .with_children(|p| {
                     p.spawn((
                         FpsText,
                         Text::new("FPS: 0"),
-                        TextFont { font: FontSource::Handle(font), font_size: FontSize::Px(9.0), ..default() },
+                        TextFont { font: FontSource::Handle(font), font_size: 11.0.into(), ..default() },
                         TextColor(Color::srgb(0.8, 1.0, 0.8)),
                     ));
                 });
@@ -202,9 +230,13 @@ pub fn load_nearby_chunks(
 pub fn cursor_on_minimap(windows: &Query<&Window>, state: &MinimapState) -> bool {
     let Ok(w) = windows.single() else { return false };
     let Some(c) = w.cursor_position() else { return false };
+    cursor_over_rect(w, c, state)
+}
+
+pub fn cursor_over_rect(w: &Window, c: Vec2, state: &MinimapState) -> bool {
     let size = state.mm_size();
-    let left = w.width() - MINIMAP_PADDING - size;
-    c.x >= left && c.x < left + size && c.y >= MINIMAP_PADDING && c.y < MINIMAP_PADDING + size
+    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() - MINIMAP_PADDING - size };
+    c.x >= MINIMAP_PADDING && c.x < MINIMAP_PADDING + size && c.y >= top && c.y < top + size
 }
 
 fn zoom_in(state: &mut MinimapState) {
@@ -280,7 +312,7 @@ fn tree_rgb(style: TreeStyle) -> [f32; 3] {
         TreeStyle::DarkBroadleaf => [0.10, 0.30, 0.14],
         TreeStyle::Pine => [0.10, 0.34, 0.26],
         TreeStyle::SnowPine => [0.62, 0.74, 0.70],
-        TreeStyle::Autumn => [0.78, 0.40, 0.12],
+        TreeStyle::Autumn => [0.56, 0.38, 0.18],
         TreeStyle::Dead => [0.42, 0.30, 0.20],
         TreeStyle::Deep => [0.22, 0.18, 0.34],
     }
@@ -365,10 +397,14 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32) {
     }
 }
 
+pub fn clamp_to_edge(x: i64, y: i64, n: i64) -> (i64, i64) {
+    (x.clamp(3, n - 4), y.clamp(3, n - 4))
+}
+
 fn dot(buf: &mut [u8], n: usize, x: i64, y: i64, r: i64, c: [u8; 4]) {
     for dy in -r - 1..=r + 1 {
         for dx in -r - 1..=r + 1 {
-            put(buf, n, x + dx, y + dy, [24, 18, 12, 255]);
+            put(buf, n, x + dx, y + dy, [10, 6, 4, 255]);
         }
     }
     for dy in -r..=r {
@@ -446,7 +482,7 @@ pub fn redraw_minimap(
         (((p.x - center.x) / upp + half).floor() as i64, (half - (p.y - center.y) / upp).floor() as i64)
     };
     if let Some(conn) = &*net.conn.lock().unwrap() {
-        use crate::net::gen::{CapitalTableAccess, GroundItemTableAccess, MobTableAccess, PlayerTableAccess};
+        use crate::net::gen::{CapitalTableAccess, GroundItemTableAccess, MobTableAccess, PlayerTableAccess, RespawnPointTableAccess, WorldObjectTableAccess};
         use spacetimedb_sdk::Table;
         let me = net.address.clone();
         let my_level = me.as_ref().and_then(|a| conn.db.player().address().find(a)).map(|p| p.level).unwrap_or(1);
@@ -462,24 +498,50 @@ pub fn redraw_minimap(
                 dot(&mut buf, n, x, y, 2, [255, 205, 60, 255]);
             }
         }
+        if let Some(rp) = me.as_ref().and_then(|a| conn.db.respawn_point().player().find(a)).filter(|r| r.campfire_id != 0) {
+            if let Some(o) = conn.db.world_object().object_id().find(&rp.campfire_id) {
+                let t = TileCoord::from_id(o.hex_id);
+                let (wx, wy) = idlecore_core::grid::tile_center_global(t.x, t.y);
+                let (x, y) = to_img(wx + o.offset_x as f64, wy + o.offset_y as f64);
+                dot(&mut buf, n, x, y, 1, [255, 150, 40, 255]);
+            }
+        }
         for m in conn.db.mob().iter().filter(|m| m.hp > 0) {
             let (x, y) = to_img(m.position_x, m.position_y);
             let c = if m.elite {
-                [255, 140, 40, 255]
+                [255, 196, 0, 255]
             } else if m.mob_level > my_level + 4 {
-                [150, 20, 40, 255]
+                [236, 48, 255, 255]
             } else {
-                [235, 70, 60, 255]
+                [255, 30, 50, 255]
             };
-            dot(&mut buf, n, x, y, if m.elite { 1 } else { 0 }, c);
+            dot(&mut buf, n, x, y, if m.elite { 2 } else { 1 }, c);
+        }
+        {
+            use crate::net::gen::WorldBossTableAccess;
+            for b in conn.db.world_boss().iter() {
+                let (bx, by) = conn.db.mob().mob_id().find(&b.mob_id).map(|m| (m.position_x, m.position_y)).unwrap_or((b.x, b.y));
+                let (x, y) = to_img(bx, by);
+                let (x, y) = clamp_to_edge(x, y, n as i64);
+                dot(&mut buf, n, x, y, 2, [200, 70, 255, 255]);
+            }
         }
         let now = crate::time_ext::now_unix_secs();
+        let mates: Vec<String> = me
+            .as_ref()
+            .and_then(|a| {
+                use crate::net::gen::PartyMemberTableAccess;
+                let pid = conn.db.party_member().player().find(a)?.party_id;
+                Some(conn.db.party_member().iter().filter(|m| m.party_id == pid).map(|m| m.player).collect())
+            })
+            .unwrap_or_default();
         for p in conn.db.player().iter() {
             if Some(&p.address) == me.as_ref() || p.death_until > now {
                 continue;
             }
             let (x, y) = to_img(p.position_x, p.position_y);
-            dot(&mut buf, n, x, y, 1, [90, 200, 255, 255]);
+            let c = if mates.contains(&p.address) { [90, 255, 120, 255] } else { [90, 200, 255, 255] };
+            dot(&mut buf, n, x, y, 1, c);
         }
     }
     arrow(&mut buf, n, half, half, state.facing_angle);

@@ -115,7 +115,35 @@ pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s:
     }
 }
 
+fn biome_of(m: &Mob) -> Option<idlecore_core::earth::Biome> {
+    idlecore_core::earth::biome_at_tile(m.hex_q, m.hex_r)
+}
+
+fn world_boss_rewards(ctx: &ReducerContext, m: &Mob, now_s: u64) {
+    let winners = crate::world_boss::on_killed(ctx, m, now_s);
+    let mut r = ac::Roller::new(ctx.random::<u64>());
+    for w in winners {
+        let Some(mut p) = crate::economy::find_player(ctx, &w) else { continue };
+        for _ in 0..idlecore_core::world_boss::GEAR_PER_CONTRIBUTOR {
+            let g = ac::roll_gear(&mut r, m.mob_level.max(1), 2);
+            put_gear(ctx, m, &g, &w, now_s);
+        }
+        if let Some(b) = idlecore_core::blueprints::boss_scroll(m.mob_level, biome_of(m), || r.below(1_000_000)) {
+            put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, &w, now_s);
+        }
+        let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), idlecore_core::world_boss::XP_MULT);
+        crate::economy::add_gold(ctx, &mut p, idlecore_core::zones::kill_gold(m.mob_level, idlecore_core::world_boss::XP_MULT), "world_boss");
+        if xp > 0 {
+            crate::economy::add_xp(ctx, &mut p, xp, "world_boss");
+        }
+    }
+}
+
 pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer: &str, now_s: u64) {
+    if crate::world_boss::is_boss(ctx, m.mob_id) {
+        world_boss_rewards(ctx, m, now_s);
+        return;
+    }
     let boss = kind.name == "Big Slime";
     let luck = if boss { 2 } else if m.elite { 1 } else { 0 };
     let mut r = ac::Roller::new(ctx.random::<u64>());
@@ -133,14 +161,21 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
     for (item, qty) in idlecore_core::crafting::roll_drops(kind.name, || r.below(1_000_000)) {
         put_material(ctx, m, item, qty, killer, now_s);
     }
-    if let Some(b) = idlecore_core::blueprints::scroll_drop(m.mob_level, m.elite || boss, || r.below(1_000_000)) {
+    if let Some(b) = idlecore_core::blueprints::scroll_drop(m.mob_level, m.elite || boss, biome_of(m), || r.below(1_000_000)) {
         put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, killer, now_s);
     }
     let mult = if boss { 6 } else if m.elite { 3 } else { 1 };
-    if let Some(mut p) = crate::economy::find_player(ctx, killer) {
-        let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
-        if xp > 0 {
-            crate::economy::add_xp(ctx, &mut p, xp, "roamer_kill");
+    if let Some(k) = crate::economy::find_player(ctx, killer) {
+        let group = crate::party::share_targets(ctx, &k);
+        let n = group.len();
+        for mut p in group {
+            let gold = idlecore_core::party::share_xp(idlecore_core::zones::kill_gold(m.mob_level.max(1), mult), n);
+            crate::economy::add_gold(ctx, &mut p, gold, "kill_gold");
+            let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
+            let xp = idlecore_core::party::share_xp(xp, n);
+            if xp > 0 {
+                crate::economy::add_xp(ctx, &mut p, xp, if n > 1 { "party_kill" } else { "roamer_kill" });
+            }
         }
     }
 }
@@ -164,7 +199,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
         }
         let taker = players
             .iter()
-            .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || d.owner_lock == p.address)
+            .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || crate::party::same_party(ctx, &d.owner_lock, &p.address))
             .filter(|p| {
                 let (dx, dy) = (p.position_x - d.position_x, p.position_y - d.position_y);
                 (dx * dx + dy * dy).sqrt() <= ac::PICKUP_RADIUS

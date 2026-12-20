@@ -97,7 +97,7 @@ struct LogScroll {
 struct HudButton;
 
 fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = asset_server.load("fonts/PixelifySans.ttf").into();
+    let font: bevy::text::FontSource = crate::ui::panel::ui_font().into();
     commands.insert_resource(DebugHudVisible(false));
     let mut root = commands.spawn((
         Name::new("debug-hud"),
@@ -124,7 +124,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             Text::new("DEBUG (F1 to hide)"),
             TextFont {
                 font: font.clone(),
-                font_size: FontSize::Px(12.0),
+                font_size: FontSize::Px(14.0),
                 ..default()
             },
             TextColor(Color::srgb(0.45, 0.82, 1.0)),
@@ -137,7 +137,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             Text::new("Connecting..."),
             TextFont {
                 font: font.clone(),
-                font_size: FontSize::Px(11.0),
+                font_size: FontSize::Px(13.0),
                 ..default()
             },
             TextColor(TEXT_COLOR),
@@ -151,7 +151,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             Text::new(""),
             TextFont {
                 font: font.clone(),
-                font_size: FontSize::Px(11.0),
+                font_size: FontSize::Px(13.0),
                 ..default()
             },
             TextColor(TEXT_COLOR),
@@ -197,7 +197,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                     Text::new(label),
                     TextFont {
                         font: font.clone(),
-                        font_size: FontSize::Px(12.0),
+                        font_size: FontSize::Px(14.0),
                         ..default()
                     },
                     TextColor(TEXT_COLOR),
@@ -209,7 +209,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         }
         parent.spawn((
             Text::new("Histórico"),
-            TextFont { font: font.clone(), font_size: FontSize::Px(11.0), ..default() },
+            TextFont { font: font.clone(), font_size: FontSize::Px(13.0), ..default() },
             TextColor(Color::srgb(0.45, 0.82, 1.0)),
             Node { align_self: AlignSelf::Start, margin: UiRect::top(Val::Px(4.0)), ..default() },
         ));
@@ -234,7 +234,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             ))
             .with_child((
                 Text::new(""),
-                TextFont { font_size: 10.0.into(), ..default() },
+                TextFont { font_size: 12.0.into(), ..default() },
                 TextColor(Color::srgba(0.75, 0.82, 0.9, 0.95)),
                 HudLogText,
             ));

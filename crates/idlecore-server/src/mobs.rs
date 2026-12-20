@@ -219,6 +219,7 @@ fn spawn_wave(ctx: &ReducerContext, capital: &Capital, now: u64) -> bool {
             elite: false,
             max_hp: 0,
             mob_level: 1,
+            affixes: 0,
         });
     }
     let mut cap_row = capital.clone();

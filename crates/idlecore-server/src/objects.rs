@@ -370,6 +370,16 @@ pub fn gather_object(
                 add_xp(ctx, &mut p, HARVEST_TREE_XP, "harvest_tree");
             }
         }
+        "Campfire" => {
+            let mine = obj.planted_by.as_deref() == Some(p.address.as_str());
+            if mine && crate::crafting::bound_campfire(ctx, &p.address) == Some(object_id) {
+                ctx.db.world_object().object_id().delete(object_id);
+                consume_slot(ctx, obj.hex_id, obj.slot);
+                add_item(ctx, &p.address, idlecore_core::crafting::CAMPFIRE, 1);
+            } else {
+                crate::crafting::rest_at_campfire(ctx, &mut p, object_id);
+            }
+        }
         k if idlecore_core::crafting::Station::of_object(k).is_some() => {
             ctx.db.world_object().object_id().delete(object_id);
             consume_slot(ctx, obj.hex_id, obj.slot);
@@ -604,7 +614,7 @@ pub fn place_object_from_item(
     slot_y: i32,
     item: &str,
     kind: &str,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     use crate::types::{hex_coords_of, tile_distance, hex_tile, now_secs};
     let now = now_secs(ctx);
     let mut p = find_player(ctx, &address.to_lowercase())
@@ -630,7 +640,7 @@ pub fn place_object_from_item(
     if !remove_item(ctx, &p.address, item, 1) {
         return Err(format!("Sem {item}"));
     }
-    ctx.db.world_object().insert(WorldObjectRow {
+    let row = ctx.db.world_object().insert(WorldObjectRow {
         object_id: 0,
         hex_id,
         slot,
@@ -645,7 +655,7 @@ pub fn place_object_from_item(
     });
     add_xp(ctx, &mut p, 2, "place_station");
     touch(ctx, &p.address, now);
-    Ok(())
+    Ok(row.object_id)
 }
 
 use crate::types::WorldObject as WorldObjectRow;

@@ -4,7 +4,6 @@ use crate::player::PlayerTransform;
 use crate::minimap::MinimapState;
 use crate::plugins::player::PhysicsBody;
 
-const MINIMAP_PADDING: f32 = 10.0;
 
 const BASE_PIXELS_PER_UNIT: f32 = 132.0 / (1.7320508075688772 * 10.0);
 
@@ -291,15 +290,7 @@ fn cursor_over_minimap(
     windows: &Query<&Window>,
     minimap_state: &MinimapState,
 ) -> bool {
-    let Ok(window) = windows.single() else { return false };
-    let Some(cursor) = window.cursor_position() else { return false };
-    let mm_size = minimap_state.mm_size();
-    let mm_left = window.width() - MINIMAP_PADDING - mm_size;
-    let mm_top = MINIMAP_PADDING;
-    cursor.x >= mm_left
-        && cursor.x < mm_left + mm_size
-        && cursor.y >= mm_top
-        && cursor.y < mm_top + mm_size
+    crate::minimap::cursor_on_minimap(windows, minimap_state)
 }
 
 fn handle_zoom(

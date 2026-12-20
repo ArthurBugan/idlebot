@@ -128,8 +128,8 @@ const CELL_SIZE: f32 = 44.0;
 const HOTBAR_BASE: usize = 27;
 const TOTAL_SLOTS: usize = 36;
 
-const SLOT_BG: Color = Color::srgba(0.20, 0.14, 0.10, 0.88);
-const SLOT_BORDER: Color = Color::srgb(0.35, 0.35, 0.40);
+const SLOT_BG: Color = Color::srgba(0.17, 0.12, 0.09, 0.92);
+const SLOT_BORDER: Color = Color::srgb(0.33, 0.25, 0.18);
 const ACTIVE_BORDER: Color = Color::srgb(1.0, 0.95, 0.6);
 const PICKED_BORDER: Color = Color::srgb(1.0, 0.7, 0.1);
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
@@ -341,6 +341,7 @@ impl Plugin for InventoryPlugin {
             .init_resource::<ChestNear>()
             .init_resource::<DragState>()
             .add_systems(Startup, (spawn_hotbar, spawn_inventory_panel))
+            .add_systems(Update, crate::status_hud::announce_rest)
             .add_systems(
                 Update,
                 (
@@ -362,9 +363,11 @@ impl Plugin for InventoryPlugin {
                     handle_world_click,
                     update_hotbar_xp_bar,
                     update_hotbar_cooldown,
+                    crate::status_hud::update_status,
+                    crate::status_hud::hide_hud_until_login,
                 ),
             )
-            .add_systems(Update, (update_equip_slots, gear_right_click));
+            .add_systems(Update, (update_equip_slots, gear_right_click, update_gear_stats));
     }
 }
 
@@ -380,6 +383,7 @@ fn slot_bundle(marker: impl Component, size: f32) -> impl Bundle {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             border: UiRect::all(Val::Px(2.0)),
+            border_radius: BorderRadius::all(Val::Px(4.0)),
             ..default()
         },
         BackgroundColor(SLOT_BG),
@@ -403,7 +407,7 @@ fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, _slot: us
     parent.spawn((
         SlotCount,
         Text::new(""),
-        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+        TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
         TextColor(Color::srgb(1.0, 0.95, 0.6)),
         TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
         Node {
@@ -451,7 +455,7 @@ fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: 
                 Text::new(""),
                 TextFont {
                     font: FontSource::Handle(font.clone()),
-                    font_size: 12.0.into(),
+                    font_size: 14.0.into(),
                     ..default()
                 },
                 TextColor(Color::srgb(1.0, 0.85, 0.4)),
@@ -469,11 +473,14 @@ fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: 
         });
 }
 
-fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
+    let font: Handle<Font> = crate::ui::panel::ui_font();
+    let hearts = crate::status_hud::heart_images(&mut images);
+    commands.insert_resource(hearts.clone());
     commands
         .spawn((
             Name::new("hotbar"),
+            crate::status_hud::GameHud,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(10.0),
@@ -481,16 +488,18 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 right: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
+                row_gap: Val::Px(5.0),
                 ..default()
             },
+            Pickable::IGNORE,
         ))
         .with_children(|bar| {
             bar.spawn((
                 ToastText,
-                Node { position_type: PositionType::Absolute, bottom: Val::Px(70.0), left: Val::Px(0.0), right: Val::Px(0.0), justify_content: JustifyContent::Center, ..default() },
+                Node { position_type: PositionType::Absolute, bottom: Val::Px(140.0), left: Val::Px(0.0), right: Val::Px(0.0), justify_content: JustifyContent::Center, ..default() },
                 Text::new(""),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 12.0.into(), ..default() },
+                TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
                 TextColor(Color::srgb(1.0, 0.8, 0.5)),
                 TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
             ));
@@ -499,91 +508,91 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Text::new(""),
                 TextFont {
                     font: FontSource::Handle(font.clone()),
-                    font_size: 12.0.into(),
+                    font_size: 14.0.into(),
                     ..default()
                 },
-                TextColor(Color::srgb(0.9, 0.95, 1.0)),
+                TextColor(Color::srgb(1.0, 0.95, 0.82)),
+                TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
             ));
+            crate::status_hud::spawn_status_row(bar, &font, &hearts, HOTBAR_W);
             bar.spawn((
-                Name::new("hotbar-xp-header"),
+                Name::new("hotbar-xp"),
                 Node {
                     width: Val::Px(HOTBAR_W),
-                    height: Val::Px(16.0),
-                    justify_content: JustifyContent::Center,
+                    height: Val::Px(14.0),
                     align_items: AlignItems::Center,
+                    column_gap: Val::Px(6.0),
                     ..default()
                 },
             ))
-            .with_children(|header| {
-                header.spawn((
-                    Text::new("1"),
-                    TextFont {
-                        font: FontSource::Handle(font.clone()),
-                        font_size: 15.0.into(),
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        height: Val::Px(14.0),
+                        padding: UiRect::horizontal(Val::Px(5.0)),
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.5, 1.0, 0.2)),
-                    TextShadow {
-                        color: Color::srgb(0.1, 0.25, 0.05),
-                        offset: Vec2::new(1.0, 1.0),
-                    },
+                    BackgroundColor(Color::srgb(0.22, 0.42, 0.12)),
+                ))
+                .with_child((
+                    Text::new("Nv 1"),
+                    TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                    TextColor(Color::srgb(0.92, 1.0, 0.8)),
+                    TextShadow { color: Color::srgb(0.05, 0.15, 0.02), offset: Vec2::new(1.0, 1.0) },
                     XpLevelText,
                 ));
-                header.spawn((
-                    Text::new("0 / 100"),
-                    TextFont {
-                        font: FontSource::Handle(font.clone()),
-                        font_size: 11.0.into(),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.92, 0.95, 0.85)),
-                    TextShadow {
-                        color: Color::BLACK,
-                        offset: Vec2::new(1.0, 1.0),
-                    },
+                row.spawn((
                     Node {
-                        position_type: PositionType::Absolute,
-                        right: Val::Px(0.0),
-                        top: Val::Px(2.0),
+                        flex_grow: 1.0,
+                        height: Val::Px(7.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
                         ..default()
                     },
+                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.7)),
+                    BorderColor::all(Color::srgb(0.12, 0.2, 0.08)),
+                ))
+                .with_child((
+                    Node { width: Val::Percent(0.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(2.0)), ..default() },
+                    BackgroundColor(Color::srgb(0.55, 0.95, 0.25)),
+                    XpBarFill,
+                ));
+                row.spawn((
+                    Text::new("0 / 100"),
+                    TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                    TextColor(Color::srgb(0.85, 0.92, 0.78)),
+                    TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
                     XpNeededText,
                 ));
             });
             bar.spawn((
-                Name::new("hotbar-xp-bar"),
                 Node {
-                    width: Val::Px(HOTBAR_W),
-                    height: Val::Px(5.0),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(2.0)),
+                    display: Display::Flex,
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::all(Val::Px(4.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(8.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.75)),
-                BorderColor::all(Color::srgb(0.25, 0.25, 0.3)),
+                BackgroundColor(Color::srgba(0.08, 0.055, 0.045, 0.93)),
+                BorderColor::all(crate::ui::panel::FRAME_BORDER),
+                Outline::new(Val::Px(2.0), Val::ZERO, crate::ui::panel::FRAME_OUTLINE),
             ))
-            .with_children(|trough| {
-                trough.spawn((
-                    Node {
-                        width: Val::Percent(0.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.5, 1.0, 0.2)),
-                    XpBarFill,
-                ));
-            });
-            bar.spawn((Node {
-                display: Display::Flex,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },))
             .with_children(|row| {
                 for i in 0..9 {
                     row.spawn(slot_bundle(HotbarSlot(i), SLOT_SIZE))
                         .with_children(|cell| {
                             spawn_texts(cell, &font, i);
                             spawn_cooldown(cell, &font, i);
+                            cell.spawn((
+                                Text::new((i + 1).to_string()),
+                                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                                TextColor(Color::srgba(1.0, 0.95, 0.85, 0.55)),
+                                Node { position_type: PositionType::Absolute, left: Val::Px(3.0), top: Val::Px(1.0), ..default() },
+                                Pickable::IGNORE,
+                            ));
                         });
                 }
             });
@@ -592,6 +601,21 @@ fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
 
 #[derive(Component)]
 struct XpLevelText;
+
+#[derive(Component)]
+struct GearStatsText;
+
+fn update_gear_stats(player: Query<&ClientPlayer>, mut text: Query<&mut Text, With<GearStatsText>>) {
+    let (Ok(p), Ok(mut t)) = (player.single(), text.single_mut()) else { return };
+    let want = if p.gear_dmg + p.gear_def + p.gear_hp + p.gear_crit > 0 {
+        format!("Dano +{}  ·  Defesa +{}  ·  Vida +{}  ·  Crítico {}%", p.gear_dmg, p.gear_def, p.gear_hp, p.gear_crit)
+    } else {
+        "Sem bônus de equipamento".to_string()
+    };
+    if t.0 != want {
+        t.0 = want;
+    }
+}
 
 #[derive(Component)]
 struct XpNeededText;
@@ -634,7 +658,7 @@ fn update_hotbar_xp_bar(
         }
     }
     if let Ok(mut level_text) = texts.p0().single_mut() {
-        level_text.set_if_neq(Text(level.to_string()));
+        level_text.set_if_neq(Text(format!("Nv {level}")));
     }
     if let Ok(mut needed_text) = texts.p1().single_mut() {
         needed_text.set_if_neq(Text(format!("{into} / {needed}")));
@@ -688,7 +712,7 @@ fn update_hotbar_cooldown(
 }
 
 fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+    let font: Handle<Font> = crate::ui::panel::ui_font();
     let panel_id = commands
         .spawn((
             Name::new("inventory-tab"),
@@ -702,11 +726,22 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
             },
         ))
         .with_children(|panel| {
-            panel.spawn((
-                Text::new("Equipamento"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-                TextColor(crate::ui::panel::HEAD_TEXT),
-            ));
+            panel
+                .spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() })
+                .with_children(|h| {
+                    h.spawn((
+                        Text::new("Equipamento"),
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 15.0.into(), ..default() },
+                        TextColor(crate::ui::panel::HEAD_TEXT),
+                        crate::ui::panel::text_shadow(),
+                    ));
+                    h.spawn((
+                        GearStatsText,
+                        Text::new(""),
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                        TextColor(crate::ui::panel::GOLD_TEXT),
+                    ));
+                });
             panel
                 .spawn(Node {
                     display: Display::Flex,
@@ -727,13 +762,21 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                                 .with_children(|cell| spawn_texts(cell, &font, 0));
                             col.spawn((
                                 Text::new(ac::slot_name(slot)),
-                                TextFont { font: FontSource::Handle(font.clone()), font_size: 9.0.into(), ..default() },
+                                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
                                 TextColor(crate::ui::panel::BODY_TEXT),
                             ));
                         });
                     }
                 });
             for row in 0..4 {
+                if row == 0 || row == 3 {
+                    panel.spawn((
+                        Text::new(if row == 0 { "Mochila" } else { "Barra rápida  [1–9]" }),
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                        TextColor(crate::ui::panel::MUTED_TEXT),
+                        Node { margin: UiRect::new(Val::Px(4.0), Val::ZERO, Val::Px(if row == 3 { 6.0 } else { 0.0 }), Val::ZERO), ..default() },
+                    ));
+                }
                 panel
                     .spawn((Node {
                         display: Display::Flex,
@@ -751,17 +794,10 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                     });
             }
             panel.spawn((
-                Text::new("[Tab] fechar · clique em duas células para mover · botão direito num equipamento: equipar/tirar"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
-                TextColor(crate::ui::panel::BODY_TEXT),
-                Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
-            ));
-
-            panel.spawn((
-                Text::new("[G] crafting · [E] coletar do chão / usar item"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
-                TextColor(crate::ui::panel::HEAD_TEXT),
-                Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
+                Text::new("Clique em dois espaços para trocar · Botão direito equipa · [E] usa"),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 12.0.into(), ..default() },
+                TextColor(crate::ui::panel::MUTED_TEXT),
+                Node { margin: UiRect::top(Val::Px(6.0)), align_self: AlignSelf::Center, ..default() },
             ));
         })
         .id();
@@ -781,8 +817,8 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
         ))
         .with_children(|tab| {
             tab.spawn((
-                Text::new("CHEST — standing on it"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                Text::new("Baú"),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
                 TextColor(Color::srgb(0.85, 0.66, 0.28)),
             ));
             tab.spawn((
@@ -802,8 +838,8 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                 ChestDepositBtn,
             ))
             .with_child((
-                Text::new("Deposit all (active item)"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                Text::new("Guardar tudo do item ativo"),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
                 TextColor(TEXT_COLOR),
             ));
             tab.spawn((
@@ -836,7 +872,7 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
             BackgroundColor(Color::srgba(0.15, 0.10, 0.08, 0.95)),
             BorderColor::all(Color::srgb(0.66, 0.48, 0.28)),
             Text::new(""),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+            TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
             TextColor(TEXT_COLOR),
             TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
             Visibility::Hidden,
@@ -938,12 +974,12 @@ fn update_chest_tab(
             .with_children(|row| {
                 row.spawn((
                     Text::new(format!("{item} ×{count}")),
-                    TextFont { font_size: 11.0.into(), ..default() },
+                    TextFont { font_size: 13.0.into(), ..default() },
                     TextColor(TEXT_COLOR),
                 ));
                 row.spawn((
                     Text::new("TAKE >"),
-                    TextFont { font_size: 10.0.into(), ..default() },
+                    TextFont { font_size: 12.0.into(), ..default() },
                     TextColor(Color::srgb(1.0, 0.85, 0.4)),
                 ));
             })
@@ -1644,7 +1680,7 @@ fn update_slot_uis(
 ) {
     if let Ok(mut label) = active_label.single_mut() {
         let raw = inv.active_item().cloned().unwrap_or_default();
-        let want = normalize_item_name(&raw).to_string();
+        let want = if raw.is_empty() { String::new() } else { crate::net::forge::display_label(normalize_item_name(&raw)) };
         if label.0 != want {
             label.0 = want;
         }
@@ -1754,6 +1790,36 @@ fn update_slot_uis(
     }
 }
 
+pub fn friendly_toast(line: &str) -> Option<String> {
+    if !toast_worthy(line) {
+        return None;
+    }
+    let msg = line.split_once(" FAILED: ").map(|(_, m)| m).unwrap_or(line).trim();
+    if msg.ends_with("cooldown") {
+        return None;
+    }
+    let pt = match msg {
+        "Not logged in — connect first" => "Você não está conectado",
+        "Out of range (1 hex)" | "Hex is out of interaction range (1 hex)" => "Longe demais",
+        "Dead — respawn timer is still running" => "Você está caído, aguarde",
+        "Hex is full" | "Hex full (max 8 players)" => "Este lugar está cheio",
+        "That spot is already taken" => "Este espaço já está ocupado",
+        "Not your item" => "Esse item não é seu",
+        "Not enough items in your inventory" | "Not enough materials" => "Materiais insuficientes",
+        "Slot is outside the selected hex" => "Fora da área selecionada",
+        "You can only remove your own structures" => "Você só pode remover suas construções",
+        "You already have a capital" => "Você já tem uma capital",
+        "Place your capital first" => "Coloque sua capital primeiro",
+        "Structure is already max level" => "Construção já está no nível máximo",
+        "The chest does not hold that item" => "O baú não tem esse item",
+        "Only the owner withdraws from a chest" | "Only the owner stores items here" => "Só o dono pode usar este baú",
+        "Hex busy — another player is acting on it" => "Outro jogador está usando isto",
+        "Hex occupied — closer player wins" => "Outro jogador chegou antes",
+        other => other,
+    };
+    Some(pt.to_string())
+}
+
 pub fn toast_worthy(line: &str) -> bool {
     if line.contains("FAILED") || line.starts_with("Error") || line.starts_with("Disconnected") {
         return true;
@@ -1768,9 +1834,9 @@ fn update_toast(
     mut shown: Local<(String, f64)>,
 ) {
     let Ok(mut text) = toast.single_mut() else { return };
-    if let Some(latest) = net.log.back().filter(|l| toast_worthy(l)) {
-        if *latest != shown.0 {
-            shown.0 = latest.clone();
+    if let Some(latest) = net.log.back().and_then(|l| friendly_toast(l)) {
+        if latest != shown.0 {
+            shown.0 = latest;
             shown.1 = time.elapsed_secs_f64();
         }
     }
@@ -1785,7 +1851,21 @@ fn update_toast(
 }
 
 #[allow(clippy::type_complexity)]
+fn equip_placeholder(slot: u8) -> &'static str {
+    match slot {
+        ac::SLOT_WEAPON => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Sword.png",
+        ac::SLOT_HELMET => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Helmet.png",
+        ac::SLOT_ARMOR => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Chestplate.png",
+        ac::SLOT_LEGS => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Leggings.png",
+        ac::SLOT_BOOTS => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Boots.png",
+        _ => "models/Icons/RPG_icons/Extras/Amulet.png",
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn update_equip_slots(
+    asset_server: Res<AssetServer>,
+    mut primed: Local<bool>,
     inv: Res<Inventory>,
     icons: Option<Res<ItemIcons>>,
     slots: Query<(&EquipSlot, &Children, Entity)>,
@@ -1793,9 +1873,10 @@ fn update_equip_slots(
     mut borders: Query<&mut BorderColor, With<Button>>,
     mut icon_q: Query<(&mut ImageNode, &mut Visibility), With<SlotIcon>>,
 ) {
-    if !inv.is_changed() && icons.as_ref().is_none_or(|i| !i.is_changed()) {
+    if *primed && !inv.is_changed() && icons.as_ref().is_none_or(|i| !i.is_changed()) {
         return;
     }
+    *primed = true;
     for (slot, children, ent) in &slots {
         let worn = inv.equipped_in(slot.0);
         let (bg, border) = match worn {
@@ -1817,10 +1898,19 @@ fn update_equip_slots(
         };
         for child in children.iter() {
             if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
-                *vis = if icon.is_some() { Visibility::Visible } else { Visibility::Hidden };
-                if let Some(h) = &icon {
-                    if image.image.id() != h.id() {
-                        image.image = h.clone();
+                *vis = Visibility::Visible;
+                match &icon {
+                    Some(h) => {
+                        if image.image.id() != h.id() {
+                            image.image = h.clone();
+                        }
+                        image.rect = None;
+                        image.color = Color::WHITE;
+                    }
+                    None => {
+                        image.image = asset_server.load(equip_placeholder(slot.0));
+                        image.rect = Some(Rect::new(0.0, 0.0, 16.0, 16.0));
+                        image.color = Color::srgba(0.0, 0.0, 0.0, 0.45);
                     }
                 }
             }

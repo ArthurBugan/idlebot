@@ -11,6 +11,7 @@ pub struct RespawnPoint {
     pub hex_q: i32,
     pub hex_r: i32,
     pub set_at: u64,
+    pub campfire_id: u64,
 }
 
 impl __sdk::InModule for RespawnPoint {
@@ -25,6 +26,7 @@ pub struct RespawnPointCols {
     pub hex_q: __sdk::__query_builder::Col<RespawnPoint, i32>,
     pub hex_r: __sdk::__query_builder::Col<RespawnPoint, i32>,
     pub set_at: __sdk::__query_builder::Col<RespawnPoint, u64>,
+    pub campfire_id: __sdk::__query_builder::Col<RespawnPoint, u64>,
 }
 
 impl __sdk::__query_builder::HasCols for RespawnPoint {
@@ -35,6 +37,7 @@ impl __sdk::__query_builder::HasCols for RespawnPoint {
             hex_q: __sdk::__query_builder::Col::new(table_name, "hex_q"),
             hex_r: __sdk::__query_builder::Col::new(table_name, "hex_r"),
             set_at: __sdk::__query_builder::Col::new(table_name, "set_at"),
+            campfire_id: __sdk::__query_builder::Col::new(table_name, "campfire_id"),
         }
     }
 }

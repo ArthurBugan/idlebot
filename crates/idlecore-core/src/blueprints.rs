@@ -1,3 +1,4 @@
+use crate::earth::Biome;
 use crate::crafting::{self as cr, Recipe, Station, RECIPES};
 use crate::defense_config as cfg;
 
@@ -88,7 +89,7 @@ impl Blueprint {
             Kind::Craft(r) => match r.station {
                 Station::Hand => 30,
                 Station::Workbench => 16,
-                Station::Kitchen => 14,
+                Station::Kitchen | Station::Campfire => 14,
                 Station::Furnace => 10,
                 Station::Anvil => 6,
             },
@@ -138,16 +139,78 @@ pub fn inspiration(
     None
 }
 
-pub fn scroll_drop(mob_level: u32, elite: bool, mut roll: impl FnMut() -> u64) -> Option<Blueprint> {
+pub const BOSS_SCROLL_LEVEL_SLACK: u32 = 10;
+
+const METAL_FOREST: &[Biome] = &[Biome::Forest, Biome::Taiga, Biome::Grass, Biome::Grassland];
+const METAL_DRY: &[Biome] = &[Biome::Desert, Biome::City, Biome::Mountain];
+const FOOD_LANDS: &[Biome] = &[Biome::Grass, Biome::Grassland, Biome::Rainforest, Biome::Forest];
+const ALCHEMY_LANDS: &[Biome] = &[Biome::Rainforest, Biome::Forest];
+const SIEGE_LANDS: &[Biome] = &[Biome::City, Biome::Desert, Biome::Taiga];
+
+pub fn uses(b: &Blueprint, item: &str) -> bool {
+    b.inputs().iter().any(|(i, _)| *i == item)
+}
+
+pub fn boss_only(b: &Blueprint) -> bool {
+    uses(b, cr::GOLD_INGOT)
+}
+
+pub fn home_biomes(b: &Blueprint) -> Option<&'static [Biome]> {
+    if b.level() <= 6 {
+        return None;
+    }
+    match b.kind {
+        Kind::Build(_) => Some(SIEGE_LANDS),
+        Kind::Craft(r) if r.station.is_cooking() => Some(FOOD_LANDS),
+        Kind::Craft(_) if uses(b, cr::IRON_INGOT) => Some(METAL_DRY),
+        Kind::Craft(_) if uses(b, cr::COPPER_INGOT) => Some(METAL_FOREST),
+        Kind::Craft(_) if uses(b, cr::SPORE) || uses(b, cr::MUSHROOM) => Some(ALCHEMY_LANDS),
+        Kind::Craft(_) => None,
+    }
+}
+
+pub fn drops_in(b: &Blueprint, biome: Option<Biome>) -> bool {
+    match (home_biomes(b), biome) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(homes), Some(here)) => homes.contains(&here),
+    }
+}
+
+pub fn region_pool(mob_level: u32, biome: Option<Biome>) -> Vec<Blueprint> {
+    all().filter(|b| !boss_only(b) && b.level() <= mob_level.max(1) + 4 && drops_in(b, biome)).collect()
+}
+
+pub fn boss_pool(boss_level: u32) -> Vec<Blueprint> {
+    all().filter(|b| boss_only(b) && b.level() <= boss_level.max(1) + BOSS_SCROLL_LEVEL_SLACK).collect()
+}
+
+pub fn scroll_drop(mob_level: u32, elite: bool, biome: Option<Biome>, mut roll: impl FnMut() -> u64) -> Option<Blueprint> {
     let pct = if elite { ELITE_SCROLL_PCT } else { MOB_SCROLL_PCT };
     if roll() % 100 >= pct {
         return None;
     }
-    let pool: Vec<Blueprint> = all().filter(|b| b.level() <= mob_level.max(1) + 4).collect();
+    let pool = region_pool(mob_level, biome);
     if pool.is_empty() {
         return None;
     }
     Some(pool[(roll() % pool.len() as u64) as usize])
+}
+
+pub fn boss_scroll(boss_level: u32, biome: Option<Biome>, mut roll: impl FnMut() -> u64) -> Option<Blueprint> {
+    let rare = boss_pool(boss_level);
+    let pool = if rare.is_empty() { region_pool(boss_level, biome) } else { rare };
+    if pool.is_empty() {
+        return None;
+    }
+    Some(pool[(roll() % pool.len() as u64) as usize])
+}
+
+pub fn region_label(b: &Blueprint) -> Option<String> {
+    let homes = home_biomes(b)?;
+    let mut names: Vec<&str> = homes.iter().map(|h| crate::zones::zone_name(*h)).collect();
+    names.dedup();
+    Some(names.join(", "))
 }
 
 #[cfg(test)]
@@ -165,6 +228,59 @@ mod tests {
         }
         assert!(scroll_of("Scroll:nope").is_none());
         assert!(scroll_of("Wood").is_none());
+    }
+
+    #[test]
+    fn gold_gear_scrolls_only_come_from_bosses() {
+        for b in all().filter(boss_only) {
+            assert!(!region_pool(60, Some(Biome::Mountain)).iter().any(|x| x.id == b.id), "{}", b.id);
+        }
+        assert!(!boss_pool(60).is_empty());
+        assert!(boss_pool(60).iter().all(boss_only));
+    }
+
+    #[test]
+    fn regional_scrolls_drop_only_in_their_biomes() {
+        let iron: Vec<Blueprint> = all().filter(|b| uses(b, cr::IRON_INGOT) && !boss_only(b) && b.level() > 6).collect();
+        assert!(!iron.is_empty());
+        for b in &iron {
+            assert!(drops_in(b, Some(Biome::Desert)), "{}", b.id);
+            assert!(!drops_in(b, Some(Biome::Grass)), "{}", b.id);
+        }
+        let desert = region_pool(60, Some(Biome::Desert));
+        let grass = region_pool(60, Some(Biome::Grass));
+        assert!(desert.iter().any(|b| uses(b, cr::IRON_INGOT)));
+        assert!(!grass.iter().any(|b| uses(b, cr::IRON_INGOT) && b.level() > 6));
+    }
+
+    #[test]
+    fn early_recipes_drop_everywhere() {
+        for b in all().filter(|b| b.level() <= 6 && !boss_only(b)) {
+            for biome in [Biome::Grass, Biome::Desert, Biome::PolarIce] {
+                assert!(drops_in(&b, Some(biome)), "{}", b.id);
+            }
+        }
+    }
+
+    #[test]
+    fn every_biome_has_some_scroll_to_find() {
+        for biome in [Biome::Grass, Biome::Forest, Biome::Desert, Biome::City, Biome::Taiga, Biome::Tundra, Biome::Mountain, Biome::Rainforest, Biome::PolarIce] {
+            assert!(!region_pool(60, Some(biome)).is_empty(), "{biome:?}");
+        }
+    }
+
+    #[test]
+    fn boss_scroll_always_returns_something_and_region_label_names_zones() {
+        let mut n = 0u64;
+        assert!(boss_scroll(10, Some(Biome::Grass), || {
+            n += 7;
+            n
+        })
+        .is_some());
+        let iron = all().find(|b| uses(b, cr::IRON_INGOT) && !boss_only(b) && b.level() > 6).unwrap();
+        let label = region_label(&iron).unwrap();
+        assert!(label.contains("Deserto"), "{label}");
+        assert!(region_label(&get("rope").unwrap()).is_none());
     }
 
     #[test]
@@ -201,8 +317,8 @@ mod tests {
 
     #[test]
     fn scroll_drop_respects_chance() {
-        assert!(scroll_drop(5, false, || 99).is_none());
-        assert!(scroll_drop(5, false, || 0).is_some());
-        assert!(scroll_drop(5, true, || 20).is_some());
+        assert!(scroll_drop(5, false, Some(Biome::Grass), || 99).is_none());
+        assert!(scroll_drop(5, false, Some(Biome::Grass), || 0).is_some());
+        assert!(scroll_drop(5, true, Some(Biome::Grass), || 20).is_some());
     }
 }

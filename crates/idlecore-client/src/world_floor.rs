@@ -105,10 +105,7 @@ pub fn update_action_box(
         if let Some(cursor) = window.cursor_position() {
             let over_widget =
                 widgets.iter().any(|i| matches!(i, Interaction::Hovered | Interaction::Pressed));
-            let mm_left = window.width() - 10.0 - minimap_state.mm_size();
-            let over_minimap = cursor.x >= mm_left && cursor.y >= 10.0
-                && cursor.x < mm_left + minimap_state.mm_size()
-                && cursor.y < 10.0 + minimap_state.mm_size();
+            let over_minimap = crate::minimap::cursor_over_rect(window, cursor, &minimap_state);
             if !over_widget && !over_minimap {
                 if let Ok((camera, cam_transform)) = cameras.single() {
                     if let Ok(world) = camera.viewport_to_world_2d(cam_transform, cursor) {
@@ -1380,6 +1377,7 @@ fn kind_height(kind: &str, mature: bool) -> f32 {
         "Tree" => 2.4,
         "Log" => 1.3,
         "CraftBench" => 2.6,
+        "Campfire" => 3.8,
         _ => 2.0,
     }
 }
@@ -1518,6 +1516,10 @@ pub fn update_world_object_visuals(
                 let Some(h) = sliced.items.get(&crate::food_art::pot_key(1)) else { continue };
                 (h, kind_height("CraftBench", true), 1.0, Color::WHITE)
             }
+            "Campfire" => {
+                let Some(h) = sliced.items.get(&crate::food_art::campfire_key(0)) else { continue };
+                (h, kind_height("Campfire", true), 0.5, Color::WHITE)
+            }
             "Furnace" | "Anvil" => {
                 let key = if row.kind == "Furnace" { atlas::FURNACE } else { atlas::ANVIL };
                 let Some(h) = sliced.items.get(key) else { continue };
@@ -1576,10 +1578,12 @@ pub fn update_world_object_visuals(
         if was_hit {
             commands.entity(sprite_id).insert(HitShake { base_x: wx, left: HIT_SHAKE_SECS });
         }
-        if row.kind == "CookingPot" {
-            let frames: Vec<Handle<Image>> = (1..crate::food_art::POT_FRAMES)
-                .filter_map(|f| sliced.items.get(&crate::food_art::pot_key(f)).cloned())
-                .collect();
+        if row.kind == "CookingPot" || row.kind == "Campfire" {
+            let frames: Vec<Handle<Image>> = if row.kind == "Campfire" {
+                (0..crate::food_art::CAMPFIRE_FRAMES).filter_map(|f| sliced.items.get(&crate::food_art::campfire_key(f)).cloned()).collect()
+            } else {
+                (1..crate::food_art::POT_FRAMES).filter_map(|f| sliced.items.get(&crate::food_art::pot_key(f)).cloned()).collect()
+            };
             if !frames.is_empty() {
                 commands.entity(sprite_id).insert(DecoAnim {
                     frames,

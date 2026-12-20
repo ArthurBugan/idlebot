@@ -23,7 +23,6 @@ impl Plugin for LootPlugin {
                     bob_ground_items,
                     refresh_ground_icons,
                     pickup_toasts,
-                    special_chip,
                 ),
             );
     }
@@ -79,8 +78,6 @@ struct Toast {
     left: f32,
 }
 
-#[derive(Component)]
-struct SpecialChip;
 
 pub(crate) fn rarity_color(r: u8, alpha: f32) -> Color {
     let [cr, cg, cb] = ac::rarity_color(r);
@@ -217,7 +214,7 @@ fn spawn_loot_ui(
     mut state: ResMut<LootState>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    state.font = asset_server.load("fonts/PixelifySans.ttf");
+    state.font = crate::ui::panel::ui_font();
     state.glow = images.add(glow_image());
     commands.spawn((
         Name::new("loot-toasts"),
@@ -230,21 +227,6 @@ fn spawn_loot_ui(
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             row_gap: Val::Px(3.0),
-            ..default()
-        },
-        Pickable::IGNORE,
-    ));
-    commands.spawn((
-        Name::new("special-chip"),
-        SpecialChip,
-        Text::new(""),
-        TextFont { font: state.font.clone().into(), font_size: FontSize::Px(14.0), ..default() },
-        TextColor(Color::srgb(0.6, 0.85, 1.0)),
-        TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: Val::Px(128.0),
-            right: Val::Px(22.0),
             ..default()
         },
         Pickable::IGNORE,
@@ -309,25 +291,3 @@ fn pickup_toasts(
     }
 }
 
-fn special_chip(
-    mut chip: Query<&mut Text, With<SpecialChip>>,
-    player: Query<&crate::player::ClientPlayer>,
-) {
-    let (Ok(mut text), Ok(p)) = (chip.single_mut(), player.single()) else { return };
-    let now = crate::time_ext::now_unix_ms();
-    let special = if p.special_cd_until_ms > now {
-        format!("Q especial {:.1}s", (p.special_cd_until_ms - now) as f32 / 1000.0)
-    } else {
-        "Q especial pronto".to_string()
-    };
-    let combo = if p.combo_until_ms > now { format!("   combo {}/3", p.combo_step + 1) } else { String::new() };
-    let gear = if p.gear_dmg + p.gear_def + p.gear_hp > 0 {
-        format!("   +{} dano  +{} def  +{} vida  {}% crit   [G] equipamento", p.gear_dmg, p.gear_def, p.gear_hp, p.gear_crit)
-    } else {
-        "   [G] equipamento".to_string()
-    };
-    let s = format!("{special}{combo}{gear}");
-    if text.0 != s {
-        text.0 = s;
-    }
-}

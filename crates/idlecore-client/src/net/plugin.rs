@@ -672,6 +672,12 @@ fn interact_key_press(
     if let Some(me) = player.as_ref().and_then(|q| q.single().ok()) {
         let tx = net.sender();
         let now = now_unix_secs();
+        if let Some(mate) = crate::party_hud::revive_target(&net, me.position.truncate()) {
+            net.push(NetEvent::ServerMessage(format!("Revivendo {mate}")));
+            use crate::net::gen::revive_ally_reducer::revive_ally;
+            super::hud::send_reducer(&mut net, |r| r.revive_ally_then(mate, super::hud::reducer_report("revive", tx.clone(), 0)));
+            return;
+        }
 
         let (hex_cx, hex_cy) = idlecore_core::grid::WorldGrid::tile_center(
             target.x,
@@ -693,7 +699,7 @@ fn interact_key_press(
                 let dist2 = dx * dx + dy * dy;
                 let mature = obj.mature_at == 0 || now >= obj.mature_at;
                 let kind = match &obj.kind[..] {
-                    k @ ("Grass" | "Rock" | "Tree" | "Log" | "CraftBench" | "Furnace" | "Anvil" | "CookingPot") => k,
+                    k @ ("Grass" | "Rock" | "Tree" | "Log" | "CraftBench" | "Furnace" | "Anvil" | "CookingPot" | "Campfire") => k,
                     _ => continue,
                 };
                 nodes.push((dist2, obj.object_id, kind.to_string(), mature));
@@ -821,7 +827,7 @@ fn interact_key_press(
             _ => {}
         }
 
-        let is_station = |k: &str| idlecore_core::crafting::Station::of_object(k).is_some();
+        let is_station = |k: &str| k != "Campfire" && idlecore_core::crafting::Station::of_object(k).is_some();
         if nodes.iter().any(|(d, _, k, _)| is_station(k) && *d < half_slot * half_slot) {
             panel.open = true;
             panel.tab = crate::ui::panel::Tab::Forge;
@@ -851,6 +857,7 @@ fn interact_key_press(
                 "Grass" => "gather",
                 "Rock" => "mine",
                 "Log" => "gather_log",
+                "Campfire" => "rest",
                 _ => "harvest_tree",
             };
             super::hud::send_reducer(&mut net, |r| {
@@ -1295,6 +1302,8 @@ fn sync_remote_players(
                 p.hostile_until_utc = row.hostile_until;
                 p.death_until_utc = row.death_until;
                 p.grace_until_utc = row.grace_until;
+                p.rested_until_utc = row.rested_until;
+                p.poisoned_until_utc = row.poisoned_until;
                 p.move_lock_until_ms = row.move_lock_until_ms;
                 p.dodge_until_ms = row.dodge_until_ms;
                 p.attack_cd_until_ms = p.attack_cd_until_ms.max(row.attack_cd_until_ms);

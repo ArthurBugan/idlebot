@@ -144,6 +144,10 @@ pub fn nearest_safe_tile(q: i32, r: i32, level: u32, radius: i32) -> Option<(i32
     None
 }
 
+pub fn kill_gold(mob_level: u32, mult: u64) -> u64 {
+    (2 + mob_level as u64 / 2) * mult
+}
+
 pub fn base_kill_xp(mob_level: u32) -> u64 {
     12 + 6 * mob_level as u64
 }

@@ -25,7 +25,7 @@ pub const BUILDABLES: [&str; 12] = [
 
 pub const BUILD_GROUPS: [(&str, &[&str]); 3] = [
     (
-        "WALLS",
+        "Muros",
         &[
             cfg::ITEM_BONE_BARRICADE,
             cfg::ITEM_WOOD_WALL,
@@ -33,7 +33,7 @@ pub const BUILD_GROUPS: [(&str, &[&str]); 3] = [
         ],
     ),
     (
-        "TOWERS",
+        "Torres",
         &[
             cfg::ITEM_ARROW_TOWER,
             cfg::ITEM_BALLISTA,
@@ -43,7 +43,7 @@ pub const BUILD_GROUPS: [(&str, &[&str]); 3] = [
         ],
     ),
     (
-        "TRAPS",
+        "Armadilhas",
         &[
             cfg::ITEM_SPIKE_TRAP,
             cfg::ITEM_WEB_TRAP,
@@ -392,26 +392,45 @@ pub(super) fn td_build_row_clicks(
         let kind = row.0;
         mode.kind = Some(kind);
         let cost = cfg::defense_kind(kind)
-            .map(|d| d.cost.iter().map(|(i, q)| format!("{q}x{i} ")).collect::<String>())
+            .map(|d| d.cost.iter().map(|(i, q)| format!("{q}× {}", crate::net::forge::display_label(i))).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
         net.push(NetEvent::ServerMessage(format!(
-            "BUILD MODE: {kind} ({cost}) — E on a lit hex; ESC cancels"
+            "Construindo {} ({cost}): [E] no espaço iluminado, [Esc] cancela",
+            idlecore_core::blueprints::build_label(kind).unwrap_or(kind)
         )));
         panel.close();
         net.mark_td_dirty();
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub(super) fn td_build_row_known(
     view: Res<crate::net::forge::CraftView>,
-    mut rows: Query<(&TdBuildRow, &mut Node)>,
+    mut rows: Query<(&TdBuildRow, &mut Node), (Without<super::TdBuildGroupHeader>, Without<super::TdBuildEmpty>)>,
+    mut headers: Query<(&super::TdBuildGroupHeader, &mut Node), (Without<TdBuildRow>, Without<super::TdBuildEmpty>)>,
+    mut empty: Query<&mut Node, (With<super::TdBuildEmpty>, Without<TdBuildRow>, Without<super::TdBuildGroupHeader>)>,
 ) {
     if !view.is_changed() {
         return;
     }
+    let known = |kind: &str| idlecore_core::blueprints::build_id(kind).is_none_or(|id| view.recipes.contains(id));
     for (row, mut node) in &mut rows {
-        let known = idlecore_core::blueprints::build_id(row.0).is_none_or(|id| view.recipes.contains(id));
-        let want = if known { Display::Flex } else { Display::None };
+        let want = if known(row.0) { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+    let mut any = false;
+    for (h, mut node) in &mut headers {
+        let show = BUILD_GROUPS[h.0].1.iter().any(|k| known(k));
+        any |= show;
+        let want = if show { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+    if let Ok(mut node) = empty.single_mut() {
+        let want = if any { Display::None } else { Display::Flex };
         if node.display != want {
             node.display = want;
         }

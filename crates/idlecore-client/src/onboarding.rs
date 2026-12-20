@@ -77,40 +77,77 @@ pub fn advance(progress: usize, h: &Have) -> usize {
     p
 }
 
+#[derive(Component)]
+struct HintCard;
+
+#[derive(Component)]
+struct HintStep;
+
 fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
-    commands.spawn((
-        Name::new("onboarding-hint"),
-        HintText,
-        Text::new(""),
-        TextFont { font: FontSource::Handle(font), font_size: 15.0.into(), ..default() },
-        TextColor(Color::srgb(1.0, 0.93, 0.62)),
-        TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: Val::Px(122.0),
-            left: Val::Percent(50.0),
-            margin: UiRect::left(Val::Px(-240.0)),
-            width: Val::Px(480.0),
-            justify_content: JustifyContent::Center,
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-            border_radius: BorderRadius::all(Val::Px(6.0)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.12, 0.08, 0.06, 0.55)),
-        TextLayout::justify(Justify::Center),
-        Visibility::Hidden,
-    ));
+    let font: Handle<Font> = crate::ui::panel::ui_font();
+    commands
+        .spawn((
+            Name::new("onboarding-hint"),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(12.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|wrap| {
+            wrap.spawn((
+                HintCard,
+                Node {
+                    max_width: Val::Px(520.0),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
+                    padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(8.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.10, 0.07, 0.05, 0.88)),
+                BorderColor::all(crate::ui::panel::FRAME_BORDER),
+                Visibility::Hidden,
+            ))
+            .with_children(|card| {
+                card.spawn((
+                    Node { padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(4.0)), ..default() },
+                    BackgroundColor(Color::srgb(0.55, 0.38, 0.16)),
+                ))
+                .with_child((
+                    HintStep,
+                    TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
+                    Text::new(""),
+                    TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                    TextColor(Color::srgb(1.0, 0.95, 0.82)),
+                ));
+                card.spawn((
+                    HintText,
+                    Text::new(""),
+                    TextFont { font: FontSource::Handle(font), font_size: 15.0.into(), ..default() },
+                    TextColor(Color::srgb(1.0, 0.93, 0.72)),
+                    TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
+                ));
+            });
+    });
 }
 
 fn update_hint(
+    panel: Res<crate::ui::panel::CommandPanel>,
     inv: Res<Inventory>,
     net: Option<Res<crate::net::plugin::Net>>,
     mut state: ResMut<Onboarding>,
-    mut q: Query<(&mut Text, &mut Visibility), With<HintText>>,
+    mut card: Query<&mut Visibility, With<HintCard>>,
+    mut q: Query<&mut Text, (With<HintText>, Without<HintStep>)>,
+    mut step_q: Query<&mut Text, (With<HintStep>, Without<HintText>)>,
 ) {
-    let Ok((mut text, mut vis)) = q.single_mut() else { return };
-    if net.as_ref().is_none_or(|n| n.address.is_none()) {
+    let (Ok(mut vis), Ok(mut text), Ok(mut step_text)) = (card.single_mut(), q.single_mut(), step_q.single_mut()) else { return };
+    if net.as_ref().is_none_or(|n| n.address.is_none()) || panel.open {
         vis.set_if_neq(Visibility::Hidden);
         return;
     }
@@ -118,13 +155,18 @@ fn update_hint(
     state.progress = advance(state.progress, &h);
     match STEPS.get(state.progress) {
         Some(step) => {
-            let label = format!("Dica {}/{}: {step}", state.progress + 1, STEPS.len());
-            if text.0 != label {
-                text.0 = label;
+            if text.0 != *step {
+                text.0 = step.to_string();
+            }
+            let label = format!("Dica {}/{}", state.progress + 1, STEPS.len());
+            if step_text.0 != label {
+                step_text.0 = label;
             }
             vis.set_if_neq(Visibility::Inherited);
         }
-        None => { vis.set_if_neq(Visibility::Hidden); }
+        None => {
+            vis.set_if_neq(Visibility::Hidden);
+        }
     }
 }
 

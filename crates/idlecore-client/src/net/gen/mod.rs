@@ -7,6 +7,9 @@
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 pub mod backfill_hex_coords_reducer;
+pub mod boss_clock_type;
+pub mod boss_hit_table;
+pub mod boss_hit_type;
 pub mod bot_table;
 pub mod bot_type;
 pub mod build_defense_reducer;
@@ -61,13 +64,26 @@ pub mod item_known_table;
 pub mod item_known_type;
 pub mod login_reducer;
 pub mod logout_reducer;
+pub mod market_buy_scroll_reducer;
+pub mod market_cancel_scroll_reducer;
+pub mod market_list_scroll_reducer;
 pub mod market_listing_table;
 pub mod market_listing_type;
+pub mod mob_blast_table;
+pub mod mob_blast_type;
 pub mod mob_table;
 pub mod mob_type;
 pub mod move_player_reducer;
 pub mod object_removed_table;
 pub mod object_removed_type;
+pub mod party_accept_reducer;
+pub mod party_decline_reducer;
+pub mod party_invitation_table;
+pub mod party_invite_reducer;
+pub mod party_invite_type;
+pub mod party_leave_reducer;
+pub mod party_member_table;
+pub mod party_member_type;
 pub mod place_capital_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
@@ -96,6 +112,7 @@ pub mod remove_defense_reducer;
 pub mod renew_listing_reducer;
 pub mod respawn_point_table;
 pub mod respawn_point_type;
+pub mod revive_ally_reducer;
 pub mod salvage_gear_reducer;
 pub mod scenery_stump_table;
 pub mod scenery_stump_type;
@@ -119,6 +136,8 @@ pub mod scheduled_raid_tick_table;
 pub mod scheduled_raid_tick_type;
 pub mod scheduled_voice_cleanup_table;
 pub mod scheduled_voice_cleanup_type;
+pub mod scroll_listing_table;
+pub mod scroll_listing_type;
 pub mod spawn_bots_reducer;
 pub mod teleport_player_reducer;
 pub mod territory_table;
@@ -136,11 +155,16 @@ pub mod voice_channel_type;
 pub mod voice_join_reducer;
 pub mod voice_leave_reducer;
 pub mod water_plot_reducer;
+pub mod world_boss_table;
+pub mod world_boss_type;
 pub mod world_object_table;
 pub mod world_object_type;
 pub mod write_scroll_reducer;
 
 pub use backfill_hex_coords_reducer::backfill_hex_coords;
+pub use boss_clock_type::BossClock;
+pub use boss_hit_table::*;
+pub use boss_hit_type::BossHit;
 pub use bot_table::*;
 pub use bot_type::Bot;
 pub use build_defense_reducer::build_defense;
@@ -195,13 +219,26 @@ pub use item_known_table::*;
 pub use item_known_type::ItemKnown;
 pub use login_reducer::login;
 pub use logout_reducer::logout;
+pub use market_buy_scroll_reducer::market_buy_scroll;
+pub use market_cancel_scroll_reducer::market_cancel_scroll;
+pub use market_list_scroll_reducer::market_list_scroll;
 pub use market_listing_table::*;
 pub use market_listing_type::MarketListing;
+pub use mob_blast_table::*;
+pub use mob_blast_type::MobBlast;
 pub use mob_table::*;
 pub use mob_type::Mob;
 pub use move_player_reducer::move_player;
 pub use object_removed_table::*;
 pub use object_removed_type::ObjectRemoved;
+pub use party_accept_reducer::party_accept;
+pub use party_decline_reducer::party_decline;
+pub use party_invitation_table::*;
+pub use party_invite_reducer::party_invite;
+pub use party_invite_type::PartyInvite;
+pub use party_leave_reducer::party_leave;
+pub use party_member_table::*;
+pub use party_member_type::PartyMember;
 pub use place_capital_reducer::place_capital;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
@@ -230,6 +267,7 @@ pub use remove_defense_reducer::remove_defense;
 pub use renew_listing_reducer::renew_listing;
 pub use respawn_point_table::*;
 pub use respawn_point_type::RespawnPoint;
+pub use revive_ally_reducer::revive_ally;
 pub use salvage_gear_reducer::salvage_gear;
 pub use scenery_stump_table::*;
 pub use scenery_stump_type::SceneryStump;
@@ -253,6 +291,8 @@ pub use scheduled_raid_tick_table::*;
 pub use scheduled_raid_tick_type::ScheduledRaidTick;
 pub use scheduled_voice_cleanup_table::*;
 pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
+pub use scroll_listing_table::*;
+pub use scroll_listing_type::ScrollListing;
 pub use spawn_bots_reducer::spawn_bots;
 pub use teleport_player_reducer::teleport_player;
 pub use territory_table::*;
@@ -270,6 +310,8 @@ pub use voice_channel_type::VoiceChannel;
 pub use voice_join_reducer::voice_join;
 pub use voice_leave_reducer::voice_leave;
 pub use water_plot_reducer::water_plot;
+pub use world_boss_table::*;
+pub use world_boss_type::WorldBoss;
 pub use world_object_table::*;
 pub use world_object_type::WorldObject;
 pub use write_scroll_reducer::write_scroll;
@@ -366,6 +408,16 @@ pub enum Reducer {
     Logout {
         wallet_address: String,
     },
+    MarketBuyScroll {
+        listing_id: u64,
+    },
+    MarketCancelScroll {
+        listing_id: u64,
+    },
+    MarketListScroll {
+        item: String,
+        price: u64,
+    },
     MovePlayer {
         dir_x: f32,
         dir_y: f32,
@@ -374,6 +426,16 @@ pub enum Reducer {
         to_x: f64,
         to_y: f64,
     },
+    PartyAccept {
+        from: String,
+    },
+    PartyDecline {
+        from: String,
+    },
+    PartyInvite {
+        target: String,
+    },
+    PartyLeave,
     PlaceCapital {
         hex_id: u64,
     },
@@ -434,6 +496,9 @@ pub enum Reducer {
     },
     RenewListing {
         listing_id: u64,
+    },
+    ReviveAlly {
+        target: String,
     },
     SalvageGear {
         gear_id: u64,
@@ -514,7 +579,14 @@ impl __sdk::Reducer for Reducer {
             Reducer::Heartbeat => "heartbeat",
             Reducer::Login { .. } => "login",
             Reducer::Logout { .. } => "logout",
+            Reducer::MarketBuyScroll { .. } => "market_buy_scroll",
+            Reducer::MarketCancelScroll { .. } => "market_cancel_scroll",
+            Reducer::MarketListScroll { .. } => "market_list_scroll",
             Reducer::MovePlayer { .. } => "move_player",
+            Reducer::PartyAccept { .. } => "party_accept",
+            Reducer::PartyDecline { .. } => "party_decline",
+            Reducer::PartyInvite { .. } => "party_invite",
+            Reducer::PartyLeave => "party_leave",
             Reducer::PlaceCapital { .. } => "place_capital",
             Reducer::PlaceStation { .. } => "place_station",
             Reducer::Plant { .. } => "plant",
@@ -531,6 +603,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::RemoveBots => "remove_bots",
             Reducer::RemoveDefense { .. } => "remove_defense",
             Reducer::RenewListing { .. } => "renew_listing",
+            Reducer::ReviveAlly { .. } => "revive_ally",
             Reducer::SalvageGear { .. } => "salvage_gear",
             Reducer::SpawnBots { .. } => "spawn_bots",
             Reducer::TeleportPlayer { .. } => "teleport_player",
@@ -682,6 +755,22 @@ impl __sdk::Reducer for Reducer {
                     wallet_address: wallet_address.clone(),
                 })
             }
+            Reducer::MarketBuyScroll { listing_id } => {
+                __sats::bsatn::to_vec(&market_buy_scroll_reducer::MarketBuyScrollArgs {
+                    listing_id: listing_id.clone(),
+                })
+            }
+            Reducer::MarketCancelScroll { listing_id } => {
+                __sats::bsatn::to_vec(&market_cancel_scroll_reducer::MarketCancelScrollArgs {
+                    listing_id: listing_id.clone(),
+                })
+            }
+            Reducer::MarketListScroll { item, price } => {
+                __sats::bsatn::to_vec(&market_list_scroll_reducer::MarketListScrollArgs {
+                    item: item.clone(),
+                    price: price.clone(),
+                })
+            }
             Reducer::MovePlayer {
                 dir_x,
                 dir_y,
@@ -697,6 +786,20 @@ impl __sdk::Reducer for Reducer {
                 to_x: to_x.clone(),
                 to_y: to_y.clone(),
             }),
+            Reducer::PartyAccept { from } => {
+                __sats::bsatn::to_vec(&party_accept_reducer::PartyAcceptArgs { from: from.clone() })
+            }
+            Reducer::PartyDecline { from } => {
+                __sats::bsatn::to_vec(&party_decline_reducer::PartyDeclineArgs {
+                    from: from.clone(),
+                })
+            }
+            Reducer::PartyInvite { target } => {
+                __sats::bsatn::to_vec(&party_invite_reducer::PartyInviteArgs {
+                    target: target.clone(),
+                })
+            }
+            Reducer::PartyLeave => __sats::bsatn::to_vec(&party_leave_reducer::PartyLeaveArgs {}),
             Reducer::PlaceCapital { hex_id } => {
                 __sats::bsatn::to_vec(&place_capital_reducer::PlaceCapitalArgs {
                     hex_id: hex_id.clone(),
@@ -800,6 +903,11 @@ impl __sdk::Reducer for Reducer {
                     listing_id: listing_id.clone(),
                 })
             }
+            Reducer::ReviveAlly { target } => {
+                __sats::bsatn::to_vec(&revive_ally_reducer::ReviveAllyArgs {
+                    target: target.clone(),
+                })
+            }
             Reducer::SalvageGear { gear_id } => {
                 __sats::bsatn::to_vec(&salvage_gear_reducer::SalvageGearArgs {
                     gear_id: gear_id.clone(),
@@ -880,6 +988,7 @@ impl __sdk::Reducer for Reducer {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct DbUpdate {
+    boss_hit: __sdk::TableUpdate<BossHit>,
     bot: __sdk::TableUpdate<Bot>,
     capital: __sdk::TableUpdate<Capital>,
     chest_item: __sdk::TableUpdate<ChestItem>,
@@ -895,7 +1004,10 @@ pub struct DbUpdate {
     item_known: __sdk::TableUpdate<ItemKnown>,
     market_listing: __sdk::TableUpdate<MarketListing>,
     mob: __sdk::TableUpdate<Mob>,
+    mob_blast: __sdk::TableUpdate<MobBlast>,
     object_removed: __sdk::TableUpdate<ObjectRemoved>,
+    party_invitation: __sdk::TableUpdate<PartyInvite>,
+    party_member: __sdk::TableUpdate<PartyMember>,
     player: __sdk::TableUpdate<Player>,
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_item: __sdk::TableUpdate<PlayerItem>,
@@ -914,9 +1026,11 @@ pub struct DbUpdate {
     scheduled_plant_growth: __sdk::TableUpdate<ScheduledPlantGrowth>,
     scheduled_raid_tick: __sdk::TableUpdate<ScheduledRaidTick>,
     scheduled_voice_cleanup: __sdk::TableUpdate<ScheduledVoiceCleanup>,
+    scroll_listing: __sdk::TableUpdate<ScrollListing>,
     territory: __sdk::TableUpdate<Territory>,
     transaction: __sdk::TableUpdate<Transaction>,
     voice_channel: __sdk::TableUpdate<VoiceChannel>,
+    world_boss: __sdk::TableUpdate<WorldBoss>,
     world_object: __sdk::TableUpdate<WorldObject>,
 }
 
@@ -926,6 +1040,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_update in __sdk::transaction_update_iter_table_updates(raw) {
             match &table_update.table_name[..] {
+                "boss_hit" => db_update
+                    .boss_hit
+                    .append(boss_hit_table::parse_table_update(table_update)?),
                 "bot" => db_update
                     .bot
                     .append(bot_table::parse_table_update(table_update)?),
@@ -971,9 +1088,18 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "mob" => db_update
                     .mob
                     .append(mob_table::parse_table_update(table_update)?),
+                "mob_blast" => db_update
+                    .mob_blast
+                    .append(mob_blast_table::parse_table_update(table_update)?),
                 "object_removed" => db_update
                     .object_removed
                     .append(object_removed_table::parse_table_update(table_update)?),
+                "party_invitation" => db_update
+                    .party_invitation
+                    .append(party_invitation_table::parse_table_update(table_update)?),
+                "party_member" => db_update
+                    .party_member
+                    .append(party_member_table::parse_table_update(table_update)?),
                 "player" => db_update
                     .player
                     .append(player_table::parse_table_update(table_update)?),
@@ -1028,6 +1154,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "scheduled_voice_cleanup" => db_update.scheduled_voice_cleanup.append(
                     scheduled_voice_cleanup_table::parse_table_update(table_update)?,
                 ),
+                "scroll_listing" => db_update
+                    .scroll_listing
+                    .append(scroll_listing_table::parse_table_update(table_update)?),
                 "territory" => db_update
                     .territory
                     .append(territory_table::parse_table_update(table_update)?),
@@ -1037,6 +1166,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "voice_channel" => db_update
                     .voice_channel
                     .append(voice_channel_table::parse_table_update(table_update)?),
+                "world_boss" => db_update
+                    .world_boss
+                    .append(world_boss_table::parse_table_update(table_update)?),
                 "world_object" => db_update
                     .world_object
                     .append(world_object_table::parse_table_update(table_update)?),
@@ -1066,6 +1198,9 @@ impl __sdk::DbUpdate for DbUpdate {
     ) -> AppliedDiff<'_> {
         let mut diff = AppliedDiff::default();
 
+        diff.boss_hit = cache
+            .apply_diff_to_table::<BossHit>("boss_hit", &self.boss_hit)
+            .with_updates_by_pk(|row| &row.key);
         diff.bot = cache
             .apply_diff_to_table::<Bot>("bot", &self.bot)
             .with_updates_by_pk(|row| &row.address);
@@ -1111,9 +1246,18 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.mob = cache
             .apply_diff_to_table::<Mob>("mob", &self.mob)
             .with_updates_by_pk(|row| &row.mob_id);
+        diff.mob_blast = cache
+            .apply_diff_to_table::<MobBlast>("mob_blast", &self.mob_blast)
+            .with_updates_by_pk(|row| &row.blast_id);
         diff.object_removed = cache
             .apply_diff_to_table::<ObjectRemoved>("object_removed", &self.object_removed)
             .with_updates_by_pk(|row| &row.key);
+        diff.party_invitation = cache
+            .apply_diff_to_table::<PartyInvite>("party_invitation", &self.party_invitation)
+            .with_updates_by_pk(|row| &row.key);
+        diff.party_member = cache
+            .apply_diff_to_table::<PartyMember>("party_member", &self.party_member)
+            .with_updates_by_pk(|row| &row.player);
         diff.player = cache
             .apply_diff_to_table::<Player>("player", &self.player)
             .with_updates_by_pk(|row| &row.address);
@@ -1192,6 +1336,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 &self.scheduled_voice_cleanup,
             )
             .with_updates_by_pk(|row| &row.scheduled_id);
+        diff.scroll_listing = cache
+            .apply_diff_to_table::<ScrollListing>("scroll_listing", &self.scroll_listing)
+            .with_updates_by_pk(|row| &row.listing_id);
         diff.territory = cache
             .apply_diff_to_table::<Territory>("territory", &self.territory)
             .with_updates_by_pk(|row| &row.hex_id);
@@ -1201,6 +1348,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.voice_channel = cache
             .apply_diff_to_table::<VoiceChannel>("voice_channel", &self.voice_channel)
             .with_updates_by_pk(|row| &row.hex_id);
+        diff.world_boss = cache
+            .apply_diff_to_table::<WorldBoss>("world_boss", &self.world_boss)
+            .with_updates_by_pk(|row| &row.mob_id);
         diff.world_object = cache
             .apply_diff_to_table::<WorldObject>("world_object", &self.world_object)
             .with_updates_by_pk(|row| &row.object_id);
@@ -1211,6 +1361,9 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
+                "boss_hit" => db_update
+                    .boss_hit
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "bot" => db_update
                     .bot
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1256,8 +1409,17 @@ impl __sdk::DbUpdate for DbUpdate {
                 "mob" => db_update
                     .mob
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "mob_blast" => db_update
+                    .mob_blast
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "party_invitation" => db_update
+                    .party_invitation
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "party_member" => db_update
+                    .party_member
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player" => db_update
                     .player
@@ -1313,6 +1475,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "scheduled_voice_cleanup" => db_update
                     .scheduled_voice_cleanup
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "scroll_listing" => db_update
+                    .scroll_listing
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "territory" => db_update
                     .territory
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1321,6 +1486,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "voice_channel" => db_update
                     .voice_channel
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "world_boss" => db_update
+                    .world_boss
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "world_object" => db_update
                     .world_object
@@ -1338,6 +1506,9 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
+                "boss_hit" => db_update
+                    .boss_hit
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "bot" => db_update
                     .bot
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1383,8 +1554,17 @@ impl __sdk::DbUpdate for DbUpdate {
                 "mob" => db_update
                     .mob
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "mob_blast" => db_update
+                    .mob_blast
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "party_invitation" => db_update
+                    .party_invitation
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "party_member" => db_update
+                    .party_member
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player" => db_update
                     .player
@@ -1440,6 +1620,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "scheduled_voice_cleanup" => db_update
                     .scheduled_voice_cleanup
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "scroll_listing" => db_update
+                    .scroll_listing
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "territory" => db_update
                     .territory
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1448,6 +1631,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "voice_channel" => db_update
                     .voice_channel
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "world_boss" => db_update
+                    .world_boss
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "world_object" => db_update
                     .world_object
@@ -1467,6 +1653,7 @@ impl __sdk::DbUpdate for DbUpdate {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct AppliedDiff<'r> {
+    boss_hit: __sdk::TableAppliedDiff<'r, BossHit>,
     bot: __sdk::TableAppliedDiff<'r, Bot>,
     capital: __sdk::TableAppliedDiff<'r, Capital>,
     chest_item: __sdk::TableAppliedDiff<'r, ChestItem>,
@@ -1482,7 +1669,10 @@ pub struct AppliedDiff<'r> {
     item_known: __sdk::TableAppliedDiff<'r, ItemKnown>,
     market_listing: __sdk::TableAppliedDiff<'r, MarketListing>,
     mob: __sdk::TableAppliedDiff<'r, Mob>,
+    mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
     object_removed: __sdk::TableAppliedDiff<'r, ObjectRemoved>,
+    party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
+    party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
     player: __sdk::TableAppliedDiff<'r, Player>,
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
@@ -1501,9 +1691,11 @@ pub struct AppliedDiff<'r> {
     scheduled_plant_growth: __sdk::TableAppliedDiff<'r, ScheduledPlantGrowth>,
     scheduled_raid_tick: __sdk::TableAppliedDiff<'r, ScheduledRaidTick>,
     scheduled_voice_cleanup: __sdk::TableAppliedDiff<'r, ScheduledVoiceCleanup>,
+    scroll_listing: __sdk::TableAppliedDiff<'r, ScrollListing>,
     territory: __sdk::TableAppliedDiff<'r, Territory>,
     transaction: __sdk::TableAppliedDiff<'r, Transaction>,
     voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
+    world_boss: __sdk::TableAppliedDiff<'r, WorldBoss>,
     world_object: __sdk::TableAppliedDiff<'r, WorldObject>,
     __unused: std::marker::PhantomData<&'r ()>,
 }
@@ -1518,6 +1710,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         event: &EventContext,
         callbacks: &mut __sdk::DbCallbacks<RemoteModule>,
     ) {
+        callbacks.invoke_table_row_callbacks::<BossHit>("boss_hit", &self.boss_hit, event);
         callbacks.invoke_table_row_callbacks::<Bot>("bot", &self.bot, event);
         callbacks.invoke_table_row_callbacks::<Capital>("capital", &self.capital, event);
         callbacks.invoke_table_row_callbacks::<ChestItem>("chest_item", &self.chest_item, event);
@@ -1553,9 +1746,20 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
+        callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
         callbacks.invoke_table_row_callbacks::<ObjectRemoved>(
             "object_removed",
             &self.object_removed,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<PartyInvite>(
+            "party_invitation",
+            &self.party_invitation,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<PartyMember>(
+            "party_member",
+            &self.party_member,
             event,
         );
         callbacks.invoke_table_row_callbacks::<Player>("player", &self.player, event);
@@ -1636,6 +1840,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.scheduled_voice_cleanup,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<ScrollListing>(
+            "scroll_listing",
+            &self.scroll_listing,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<Territory>("territory", &self.territory, event);
         callbacks.invoke_table_row_callbacks::<Transaction>(
             "transaction",
@@ -1647,6 +1856,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.voice_channel,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<WorldBoss>("world_boss", &self.world_boss, event);
         callbacks.invoke_table_row_callbacks::<WorldObject>(
             "world_object",
             &self.world_object,
@@ -2376,6 +2586,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
     type QueryBuilder = __sdk::QueryBuilder;
 
     fn register_tables(client_cache: &mut __sdk::ClientCache<Self>) {
+        boss_hit_table::register_table(client_cache);
         bot_table::register_table(client_cache);
         capital_table::register_table(client_cache);
         chest_item_table::register_table(client_cache);
@@ -2391,7 +2602,10 @@ impl __sdk::SpacetimeModule for RemoteModule {
         item_known_table::register_table(client_cache);
         market_listing_table::register_table(client_cache);
         mob_table::register_table(client_cache);
+        mob_blast_table::register_table(client_cache);
         object_removed_table::register_table(client_cache);
+        party_invitation_table::register_table(client_cache);
+        party_member_table::register_table(client_cache);
         player_table::register_table(client_cache);
         player_cosmetic_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
@@ -2410,12 +2624,15 @@ impl __sdk::SpacetimeModule for RemoteModule {
         scheduled_plant_growth_table::register_table(client_cache);
         scheduled_raid_tick_table::register_table(client_cache);
         scheduled_voice_cleanup_table::register_table(client_cache);
+        scroll_listing_table::register_table(client_cache);
         territory_table::register_table(client_cache);
         transaction_table::register_table(client_cache);
         voice_channel_table::register_table(client_cache);
+        world_boss_table::register_table(client_cache);
         world_object_table::register_table(client_cache);
     }
     const ALL_TABLE_NAMES: &'static [&'static str] = &[
+        "boss_hit",
         "bot",
         "capital",
         "chest_item",
@@ -2431,7 +2648,10 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "item_known",
         "market_listing",
         "mob",
+        "mob_blast",
         "object_removed",
+        "party_invitation",
+        "party_member",
         "player",
         "player_cosmetic",
         "player_item",
@@ -2450,9 +2670,11 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "scheduled_plant_growth",
         "scheduled_raid_tick",
         "scheduled_voice_cleanup",
+        "scroll_listing",
         "territory",
         "transaction",
         "voice_channel",
+        "world_boss",
         "world_object",
     ];
 }

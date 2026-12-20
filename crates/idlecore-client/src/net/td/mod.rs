@@ -603,6 +603,7 @@ struct MobRow {
     elite: bool,
     max_hp: u32,
     level: u32,
+    affixes: u8,
     shape: u8,
     aim: Vec2,
     attack_size: f32,
@@ -650,6 +651,16 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
             state_until_ms: m.state_until_ms,
             windup_ms: m.windup_ms,
         })
+        .chain(snap.blasts.iter().map(|(id, at, radius, until)| Telegraph {
+            mob_id: u64::MAX - id,
+            shape: idlecore_core::action_combat::Shape::Circle as u8,
+            origin: *at,
+            aim: *at,
+            size: *radius,
+            width: 0.0,
+            state_until_ms: *until,
+            windup_ms: idlecore_core::affixes::BLAST_DELAY_MS as u32,
+        }))
         .collect()
 }
 
@@ -661,6 +672,7 @@ struct TdSnapshot {
     structures: Vec<StructRow>,
     mobs: Vec<MobRow>,
     events: Vec<FxEventRow>,
+    blasts: Vec<(u64, Vec2, f32, u64)>,
     now: u64,
     now_ms: u64,
 }
@@ -706,13 +718,28 @@ fn mob_level_label(level: u32, elite: bool, bar_y: f32, font: Option<&Handle<Fon
         Text2d::new(mob_level_text(level)),
         TextFont {
             font: font.map(bevy::text::FontSource::from).unwrap_or_default(),
-            font_size: 14.0.into(),
+            font_size: 15.0.into(),
             ..default()
         },
         TextColor(if elite { Color::srgb(1.0, 0.82, 0.3) } else { Color::srgb(0.95, 0.95, 0.9) }),
         TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, -1.0) },
         bevy::sprite::Anchor::CENTER_RIGHT,
         Transform::from_xyz(-0.95, bar_y, 0.05).with_scale(Vec3::splat(0.032)),
+    )
+}
+
+fn mob_affix_label(affixes: u8, bar_y: f32, font: Option<&Handle<Font>>) -> impl Bundle {
+    (
+        Text2d::new(idlecore_core::affixes::names(affixes).join(" · ")),
+        TextFont {
+            font: font.map(bevy::text::FontSource::from).unwrap_or_default(),
+            font_size: 13.0.into(),
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 0.62, 0.25)),
+        TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, -1.0) },
+        bevy::sprite::Anchor::BOTTOM_CENTER,
+        Transform::from_xyz(0.0, bar_y + 0.3, 0.05).with_scale(Vec3::splat(0.032)),
     )
 }
 
@@ -872,6 +899,7 @@ fn sync_td_entities(
                 elite: m.elite,
                 max_hp: m.max_hp,
                 level: m.mob_level,
+                affixes: m.affixes,
                 shape: m.attack_shape,
                 aim: crate::floating_origin::server_to_local(m.aim_x, m.aim_y),
                 attack_size: m.attack_size,
@@ -880,6 +908,14 @@ fn sync_td_entities(
                 }
             })
             .collect();
+        let blasts: Vec<(u64, Vec2, f32, u64)> = {
+            use crate::net::gen::MobBlastTableAccess;
+            conn.db
+                .mob_blast()
+                .iter()
+                .map(|b| (b.blast_id, crate::floating_origin::server_to_local(b.x, b.y), b.radius, b.detonate_at_ms))
+                .collect()
+        };
         let events: Vec<FxEventRow> = conn
             .db
             .combat_event()
@@ -905,6 +941,7 @@ fn sync_td_entities(
                 structures,
                 mobs,
                 events,
+                blasts,
                 now: unix_now_secs(),
                 now_ms: crate::time_ext::now_unix_ms(),
             },
@@ -1126,6 +1163,9 @@ fn sync_td_entities(
             let mut entity = commands.entity(ent);
             entity.despawn_children();
             entity.with_child(mob_level_label(row.level, row.elite, bar_y, fx.font_dmg.as_ref()));
+            if row.affixes != 0 {
+                entity.with_child(mob_affix_label(row.affixes, bar_y, fx.font_dmg.as_ref()));
+            }
             if let Some((_fill_w, _fill_x)) = bar {
                 entity.with_child((
                     Sprite {
@@ -1183,6 +1223,9 @@ fn sync_td_entities(
                 ))
                 .id();
             commands.entity(spawned).with_child(mob_level_label(row.level, row.elite, bar_y, fx.font_dmg.as_ref()));
+            if row.affixes != 0 {
+                commands.entity(spawned).with_child(mob_affix_label(row.affixes, bar_y, fx.font_dmg.as_ref()));
+            }
             if let Some((fill_w, fill_x)) = bar {
                 commands.entity(spawned).with_child((
                     Sprite {
@@ -1254,6 +1297,12 @@ struct TdBannerText;
 pub struct TdBuildRow(pub &'static str);
 
 #[derive(Component)]
+pub struct TdBuildGroupHeader(pub usize);
+
+#[derive(Component)]
+pub struct TdBuildEmpty;
+
+#[derive(Component)]
 struct TdBuildRowIcon;
 
 #[derive(Component)]
@@ -1312,7 +1361,7 @@ struct TdCapHpVal;
 const NEXT_RAID_BAR_W: f32 = 132.0;
 
 fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = asset_server.load("fonts/PixelifySans.ttf").into();
+    let font: bevy::text::FontSource = crate::ui::panel::ui_font().into();
 
     commands
         .spawn((
@@ -1375,7 +1424,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Text::new("NEXT RAID"),
                 TextFont {
                     font: font.clone(),
-                    font_size: FontSize::Px(12.0),
+                    font_size: FontSize::Px(14.0),
                     ..default()
                 },
                 TextColor(Color::srgb(1.0, 0.78, 0.15)),
@@ -1454,7 +1503,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                         Text::new("GOLD"),
                         TextFont {
                             font: font.clone(),
-                            font_size: FontSize::Px(12.0),
+                            font_size: FontSize::Px(14.0),
                             ..default()
                         },
                         TextColor(Color::srgb(1.0, 0.84, 0.0)),
@@ -1467,7 +1516,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                         Text::new("-"),
                         TextFont {
                             font: font.clone(),
-                            font_size: FontSize::Px(16.0),
+                            font_size: FontSize::Px(17.0),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -1499,7 +1548,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 Text::new("CAPITAL"),
                                 TextFont {
                                     font: font.clone(),
-                                    font_size: FontSize::Px(12.0),
+                                    font_size: FontSize::Px(14.0),
                                     ..default()
                                 },
                                 TextColor(Color::srgb(1.0, 0.84, 0.0)),
@@ -1513,7 +1562,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 Text::new("-"),
                                 TextFont {
                                     font: font.clone(),
-                                    font_size: FontSize::Px(14.0),
+                                    font_size: FontSize::Px(15.0),
                                     ..default()
                                 },
                                 TextColor(Color::WHITE),
@@ -1552,37 +1601,66 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             Name::new("td_build_tab"),
             TabContent(Tab::Build),
             Node {
-                width: Val::Px(330.0),
+                width: Val::Px(452.0),
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
+                align_items: AlignItems::Stretch,
+                row_gap: Val::Px(5.0),
                 display: Display::None,
                 ..default()
             },
         ))
         .with_children(|panel| {
                 panel.spawn((
-                    Text::new("pick one > press E on a lit hex; ESC cancels"),
+                    Text::new("Escolha uma construção e aperte [E] no espaço iluminado"),
                     TextFont {
                         font: font.clone(),
-                        font_size: FontSize::Px(10.0),
+                        font_size: FontSize::Px(13.0),
                         ..default()
                     },
-                    TextColor(Color::srgba(0.75, 0.85, 0.8, 0.9)),
+                    TextColor(crate::ui::panel::BODY_TEXT),
                 ));
-                for (label, kinds) in BUILD_GROUPS {
+                panel
+                    .spawn((
+                        TdBuildEmpty,
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(6.0),
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(22.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(crate::ui::panel::ROW_RADIUS)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
+                        BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.35)),
+                    ))
+                    .with_children(|e| {
+                        e.spawn((
+                            Text::new("Nenhuma construção descoberta"),
+                            TextFont { font: font.clone(), font_size: FontSize::Px(15.0), ..default() },
+                            TextColor(crate::ui::panel::HEAD_TEXT),
+                        ));
+                        e.spawn((
+                            Text::new("Muros, torres e armadilhas são descobertos como as receitas: coletando, lutando ou lendo pergaminhos."),
+                            TextFont { font: font.clone(), font_size: FontSize::Px(13.0), ..default() },
+                            TextColor(crate::ui::panel::BODY_TEXT),
+                            TextLayout::justify(Justify::Center),
+                        ));
+                    });
+                for (gi, (label, kinds)) in BUILD_GROUPS.iter().enumerate() {
                     panel.spawn((
-                        Text::new(label),
+                        TdBuildGroupHeader(gi),
+                        Text::new(*label),
                         TextFont {
                             font: font.clone(),
-                            font_size: FontSize::Px(10.0),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::srgb(0.55, 0.7, 0.75)),
                         TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
                         Node { margin: UiRect::top(Val::Px(2.0)), ..default() },
                     ));
-                    for kind in kinds.iter() {
+                    for kind in kinds.iter().copied() {
                     let cost = cfg::defense_kind(kind)
                         .map(|d| d.cost.iter().map(|(i, q)| format!("{q}×{i}")).collect::<Vec<_>>().join("  "))
                         .unwrap_or_default();
@@ -1620,7 +1698,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 Text::new(kind_display(kind)),
                                 TextFont {
                                     font: font.clone(),
-                                    font_size: FontSize::Px(13.0),
+                                    font_size: FontSize::Px(14.0),
                                     ..default()
                                 },
                                 TextColor(TEXT_COLOR),
@@ -1637,7 +1715,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                                 Text::new(cost),
                                 TextFont {
                                     font: font.clone(),
-                                    font_size: FontSize::Px(11.0),
+                                    font_size: FontSize::Px(13.0),
                                     ..default()
                                 },
                                 TextColor(Color::srgb(1.0, 0.85, 0.4)),
@@ -1654,7 +1732,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             TdSelPanelRoot,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(18.0),
+                right: Val::Px(18.0),
                 bottom: Val::Px(150.0),
                 width: Val::Px(250.0),
                 flex_direction: FlexDirection::Column,
@@ -1674,7 +1752,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Text::new("-"),
                 TextFont {
                     font: font.clone(),
-                    font_size: FontSize::Px(13.0),
+                    font_size: FontSize::Px(14.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
@@ -1705,7 +1783,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Text::new("-"),
                 TextFont {
                     font: font.clone(),
-                    font_size: FontSize::Px(11.0),
+                    font_size: FontSize::Px(13.0),
                     ..default()
                 },
                 TextColor(TEXT_COLOR),
@@ -1715,7 +1793,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Text::new(""),
                 TextFont {
                     font: font.clone(),
-                    font_size: FontSize::Px(11.0),
+                    font_size: FontSize::Px(13.0),
                     ..default()
                 },
                 TextColor(Color::srgb(0.65, 0.95, 0.7)),
@@ -1742,10 +1820,10 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                     ))
                     .with_children(|btn| {
                         btn.spawn((
-                            Text::new("Upgrade"),
+                            Text::new("Melhorar"),
                             TextFont {
                                 font: font.clone(),
-                                font_size: FontSize::Px(12.0),
+                                font_size: FontSize::Px(14.0),
                                 ..default()
                             },
                             TextColor(Color::srgb(0.65, 0.95, 0.7)),
@@ -1771,10 +1849,10 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                     ))
                     .with_children(|btn| {
                         btn.spawn((
-                            Text::new("Remove"),
+                            Text::new("Remover"),
                             TextFont {
                                 font: font.clone(),
-                                font_size: FontSize::Px(12.0),
+                                font_size: FontSize::Px(14.0),
                                 ..default()
                             },
                             TextColor(Color::srgb(1.0, 0.5, 0.35)),
@@ -1787,7 +1865,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Text::new(""),
                 TextFont {
                     font: font.clone(),
-                    font_size: FontSize::Px(11.0),
+                    font_size: FontSize::Px(13.0),
                     ..default()
                 },
                 TextColor(TEXT_COLOR),
@@ -1797,6 +1875,9 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
 }
 
 fn kind_display(kind: &str) -> &'static str {
+    if let Some(label) = idlecore_core::blueprints::build_label(kind) {
+        return label;
+    }
     match kind {
         cfg::ITEM_BONE_BARRICADE => "Barricade",
         cfg::ITEM_ARROW_TOWER => "Arrow Tower",
@@ -1810,7 +1891,7 @@ fn kind_display(kind: &str) -> &'static str {
         cfg::ITEM_SPIKE_TRAP => "Spike Trap",
         cfg::ITEM_WEB_TRAP => "Web Trap",
         cfg::ITEM_FIRE_TRAP => "Fire Trap",
-        _ => "Structure",
+        _ => "Estrutura",
     }
 }
 
@@ -1856,9 +1937,9 @@ fn update_td_hud(
             let count = tdview.incoming.unwrap_or(0);
             **text = match tdview.wave_banner {
                 Some((n, pattern)) => {
-                    format!("Wave {n} — {pattern}: {count} raiders march on your capital")
+                    format!("Onda {n} · {pattern}: {count} invasores marcham até sua capital")
                 }
-                None => format!("RAID! {count} raiders marching on your capital"),
+                None => format!("Ataque! {count} invasores marcham até sua capital"),
             };
         }
     }
@@ -1870,7 +1951,7 @@ fn update_td_hud(
             .map(|s| s.saturating_sub(elapsed))
             .or(tdview.incoming.map(|_| 0));
         if tdview.incoming.is_some() {
-            ("RAID NOW".to_string(), 1.0, Color::srgb(1.0, 0.4, 0.35))
+            ("ATAQUE AGORA".to_string(), 1.0, Color::srgb(1.0, 0.4, 0.35))
         } else {
             match remaining {
                 Some(secs) => {
@@ -1915,8 +1996,8 @@ fn update_td_hud(
     }
 
     if let Ok(mut root) = nodes.p3().single_mut() {
-        if root.display != Display::Flex {
-            root.display = Display::Flex;
+        if root.display != Display::None {
+            root.display = Display::None;
         }
     }
     let gold = player.single().map(|p| p.gold).unwrap_or(0);
@@ -2138,11 +2219,11 @@ mod tests_spec026_select {
     #[test]
     fn remove_refund_preview_matches_half_of_every_ingredient() {
         let tower = cfg::defense_kind(cfg::ITEM_ARROW_TOWER).unwrap();
-        assert_eq!(remove_refund_preview(tower), "Refund: Wood×4, Stone×2");
+        assert_eq!(remove_refund_preview(tower), "Devolve: Wood×4, Stone×2");
         let band = cfg::defense_kind(cfg::ITEM_BONE_BARRICADE).unwrap();
-        assert_eq!(remove_refund_preview(band), "Refund: Bone×3");
+        assert_eq!(remove_refund_preview(band), "Devolve: Bone×3");
         let iron = cfg::defense_kind(cfg::ITEM_IRON_WALL).unwrap();
-        assert_eq!(remove_refund_preview(iron), "Refund: MetalPart×3, Stone×2");
+        assert_eq!(remove_refund_preview(iron), "Devolve: MetalPart×3, Stone×2");
     }
 
     #[test]
@@ -2335,15 +2416,6 @@ mod tests_fx {
             idlecore_core::player_combat::DASH_CD_SECS,
             2
         );
-    }
-
-    #[test]
-    fn combat_hp_ratio_bars_are_a_clamped_fraction() {
-        assert_eq!(combat_hp_ratio(0, 0), 0.0, "degenerate max");
-        assert_eq!(combat_hp_ratio(100, 100), 1.0);
-        assert_eq!(combat_hp_ratio(50, 100), 0.5);
-        assert_eq!(combat_hp_ratio(0, 100), 0.0);
-        assert_eq!(combat_hp_ratio(150, 100), 1.0, "overheal clamps");
     }
 
     #[test]

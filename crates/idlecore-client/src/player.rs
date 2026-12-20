@@ -33,6 +33,8 @@ pub struct ClientPlayer {
     pub hostile_until_utc: u64,
     pub death_until_utc: u64,
     pub grace_until_utc: u64,
+    pub rested_until_utc: u64,
+    pub poisoned_until_utc: u64,
     pub move_lock_until_ms: u64,
     pub dodge_until_ms: u64,
     pub attack_cd_until_ms: u64,

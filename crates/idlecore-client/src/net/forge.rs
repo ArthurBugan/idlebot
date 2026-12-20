@@ -41,6 +41,15 @@ struct CraftStatus;
 #[derive(Component)]
 struct CraftList;
 
+#[derive(Component)]
+struct CraftProgressFill;
+
+#[derive(Component)]
+struct CraftNearText;
+
+#[derive(Component)]
+struct CraftEmpty;
+
 #[derive(Resource, Default)]
 pub struct CraftView {
     pub known: std::collections::HashSet<String>,
@@ -64,6 +73,7 @@ impl Plugin for ForgePlugin {
 pub fn item_label(item: &str) -> &str {
     match item {
         cr::STICK => "Graveto",
+        cr::CAMPFIRE => "Fogueira",
         cr::FIBER => "Fibra",
         cr::PEBBLE => "Pedrinha",
         cr::ROPE => "Corda",
@@ -129,7 +139,7 @@ fn extra_label(item: &str) -> Option<&'static str> {
         for f in idlecore_core::fishing::FISH {
             m.insert(f.name, f.label);
         }
-        for r in RECIPES.iter().filter(|r| r.station == Station::Kitchen) {
+        for r in RECIPES.iter().filter(|r| r.station.is_cooking()) {
             m.insert(r.name, r.label);
         }
         m
@@ -162,8 +172,8 @@ fn button(font: &Handle<Font>, i: usize, times: u32) -> impl Bundle {
         BorderColor::all(panel::ACCENT),
         children![(
             RecipeButtonLabel,
-            Text::new(if times == 1 { "Craftar".to_string() } else { format!("×{times}") }),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+            Text::new(if times == 1 { "Criar".to_string() } else { format!("×{times}") }),
+            TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
             TextColor(Color::srgb(1.0, 0.9, 0.6)),
         )],
     )
@@ -186,7 +196,7 @@ fn scroll_button(font: &Handle<Font>, i: usize) -> impl Bundle {
         BorderColor::all(Color::srgb(0.75, 0.62, 0.38)),
         children![(
             Text::new("Pergaminho"),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
+            TextFont { font: FontSource::Handle(font.clone()), font_size: 12.0.into(), ..default() },
             TextColor(Color::srgb(0.95, 0.85, 0.65)),
         )],
     )
@@ -207,22 +217,67 @@ fn output_line(b: &Blueprint) -> String {
 }
 
 fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+    let font: Handle<Font> = crate::ui::panel::ui_font();
     let root = commands
         .spawn((
             Name::new("craft-tab"),
             TabContent(Tab::Forge),
             Node {
-                width: Val::Px(360.0),
+                width: Val::Px(452.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(5.0),
+                row_gap: Val::Px(8.0),
                 display: Display::None,
                 ..default()
             },
         ))
         .id();
-    let status = commands
-        .spawn((CraftStatus, text(&font, "", 11.0, panel::BODY_TEXT)))
+    let header = commands
+        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() })
+        .with_children(|h| {
+            h.spawn((CraftStatus, text(&font, "", 14.0, panel::HEAD_TEXT)));
+            h.spawn((
+                Node { height: Val::Px(6.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
+                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+            ))
+            .with_child((
+                CraftProgressFill,
+                Node { width: Val::Percent(0.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
+                BackgroundColor(panel::GOLD_TEXT),
+            ));
+            h.spawn((CraftNearText, text(&font, "", 13.0, panel::BODY_TEXT)));
+        })
+        .id();
+    let empty = commands
+        .spawn((
+            CraftEmpty,
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(6.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(22.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
+            BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.35)),
+        ))
+        .with_children(|e| {
+            e.spawn((
+                Node { width: Val::Px(40.0), height: Val::Px(40.0), ..default() },
+                ImageNode {
+                    image: asset_server.load("models/Icons/RPG_icons/Extras/Books.png"),
+                    rect: Some(Rect::new(16.0, 48.0, 32.0, 64.0)),
+                    ..default()
+                },
+            ));
+            e.spawn(text(&font, "Você ainda não conhece nenhuma receita", 15.0, panel::HEAD_TEXT));
+            e.spawn((
+                text(&font, "Colete materiais, derrote monstros ou leia pergaminhos com [E] para descobrir receitas.", 13.0, panel::BODY_TEXT),
+                TextLayout::justify(Justify::Center),
+            ));
+        })
         .id();
     let list = commands
         .spawn((
@@ -230,16 +285,22 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             crate::plugins::camera::WheelBlocker,
             Interaction::default(),
             Node {
-                height: Val::Px(440.0),
+                max_height: Val::Px(380.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
+                row_gap: Val::Px(5.0),
                 overflow: Overflow { x: OverflowAxis::Visible, y: OverflowAxis::Scroll },
                 ..default()
             },
             ScrollPosition::default(),
         ))
         .id();
-    commands.entity(root).add_children(&[status, list]);
+    let footer = commands
+        .spawn((
+            text(&font, "Dica: quem conhece uma receita pode copiá-la num Pergaminho (3 Fibras + 1 Graveto) para vender ou trocar.", 12.0, panel::MUTED_TEXT),
+            Node { margin: UiRect::top(Val::Px(2.0)), ..default() },
+        ))
+        .id();
+    commands.entity(root).add_children(&[header, empty, list, footer]);
 }
 
 #[derive(Default)]
@@ -268,18 +329,18 @@ fn sync_craft_rows(
     }
     state.built = want;
     if open {
-        let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+        let font: Handle<Font> = crate::ui::panel::ui_font();
         spawn_rows(&mut commands, &font, list, &view.recipes);
     }
 }
 
 fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known: &std::collections::HashSet<String>) {
     let font = font.clone();
-    let sections = [Some(Station::Hand), Some(Station::Workbench), Some(Station::Furnace), Some(Station::Anvil), Some(Station::Kitchen), None];
+    let sections = [Some(Station::Hand), Some(Station::Workbench), Some(Station::Furnace), Some(Station::Anvil), Some(Station::Kitchen), Some(Station::Campfire), None];
     for station in sections {
         let title = station.map(|s| s.label()).unwrap_or("Construções");
         let header = commands
-            .spawn((StationHeader(station), Node { margin: UiRect::top(Val::Px(4.0)), ..default() }, text(&font, title, 12.0, panel::HEAD_TEXT)))
+            .spawn((StationHeader(station), Node { margin: UiRect::top(Val::Px(4.0)), ..default() }, text(&font, title, 14.0, panel::HEAD_TEXT)))
             .id();
         commands.entity(list).add_child(header);
         let in_section = |b: &Blueprint| match b.kind {
@@ -306,7 +367,7 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
                 .id();
             let title = commands.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() }).id();
             let icon = commands.spawn((RecipeIcon(output_name(r)), icon_node(28.0))).id();
-            let label = commands.spawn(text(&font, r.label, 13.0, Color::srgb(0.95, 0.95, 1.0))).id();
+            let label = commands.spawn(text(&font, r.label, 14.0, Color::srgb(0.95, 0.95, 1.0))).id();
             commands.entity(title).add_children(&[icon, label]);
             let name = title;
             let buttons = commands.spawn(Node { column_gap: Val::Px(3.0), ..default() }).id();
@@ -323,10 +384,10 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
                 let ic = commands.spawn((InputIcon(i, k), icon_node(16.0))).id();
                 commands.entity(inputs_row).add_child(ic);
             }
-            let inputs_text = commands.spawn((RecipeInputs(i), text(&font, "", 10.0, Color::srgb(1.0, 0.95, 0.6)))).id();
+            let inputs_text = commands.spawn((RecipeInputs(i), text(&font, "", 12.0, Color::srgb(1.0, 0.95, 0.6)))).id();
             commands.entity(inputs_row).add_child(inputs_text);
             let inputs = inputs_row;
-            let out = commands.spawn(text(&font, &output_line(r), 10.0, Color::srgb(0.7, 0.8, 0.9))).id();
+            let out = commands.spawn(text(&font, &output_line(r), 12.0, Color::srgb(0.7, 0.8, 0.9))).id();
             commands.entity(row).add_children(&[head, inputs, out]);
             commands.entity(list).add_child(row);
         }
@@ -444,7 +505,10 @@ fn update_craft_panel(
     mut inputs: Query<(&RecipeInputs, &mut Text), (Without<RecipeButtonLabel>, Without<CraftStatus>)>,
     mut buttons: Query<(&RecipeButton, &mut BackgroundColor), Without<RecipeRow>>,
     mut headers: Query<(&StationHeader, &mut Node), Without<RecipeRow>>,
-    mut status: Query<&mut Text, With<CraftStatus>>,
+    mut status: Query<&mut Text, (With<CraftStatus>, Without<CraftNearText>)>,
+    mut near_text: Query<&mut Text, (With<CraftNearText>, Without<CraftStatus>, Without<RecipeInputs>)>,
+    mut fill: Query<&mut Node, (With<CraftProgressFill>, Without<RecipeRow>, Without<StationHeader>, Without<CraftEmpty>)>,
+    mut empty: Query<&mut Node, (With<CraftEmpty>, Without<RecipeRow>, Without<StationHeader>)>,
 ) {
     if !panel.is_open(Tab::Forge) {
         return;
@@ -464,7 +528,7 @@ fn update_craft_panel(
             continue;
         }
         *shown_by_station.entry(station_of(r)).or_default() += 1;
-        let ok = station_of(r).is_none_or(|s| view.near.contains(&s)) && craftable_times(r, &inv) > 0 && view.level >= r.level();
+        let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) > 0 && view.level >= r.level();
         let tint = if ok { Color::srgba(0.12, 0.18, 0.13, 0.95) } else { panel::ROW_BG };
         if bg.0 != tint {
             bg.0 = tint;
@@ -498,19 +562,39 @@ fn update_craft_panel(
     }
     for (b, mut bg) in &mut buttons {
         let r = &blueprints()[b.0];
-        let ok = station_of(r).is_none_or(|s| view.near.contains(&s)) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= r.level();
+        let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= r.level();
         let tint = if ok { Color::srgba(0.18, 0.30, 0.16, 0.95) } else { Color::srgba(0.12, 0.10, 0.10, 0.8) };
         if bg.0 != tint {
             bg.0 = tint;
         }
     }
+    let total = blueprints().len();
+    let known = blueprints().iter().filter(|b| view.recipes.contains(b.id)).count();
     if let Ok(mut t) = status.single_mut() {
+        let want = format!("Receitas conhecidas: {known} de {total}");
+        if t.0 != want {
+            t.0 = want;
+        }
+    }
+    if let Ok(mut n) = fill.single_mut() {
+        let w = Val::Percent(100.0 * known as f32 / total.max(1) as f32);
+        if n.width != w {
+            n.width = w;
+        }
+    }
+    if let Ok(mut n) = empty.single_mut() {
+        let want = if known == 0 { Display::Flex } else { Display::None };
+        if n.display != want {
+            n.display = want;
+        }
+    }
+    if let Ok(mut t) = near_text.single_mut() {
         let near: Vec<&str> = view.near.iter().filter(|s| **s != Station::Hand).map(|s| s.label()).collect();
-        let want = format!(
-            "Perto: {}   ·   {} receitas por descobrir\nDescubra coletando materiais, derrotando monstros ou lendo pergaminhos [E].\nQuem conhece uma receita pode copiá-la num Pergaminho (3 Fibras + 1 Graveto) para vender ou trocar.",
-            if near.is_empty() { "nenhuma estação".to_string() } else { near.join(", ") },
-            blueprints().iter().filter(|b| !view.recipes.contains(b.id)).count()
-        );
+        let want = if near.is_empty() {
+            "Estação por perto: nenhuma (receitas à mão funcionam em qualquer lugar)".to_string()
+        } else {
+            format!("Estação por perto: {}", near.join(", "))
+        };
         if t.0 != want {
             t.0 = want;
         }
@@ -532,7 +616,7 @@ fn handle_craft_clicks(
             continue;
         }
         let Kind::Craft(r) = blueprints()[b.0].kind else { continue };
-        if !view.near.contains(&r.station) {
+        if !view.near.iter().any(|n| r.station.satisfied_by(*n)) {
             net.push(crate::net::plugin::NetEvent::ServerMessage(format!("Precisa estar perto de uma {}", r.station.label())));
             continue;
         }
