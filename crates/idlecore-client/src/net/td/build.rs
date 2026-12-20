@@ -221,7 +221,7 @@ pub(super) fn td_place_hints(
                 custom_size: Some(Vec2::splat(WorldGenConfig::TILE_SIZE)),
                 ..default()
             },
-            Transform::from_xyz(cx, cy, prop_depth(cy) + 4.0),
+            Transform::from_xyz(cx, cy, prop_depth(cy) + 0.04),
         ));
     };
 
@@ -399,6 +399,22 @@ pub(super) fn td_build_row_clicks(
         )));
         panel.close();
         net.mark_td_dirty();
+    }
+}
+
+pub(super) fn td_build_row_known(
+    view: Res<crate::net::forge::CraftView>,
+    mut rows: Query<(&TdBuildRow, &mut Node)>,
+) {
+    if !view.is_changed() {
+        return;
+    }
+    for (row, mut node) in &mut rows {
+        let known = idlecore_core::blueprints::build_id(row.0).is_none_or(|id| view.recipes.contains(id));
+        let want = if known { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
     }
 }
 

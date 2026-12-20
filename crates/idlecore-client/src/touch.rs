@@ -72,7 +72,7 @@ fn spawn_touch_controls(
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
 
     let root = commands
         .spawn((

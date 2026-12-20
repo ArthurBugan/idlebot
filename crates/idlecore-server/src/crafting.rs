@@ -3,13 +3,86 @@ use idlecore_core::action_combat as ac;
 use idlecore_core::crafting::{self as cr, Output, Station};
 use crate::economy::{add_xp, find_player};
 use crate::objects::{add_item, count_item, remove_item};
-use crate::types::{gear, ground_deco, item_known, player, world_object, ItemKnown, Player};
+use crate::types::{bot, gear, ground_deco, item_known, player, recipe_known, scenery_stump, world_object, ItemKnown, Player, RecipeKnown, SceneryStump};
+use idlecore_core::blueprints as bp;
 
 pub fn mark_known(ctx: &ReducerContext, address: &str, item: &str) {
     let key = format!("{address}|{item}");
     if ctx.db.item_known().key().find(&key).is_none() {
         ctx.db.item_known().insert(ItemKnown { key, player: address.to_string(), item: item.to_string() });
     }
+}
+
+pub fn is_bot(ctx: &ReducerContext, address: &str) -> bool {
+    ctx.db.bot().address().find(address.to_string()).is_some()
+}
+
+pub fn knows_blueprint(ctx: &ReducerContext, address: &str, id: &str) -> bool {
+    is_bot(ctx, address) || ctx.db.recipe_known().key().find(format!("{address}|{id}")).is_some()
+}
+
+pub fn learn_blueprint(ctx: &ReducerContext, address: &str, id: &str) -> bool {
+    let key = format!("{address}|{id}");
+    if ctx.db.recipe_known().key().find(&key).is_some() {
+        return false;
+    }
+    ctx.db.recipe_known().insert(RecipeKnown {
+        key,
+        player: address.to_string(),
+        recipe: id.to_string(),
+        learned_at: crate::types::now_ms(ctx),
+    });
+    true
+}
+
+pub fn inspire(ctx: &ReducerContext, address: &str, gained: &str) {
+    if gained.starts_with(bp::SCROLL_PREFIX) || is_bot(ctx, address) {
+        return;
+    }
+    let Some(p) = find_player(ctx, address) else { return };
+    let found = bp::inspiration(
+        gained,
+        p.level,
+        |i| ctx.db.item_known().key().find(format!("{address}|{i}")).is_some(),
+        |id| ctx.db.recipe_known().key().find(format!("{address}|{id}")).is_some(),
+        || ctx.random::<u64>(),
+    );
+    if let Some(b) = found {
+        learn_blueprint(ctx, address, b.id);
+        tracing::info!("INSPIRED {address} {}", b.id);
+    }
+}
+
+pub fn write_scroll(ctx: &ReducerContext, address: &str, id: &str) -> Result<(), String> {
+    let address = address.to_lowercase();
+    let b = bp::get(id).ok_or("Receita desconhecida")?;
+    if !knows_blueprint(ctx, &address, b.id) {
+        return Err("Você ainda não conhece essa receita".to_string());
+    }
+    for (i, n) in bp::SCROLL_COST {
+        if count_item(ctx, &address, i) < *n as u64 {
+            return Err(format!("Pergaminho precisa de {} Fibras e {} Graveto", bp::SCROLL_COST[0].1, bp::SCROLL_COST[1].1));
+        }
+    }
+    for (i, n) in bp::SCROLL_COST {
+        remove_item(ctx, &address, i, *n as u64);
+    }
+    add_item(ctx, &address, &bp::scroll_item(b.id), 1);
+    Ok(())
+}
+
+pub fn read_scroll(ctx: &ReducerContext, address: &str, item: &str) -> Result<String, String> {
+    let address = address.to_lowercase();
+    let b = bp::scroll_of(item).ok_or("Isso não é um pergaminho de receita")?;
+    if count_item(ctx, &address, item) == 0 {
+        return Err("Você não tem esse pergaminho".to_string());
+    }
+    if knows_blueprint(ctx, &address, b.id) {
+        return Err(format!("Você já conhece {}", b.label));
+    }
+    remove_item(ctx, &address, item, 1);
+    learn_blueprint(ctx, &address, b.id);
+    Ok(format!("Aprendeu {}", b.label))
 }
 
 fn object_world_pos(hex_id: u64, ox: f32, oy: f32) -> (f64, f64) {
@@ -56,6 +129,9 @@ pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times:
     let recipe = cr::recipe(recipe_id).ok_or("Receita desconhecida")?;
     let times = times.clamp(1, 20);
     let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    if !knows_blueprint(ctx, &address, recipe.id) {
+        return Err("Você ainda não descobriu essa receita".to_string());
+    }
     let need = cr::required_level(recipe);
     if p.level.max(1) < need {
         return Err(format!("Requer nível {need}"));
@@ -69,7 +145,9 @@ pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times:
         return Err(format!("Faltam: {}", list.join(", ")));
     }
     for (i, n) in recipe.inputs {
-        remove_item(ctx, &address, i, *n as u64 * times as u64);
+        for (item, take) in cr::take_plan(i, *n as u64 * times as u64, |x| count_item(ctx, &address, x)) {
+            remove_item(ctx, &address, item, take);
+        }
     }
     for _ in 0..times {
         match recipe.output {
@@ -106,6 +184,71 @@ pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<
     }
     add_xp(ctx, &mut p, 1, "forage");
     Ok(())
+}
+
+pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i32) -> Result<String, String> {
+    use idlecore_core::scenery as sc;
+    let address = address.to_lowercase();
+    let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    let now = crate::types::now_secs(ctx);
+    if !crate::combat::is_alive(&p, now) {
+        return Err("Morto".to_string());
+    }
+    let spot = sc::tree_at_slot(slot_x, slot_y).ok_or("Não há árvore aqui")?;
+    let (q, r) = idlecore_core::slots::slot_tile(slot_x, slot_y);
+    let (cx, cy) = crate::types::tile_center(q, r);
+    let (ox, oy) = sc::trunk_offset_in_tile(slot_x, slot_y, &spot);
+    if (cx + ox as f64 - p.position_x).hypot(cy + oy as f64 - p.position_y) > sc::CHOP_REACH {
+        return Err("Longe demais".to_string());
+    }
+    let key = sc::stump_key(slot_x, slot_y);
+    let mut row = ctx.db.scenery_stump().key().find(key).unwrap_or(SceneryStump { key, slot_x, slot_y, hits: 0, regrow_at: 0 });
+    if row.regrow_at > now {
+        return Err("Só sobrou o toco".to_string());
+    }
+    let has_axe = crate::types::gear_weapon_ids(ctx, &address)
+        .into_iter()
+        .filter_map(idlecore_core::player_combat::weapon)
+        .any(|w| w.anim == idlecore_core::player_combat::WeaponAnim::Axe);
+    row.hits = row.hits.saturating_add(if has_axe { 2 } else { 1 });
+    if row.hits < sc::CHOP_HITS {
+        row.regrow_at = 0;
+        if ctx.db.scenery_stump().key().find(key).is_some() {
+            ctx.db.scenery_stump().key().update(row);
+        } else {
+            ctx.db.scenery_stump().insert(row);
+        }
+        return Ok("chop".to_string());
+    }
+    row.hits = 0;
+    row.regrow_at = now + sc::REGROW_SECS;
+    if ctx.db.scenery_stump().key().find(key).is_some() {
+        ctx.db.scenery_stump().key().update(row);
+    } else {
+        ctx.db.scenery_stump().insert(row);
+    }
+    for (item, n) in sc::CHOP_YIELD {
+        add_item(ctx, &address, item, *n as u64);
+    }
+    if ctx.random::<u64>() % 100 < sc::SEED_CHANCE_PCT {
+        add_item(ctx, &address, cr::SEED, 1);
+    }
+    add_xp(ctx, &mut p, 2, "chop");
+    Ok("felled".to_string())
+}
+
+pub fn clear_regrown_stumps(ctx: &ReducerContext) {
+    let now = crate::types::now_secs(ctx);
+    let done: Vec<u64> = ctx
+        .db
+        .scenery_stump()
+        .iter()
+        .filter(|s| (s.regrow_at > 0 && s.regrow_at <= now) || (s.regrow_at == 0 && s.hits == 0))
+        .map(|s| s.key)
+        .collect();
+    for k in done {
+        ctx.db.scenery_stump().key().delete(k);
+    }
 }
 
 pub fn use_item(ctx: &ReducerContext, address: &str, item: &str) -> Result<(), String> {

@@ -33,7 +33,7 @@ const MAX_FRAME_DT: f32 = 1.0 / 20.0;
 #[derive(Component)]
 pub struct PhysicsBody;
 
-const PLAYER_DEPTH_OFFSET: f32 = 50.0;
+const PLAYER_DEPTH_OFFSET: f32 = 0.5;
 const TILE_DEPTH_BASE: f32 = 130_000.0;
 
 fn register_player_orientation(mut commands: Commands) {
@@ -62,6 +62,7 @@ fn player_movement(
     net: Option<ResMut<crate::net::plugin::Net>>,
     name_edit: Option<Res<crate::net::hud::NameEdit>>,
     touch: Res<crate::touch::TouchControls>,
+    trunk_q: Query<(&Transform, &Visibility), (With<crate::world_floor::SceneryTrunk>, Without<PhysicsBody>)>,
 ) {
     let ui_focus = net.as_ref().map(|n| n.address.is_none()).unwrap_or(false)
         || name_edit.as_ref().map(|e| e.editing).unwrap_or(false);
@@ -165,16 +166,22 @@ fn player_movement(
         transform.translation.y = next_y;
         return finish_movement(transform, player, player_transform, orientation, dir);
     };
-    if walkable_at(world, next_x, next_y)
-        || !walkable_at(world, transform.translation.x, transform.translation.y)
-    {
+    let here = transform.translation.truncate();
+    let trunks: Vec<Vec2> = trunk_q
+        .iter()
+        .filter(|(_, v)| **v != Visibility::Hidden)
+        .map(|(t, _)| crate::world_floor::trunk_base(t))
+        .filter(|c| c.distance_squared(here) < 36.0)
+        .collect();
+    let free = |x: f32, y: f32| walkable_at(world, x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
+    if free(next_x, next_y) || !free(here.x, here.y) {
         transform.translation.x = next_x;
         transform.translation.y = next_y;
     } else {
-        if walkable_at(world, next_x, transform.translation.y) {
+        if free(next_x, transform.translation.y) {
             transform.translation.x = next_x;
         }
-        if walkable_at(world, transform.translation.x, next_y) {
+        if free(transform.translation.x, next_y) {
             transform.translation.y = next_y;
         }
     }
@@ -307,7 +314,7 @@ fn update_vehicle_indicator(
             }
             match vehicle {
                 Some(v) => {
-                    t.translation = Vec3::new(body_t.translation.x, body_t.translation.y, TILE_DEPTH_BASE - body_t.translation.y + PLAYER_DEPTH_OFFSET - 1.0);
+                    t.translation = Vec3::new(body_t.translation.x, body_t.translation.y, TILE_DEPTH_BASE - body_t.translation.y + PLAYER_DEPTH_OFFSET - 0.05);
                     *vis = Visibility::Visible;
                     let art = match v {
                         idlecore_core::Vehicle::Bicycle => sprites.car.clone(),
@@ -440,7 +447,7 @@ fn dash_ghosts(
             DashGhost { t: 0.0 },
             ghost,
             crate::skins::PLAYER_FOOT_ANCHOR,
-            Transform::from_xyz(t.translation.x, t.translation.y, t.translation.z - 1.0),
+            Transform::from_xyz(t.translation.x, t.translation.y, t.translation.z - 0.05),
         ));
     }
 }

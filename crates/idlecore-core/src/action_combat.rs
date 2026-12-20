@@ -238,6 +238,39 @@ pub fn mob_profile(kind: &str) -> MobProfile {
             },
             ..base
         },
+        k if k.ends_with("Sprout Slime") => MobProfile {
+            speed: 7.0,
+            attack: MobAttack {
+                shape: Shape::Circle,
+                size: 3.6,
+                width: 0.0,
+                windup_ms: 1000,
+                recover_ms: 800,
+                dmg_mult: 1.3,
+                trigger_range: 7.0,
+                lunge: false,
+                at_target: true,
+            },
+            ..base
+        },
+        "Spike" => MobProfile {
+            speed: 0.0,
+            aggro_radius: 18.0,
+            leash: 30.0,
+            rooted: true,
+            attack: MobAttack {
+                shape: Shape::Line,
+                size: 16.0,
+                width: 1.4,
+                windup_ms: 1100,
+                recover_ms: 1200,
+                dmg_mult: 1.4,
+                trigger_range: 14.0,
+                lunge: false,
+                at_target: false,
+            },
+            ..base
+        },
         _ => base,
     }
 }
@@ -282,12 +315,14 @@ pub const BOSS_CHANCE_PCT: u64 = 2;
 pub fn biome_roster(biome: crate::earth::Biome) -> &'static [&'static str] {
     use crate::earth::Biome::*;
     match biome {
-        Forest | Taiga => &["Myconid", "Myconid", "Myconid Blue", "Slime", "Venom Bloom", "Spear Goblin"],
-        Rainforest => &["Myconid Pink", "Myconid Red", "Venom Bloom", "Pink Slime", "Myconid Purple"],
-        Desert => &["Bomb Goblin", "Archer Goblin", "Black Slime", "Spear Goblin", "Archer Goblin"],
-        Tundra | PolarIce | Mountain => &["Pupple Slime", "Blue Slime", "Archer Goblin", "Spear Goblin"],
-        City => &["Spear Goblin", "Archer Goblin", "Bomb Goblin", "Black Slime"],
-        _ => &["Slime", "Slime", "Blue Slime", "Spear Goblin", "Archer Goblin", "Pink Slime"],
+        Forest => &["Myconid", "Myconid", "Myconid Blue", "Slime", "Venom Bloom", "Spear Goblin", "Pink Sprout Slime"],
+        Taiga => &["Myconid", "Myconid Blue", "Blue Sprout Slime", "Spike", "Venom Bloom", "Spear Goblin"],
+        Rainforest => &["Myconid Pink", "Myconid Red", "Venom Bloom", "Pink Slime", "Myconid Purple", "Purple Sprout Slime", "Pink Sprout Slime"],
+        Desert => &["Bomb Goblin", "Archer Goblin", "Black Slime", "Spike", "Spike", "Spear Goblin"],
+        Mountain => &["Spike", "Pupple Slime", "Blue Sprout Slime", "Archer Goblin", "Spear Goblin", "Spike"],
+        Tundra | PolarIce => &["Blue Sprout Slime", "Blue Sprout Slime", "Pupple Slime", "Blue Slime", "Archer Goblin", "Spike"],
+        City => &["Spear Goblin", "Archer Goblin", "Bomb Goblin", "Black Slime", "Spike"],
+        _ => &["Slime", "Slime", "Blue Slime", "Spear Goblin", "Archer Goblin", "Pink Slime", "Pink Sprout Slime", "Blue Sprout Slime"],
     }
 }
 

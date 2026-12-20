@@ -19,6 +19,7 @@ pub mod chest_deposit_reducer;
 pub mod chest_item_table;
 pub mod chest_item_type;
 pub mod chest_withdraw_reducer;
+pub mod chop_scenery_reducer;
 pub mod claim_idle_gains_reducer;
 pub mod claim_land_reducer;
 pub mod clean_reducer;
@@ -37,6 +38,10 @@ pub mod equip_cosmetic_reducer;
 pub mod equip_gear_reducer;
 pub mod equip_vehicle_reducer;
 pub mod equip_weapon_reducer;
+pub mod fish_cast_reducer;
+pub mod fish_reel_reducer;
+pub mod fishing_cast_table;
+pub mod fishing_cast_type;
 pub mod gather_deco_reducer;
 pub mod gather_object_reducer;
 pub mod gear_table;
@@ -82,11 +87,16 @@ pub mod player_vehicle_table;
 pub mod publish_listing_reducer;
 pub mod raid_wave_table;
 pub mod raid_wave_type;
+pub mod read_scroll_reducer;
+pub mod recipe_known_table;
+pub mod recipe_known_type;
 pub mod release_escrow_reducer;
 pub mod remove_bots_reducer;
 pub mod remove_defense_reducer;
 pub mod renew_listing_reducer;
 pub mod salvage_gear_reducer;
+pub mod scenery_stump_table;
+pub mod scenery_stump_type;
 pub mod scheduled_combat_cleanup_table;
 pub mod scheduled_combat_cleanup_type;
 pub mod scheduled_combat_tick_table;
@@ -126,6 +136,7 @@ pub mod voice_leave_reducer;
 pub mod water_plot_reducer;
 pub mod world_object_table;
 pub mod world_object_type;
+pub mod write_scroll_reducer;
 
 pub use backfill_hex_coords_reducer::backfill_hex_coords;
 pub use bot_table::*;
@@ -140,6 +151,7 @@ pub use chest_deposit_reducer::chest_deposit;
 pub use chest_item_table::*;
 pub use chest_item_type::ChestItem;
 pub use chest_withdraw_reducer::chest_withdraw;
+pub use chop_scenery_reducer::chop_scenery;
 pub use claim_idle_gains_reducer::claim_idle_gains;
 pub use claim_land_reducer::claim_land;
 pub use clean_reducer::clean;
@@ -158,6 +170,10 @@ pub use equip_cosmetic_reducer::equip_cosmetic;
 pub use equip_gear_reducer::equip_gear;
 pub use equip_vehicle_reducer::equip_vehicle;
 pub use equip_weapon_reducer::equip_weapon;
+pub use fish_cast_reducer::fish_cast;
+pub use fish_reel_reducer::fish_reel;
+pub use fishing_cast_table::*;
+pub use fishing_cast_type::FishingCast;
 pub use gather_deco_reducer::gather_deco;
 pub use gather_object_reducer::gather_object;
 pub use gear_table::*;
@@ -203,11 +219,16 @@ pub use player_vehicle_table::*;
 pub use publish_listing_reducer::publish_listing;
 pub use raid_wave_table::*;
 pub use raid_wave_type::RaidWave;
+pub use read_scroll_reducer::read_scroll;
+pub use recipe_known_table::*;
+pub use recipe_known_type::RecipeKnown;
 pub use release_escrow_reducer::release_escrow;
 pub use remove_bots_reducer::remove_bots;
 pub use remove_defense_reducer::remove_defense;
 pub use renew_listing_reducer::renew_listing;
 pub use salvage_gear_reducer::salvage_gear;
+pub use scenery_stump_table::*;
+pub use scenery_stump_type::SceneryStump;
 pub use scheduled_combat_cleanup_table::*;
 pub use scheduled_combat_cleanup_type::ScheduledCombatCleanup;
 pub use scheduled_combat_tick_table::*;
@@ -247,6 +268,7 @@ pub use voice_leave_reducer::voice_leave;
 pub use water_plot_reducer::water_plot;
 pub use world_object_table::*;
 pub use world_object_type::WorldObject;
+pub use write_scroll_reducer::write_scroll;
 
 #[derive(Clone, PartialEq, Debug)]
 
@@ -283,6 +305,10 @@ pub enum Reducer {
         item: String,
         count: u64,
     },
+    ChopScenery {
+        slot_x: i32,
+        slot_y: i32,
+    },
     ClaimIdleGains,
     ClaimLand {
         hex_id: u64,
@@ -310,6 +336,11 @@ pub enum Reducer {
     EquipWeapon {
         tier: u8,
     },
+    FishCast {
+        x: f64,
+        y: f64,
+    },
+    FishReel,
     GatherDeco {
         deco_id: u64,
     },
@@ -387,6 +418,9 @@ pub enum Reducer {
         price_usdt: u64,
         category: String,
     },
+    ReadScroll {
+        item: String,
+    },
     ReleaseEscrow {
         listing_id: u64,
     },
@@ -437,6 +471,9 @@ pub enum Reducer {
         slot_x: i32,
         slot_y: i32,
     },
+    WriteScroll {
+        recipe_id: String,
+    },
 }
 
 impl __sdk::InModule for Reducer {
@@ -453,6 +490,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::BuyVehicle { .. } => "buy_vehicle",
             Reducer::ChestDeposit { .. } => "chest_deposit",
             Reducer::ChestWithdraw { .. } => "chest_withdraw",
+            Reducer::ChopScenery { .. } => "chop_scenery",
             Reducer::ClaimIdleGains => "claim_idle_gains",
             Reducer::ClaimLand { .. } => "claim_land",
             Reducer::Clean { .. } => "clean",
@@ -463,6 +501,8 @@ impl __sdk::Reducer for Reducer {
             Reducer::EquipGear { .. } => "equip_gear",
             Reducer::EquipVehicle { .. } => "equip_vehicle",
             Reducer::EquipWeapon { .. } => "equip_weapon",
+            Reducer::FishCast { .. } => "fish_cast",
+            Reducer::FishReel => "fish_reel",
             Reducer::GatherDeco { .. } => "gather_deco",
             Reducer::GatherObject { .. } => "gather_object",
             Reducer::Harvest { .. } => "harvest",
@@ -482,6 +522,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::PlayerSpecial { .. } => "player_special",
             Reducer::PlayerStrike { .. } => "player_strike",
             Reducer::PublishListing { .. } => "publish_listing",
+            Reducer::ReadScroll { .. } => "read_scroll",
             Reducer::ReleaseEscrow { .. } => "release_escrow",
             Reducer::RemoveBots => "remove_bots",
             Reducer::RemoveDefense { .. } => "remove_defense",
@@ -497,6 +538,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::VoiceJoin { .. } => "voice_join",
             Reducer::VoiceLeave { .. } => "voice_leave",
             Reducer::WaterPlot { .. } => "water_plot",
+            Reducer::WriteScroll { .. } => "write_scroll",
             _ => unreachable!(),
         }
     }
@@ -551,6 +593,12 @@ impl __sdk::Reducer for Reducer {
                 item: item.clone(),
                 count: count.clone(),
             }),
+            Reducer::ChopScenery { slot_x, slot_y } => {
+                __sats::bsatn::to_vec(&chop_scenery_reducer::ChopSceneryArgs {
+                    slot_x: slot_x.clone(),
+                    slot_y: slot_y.clone(),
+                })
+            }
             Reducer::ClaimIdleGains => {
                 __sats::bsatn::to_vec(&claim_idle_gains_reducer::ClaimIdleGainsArgs {})
             }
@@ -594,6 +642,11 @@ impl __sdk::Reducer for Reducer {
             Reducer::EquipWeapon { tier } => {
                 __sats::bsatn::to_vec(&equip_weapon_reducer::EquipWeaponArgs { tier: tier.clone() })
             }
+            Reducer::FishCast { x, y } => __sats::bsatn::to_vec(&fish_cast_reducer::FishCastArgs {
+                x: x.clone(),
+                y: y.clone(),
+            }),
+            Reducer::FishReel => __sats::bsatn::to_vec(&fish_reel_reducer::FishReelArgs {}),
             Reducer::GatherDeco { deco_id } => {
                 __sats::bsatn::to_vec(&gather_deco_reducer::GatherDecoArgs {
                     deco_id: deco_id.clone(),
@@ -724,6 +777,9 @@ impl __sdk::Reducer for Reducer {
                 price_usdt: price_usdt.clone(),
                 category: category.clone(),
             }),
+            Reducer::ReadScroll { item } => {
+                __sats::bsatn::to_vec(&read_scroll_reducer::ReadScrollArgs { item: item.clone() })
+            }
             Reducer::ReleaseEscrow { listing_id } => {
                 __sats::bsatn::to_vec(&release_escrow_reducer::ReleaseEscrowArgs {
                     listing_id: listing_id.clone(),
@@ -806,6 +862,11 @@ impl __sdk::Reducer for Reducer {
                 slot_x: slot_x.clone(),
                 slot_y: slot_y.clone(),
             }),
+            Reducer::WriteScroll { recipe_id } => {
+                __sats::bsatn::to_vec(&write_scroll_reducer::WriteScrollArgs {
+                    recipe_id: recipe_id.clone(),
+                })
+            }
             _ => unreachable!(),
         }
     }
@@ -821,6 +882,7 @@ pub struct DbUpdate {
     combat_event: __sdk::TableUpdate<CombatEvent>,
     defense_structure: __sdk::TableUpdate<DefenseStructure>,
     eco_transaction: __sdk::TableUpdate<EcoTransaction>,
+    fishing_cast: __sdk::TableUpdate<FishingCast>,
     gear: __sdk::TableUpdate<Gear>,
     ground_deco: __sdk::TableUpdate<GroundDeco>,
     ground_item: __sdk::TableUpdate<GroundItem>,
@@ -835,6 +897,8 @@ pub struct DbUpdate {
     player_item: __sdk::TableUpdate<PlayerItem>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     raid_wave: __sdk::TableUpdate<RaidWave>,
+    recipe_known: __sdk::TableUpdate<RecipeKnown>,
+    scenery_stump: __sdk::TableUpdate<SceneryStump>,
     scheduled_combat_cleanup: __sdk::TableUpdate<ScheduledCombatCleanup>,
     scheduled_combat_tick: __sdk::TableUpdate<ScheduledCombatTick>,
     scheduled_eco_maintenance: __sdk::TableUpdate<ScheduledEcoMaintenance>,
@@ -875,6 +939,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(eco_transaction_table::parse_table_update(table_update)?),
+                "fishing_cast" => db_update
+                    .fishing_cast
+                    .append(fishing_cast_table::parse_table_update(table_update)?),
                 "gear" => db_update
                     .gear
                     .append(gear_table::parse_table_update(table_update)?),
@@ -917,6 +984,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "raid_wave" => db_update
                     .raid_wave
                     .append(raid_wave_table::parse_table_update(table_update)?),
+                "recipe_known" => db_update
+                    .recipe_known
+                    .append(recipe_known_table::parse_table_update(table_update)?),
+                "scenery_stump" => db_update
+                    .scenery_stump
+                    .append(scenery_stump_table::parse_table_update(table_update)?),
                 "scheduled_combat_cleanup" => db_update.scheduled_combat_cleanup.append(
                     scheduled_combat_cleanup_table::parse_table_update(table_update)?,
                 ),
@@ -1003,6 +1076,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.eco_transaction = cache
             .apply_diff_to_table::<EcoTransaction>("eco_transaction", &self.eco_transaction)
             .with_updates_by_pk(|row| &row.tx_id);
+        diff.fishing_cast = cache
+            .apply_diff_to_table::<FishingCast>("fishing_cast", &self.fishing_cast)
+            .with_updates_by_pk(|row| &row.address);
         diff.gear = cache
             .apply_diff_to_table::<Gear>("gear", &self.gear)
             .with_updates_by_pk(|row| &row.gear_id);
@@ -1045,6 +1121,12 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.raid_wave = cache
             .apply_diff_to_table::<RaidWave>("raid_wave", &self.raid_wave)
             .with_updates_by_pk(|row| &row.wave_id);
+        diff.recipe_known = cache
+            .apply_diff_to_table::<RecipeKnown>("recipe_known", &self.recipe_known)
+            .with_updates_by_pk(|row| &row.key);
+        diff.scenery_stump = cache
+            .apply_diff_to_table::<SceneryStump>("scenery_stump", &self.scenery_stump)
+            .with_updates_by_pk(|row| &row.key);
         diff.scheduled_combat_cleanup = cache
             .apply_diff_to_table::<ScheduledCombatCleanup>(
                 "scheduled_combat_cleanup",
@@ -1136,6 +1218,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "fishing_cast" => db_update
+                    .fishing_cast
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "gear" => db_update
                     .gear
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1177,6 +1262,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "raid_wave" => db_update
                     .raid_wave
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "recipe_known" => db_update
+                    .recipe_known
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "scenery_stump" => db_update
+                    .scenery_stump
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "scheduled_combat_cleanup" => db_update
                     .scheduled_combat_cleanup
@@ -1251,6 +1342,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "fishing_cast" => db_update
+                    .fishing_cast
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "gear" => db_update
                     .gear
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1292,6 +1386,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "raid_wave" => db_update
                     .raid_wave
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "recipe_known" => db_update
+                    .recipe_known
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "scenery_stump" => db_update
+                    .scenery_stump
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "scheduled_combat_cleanup" => db_update
                     .scheduled_combat_cleanup
@@ -1356,6 +1456,7 @@ pub struct AppliedDiff<'r> {
     combat_event: __sdk::TableAppliedDiff<'r, CombatEvent>,
     defense_structure: __sdk::TableAppliedDiff<'r, DefenseStructure>,
     eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
+    fishing_cast: __sdk::TableAppliedDiff<'r, FishingCast>,
     gear: __sdk::TableAppliedDiff<'r, Gear>,
     ground_deco: __sdk::TableAppliedDiff<'r, GroundDeco>,
     ground_item: __sdk::TableAppliedDiff<'r, GroundItem>,
@@ -1370,6 +1471,8 @@ pub struct AppliedDiff<'r> {
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
+    recipe_known: __sdk::TableAppliedDiff<'r, RecipeKnown>,
+    scenery_stump: __sdk::TableAppliedDiff<'r, SceneryStump>,
     scheduled_combat_cleanup: __sdk::TableAppliedDiff<'r, ScheduledCombatCleanup>,
     scheduled_combat_tick: __sdk::TableAppliedDiff<'r, ScheduledCombatTick>,
     scheduled_eco_maintenance: __sdk::TableAppliedDiff<'r, ScheduledEcoMaintenance>,
@@ -1415,6 +1518,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.eco_transaction,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<FishingCast>(
+            "fishing_cast",
+            &self.fishing_cast,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<Gear>("gear", &self.gear, event);
         callbacks.invoke_table_row_callbacks::<GroundDeco>("ground_deco", &self.ground_deco, event);
         callbacks.invoke_table_row_callbacks::<GroundItem>("ground_item", &self.ground_item, event);
@@ -1445,6 +1553,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<RaidWave>("raid_wave", &self.raid_wave, event);
+        callbacks.invoke_table_row_callbacks::<RecipeKnown>(
+            "recipe_known",
+            &self.recipe_known,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<SceneryStump>(
+            "scenery_stump",
+            &self.scenery_stump,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<ScheduledCombatCleanup>(
             "scheduled_combat_cleanup",
             &self.scheduled_combat_cleanup,
@@ -2241,6 +2359,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         combat_event_table::register_table(client_cache);
         defense_structure_table::register_table(client_cache);
         eco_transaction_table::register_table(client_cache);
+        fishing_cast_table::register_table(client_cache);
         gear_table::register_table(client_cache);
         ground_deco_table::register_table(client_cache);
         ground_item_table::register_table(client_cache);
@@ -2255,6 +2374,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_item_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
         raid_wave_table::register_table(client_cache);
+        recipe_known_table::register_table(client_cache);
+        scenery_stump_table::register_table(client_cache);
         scheduled_combat_cleanup_table::register_table(client_cache);
         scheduled_combat_tick_table::register_table(client_cache);
         scheduled_eco_maintenance_table::register_table(client_cache);
@@ -2277,6 +2398,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "combat_event",
         "defense_structure",
         "eco_transaction",
+        "fishing_cast",
         "gear",
         "ground_deco",
         "ground_item",
@@ -2291,6 +2413,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player_item",
         "player_vehicle",
         "raid_wave",
+        "recipe_known",
+        "scenery_stump",
         "scheduled_combat_cleanup",
         "scheduled_combat_tick",
         "scheduled_eco_maintenance",

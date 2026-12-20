@@ -3,18 +3,18 @@ use bevy::ui_widgets::Button;
 
 use crate::touch::TouchControls;
 
-pub const FRAME_BG: Color = Color::srgba(0.07, 0.07, 0.10, 0.96);
-pub const FRAME_BORDER: Color = Color::srgb(0.35, 0.35, 0.42);
-pub const RAIL_BG: Color = Color::srgba(0.10, 0.10, 0.15, 0.90);
-pub const CHIP_BG: Color = Color::srgba(0.13, 0.13, 0.18, 0.92);
-pub const TAB_ACTIVE_BG: Color = Color::srgba(0.14, 0.14, 0.20, 0.95);
-pub const TAB_TEXT: Color = Color::srgb(0.62, 0.70, 0.80);
+pub const FRAME_BG: Color = Color::srgba(0.15, 0.10, 0.08, 0.96);
+pub const FRAME_BORDER: Color = Color::srgb(0.66, 0.48, 0.28);
+pub const RAIL_BG: Color = Color::srgba(0.20, 0.14, 0.10, 0.92);
+pub const CHIP_BG: Color = Color::srgba(0.25, 0.17, 0.12, 0.94);
+pub const TAB_ACTIVE_BG: Color = Color::srgba(0.32, 0.22, 0.15, 0.96);
+pub const TAB_TEXT: Color = Color::srgb(0.86, 0.74, 0.56);
 pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.95, 0.6);
-pub const HEAD_TEXT: Color = Color::srgb(0.85, 0.90, 1.0);
-pub const BODY_TEXT: Color = Color::srgb(0.6, 0.65, 0.75);
+pub const HEAD_TEXT: Color = Color::srgb(1.0, 0.93, 0.78);
+pub const BODY_TEXT: Color = Color::srgb(0.84, 0.76, 0.64);
 pub const ACCENT: Color = Color::srgb(1.0, 0.8, 0.4);
 pub const GOOD: Color = Color::srgb(0.4, 0.95, 0.6);
-pub const ROW_BG: Color = Color::srgba(0.10, 0.10, 0.14, 0.88);
+pub const ROW_BG: Color = Color::srgba(0.22, 0.15, 0.11, 0.90);
 pub const FRAME_RADIUS: f32 = 9.0;
 pub const ROW_RADIUS: f32 = 6.0;
 
@@ -88,7 +88,7 @@ struct PanelCloseBtn;
 #[derive(Component)]
 pub struct TabContent(pub Tab);
 
-const FONT: &str = "fonts/FiraSans-Bold.ttf";
+const FONT: &str = "fonts/PixelifySans.ttf";
 
 pub struct PanelPlugin;
 
@@ -245,7 +245,7 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             BackgroundColor(ROW_BG),
             BorderColor::all(FRAME_BORDER),
             children![(
-                Text::new("✕"),
+                Text::new("X"),
                 TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
                 TextColor(TAB_TEXT),
                 text_shadow(),

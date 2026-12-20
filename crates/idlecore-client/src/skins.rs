@@ -12,35 +12,51 @@ pub const PLAYER_FOOT_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::
 pub const IDLE_FRAMES: usize = 4;
 pub const WALK_FRAMES: usize = 6;
 pub const RUN_FRAMES: usize = 8;
-pub const SWORD_FRAMES: usize = 10;
-pub const BOW_FRAMES: usize = 7;
-pub const AXE_FRAMES: usize = 6;
-pub const SICKLE_FRAMES: usize = 6;
-pub const PICKAXE_FRAMES: usize = 6;
-pub const HOE_FRAMES: usize = 6;
-pub const SHOVEL_FRAMES: usize = 5;
-pub const FISTS_FRAMES: usize = 5;
 pub const ATTACK_FRAME_TIME: f32 = 0.07;
 
 pub const FRAME_W: u32 = 32;
 pub const FRAME_H: u32 = 32;
 
+pub const ACTION_SHEETS: usize = 10;
+pub const SHEETS_PER_CHARACTER: usize = 13 + ACTION_SHEETS;
+pub const BIG_FRAME: u32 = 64;
+pub const BIG_FOOT_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::new(0.0, -0.5 + 22.0 / 64.0));
+
+fn action_paths(name: &str) -> [String; ACTION_SHEETS] {
+    let base = format!("models/Character/Character/Pre-made/{name}/");
+    let (watering, hurt, dead, heal, learn, pickup, wait, caught, missed) = match name {
+        "Josh" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Magic Water", "Pick Up Itens/Pick Up Itens", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured No Fish"),
+        "Lyria" => ("watering", "damage", "dead", "Magic/healer", "Magic/water", "Pick up itens/Pick up", "Fishing/idle wait", "Fishing/Captured fish", "Fishing/Captured no fish"),
+        "Manu" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick Up Itens/Pick Up", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured no Fish"),
+        "Tori" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick Up Itens/pick up", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured no Fish"),
+        _ => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick Up itens/pick up", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured no Fish"),
+    };
+    [watering, pickup, heal, learn, hurt, dead, "Fishing/Casting", wait, caught, missed].map(|f| format!("{base}{f}.png"))
+}
+
 fn sheet_paths(name: &str) -> [String; 13] {
     let base = format!("models/Character/Character/Pre-made/{name}/");
+    let sword = if name == "Lyria" { "sword" } else { "Sword" };
+    let (idle, run) = match name {
+        "Lyria" => ("horse/horse idle", "horse/horse run"),
+        "Josh" => ("Horse/Horse Idle", "Horse/Horse Run"),
+        "Manu" => ("Horse/Horse Idle ", "Horse/Horse Run"),
+        _ => ("Horse/Horse idle", "Horse/Horse run"),
+    };
     [
         format!("{base}Idle.png"),
         format!("{base}Walk.png"),
         format!("{base}Run.png"),
-        format!("{base}Sword.png"),
-        format!("{base}Bow_and_Arrow.png"),
+        format!("{base}{sword}.png"),
+        format!("{base}Bow and Arrow.png"),
         format!("{base}Axe.png"),
         format!("{base}Sickle.png"),
         format!("{base}Pickaxe.png"),
         format!("{base}Hoe.png"),
         format!("{base}Shovel.png"),
-        format!("{base}Throwing_items.png"),
-        format!("{base}Horse/Horse_idle.png"),
-        format!("{base}Horse/Horse_run.png"),
+        format!("{base}Throwing items.png"),
+        format!("{base}{idle}.png"),
+        format!("{base}{run}.png"),
     ]
 }
 
@@ -237,6 +253,7 @@ impl IsoCharacter {
             &self.pickaxe, &self.hoe, &self.shovel, &self.fists, &self.horse_idle, &self.horse_run,
         ]
         .into_iter()
+        .chain(self.actions.iter())
         .flatten()
     }
 }
@@ -256,6 +273,7 @@ pub struct IsoCharacter {
     pub fists: Vec<Handle<Image>>,
     pub horse_idle: Vec<Handle<Image>>,
     pub horse_run: Vec<Handle<Image>>,
+    pub actions: [Vec<Handle<Image>>; ACTION_SHEETS],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,9 +286,85 @@ pub enum AttackAnim {
     Hoe,
     Shovel,
     Fists,
+    Watering,
+    PickUp,
+    Heal,
+    Learn,
+    Hurt,
+    Dead,
+    Cast,
+    FishWait,
+    Caught,
+    Missed,
+}
+
+static PENDING_ACTION: std::sync::Mutex<Option<AttackAnim>> = std::sync::Mutex::new(None);
+
+pub fn queue_action(anim: AttackAnim) {
+    if let Ok(mut p) = PENDING_ACTION.lock() {
+        *p = Some(anim);
+    }
+}
+
+pub fn queue_action_for(label: &str) {
+    let anim = match label {
+        "mine" | "build_defense" | "remove_defense" | "salvage" => AttackAnim::Pickaxe,
+        "chop" => AttackAnim::Axe,
+        "gather" | "claim_land" => AttackAnim::Shovel,
+        "till" | "clean" => AttackAnim::Hoe,
+        "harvest" => AttackAnim::Sickle,
+        "water" => AttackAnim::Watering,
+        "use" => AttackAnim::Heal,
+        "read_scroll" => AttackAnim::Learn,
+        "cast" => AttackAnim::Cast,
+        "forage" | "harvest_tree" | "plant" | "plant_tree" | "plant_grass" | "craft" | "scroll" | "place_station"
+        | "pickup_bench" | "place_capital" | "chest_deposit" | "chest_withdraw" => AttackAnim::PickUp,
+        _ => return,
+    };
+    queue_action(anim);
+}
+
+fn take_pending_action() -> Option<AttackAnim> {
+    PENDING_ACTION.lock().ok().and_then(|mut p| p.take())
 }
 
 impl AttackAnim {
+    fn action_slot(self) -> Option<usize> {
+        Some(match self {
+            AttackAnim::Watering => 0,
+            AttackAnim::PickUp => 1,
+            AttackAnim::Heal => 2,
+            AttackAnim::Learn => 3,
+            AttackAnim::Hurt => 4,
+            AttackAnim::Dead => 5,
+            AttackAnim::Cast => 6,
+            AttackAnim::FishWait => 7,
+            AttackAnim::Caught => 8,
+            AttackAnim::Missed => 9,
+            _ => return None,
+        })
+    }
+
+    pub fn big(self) -> bool {
+        matches!(self, AttackAnim::PickUp | AttackAnim::Cast | AttackAnim::FishWait | AttackAnim::Caught | AttackAnim::Missed)
+    }
+
+    pub fn frame_time(self) -> f32 {
+        match self {
+            AttackAnim::Watering | AttackAnim::PickUp | AttackAnim::Heal | AttackAnim::Learn => 0.1,
+            AttackAnim::Hurt => 0.08,
+            AttackAnim::Dead => 0.16,
+            AttackAnim::Cast => 0.055,
+            AttackAnim::FishWait => 0.2,
+            AttackAnim::Caught | AttackAnim::Missed => 0.16,
+            _ => ATTACK_FRAME_TIME,
+        }
+    }
+
+    pub fn loops(self) -> bool {
+        matches!(self, AttackAnim::FishWait)
+    }
+
     pub fn of_weapon(core_anim: idlecore_core::player_combat::WeaponAnim) -> Self {
         use idlecore_core::player_combat::WeaponAnim as W;
         match core_anim {
@@ -286,6 +380,9 @@ impl AttackAnim {
     }
 
     pub fn frames_of(self, c: &IsoCharacter) -> &Vec<Handle<Image>> {
+        if let Some(i) = self.action_slot() {
+            return &c.actions[i];
+        }
         match self {
             AttackAnim::Sword => &c.sword,
             AttackAnim::Bow => &c.bow,
@@ -294,21 +391,12 @@ impl AttackAnim {
             AttackAnim::Pickaxe => &c.pickaxe,
             AttackAnim::Hoe => &c.hoe,
             AttackAnim::Shovel => &c.shovel,
-            AttackAnim::Fists => &c.fists,
+            _ => &c.fists,
         }
     }
 
-    fn frames(self) -> usize {
-        match self {
-            AttackAnim::Sword => SWORD_FRAMES,
-            AttackAnim::Bow => BOW_FRAMES,
-            AttackAnim::Axe => AXE_FRAMES,
-            AttackAnim::Sickle => SICKLE_FRAMES,
-            AttackAnim::Pickaxe => PICKAXE_FRAMES,
-            AttackAnim::Hoe => HOE_FRAMES,
-            AttackAnim::Shovel => SHOVEL_FRAMES,
-            AttackAnim::Fists => FISTS_FRAMES,
-        }
+    pub fn per_dir(self, c: &IsoCharacter) -> usize {
+        self.frames_of(c).len() / DIRECTIONS
     }
 }
 
@@ -325,6 +413,8 @@ pub struct PlayerSkins {
     pub walk_frame: usize,
     pub attack: Option<AttackAnim>,
     pub attack_time: f32,
+    pub pose: Option<AttackAnim>,
+    pub pose_time: f32,
     pub lunge_pending: bool,
     pub mount: bool,
     pub mount_time: f32,
@@ -400,7 +490,7 @@ fn setup_skins(
         let h: Vec<Handle<Image>> = CHARACTERS
             .iter()
             .flat_map(|name| {
-                sheet_paths(name).map(|p| asset_server.load::<Image>(&p))
+                sheet_paths(name).into_iter().chain(action_paths(name)).map(|p| asset_server.load::<Image>(&p)).collect::<Vec<_>>()
             })
             .collect();
         *sources = Some(h.clone());
@@ -412,7 +502,7 @@ fn setup_skins(
     let mut map = HashMap::new();
     for (i, name) in CHARACTERS.iter().enumerate() {
         let h: &Vec<Handle<Image>> = &handles;
-        let base = i * 13;
+        let base = i * SHEETS_PER_CHARACTER;
         let sheet = |idx: usize| -> (u32, u32, Vec<u8>) {
             let img = images.get(&h[base + idx]).expect(
                 "attack sheet loaded",
@@ -436,6 +526,7 @@ fn setup_skins(
         let (fw, fh, fists_data) = sheet(10);
         let (hiw, hih, horse_idle_data) = sheet(11);
         let (hrw, hrh, horse_run_data) = sheet(12);
+        let action_data: Vec<(u32, u32, Vec<u8>)> = (0..ACTION_SHEETS).map(|k| sheet(13 + k)).collect();
         let character = IsoCharacter {
             name: name.to_string(),
             idle: build_action_frames(&mut images, &idle_data, iw, ih, iw / FRAME_W),
@@ -451,6 +542,11 @@ fn setup_skins(
             fists: build_action_frames(&mut images, &fists_data, fw, fh, fw / FRAME_W),
             horse_idle: build_horse_idle_frames(&mut images, &horse_idle_data, hiw, hih),
             horse_run: build_horse_run_frames(&mut images, &horse_run_data, hrw, hrh),
+            actions: std::array::from_fn(|k| {
+                let (w, h, data) = &action_data[k];
+                let fw = if matches!(k, 1 | 6 | 7 | 8 | 9) { BIG_FRAME } else { FRAME_W };
+                build_action_frames_at(&mut images, data, *w, *h, fw, fw, *w / fw)
+            }),
         };
         map.insert(name.to_string(), character);
     }
@@ -501,11 +597,24 @@ fn animate_player_sprite(
     orientation: Res<PlayerOrientation>,
     fx: Res<crate::net::td::TdFx>,
     mut skins: ResMut<PlayerSkins>,
-    mut player_query: Query<(&mut Sprite, &mut Transform, &ClientPlayer), With<Player>>,
+    mut player_query: Query<(&mut Sprite, &mut Transform, &mut Anchor, &ClientPlayer), With<Player>>,
+    mut last_hurt: Local<f32>,
 ) {
-    let Ok((mut sprite, mut transform, player)) = player_query.single_mut() else {
+    let Ok((mut sprite, mut transform, mut anchor, player)) = player_query.single_mut() else {
         return;
     };
+    let skins: &mut PlayerSkins = &mut skins;
+    if let Some(a) = take_pending_action() {
+        if skins.attack.is_none() {
+            skins.attack = Some(a);
+            skins.attack_time = 0.0;
+        }
+    }
+    if fx.hurt_flash > *last_hurt + 0.2 && skins.attack.is_none() && skins.pose != Some(AttackAnim::Dead) {
+        skins.attack = Some(AttackAnim::Hurt);
+        skins.attack_time = 0.0;
+    }
+    *last_hurt = fx.hurt_flash;
     if fx.hurt_flash > 0.0 {
         let k = (fx.hurt_flash / 0.45).clamp(0.0, 1.0);
         sprite.color = Color::srgb(1.0, 1.0 - 0.65 * k, 1.0 - 0.65 * k);
@@ -548,10 +657,9 @@ fn animate_player_sprite(
             character.horse_run[d * HORSE_RUN_FRAMES..(d + 1) * HORSE_RUN_FRAMES].to_vec();
         let idle_frames: Vec<Handle<Image>> =
             character.horse_idle[d * HORSE_IDLE_FRAMES..(d + 1) * HORSE_IDLE_FRAMES].to_vec();
-        if skins.attack.is_some() {
-            let anim = skins.attack.unwrap_or(AttackAnim::Sword);
+        if let Some(anim) = skins.attack {
             let t = skins.attack_time + time.delta_secs();
-            if (t / ATTACK_FRAME_TIME) as usize >= anim.frames() {
+            if (t / anim.frame_time()) as usize >= anim.per_dir(character).max(1) {
                 skins.attack = None;
                 skins.attack_time = 0.0;
             } else {
@@ -600,50 +708,41 @@ fn animate_player_sprite(
     let run_frames: Vec<Handle<Image>> =
         character.run[d * RUN_FRAMES..(d + 1) * RUN_FRAMES].to_vec();
 
-    if skins.attack.is_some() {
-        let anim = skins.attack.unwrap_or(AttackAnim::Sword);
-        let frame_count = anim.frames();
-        let within = {
-            let attack = match anim {
-                AttackAnim::Sword => &character.sword,
-                AttackAnim::Bow => &character.bow,
-                AttackAnim::Axe => &character.axe,
-                AttackAnim::Sickle => &character.sickle,
-                AttackAnim::Pickaxe => &character.pickaxe,
-                AttackAnim::Hoe => &character.hoe,
-                AttackAnim::Shovel => &character.shovel,
-                AttackAnim::Fists => &character.fists,
-            };
-            attack.len() / DIRECTIONS
-        };
+    if let Some(anim) = skins.attack {
+        let frames = anim.frames_of(character);
+        let per_dir = frames.len() / DIRECTIONS;
         let t = skins.attack_time + time.delta_secs();
-        let idx = (t / ATTACK_FRAME_TIME) as usize;
-        if idx >= within {
+        let idx = (t / anim.frame_time()) as usize;
+        if per_dir == 0 || idx >= per_dir {
             skins.attack = None;
+            skins.attack_time = 0.0;
         } else {
-            let base = d * frame_count;
-            let idx = idx.min(frame_count - 1);
-            let target = {
-                let attack = match anim {
-                    AttackAnim::Sword => &character.sword,
-                    AttackAnim::Bow => &character.bow,
-                    AttackAnim::Axe => &character.axe,
-                    AttackAnim::Sickle => &character.sickle,
-                    AttackAnim::Pickaxe => &character.pickaxe,
-                    AttackAnim::Hoe => &character.hoe,
-                    AttackAnim::Shovel => &character.shovel,
-                    AttackAnim::Fists => &character.fists,
-                };
-                attack[base + idx].clone()
-            };
+            let target = frames[d * per_dir + idx].clone();
             skins.attack_time = t;
-            if sprite.image != target {
-                sprite.image = target;
-            }
+            show_frame(&mut sprite, &mut anchor, target, anim.big());
             transform.scale = Vec3::ONE;
             transform.rotation = Quat::IDENTITY;
             return;
         }
+    }
+
+    if let Some(anim) = skins.pose.filter(|a| *a == AttackAnim::Dead || speed <= MOVE_EPS) {
+        let frames = anim.frames_of(character);
+        let per_dir = frames.len() / DIRECTIONS;
+        if per_dir > 0 {
+            skins.pose_time += time.delta_secs();
+            let idx = (skins.pose_time / anim.frame_time()) as usize;
+            let idx = if anim.loops() { idx % per_dir } else { idx.min(per_dir - 1) };
+            let target = frames[d * per_dir + idx].clone();
+            show_frame(&mut sprite, &mut anchor, target, anim.big());
+            transform.scale = Vec3::ONE;
+            transform.rotation = Quat::IDENTITY;
+            return;
+        }
+    }
+    if *anchor != PLAYER_FOOT_ANCHOR || sprite.custom_size != Some(Vec2::splat(TINY_FIGURE_HEIGHT)) {
+        *anchor = PLAYER_FOOT_ANCHOR;
+        sprite.custom_size = Some(Vec2::splat(TINY_FIGURE_HEIGHT));
     }
 
     if speed > MOVE_EPS {
@@ -693,6 +792,30 @@ fn animate_player_sprite(
     }
     transform.scale = Vec3::ONE;
     transform.rotation = Quat::IDENTITY;
+}
+
+fn show_frame(sprite: &mut Sprite, anchor: &mut Anchor, image: Handle<Image>, big: bool) {
+    if sprite.image != image {
+        sprite.image = image;
+    }
+    let (size, want) = if big {
+        (Vec2::splat(TINY_FIGURE_HEIGHT * BIG_FRAME as f32 / FRAME_H as f32), BIG_FOOT_ANCHOR)
+    } else {
+        (Vec2::splat(TINY_FIGURE_HEIGHT), PLAYER_FOOT_ANCHOR)
+    };
+    if sprite.custom_size != Some(size) {
+        sprite.custom_size = Some(size);
+    }
+    if *anchor != want {
+        *anchor = want;
+    }
+}
+
+pub fn set_pose(skins: &mut PlayerSkins, pose: Option<AttackAnim>) {
+    if skins.pose != pose {
+        skins.pose = pose;
+        skins.pose_time = 0.0;
+    }
 }
 
 pub(crate) fn cycle_skin_dir(skins: &mut PlayerSkins, dir: i32) -> Option<String> {    let cur = skins
@@ -963,12 +1086,21 @@ pub fn animate_remote_skins(
             rs.moving = (rs.moving - dt).max(0.0);
         }
         let d = direction_index(Facing::from_angle(rs.facing));
-        let dead_tint = Color::srgba(0.55, 0.55, 0.6, 0.55);
+        let dead_tint = Color::srgba(0.8, 0.8, 0.85, 0.85);
         if rs.dead {
+            let frames = AttackAnim::Dead.frames_of(ch);
+            let per_dir = frames.len() / DIRECTIONS;
+            if per_dir > 0 {
+                let h = &frames[d * per_dir + per_dir - 1];
+                if sprite.image != *h {
+                    sprite.image = h.clone();
+                }
+            } else {
+                t.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+            }
             if sprite.color != dead_tint {
                 sprite.color = dead_tint;
             }
-            t.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
             continue;
         }
         if sprite.color == dead_tint {
@@ -1007,6 +1139,33 @@ pub fn animate_remote_skins(
         if let Some(h) = frames.get(d * count + f) {
             if sprite.image != *h {
                 sprite.image = h.clone();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub fn exists_exact_case(rel: &str) -> bool {
+    let mut dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"));
+    for part in rel.split('/') {
+        let Ok(entries) = std::fs::read_dir(&dir) else { return false };
+        if !entries.flatten().any(|e| e.file_name().to_str() == Some(part)) {
+            return false;
+        }
+        dir.push(part);
+    }
+    true
+}
+
+#[cfg(test)]
+mod sheet_path_tests {
+    use super::*;
+
+    #[test]
+    fn every_character_sheet_exists_with_exact_case() {
+        for name in CHARACTERS {
+            for p in sheet_paths(name).into_iter().chain(action_paths(name)) {
+                assert!(exists_exact_case(&p), "{p}");
             }
         }
     }

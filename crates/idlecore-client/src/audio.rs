@@ -4,8 +4,10 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy_kira_audio::prelude::{AudioApp, AudioChannel, AudioControl, AudioPlugin, AudioSource, Decibels};
 use idlecore_core::earth::Biome;
+use spacetimedb_sdk::__codegen::TableLike;
 
 use crate::inventory::Inventory;
+use crate::net::gen::combat_event_table::CombatEventTableAccess;
 use crate::net::gen::player_table::PlayerTableAccess;
 use crate::net::plugin::Net;
 use crate::skins::PlayerSkins;
@@ -25,7 +27,7 @@ impl Plugin for GameAudioPlugin {
             .init_resource::<AudioWatch>()
             .init_resource::<MusicState>()
             .add_systems(Startup, load_sounds)
-            .add_systems(Update, (play_game_sfx, play_footsteps, zone_music, toggle_music));
+            .add_systems(Update, (play_game_sfx, combat_sfx, play_footsteps, zone_music, toggle_music));
     }
 }
 
@@ -39,35 +41,123 @@ pub struct MusicChannel;
 pub enum Cue {
     Swing,
     Hit,
+    Crit,
     Hurt,
+    Grunt,
+    Dodge,
     Pickup,
     Craft,
     Step,
+    MobPain,
+    MobDeath,
+    MobWind,
+    LevelUp,
 }
 
-pub const ALL_CUES: [Cue; 6] = [Cue::Swing, Cue::Hit, Cue::Hurt, Cue::Pickup, Cue::Craft, Cue::Step];
+pub const ALL_CUES: [Cue; 13] = [
+    Cue::Swing,
+    Cue::Hit,
+    Cue::Crit,
+    Cue::Hurt,
+    Cue::Grunt,
+    Cue::Dodge,
+    Cue::Pickup,
+    Cue::Craft,
+    Cue::Step,
+    Cue::MobPain,
+    Cue::MobDeath,
+    Cue::MobWind,
+    Cue::LevelUp,
+];
 
 impl Cue {
     pub fn stem(self) -> &'static str {
         match self {
             Cue::Swing => "swing",
             Cue::Hit => "hit",
+            Cue::Crit => "crit",
             Cue::Hurt => "hurt",
+            Cue::Grunt => "grunt",
+            Cue::Dodge => "dodge",
             Cue::Pickup => "pickup",
             Cue::Craft => "craft",
             Cue::Step => "step",
+            Cue::MobPain => "mob_pain",
+            Cue::MobDeath => "mob_death",
+            Cue::MobWind => "mob_wind",
+            Cue::LevelUp => "levelup",
+        }
+    }
+
+    pub fn folder(self) -> &'static str {
+        match self {
+            Cue::Pickup | Cue::MobPain | Cue::MobDeath | Cue::MobWind | Cue::LevelUp => "khron",
+            _ => "sfx",
         }
     }
 
     pub fn variants(self) -> usize {
         match self {
-            Cue::Step => 5,
-            _ => 3,
+            Cue::Swing | Cue::Hit | Cue::Crit | Cue::Step => 5,
+            Cue::Hurt | Cue::Grunt | Cue::Pickup | Cue::MobPain | Cue::MobWind => 4,
+            Cue::Craft | Cue::MobDeath => 3,
+            Cue::Dodge | Cue::LevelUp => 2,
+        }
+    }
+
+    pub fn spread(self) -> f32 {
+        match self {
+            Cue::Step | Cue::Swing => 0.1,
+            Cue::LevelUp => 0.0,
+            _ => 0.06,
         }
     }
 
     pub fn paths(self) -> Vec<String> {
-        (1..=self.variants()).map(|i| format!("audio/sfx/{}_{i}.wav", self.stem())).collect()
+        (1..=self.variants()).map(|i| format!("audio/{}/{}_{i}.wav", self.folder(), self.stem())).collect()
+    }
+}
+
+pub const HEAR_RADIUS: i32 = 10;
+pub const MAX_EVENT_SOUNDS_PER_FRAME: usize = 4;
+
+pub fn distance_gain(d: i32) -> Option<f32> {
+    (d <= HEAR_RADIUS).then(|| 1.0 - d.max(0) as f32 / (HEAR_RADIUS + 1) as f32)
+}
+
+pub fn hit_is_mine(detail: &str, address: &str) -> bool {
+    detail.split('|').any(|part| part.strip_prefix('@') == Some(address))
+}
+
+pub fn hit_is_crit(detail: &str) -> bool {
+    detail.split('|').next().is_some_and(|w| w.ends_with('!'))
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Layer {
+    pub cue: Cue,
+    pub volume: f32,
+    pub chance: f32,
+}
+
+fn layer(cue: Cue, volume: f32) -> Layer {
+    Layer { cue, volume, chance: 1.0 }
+}
+
+pub fn event_layers(kind: &str, detail: &str, mine: bool, gain: f32) -> Vec<Layer> {
+    match kind {
+        "player_hit" if mine => {
+            let impact = if hit_is_crit(detail) { layer(Cue::Crit, 0.85) } else { layer(Cue::Hit, 0.75) };
+            vec![impact, Layer { cue: Cue::MobPain, volume: 0.4, chance: 0.6 }]
+        }
+        "player_hit" => vec![layer(Cue::Hit, 0.3 * gain)],
+        "player_hurt" if mine => vec![layer(Cue::Hurt, 0.75), Layer { cue: Cue::Grunt, volume: 0.45, chance: 0.7 }],
+        "player_hurt" => vec![layer(Cue::Hurt, 0.25 * gain)],
+        "player_dodge" if mine => vec![layer(Cue::Dodge, 0.5)],
+        "mob_wind" if mine => vec![layer(Cue::MobWind, 0.45)],
+        "mob_wind" => vec![layer(Cue::MobWind, 0.2 * gain)],
+        "mob_fell" => vec![layer(Cue::MobDeath, 0.55 * gain)],
+        _ => Vec::new(),
     }
 }
 
@@ -126,14 +216,14 @@ struct MusicState {
 #[derive(Resource)]
 struct AudioWatch {
     attacking: bool,
-    hurt: f32,
-    hitstop: f32,
     items: u64,
     gear: usize,
     primed: bool,
     muted: bool,
     walk_frame: usize,
     run_frame: usize,
+    last_event: Option<u64>,
+    level: u32,
     rng: Noise,
 }
 
@@ -141,14 +231,14 @@ impl Default for AudioWatch {
     fn default() -> Self {
         Self {
             attacking: false,
-            hurt: 0.0,
-            hitstop: 0.0,
             items: 0,
             gear: 0,
             primed: false,
             muted: false,
             walk_frame: 0,
             run_frame: 0,
+            last_event: None,
+            level: 0,
             rng: Noise(0x2545_F491),
         }
     }
@@ -204,7 +294,7 @@ fn play(channel: &AudioChannel<SfxChannel>, sfx: &mut Sfx, rng: &mut Noise, cue:
     let i = rng.pick(variants.len(), sfx.last.get(&cue).copied());
     let Some(h) = variants.get(i).cloned() else { return };
     sfx.last.insert(cue, i);
-    let spread = if cue == Cue::Step { 0.1 } else { 0.06 };
+    let spread = cue.spread();
     channel
         .play(h)
         .with_volume(linear_to_db(volume))
@@ -216,7 +306,6 @@ fn play_game_sfx(
     mut sfx: ResMut<Sfx>,
     mut watch: ResMut<AudioWatch>,
     skins: Res<PlayerSkins>,
-    fx: Res<crate::net::td::TdFx>,
     inv: Res<Inventory>,
 ) {
     let items: u64 = inv.counts.values().sum();
@@ -226,25 +315,70 @@ fn play_game_sfx(
     let rng = &mut w.rng;
     if w.primed {
         if attacking && !w.attacking {
-            play(&channel, &mut sfx, rng, Cue::Swing, 0.55);
-        }
-        if fx.hurt_flash > w.hurt + 0.1 {
-            play(&channel, &mut sfx, rng, Cue::Hurt, 0.7);
-        } else if fx.hitstop_left > w.hitstop + 0.01 {
-            play(&channel, &mut sfx, rng, Cue::Hit, 0.75);
+            play(&channel, &mut sfx, rng, Cue::Swing, 0.5);
         }
         if gear > w.gear {
-            play(&channel, &mut sfx, rng, Cue::Craft, 0.6);
+            play(&channel, &mut sfx, rng, Cue::Craft, 0.55);
         } else if items > w.items {
-            play(&channel, &mut sfx, rng, Cue::Pickup, 0.45);
+            play(&channel, &mut sfx, rng, Cue::Pickup, 0.4);
         }
     }
     w.primed = w.primed || items > 0 || gear > 0;
     w.attacking = attacking;
-    w.hurt = fx.hurt_flash;
-    w.hitstop = fx.hitstop_left;
     w.items = items;
     w.gear = gear;
+}
+
+fn combat_sfx(
+    channel: Res<AudioChannel<SfxChannel>>,
+    mut sfx: ResMut<Sfx>,
+    mut watch: ResMut<AudioWatch>,
+    net: Res<Net>,
+) {
+    let guard = match net.conn.lock() {
+        Ok(g) => g,
+        Err(_) => return,
+    };
+    let (Some(conn), Some(addr)) = (guard.as_ref(), net.address.as_ref()) else { return };
+    let Some(me) = conn.db.player().address().find(addr) else { return };
+    let w = &mut *watch;
+    if w.level > 0 && me.level > w.level {
+        play(&channel, &mut sfx, &mut w.rng, Cue::LevelUp, 0.6);
+    }
+    w.level = me.level;
+    let mut fresh: Vec<_> = conn
+        .db
+        .combat_event()
+        .iter()
+        .filter(|e| w.last_event.is_none_or(|last| e.event_id > last))
+        .collect();
+    let Some(newest) = fresh.iter().map(|e| e.event_id).max() else { return };
+    let first = w.last_event.is_none();
+    w.last_event = Some(newest);
+    if first {
+        return;
+    }
+    fresh.sort_by_key(|e| e.event_id);
+    let mut played = 0;
+    for e in fresh {
+        let target = idlecore_core::grid::TileCoord::from_id(e.target_hex_id);
+        let d = (target.x - me.hex_q).abs().max((target.y - me.hex_r).abs());
+        let Some(gain) = distance_gain(d) else { continue };
+        let mine = match e.kind.as_str() {
+            "player_hit" => hit_is_mine(&e.detail, addr),
+            _ => e.target_hex_id == me.hex_id,
+        };
+        for l in event_layers(&e.kind, &e.detail, mine, gain) {
+            if played >= MAX_EVENT_SOUNDS_PER_FRAME {
+                return;
+            }
+            if l.chance < 1.0 && (w.rng.next() + 1.0) * 0.5 > l.chance {
+                continue;
+            }
+            play(&channel, &mut sfx, &mut w.rng, l.cue, l.volume);
+            played += 1;
+        }
+    }
 }
 
 fn play_footsteps(
@@ -372,6 +506,34 @@ mod tests {
             last = Some(i);
         }
         assert_eq!(rng.pick(1, Some(0)), 0);
+    }
+
+    #[test]
+    fn hit_ownership_and_crit_parse_from_detail() {
+        assert!(hit_is_mine("Iron Axe!|42|@arthur", "arthur"));
+        assert!(!hit_is_mine("Iron Axe|42|@bob", "arthur"));
+        assert!(!hit_is_mine("Iron Axe|42", "arthur"));
+        assert!(hit_is_crit("Iron Axe!|42|@arthur"));
+        assert!(!hit_is_crit("Iron Axe|42|@arthur"));
+    }
+
+    #[test]
+    fn distance_gain_fades_and_cuts_off() {
+        assert_eq!(distance_gain(0), Some(1.0));
+        assert!(distance_gain(5).unwrap() < distance_gain(1).unwrap());
+        assert!(distance_gain(HEAR_RADIUS).unwrap() > 0.0);
+        assert_eq!(distance_gain(HEAR_RADIUS + 1), None);
+    }
+
+    #[test]
+    fn my_hits_layer_impact_with_monster_pain() {
+        let l = event_layers("player_hit", "Sword|10|@me", true, 1.0);
+        assert_eq!(l[0].cue, Cue::Hit);
+        assert_eq!(l[1].cue, Cue::MobPain);
+        assert_eq!(event_layers("player_hit", "Sword!|20|@me", true, 1.0)[0].cue, Cue::Crit);
+        assert_eq!(event_layers("player_hit", "Sword|10|@x", false, 0.5).len(), 1);
+        assert_eq!(event_layers("player_hurt", "bite|3", true, 1.0)[1].cue, Cue::Grunt);
+        assert!(event_layers("mob_tick", "", true, 1.0).is_empty());
     }
 
     #[test]

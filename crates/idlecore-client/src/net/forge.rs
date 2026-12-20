@@ -1,9 +1,11 @@
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
+use idlecore_core::blueprints::{self as bp, Blueprint, Kind};
 use idlecore_core::crafting::{self as cr, Output, Station, RECIPES};
 
 use crate::inventory::Inventory;
 use crate::net::gen::craft_recipe_reducer::craft_recipe;
+use crate::net::gen::write_scroll_reducer::write_scroll;
 use crate::net::gen::remove_bots_reducer::remove_bots;
 use crate::net::gen::spawn_bots_reducer::spawn_bots;
 use crate::net::plugin::Net;
@@ -28,7 +30,10 @@ struct RecipeButton(usize, u32);
 struct RecipeButtonLabel;
 
 #[derive(Component)]
-struct StationHeader(Station);
+struct ScrollButton(usize);
+
+#[derive(Component)]
+struct StationHeader(Option<Station>);
 
 #[derive(Component)]
 struct CraftStatus;
@@ -39,6 +44,8 @@ struct CraftList;
 #[derive(Resource, Default)]
 pub struct CraftView {
     pub known: std::collections::HashSet<String>,
+    pub recipes: std::collections::HashSet<String>,
+    loaded: bool,
     pub near: Vec<Station>,
     pub level: u32,
     next: f64,
@@ -50,7 +57,7 @@ impl Plugin for ForgePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CraftView>()
             .add_systems(Startup, spawn_craft_panel)
-            .add_systems(Update, (refresh_view, update_craft_panel, handle_craft_clicks, craft_wheel_scroll, bot_keys, update_craft_icons));
+            .add_systems(Update, (refresh_view, update_craft_panel, handle_craft_clicks, handle_scroll_clicks, craft_wheel_scroll, bot_keys, update_craft_icons));
     }
 }
 
@@ -85,8 +92,49 @@ pub fn item_label(item: &str) -> &str {
         cr::ANVIL => "Bigorna",
         cr::CAPITAL_CORE => "Núcleo da capital",
         cr::WATERING_CAN => "Regador",
-        other => other,
+        cr::COOKING_POT => "Panela",
+        cr::FISHING_ROD => "Vara de pesca",
+        cr::ANY_FISH => "Peixe",
+        other => extra_label(other).unwrap_or(other),
     }
+}
+
+pub fn blueprints() -> &'static [Blueprint] {
+    static ALL: std::sync::OnceLock<Vec<Blueprint>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| bp::all().collect())
+}
+
+pub fn display_label(item: &str) -> String {
+    match bp::scroll_of(item) {
+        Some(b) => format!("Pergaminho: {}", b.label),
+        None => item_label(item).to_string(),
+    }
+}
+
+fn output_name(b: &Blueprint) -> &'static str {
+    match b.kind {
+        Kind::Craft(r) => r.name,
+        Kind::Build(d) => d.name,
+    }
+}
+
+fn extra_label(item: &str) -> Option<&'static str> {
+    static LABELS: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> = std::sync::OnceLock::new();
+    let map = LABELS.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for c in idlecore_core::farming::CROPS {
+            m.insert(c.name, c.label);
+            m.insert(c.seed, &*Box::leak(format!("Sementes de {}", c.label.to_lowercase()).into_boxed_str()));
+        }
+        for f in idlecore_core::fishing::FISH {
+            m.insert(f.name, f.label);
+        }
+        for r in RECIPES.iter().filter(|r| r.station == Station::Kitchen) {
+            m.insert(r.name, r.label);
+        }
+        m
+    });
+    map.get(item).copied()
 }
 
 fn text(font: &Handle<Font>, s: &str, size: f32, color: Color) -> impl Bundle {
@@ -121,19 +169,45 @@ fn button(font: &Handle<Font>, i: usize, times: u32) -> impl Bundle {
     )
 }
 
-fn output_line(r: &cr::Recipe) -> String {
+fn scroll_button(font: &Handle<Font>, i: usize) -> impl Bundle {
+    (
+        ScrollButton(i),
+        Button,
+        Interaction::default(),
+        Node {
+            width: Val::Px(70.0),
+            height: Val::Px(20.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.20, 0.16, 0.10, 0.95)),
+        BorderColor::all(Color::srgb(0.75, 0.62, 0.38)),
+        children![(
+            Text::new("Pergaminho"),
+            TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
+            TextColor(Color::srgb(0.95, 0.85, 0.65)),
+        )],
+    )
+}
+
+fn output_line(b: &Blueprint) -> String {
+    let Kind::Craft(r) = b.kind else {
+        return "> construção · use o menu de construir".to_string();
+    };
     match r.output {
-        Output::Item(_, q) if q > 1 => format!("→ {q} unidades"),
+        Output::Item(_, q) if q > 1 => format!("> {q} unidades"),
         Output::Item(..) => String::new(),
         Output::Weapon(id) => idlecore_core::player_combat::weapon(id)
-            .map(|w| format!("→ arma · dano {}", w.dmg))
+            .map(|w| format!("> arma · dano {}", w.dmg))
             .unwrap_or_default(),
-        Output::Armor { def, .. } => format!("→ armadura · defesa +{def}"),
+        Output::Armor { def, .. } => format!("> armadura · defesa +{def}"),
     }
 }
 
 fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
     let root = commands
         .spawn((
             Name::new("craft-tab"),
@@ -166,12 +240,18 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
     commands.entity(root).add_children(&[status, list]);
-    for station in [Station::Hand, Station::Workbench, Station::Furnace, Station::Anvil] {
+    let sections = [Some(Station::Hand), Some(Station::Workbench), Some(Station::Furnace), Some(Station::Anvil), Some(Station::Kitchen), None];
+    for station in sections {
+        let title = station.map(|s| s.label()).unwrap_or("Construções");
         let header = commands
-            .spawn((StationHeader(station), Node { margin: UiRect::top(Val::Px(4.0)), ..default() }, text(&font, station.label(), 12.0, panel::HEAD_TEXT)))
+            .spawn((StationHeader(station), Node { margin: UiRect::top(Val::Px(4.0)), ..default() }, text(&font, title, 12.0, panel::HEAD_TEXT)))
             .id();
         commands.entity(list).add_child(header);
-        for (i, r) in RECIPES.iter().enumerate().filter(|(_, r)| r.station == station) {
+        let in_section = |b: &Blueprint| match b.kind {
+            Kind::Craft(r) => Some(r.station) == station,
+            Kind::Build(_) => station.is_none(),
+        };
+        for (i, r) in blueprints().iter().enumerate().filter(|(_, b)| in_section(b)) {
             let row = commands
                 .spawn((
                     RecipeRow(i),
@@ -190,17 +270,21 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 .spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, column_gap: Val::Px(4.0), ..default() })
                 .id();
             let title = commands.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() }).id();
-            let icon = commands.spawn((RecipeIcon(r.name), icon_node(28.0))).id();
+            let icon = commands.spawn((RecipeIcon(output_name(r)), icon_node(28.0))).id();
             let label = commands.spawn(text(&font, r.label, 13.0, Color::srgb(0.95, 0.95, 1.0))).id();
             commands.entity(title).add_children(&[icon, label]);
             let name = title;
             let buttons = commands.spawn(Node { column_gap: Val::Px(3.0), ..default() }).id();
-            let b1 = commands.spawn(button(&font, i, 1)).id();
-            let b5 = commands.spawn(button(&font, i, 5)).id();
-            commands.entity(buttons).add_children(&[b1, b5]);
+            let sc = commands.spawn(scroll_button(&font, i)).id();
+            commands.entity(buttons).add_child(sc);
+            if matches!(r.kind, Kind::Craft(_)) {
+                let b1 = commands.spawn(button(&font, i, 1)).id();
+                let b5 = commands.spawn(button(&font, i, 5)).id();
+                commands.entity(buttons).add_children(&[b1, b5]);
+            }
             commands.entity(head).add_children(&[name, buttons]);
             let inputs_row = commands.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), ..default() }).id();
-            for k in 0..r.inputs.len() {
+            for k in 0..r.inputs().len() {
                 let ic = commands.spawn((InputIcon(i, k), icon_node(16.0))).id();
                 commands.entity(inputs_row).add_child(ic);
             }
@@ -245,7 +329,7 @@ fn update_craft_icons(
         set(r.0, &mut img, &mut vis);
     }
     for (ii, mut img, mut vis) in &mut ins {
-        let item = RECIPES[ii.0].inputs[ii.1].0;
+        let item = blueprints()[ii.0].inputs()[ii.1].0;
         if view.known.contains(item) {
             set(item, &mut img, &mut vis);
         } else if *vis != Visibility::Hidden {
@@ -256,42 +340,62 @@ fn update_craft_icons(
 
 fn refresh_view(
     time: Res<Time>,
-    net: Res<Net>,
+    mut net: ResMut<Net>,
     panel: Res<CommandPanel>,
     mut view: ResMut<CraftView>,
+    mut since: Local<Option<f64>>,
 ) {
-    if !panel.is_open(Tab::Forge) || time.elapsed_secs_f64() < view.next {
+    let now = time.elapsed_secs_f64();
+    if now < view.next {
         return;
     }
-    view.next = time.elapsed_secs_f64() + 0.3;
+    view.next = now + if panel.is_open(Tab::Forge) { 0.3 } else { 0.6 };
     let Some(me) = net.address.clone() else { return };
-    let guard = net.conn.lock().unwrap();
-    let Some(conn) = guard.as_ref() else { return };
-    use crate::net::gen::{ItemKnownTableAccess, PlayerTableAccess, WorldObjectTableAccess};
-    use spacetimedb_sdk::Table;
-    view.known = conn.db.item_known().iter().filter(|k| k.player == me).map(|k| k.item).collect();
-    let Some(p) = conn.db.player().address().find(&me) else { return };
-    view.level = p.level.max(1);
-    let mut near = vec![Station::Hand];
-    for o in conn.db.world_object().iter() {
-        let Some(st) = Station::of_object(&o.kind) else { continue };
-        if near.contains(&st) {
-            continue;
+    let mut fresh: Vec<String> = Vec::new();
+    {
+        let guard = net.conn.lock().unwrap();
+        let Some(conn) = guard.as_ref() else { return };
+        use crate::net::gen::{ItemKnownTableAccess, PlayerTableAccess, RecipeKnownTableAccess, WorldObjectTableAccess};
+        use spacetimedb_sdk::Table;
+        let recipes: std::collections::HashSet<String> = conn.db.recipe_known().iter().filter(|k| k.player == me).map(|k| k.recipe).collect();
+        if view.loaded {
+            fresh = recipes.difference(&view.recipes).cloned().collect();
+        } else if now - *since.get_or_insert(now) > 6.0 {
+            view.loaded = true;
         }
-        let c = idlecore_core::grid::TileCoord::from_id(o.hex_id);
-        let (cx, cy) = idlecore_core::grid::tile_center_global(c.x, c.y);
-        let (x, y) = (cx + o.offset_x as f64, cy + o.offset_y as f64);
-        if (x - p.position_x).hypot(y - p.position_y) <= cr::STATION_REACH - 0.3 {
-            near.push(st);
+        view.recipes = recipes;
+        if panel.is_open(Tab::Forge) {
+            view.known = conn.db.item_known().iter().filter(|k| k.player == me).map(|k| k.item).collect();
+            if let Some(p) = conn.db.player().address().find(&me) {
+                view.level = p.level.max(1);
+                let mut near = vec![Station::Hand];
+                for o in conn.db.world_object().iter() {
+                    let Some(st) = Station::of_object(&o.kind) else { continue };
+                    if near.contains(&st) {
+                        continue;
+                    }
+                    let c = idlecore_core::grid::TileCoord::from_id(o.hex_id);
+                    let (cx, cy) = idlecore_core::grid::tile_center_global(c.x, c.y);
+                    let (x, y) = (cx + o.offset_x as f64, cy + o.offset_y as f64);
+                    if (x - p.position_x).hypot(y - p.position_y) <= cr::STATION_REACH - 0.3 {
+                        near.push(st);
+                    }
+                }
+                view.near = near;
+            }
         }
     }
-    view.near = near;
+    for id in fresh {
+        if let Some(b) = bp::get(&id) {
+            net.push(crate::net::plugin::NetEvent::ServerMessage(format!("Nova receita descoberta: {}", b.label)));
+        }
+    }
 }
 
-fn craftable_times(r: &cr::Recipe, inv: &Inventory) -> u64 {
-    r.inputs
+fn craftable_times(r: &Blueprint, inv: &Inventory) -> u64 {
+    r.inputs()
         .iter()
-        .map(|(i, n)| inv.counts.get(*i).copied().unwrap_or(0) / *n as u64)
+        .map(|(i, n)| cr::have_input(i, |x| inv.counts.get(x).copied().unwrap_or(0)) / *n as u64)
         .min()
         .unwrap_or(0)
 }
@@ -310,12 +414,14 @@ fn update_craft_panel(
     if !panel.is_open(Tab::Forge) {
         return;
     }
-    let known = |i: &str| view.known.contains(i);
+    let known = |i: &str| {
+        view.known.contains(i) || (i == cr::ANY_FISH && idlecore_core::fishing::FISH.iter().any(|f| view.known.contains(f.name)))
+    };
     let mut hidden = 0;
-    let mut shown_by_station: std::collections::HashMap<Station, usize> = Default::default();
+    let mut shown_by_station: std::collections::HashMap<Option<Station>, usize> = Default::default();
     for (row, mut node, mut bg) in &mut rows {
-        let r = &RECIPES[row.0];
-        let visible = cr::discovered(r, known);
+        let r = &blueprints()[row.0];
+        let visible = view.recipes.contains(r.id);
         let want = if visible { Display::Flex } else { Display::None };
         if node.display != want {
             node.display = want;
@@ -324,8 +430,8 @@ fn update_craft_panel(
             hidden += 1;
             continue;
         }
-        *shown_by_station.entry(r.station).or_default() += 1;
-        let ok = view.near.contains(&r.station) && craftable_times(r, &inv) > 0 && view.level >= cr::required_level(r);
+        *shown_by_station.entry(station_of(r)).or_default() += 1;
+        let ok = station_of(r).is_none_or(|s| view.near.contains(&s)) && craftable_times(r, &inv) > 0 && view.level >= r.level();
         let tint = if ok { Color::srgba(0.12, 0.18, 0.13, 0.95) } else { panel::ROW_BG };
         if bg.0 != tint {
             bg.0 = tint;
@@ -338,17 +444,17 @@ fn update_craft_panel(
         }
     }
     for (ri, mut t) in &mut inputs {
-        let r = &RECIPES[ri.0];
+        let r = &blueprints()[ri.0];
         let s: Vec<String> = r
-            .inputs
+            .inputs()
             .iter()
             .map(|(i, n)| {
-                let have = inv.counts.get(*i).copied().unwrap_or(0);
+                let have = cr::have_input(i, |x| inv.counts.get(x).copied().unwrap_or(0));
                 let name = if known(i) { item_label(i) } else { "???" };
                 format!("{name} {have}/{n}")
             })
             .collect();
-        let need = cr::required_level(r);
+        let need = r.level();
         let mut want = s.join("  ·  ");
         if need > view.level.max(1) {
             want = format!("Requer nível {need}  ·  {want}");
@@ -358,8 +464,8 @@ fn update_craft_panel(
         }
     }
     for (b, mut bg) in &mut buttons {
-        let r = &RECIPES[b.0];
-        let ok = view.near.contains(&r.station) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= cr::required_level(r);
+        let r = &blueprints()[b.0];
+        let ok = station_of(r).is_none_or(|s| view.near.contains(&s)) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= r.level();
         let tint = if ok { Color::srgba(0.18, 0.30, 0.16, 0.95) } else { Color::srgba(0.12, 0.10, 0.10, 0.8) };
         if bg.0 != tint {
             bg.0 = tint;
@@ -368,7 +474,7 @@ fn update_craft_panel(
     if let Ok(mut t) = status.single_mut() {
         let near: Vec<&str> = view.near.iter().filter(|s| **s != Station::Hand).map(|s| s.label()).collect();
         let want = format!(
-            "Perto: {}   ·   {} receitas por descobrir\nColete coisas do chão com [E] para descobrir receitas.",
+            "Perto: {}   ·   {} receitas por descobrir\nDescubra coletando materiais, derrotando monstros ou lendo pergaminhos [E].\nQuem conhece uma receita pode copiá-la num Pergaminho (3 Fibras + 1 Graveto) para vender ou trocar.",
             if near.is_empty() { "nenhuma estação".to_string() } else { near.join(", ") },
             hidden
         );
@@ -392,16 +498,43 @@ fn handle_craft_clicks(
         if *interaction != Interaction::Pressed {
             continue;
         }
-        let r = &RECIPES[b.0];
+        let Kind::Craft(r) = blueprints()[b.0].kind else { continue };
         if !view.near.contains(&r.station) {
             net.push(crate::net::plugin::NetEvent::ServerMessage(format!("Precisa estar perto de uma {}", r.station.label())));
             continue;
         }
-        let times = (b.1 as u64).min(craftable_times(r, &inv)).max(1) as u32;
+        let times = (b.1 as u64).min(craftable_times(&blueprints()[b.0], &inv)).max(1) as u32;
         let id = r.id.to_string();
         let tx = net.sender();
         super::hud::send_reducer(&mut net, |rd| {
             rd.craft_recipe_then(id.clone(), times, super::hud::reducer_report("craft", tx.clone(), 0))
+        });
+    }
+}
+
+fn station_of(b: &Blueprint) -> Option<Station> {
+    match b.kind {
+        Kind::Craft(r) => Some(r.station),
+        Kind::Build(_) => None,
+    }
+}
+
+fn handle_scroll_clicks(
+    panel: Res<CommandPanel>,
+    mut net: ResMut<Net>,
+    q: Query<(&Interaction, &ScrollButton), Changed<Interaction>>,
+) {
+    if !panel.is_open(Tab::Forge) {
+        return;
+    }
+    for (interaction, b) in &q {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        let id = blueprints()[b.0].id.to_string();
+        let tx = net.sender();
+        super::hud::send_reducer(&mut net, |rd| {
+            rd.write_scroll_then(id.clone(), super::hud::reducer_report("scroll", tx.clone(), 0))
         });
     }
 }

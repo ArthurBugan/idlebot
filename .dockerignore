@@ -19,3 +19,5 @@ node_modules/
 
 # Local cargo config overrides
 .cargo/
+
+crates/idlecore-client/assets/audio/Humble Bundle*/

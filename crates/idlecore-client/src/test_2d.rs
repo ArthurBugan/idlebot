@@ -12,7 +12,7 @@ fn setup_ui_test(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
 ) {
-    let font = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font = asset_server.load("fonts/PixelifySans.ttf");
     let font_source = FontSource::Handle(font);
 
     commands.spawn((

@@ -109,6 +109,10 @@ pub fn load_item_icons(
         let Some(h) = sliced.items.get(key) else { return };
         by_item.insert(item.to_string(), h.clone());
     }
+    for item in crate::food_art::icon_items() {
+        let Some(h) = sliced.items.get(&crate::food_art::item_key(&item)) else { return };
+        by_item.insert(item, h.clone());
+    }
     for (piece, wood_name) in [("Helmet", "Wood Helmet"), ("Chestplate", "Wood Chestplate"), ("Leggings", "Wood Leggings"), ("Boots", "Wood Boots")] {
         if let Some(icon) = by_item.get(wood_name).cloned() {
             by_item.insert(format!("Leather {piece}"), icon);
@@ -124,7 +128,7 @@ const CELL_SIZE: f32 = 44.0;
 const HOTBAR_BASE: usize = 27;
 const TOTAL_SLOTS: usize = 36;
 
-const SLOT_BG: Color = Color::srgba(0.10, 0.10, 0.14, 0.88);
+const SLOT_BG: Color = Color::srgba(0.20, 0.14, 0.10, 0.88);
 const SLOT_BORDER: Color = Color::srgb(0.35, 0.35, 0.40);
 const ACTIVE_BORDER: Color = Color::srgb(1.0, 0.95, 0.6);
 const PICKED_BORDER: Color = Color::srgb(1.0, 0.7, 0.1);
@@ -180,6 +184,7 @@ impl Inventory {
         match self.gear.get(name) {
             Some(g) if g.slot == ac::SLOT_CHARM => icons.by_item.get("Charm"),
             Some(g) => icons.by_item.get(&g.base),
+            None if name.starts_with(idlecore_core::blueprints::SCROLL_PREFIX) => icons.by_item.get(crate::food_art::SCROLL_ICON),
             None => icons.by_item.get(name),
         }
     }
@@ -424,7 +429,7 @@ fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: 
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.05, 0.12, 0.55)),
+            BackgroundColor(Color::srgba(0.12, 0.08, 0.06, 0.55)),
             FocusPolicy::Pass,
         ))
         .with_children(|veil| {
@@ -465,7 +470,7 @@ fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: 
 }
 
 fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
     commands
         .spawn((
             Name::new("hotbar"),
@@ -676,7 +681,7 @@ fn update_hotbar_cooldown(
 }
 
 fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
     let panel_id = commands
         .spawn((
             Name::new("inventory-tab"),
@@ -769,7 +774,7 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
         ))
         .with_children(|tab| {
             tab.spawn((
-                Text::new("🛡 CHEST — standing on it"),
+                Text::new("CHEST — standing on it"),
                 TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
                 TextColor(Color::srgb(0.85, 0.66, 0.28)),
             ));
@@ -821,8 +826,8 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                 border_radius: BorderRadius::all(Val::Px(5.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.95)),
-            BorderColor::all(Color::srgb(0.3, 0.5, 0.65)),
+            BackgroundColor(Color::srgba(0.15, 0.10, 0.08, 0.95)),
+            BorderColor::all(Color::srgb(0.66, 0.48, 0.28)),
             Text::new(""),
             TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
             TextColor(TEXT_COLOR),
@@ -927,7 +932,7 @@ fn update_chest_tab(
                     TextColor(TEXT_COLOR),
                 ));
                 row.spawn((
-                    Text::new("TAKE →"),
+                    Text::new("TAKE >"),
                     TextFont { font_size: 10.0.into(), ..default() },
                     TextColor(Color::srgb(1.0, 0.85, 0.4)),
                 ));
@@ -995,6 +1000,7 @@ fn chest_deposit_click(
 
 fn update_slot_tooltip(
     inv: Res<Inventory>,
+    view: Res<crate::net::forge::CraftView>,
     tooltip: Res<TooltipRoot>,
     mut tip: Query<(&mut Text, &mut Node, &mut Visibility), With<SlotTooltip>>,
     hot_q: Query<(&Interaction, &HotbarSlot)>,
@@ -1032,8 +1038,14 @@ fn update_slot_tooltip(
             }
             let count = inv.counts.get(item.as_str()).copied().unwrap_or(0);
             let name = normalize_item_name(&item);
-            let mut label = format!("{} ×{}", crate::net::forge::item_label(name), count);
-            let uses: Vec<&str> = idlecore_core::crafting::used_in(name).map(|r| r.label).collect();
+            let mut label = format!("{} ×{}", crate::net::forge::display_label(name), count);
+            if idlecore_core::blueprints::scroll_of(name).is_some() {
+                label.push_str("\nSegure e aperte [E] para aprender a receita.\nPode ser vendido ou trocado.");
+            }
+            let uses: Vec<&str> = idlecore_core::crafting::used_in(name)
+                .filter(|r| view.recipes.contains(r.id))
+                .map(|r| r.label)
+                .collect();
             if !uses.is_empty() {
                 let shown = uses.iter().take(4).copied().collect::<Vec<_>>().join(", ");
                 let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
@@ -1728,6 +1740,13 @@ fn update_slot_uis(
     }
 }
 
+pub fn toast_worthy(line: &str) -> bool {
+    if line.contains("FAILED") || line.starts_with("Error") || line.starts_with("Disconnected") {
+        return true;
+    }
+    !(line.contains(" ok") || line.starts_with("login:") || line.starts_with("Connected"))
+}
+
 fn update_toast(
     net: Res<crate::net::plugin::Net>,
     time: Res<Time>,
@@ -1735,7 +1754,7 @@ fn update_toast(
     mut shown: Local<(String, f64)>,
 ) {
     let Ok(mut text) = toast.single_mut() else { return };
-    if let Some(latest) = net.log.back() {
+    if let Some(latest) = net.log.back().filter(|l| toast_worthy(l)) {
         if *latest != shown.0 {
             shown.0 = latest.clone();
             shown.1 = time.elapsed_secs_f64();

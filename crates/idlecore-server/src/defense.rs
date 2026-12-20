@@ -42,6 +42,11 @@ pub fn build_defense(
 
     let def = cfg::defense_kind(kind)
         .ok_or_else(|| format!("Unknown defense kind {kind}"))?;
+    if let Some(id) = idlecore_core::blueprints::build_id(def.name) {
+        if !crate::crafting::knows_blueprint(ctx, &p.address, id) {
+            return Err("Você ainda não descobriu essa construção".to_string());
+        }
+    }
 
     let Some(capital) = find_capital(ctx, &p.address).filter(|c| !c.destroyed) else {
         return Err("Place your capital first".to_string());

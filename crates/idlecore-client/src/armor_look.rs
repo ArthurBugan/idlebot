@@ -157,6 +157,7 @@ fn build(images: &mut Assets<Image>, base: &IsoCharacter, look: &ArmorLook) -> I
         fists: set(&base.fists),
         horse_idle: base.horse_idle.clone(),
         horse_run: base.horse_run.clone(),
+        actions: std::array::from_fn(|k| set(&base.actions[k])),
     }
 }
 

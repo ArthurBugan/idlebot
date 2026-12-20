@@ -133,6 +133,9 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
     for (item, qty) in idlecore_core::crafting::roll_drops(kind.name, || r.below(1_000_000)) {
         put_material(ctx, m, item, qty, killer, now_s);
     }
+    if let Some(b) = idlecore_core::blueprints::scroll_drop(m.mob_level, m.elite || boss, || r.below(1_000_000)) {
+        put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, killer, now_s);
+    }
     let mult = if boss { 6 } else if m.elite { 3 } else { 1 };
     if let Some(mut p) = crate::economy::find_player(ctx, killer) {
         let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);

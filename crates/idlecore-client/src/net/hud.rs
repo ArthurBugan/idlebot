@@ -97,7 +97,7 @@ struct LogScroll {
 struct HudButton;
 
 fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = asset_server.load("fonts/FiraSans-Bold.ttf").into();
+    let font: bevy::text::FontSource = asset_server.load("fonts/PixelifySans.ttf").into();
     commands.insert_resource(DebugHudVisible(false));
     let mut root = commands.spawn((
         Name::new("debug-hud"),
@@ -116,12 +116,12 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             display: Display::None,
             ..default()
         },
-        BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.85)),
-        BorderColor::all(Color::srgb(0.3, 0.55, 0.7)),
+        BackgroundColor(Color::srgba(0.15, 0.10, 0.08, 0.85)),
+        BorderColor::all(Color::srgb(0.66, 0.48, 0.28)),
     ));
     root.with_children(|parent| {
         parent.spawn(((
-            Text::new("🛠 DEBUG (F1 to hide)"),
+            Text::new("DEBUG (F1 to hide)"),
             TextFont {
                 font: font.clone(),
                 font_size: FontSize::Px(12.0),
@@ -172,7 +172,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             ("Teleport (hex)", HudAction::Teleport),
             ("Edit Name", HudAction::EditName),
             ("Avatar -> Next", HudAction::AvatarNext),
-            ("⚔ Force Raid Wave", HudAction::ForceWave),
+            ("Force Raid Wave", HudAction::ForceWave),
         ] {
             parent
                 .spawn((
@@ -489,6 +489,7 @@ fn short(s: &str) -> String {
 }
 
 pub(crate) fn reducer_report(name: &'static str, tx: std::sync::mpsc::Sender<NetEvent>, hex: u64) -> impl FnOnce(&super::gen::ReducerEventContext, Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>) + Send + 'static {
+    crate::skins::queue_action_for(name);
     move |_ctx, res| {
         let (ok, msg) = match &res {
             Ok(Ok(())) => (true, format!("{name} ok (hex {hex})")),

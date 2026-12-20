@@ -51,7 +51,7 @@ fn button_style(width: f32, height: f32) -> Node {
 }
 
 fn spawn_market_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let _font: Handle<Font> = asset_server.load("fonts/FiraSans-Bold.ttf");
+    let _font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
 
     commands
         .spawn((
@@ -69,8 +69,8 @@ fn spawn_market_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.05, 0.07, 0.94)),
-            BorderColor::all(Color::srgba(0.3, 0.45, 0.7, 1.0)),
+            BackgroundColor(Color::srgba(0.13, 0.09, 0.07, 0.94)),
+            BorderColor::all(Color::srgba(0.66, 0.48, 0.28, 1.0)),
             Visibility::Hidden,
         ))
         .with_children(|parent| {

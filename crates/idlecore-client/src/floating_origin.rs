@@ -27,6 +27,7 @@ impl Plugin for FloatingOriginPlugin {
                     crate::net::plugin::shift_origin_caches,
                     crate::net::td::shift_origin_caches,
                     crate::minimap::shift_origin_caches,
+                    crate::world_floor::realign_floor_after_shift,
                 ),
             )
                 .chain()
@@ -78,7 +79,7 @@ fn recenter_origin(
             t.translation.z = shifted_depth(t.translation.z, dy);
         }
     }
-    info!("floating origin → tile ({tx}, {ty}), shift {delta}");
+    info!("floating origin > tile ({tx}, {ty}), shift {delta}");
     shifted.write(OriginShifted { delta });
 }
 

@@ -115,7 +115,7 @@ pub struct MobKind {
     pub strike_period_secs: u32,
 }
 
-pub const MOB_KINDS: [MobKind; 15] = [
+pub const MOB_KINDS: [MobKind; 19] = [
     MobKind {
         name: "Slime",
         hp: 22,
@@ -326,6 +326,62 @@ pub const MOB_KINDS: [MobKind; 15] = [
         drop_qty: 5,
         strike_period_secs: 3,
     },
+    MobKind {
+        name: "Blue Sprout Slime",
+        hp: 34,
+        dps: 4,
+        step_interval_secs: 2,
+        min_capital_level: 6,
+        range_hexes: 1,
+        wall_dps: 0,
+        splash: false,
+        drop_item: ITEM_SLIME_GEL,
+        drop_chance_pct: 50,
+        drop_qty: 1,
+        strike_period_secs: 4,
+    },
+    MobKind {
+        name: "Pink Sprout Slime",
+        hp: 42,
+        dps: 5,
+        step_interval_secs: 2,
+        min_capital_level: 6,
+        range_hexes: 1,
+        wall_dps: 0,
+        splash: false,
+        drop_item: ITEM_SLIME_GEL,
+        drop_chance_pct: 55,
+        drop_qty: 1,
+        strike_period_secs: 4,
+    },
+    MobKind {
+        name: "Purple Sprout Slime",
+        hp: 52,
+        dps: 6,
+        step_interval_secs: 2,
+        min_capital_level: 6,
+        range_hexes: 1,
+        wall_dps: 0,
+        splash: false,
+        drop_item: ITEM_SLIME_GEL,
+        drop_chance_pct: 60,
+        drop_qty: 2,
+        strike_period_secs: 4,
+    },
+    MobKind {
+        name: "Spike",
+        hp: 70,
+        dps: 8,
+        step_interval_secs: 0,
+        min_capital_level: 6,
+        range_hexes: 3,
+        wall_dps: 0,
+        splash: false,
+        drop_item: ITEM_BONE,
+        drop_chance_pct: 60,
+        drop_qty: 1,
+        strike_period_secs: 5,
+    },
 ];
 
 pub fn mob_kind(name: &str) -> Option<&'static MobKind> {
@@ -353,6 +409,8 @@ pub fn mob_archetype(kind_name: &str) -> Option<MobArchetype> {
         "Bomb Goblin" => Some(MobArchetype::Bomber),
         "Venom Bloom" => Some(MobArchetype::Bloom),
         "Big Slime" => Some(MobArchetype::Boss),
+        "Blue Sprout Slime" | "Pink Sprout Slime" | "Purple Sprout Slime" => Some(MobArchetype::Biter),
+        "Spike" => Some(MobArchetype::Bloom),
         _ => None,
     }
 }
@@ -753,7 +811,7 @@ mod tests {
                 kind.name
             );
             assert!(
-                kind.step_interval_secs > 0 || kind.name == "Venom Bloom",
+                kind.step_interval_secs > 0 || kind.name == "Venom Bloom" || kind.name == "Spike",
                 "only the rooted bloom never marches, got {} step={}",
                 kind.name,
                 kind.step_interval_secs

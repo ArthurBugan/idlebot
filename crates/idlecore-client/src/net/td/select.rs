@@ -196,7 +196,7 @@ pub(super) fn td_selection_fx(
         let Some(row) = rows.rows.iter().find(|r| r.structure_id == sid) else {
             return;
         };
-        let z = prop_depth(row.y) + 7.0;
+        let z = prop_depth(row.y) + 0.07;
         spawn_ring(
             &mut commands,
             row.x,
@@ -260,7 +260,7 @@ pub(super) fn td_selection_fx(
         None => Vec2::new(player_xf.translation.x, player_xf.translation.y),
     };
     let Some(def) = cfg::defense_kind(&kind) else { return };
-    let z = prop_depth(placed_at.y) + 7.0;
+    let z = prop_depth(placed_at.y) + 0.07;
     spawn_ring(
         &mut commands,
         placed_at.x,
@@ -415,7 +415,7 @@ pub(super) fn update_select_panel(
         } else if cooling > 0 {
             format!("Upgrade ({cooling}s)")
         } else {
-            format!("Upgrade → L{}", row.level + 1)
+            format!("Upgrade > L{}", row.level + 1)
         };
     }
     if let Ok(mut text) = ps.p7().single_mut() {
@@ -456,19 +456,19 @@ pub(super) fn upgrade_delta_line(def: &cfg::DefenseKind, level: u8) -> Option<St
     }
     let next = level + 1;
     let mut parts = vec![format!(
-        "hp {}→{}",
+        "hp {}>{}",
         cfg::structure_max_hp(def, level),
         cfg::structure_max_hp(def, next)
     )];
     if def.dps > 0 && def.burn_secs > 0 {
         parts.push(format!(
-            "burn {}→{}",
+            "burn {}>{}",
             cfg::structure_dps(def, level),
             cfg::structure_dps(def, next)
         ));
     } else if def.dps > 0 {
         parts.push(format!(
-            "dps {}→{}",
+            "dps {}>{}",
             cfg::structure_dps(def, level),
             cfg::structure_dps(def, next)
         ));
