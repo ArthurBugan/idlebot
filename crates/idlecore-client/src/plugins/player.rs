@@ -308,14 +308,14 @@ fn update_vehicle_indicator(
             if let Some(m) = &vehicle {
                 if matches!(m, idlecore_core::Vehicle::Bicycle) {
                     t.translation.y = -1000.0;
-                    *vis = Visibility::Hidden;
+                    vis.set_if_neq(Visibility::Hidden);
                     return;
                 }
             }
             match vehicle {
                 Some(v) => {
                     t.translation = Vec3::new(body_t.translation.x, body_t.translation.y, TILE_DEPTH_BASE - body_t.translation.y + PLAYER_DEPTH_OFFSET - 0.05);
-                    *vis = Visibility::Visible;
+                    vis.set_if_neq(Visibility::Visible);
                     let art = match v {
                         idlecore_core::Vehicle::Bicycle => sprites.car.clone(),
                         idlecore_core::Vehicle::Boat => sprites.boat.clone(),
@@ -345,7 +345,7 @@ fn update_vehicle_indicator(
                 }
                 None => {
                     t.translation.y = -1000.0;
-                    *vis = Visibility::Hidden;
+                    vis.set_if_neq(Visibility::Hidden);
                 }
             }
         }
@@ -353,7 +353,7 @@ fn update_vehicle_indicator(
     if let Some(entity) = indicator.label {
         if let Ok((mut t, mut vis, _text)) = entities.p1().get_mut(entity) {
             t.translation.y = -1000.0;
-            *vis = Visibility::Hidden;
+            vis.set_if_neq(Visibility::Hidden);
         }
     }
 }
@@ -404,10 +404,10 @@ fn update_aura_light(
     match aura_config(player.eco_points) {
         Some((color, alpha)) => {
             sprite.color = color.with_alpha(alpha);
-            *vis = Visibility::Visible;
+            vis.set_if_neq(Visibility::Visible);
         }
         None => {
-            *vis = Visibility::Hidden;
+            vis.set_if_neq(Visibility::Hidden);
         }
     }
 }

@@ -629,13 +629,15 @@ fn update_hotbar_xp_bar(
 
     let (level, into, needed, frac) = idlecore_core::progression::level_progress(player.xp);
     if let Ok(mut fill) = fills.single_mut() {
-        fill.width = Val::Percent(100.0 * frac.clamp(0.0, 1.0));
+        if fill.width != Val::Percent(100.0 * frac.clamp(0.0, 1.0)) {
+            fill.width = Val::Percent(100.0 * frac.clamp(0.0, 1.0));
+        }
     }
     if let Ok(mut level_text) = texts.p0().single_mut() {
-        level_text.0 = level.to_string();
+        level_text.set_if_neq(Text(level.to_string()));
     }
     if let Ok(mut needed_text) = texts.p1().single_mut() {
-        needed_text.0 = format!("{into} / {needed}");
+        needed_text.set_if_neq(Text(format!("{into} / {needed}")));
     }
 }
 
@@ -660,22 +662,27 @@ fn update_hotbar_cooldown(
     let on = left > 0;
 
     for (veil, mut node) in &mut veils {
-        node.display = if on && veil.0 == inventory.active {
+        let want = if on && veil.0 == inventory.active {
             Display::Flex
         } else {
             Display::None
         };
+        if node.display != want {
+            node.display = want;
+        }
     }
 
     for (mut fill, which) in &mut fills {
         if which.0 == inventory.active {
-            fill.height = Val::Percent(100.0 * frac);
+            if fill.height != Val::Percent(100.0 * frac) {
+                fill.height = Val::Percent(100.0 * frac);
+            }
         }
     }
 
     for (mut text, which) in &mut texts {
         if which.0 == inventory.active {
-            text.0 = if left > 0 { format!("{left}s") } else { "".into() };
+            text.set_if_neq(Text(if left > 0 { format!("{left}s") } else { "".into() }));
         }
     }
 }
@@ -885,7 +892,10 @@ fn update_chest_tab(
     *throttle = 0.0;
     let open = chest.0.is_some();
     if let Ok(mut node) = tabs.single_mut() {
-        node.display = if open { Display::Flex } else { Display::None };
+        let want = if open { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
     }
     for e in &existing {
         commands.entity(e).despawn();
@@ -1057,7 +1067,7 @@ fn update_slot_tooltip(
     match (show, cursor) {
         (Some(label), Some(cursor)) => {
             if text.0 != label {
-                text.0 = label;
+                text.set_if_neq(Text(label));
             }
             let want = Visibility::Visible;
             if *vis != want {
@@ -1536,8 +1546,12 @@ fn update_drag_ghost(
         if let Some(cursor) = window.cursor_position() {
             if let Some(g) = drag.ghost {
                 if let Ok((mut node, mut image, mut vis)) = ghost_q.get_mut(g) {
-                    node.left = Val::Px(cursor.x - CELL_SIZE / 2.0);
-                    node.top = Val::Px(cursor.y - CELL_SIZE / 2.0);
+                    if node.left != Val::Px(cursor.x - CELL_SIZE / 2.0) {
+                        node.left = Val::Px(cursor.x - CELL_SIZE / 2.0);
+                    }
+                    if node.top != Val::Px(cursor.y - CELL_SIZE / 2.0) {
+                        node.top = Val::Px(cursor.y - CELL_SIZE / 2.0);
+                    }
                     if let Some(icons) = icons.as_ref() {
                         if let Some(h) = icons.by_item.get(&item) {
                             if image.image.id() != h.id() {
@@ -1545,7 +1559,7 @@ fn update_drag_ghost(
                             }
                         }
                     }
-                    *vis = Visibility::Visible;
+                    vis.set_if_neq(Visibility::Visible);
                 }
             }
         }
@@ -1726,7 +1740,7 @@ fn update_slot_uis(
                         _ => String::new(),
                     };
                     if text.0 != label {
-                        text.0 = label;
+                        text.set_if_neq(Text(label));
                     }
                 }
             }
@@ -1766,7 +1780,7 @@ fn update_toast(
         String::new()
     };
     if text.0 != want {
-        text.0 = want;
+        text.set_if_neq(Text(want));
     }
 }
 

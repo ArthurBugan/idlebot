@@ -517,8 +517,12 @@ pub(super) fn td_build_icons(td: Res<TdTextures>, mut rows: Query<(&TdBuildRow, 
                 cfg::ITEM_FIRE_TRAP => (26.0 * 0.5, 26.0),
                 _ => (26.0, 26.0),
             };
-            node.width = Val::Px(w);
-            node.height = Val::Px(h);
+            if node.width != Val::Px(w) {
+                node.width = Val::Px(w);
+            }
+            if node.height != Val::Px(h) {
+                node.height = Val::Px(h);
+            }
         }
     }
 }

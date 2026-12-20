@@ -671,6 +671,6 @@ fn tick_indicators(
         if n.t > fade_from {
             color.0.set_alpha(1.0 - (n.t - fade_from) / (n.life - fade_from));
         }
-        *vis = Visibility::Visible;
+        vis.set_if_neq(Visibility::Visible);
     }
 }

@@ -327,13 +327,17 @@ pub(super) fn update_select_panel(
     }
     let Some(sid) = select.sid else {
         if let Ok(mut node) = ps.p0().single_mut() {
-            node.display = Display::None;
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
         }
         return;
     };
     let Some(row) = rows.rows.iter().find(|r| r.structure_id == sid) else {
         if let Ok(mut node) = ps.p0().single_mut() {
-            node.display = Display::None;
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
         }
         return;
     };
@@ -342,20 +346,24 @@ pub(super) fn update_select_panel(
     let is_mine = net.address.as_deref() == Some(row.owner.as_str());
     let max = cfg::structure_max_hp(def, row.level);
     if let Ok(mut node) = ps.p0().single_mut() {
-        node.display = Display::Flex;
+        if node.display != Display::Flex {
+            node.display = Display::Flex;
+        }
     }
     if let Ok(mut text) = ps.p3().single_mut() {
-        text.0 = format!(
+        text.set_if_neq(Text(format!(
             "{}{}",
             kind_display(&row.kind),
             structure_level_label(row.level)
                 .map(|l| format!(" [{l}]"))
                 .unwrap_or_default(),
-        );
+        )));
     }
     let ratio = clamp_ratio(row.hp as f32, max as f32);
     if let Ok(mut node) = ps.p2().single_mut() {
-        node.width = Val::Percent(ratio * 100.0);
+        if node.width != Val::Percent(ratio * 100.0) {
+            node.width = Val::Percent(ratio * 100.0);
+        }
     }
     let hp_txt = format!("HP {}/{}", row.hp, max);
     let stat = if def.dps > 0 && def.burn_secs > 0 {
@@ -378,7 +386,7 @@ pub(super) fn update_select_panel(
         hp_txt
     };
     if let Ok(mut text) = ps.p4().single_mut() {
-        text.0 = stat;
+        text.set_if_neq(Text(stat));
     }
     let spendable = player
         .single()
@@ -386,7 +394,7 @@ pub(super) fn update_select_panel(
         .map(|p| idlecore_core::progression::level_progress(p.xp).1)
         .unwrap_or(0);
     if let Ok(mut text) = ps.p5().single_mut() {
-        text.0 = if !is_mine {
+        text.set_if_neq(Text(if !is_mine {
             String::new()
         } else if row.level >= cfg::STRUCTURE_LEVEL_MAX {
             "MAX level".to_string()
@@ -400,7 +408,7 @@ pub(super) fn update_select_panel(
                 spendable,
                 upgrade_delta_line(def, row.level).unwrap_or_default(),
             )
-        };
+        }));
     }
     let cooling = player
         .single()
@@ -408,7 +416,7 @@ pub(super) fn update_select_panel(
         .map(|p| p.action_cd_until_utc.saturating_sub(unix_now_secs()))
         .unwrap_or(0);
     if let Ok(mut text) = ps.p6().single_mut() {
-        text.0 = if !is_mine {
+        text.set_if_neq(Text(if !is_mine {
             "Upgrade (not yours)".to_string()
         } else if row.level >= cfg::STRUCTURE_LEVEL_MAX {
             "Upgrade (MAX)".to_string()
@@ -416,13 +424,16 @@ pub(super) fn update_select_panel(
             format!("Upgrade ({cooling}s)")
         } else {
             format!("Upgrade > L{}", row.level + 1)
-        };
+        }));
     }
     if let Ok(mut text) = ps.p7().single_mut() {
-        text.0 = if select.confirm_remove { "Sure?".to_string() } else { "Remove".to_string() };
+        text.set_if_neq(Text(if select.confirm_remove { "Sure?".to_string() } else { "Remove".to_string() }));
     }
     if let Ok(mut node) = ps.p1().single_mut() {
-        node.display = if is_mine { Display::Flex } else { Display::None };
+        let want = if is_mine { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
     }
 }
 
@@ -436,7 +447,7 @@ pub(super) fn update_select_refund(
         return;
     }
     let Ok(mut text) = text.single_mut() else { return };
-    text.0 = match select
+    text.set_if_neq(Text(match select
         .sid
         .and_then(|sid| rows.rows.iter().find(|r| r.structure_id == sid))
     {
@@ -447,7 +458,7 @@ pub(super) fn update_select_refund(
             _ => String::new(),
         },
         None => String::new(),
-    };
+    }));
 }
 
 pub(super) fn upgrade_delta_line(def: &cfg::DefenseKind, level: u8) -> Option<String> {

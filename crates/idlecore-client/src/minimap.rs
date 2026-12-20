@@ -999,10 +999,18 @@ td_view: Res<crate::net::td::TdView>,
 
         if let Some(&entity) = hex_entity_map.hex_entities.get(&hex_id) {
             if let Ok((mut node, mut image, mut border)) = tile_query.get_mut(entity) {
-                node.left = Val::Px(tile_left);
-                node.top = Val::Px(tile_top);
-                node.width = Val::Px(tile_w);
-                node.height = Val::Px(tile_h);
+                if node.left != Val::Px(tile_left) {
+                    node.left = Val::Px(tile_left);
+                }
+                if node.top != Val::Px(tile_top) {
+                    node.top = Val::Px(tile_top);
+                }
+                if node.width != Val::Px(tile_w) {
+                    node.width = Val::Px(tile_w);
+                }
+                if node.height != Val::Px(tile_h) {
+                    node.height = Val::Px(tile_h);
+                }
                 image.image = handle.clone();
                 image.color = td_tile_tint(hex_id, &net_td, &td_view, net.address.clone());
                 *border = BorderColor::all(
@@ -1172,8 +1180,12 @@ pub fn render_waypoints(
 
         if let Some(&entity) = waypoint_entity_map.entities.get(&wp.id) {
             if let Ok(mut node) = node_query.get_mut(entity) {
-                node.left = Val::Px(screen_x - 6.0);
-                node.top = Val::Px(screen_y - 6.0);
+                if node.left != Val::Px(screen_x - 6.0) {
+                    node.left = Val::Px(screen_x - 6.0);
+                }
+                if node.top != Val::Px(screen_y - 6.0) {
+                    node.top = Val::Px(screen_y - 6.0);
+                }
             }
         } else {
             let marker_size = 12.0;
@@ -1327,8 +1339,12 @@ pub fn render_capital_markers(
 
         if let Some(&entity) = entity_map.entities.get(&hex_id) {
             if let Ok((_, mut node, mut bg, mut border)) = marker_query.get_mut(entity) {
-                node.left = Val::Px(x - MARKER_SIZE / 2.0);
-                node.top = Val::Px(y - MARKER_SIZE / 2.0);
+                if node.left != Val::Px(x - MARKER_SIZE / 2.0) {
+                    node.left = Val::Px(x - MARKER_SIZE / 2.0);
+                }
+                if node.top != Val::Px(y - MARKER_SIZE / 2.0) {
+                    node.top = Val::Px(y - MARKER_SIZE / 2.0);
+                }
                 bg.0 = fill;
                 *border = BorderColor::all(border_color);
             }
@@ -1392,12 +1408,20 @@ pub fn resize_minimap_container(
 
     for (mut node, root, map, arrow) in query.iter_mut() {
         if root.is_some() || map.is_some() {
-            node.width = Val::Px(mm_size);
-            node.height = Val::Px(mm_size);
+            if node.width != Val::Px(mm_size) {
+                node.width = Val::Px(mm_size);
+            }
+            if node.height != Val::Px(mm_size) {
+                node.height = Val::Px(mm_size);
+            }
         }
         if arrow.is_some() {
-            node.left = Val::Px(mm_center - 8.0);
-            node.top = Val::Px(mm_center - 8.0);
+            if node.left != Val::Px(mm_center - 8.0) {
+                node.left = Val::Px(mm_center - 8.0);
+            }
+            if node.top != Val::Px(mm_center - 8.0) {
+                node.top = Val::Px(mm_center - 8.0);
+            }
         }
     }
 }

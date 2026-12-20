@@ -16,6 +16,15 @@ pub fn floor_depth(y: f32) -> f32 {
     -y * 0.25
 }
 
+pub const FLOOR_TILE_Z: f32 = -40_000.0;
+
+pub fn floor_tile_z(image: &Handle<Image>) -> f32 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    image.id().hash(&mut h);
+    FLOOR_TILE_Z + (h.finish() % 4096) as f32 * 0.05
+}
+
 pub fn prop_depth(y: f32) -> f32 {
     130_000.0 - y
 }
@@ -122,7 +131,7 @@ pub fn update_action_box(
         transform.translation = new_translation;
     }
     if *visibility != Visibility::Visible {
-        *visibility = Visibility::Visible;
+        visibility.set_if_neq(Visibility::Visible);
     }
 
     let player_hex = world_pos_to_tile(
@@ -1028,7 +1037,7 @@ pub fn sync_scenery_stumps(
         let (hits, regrow) = rows.get(&key).copied().unwrap_or((0, 0));
         let felled = regrow > now;
         if *vis != Visibility::Visible {
-            *vis = Visibility::Visible;
+            vis.set_if_neq(Visibility::Visible);
         }
         let prev = seen.insert(key, if felled { u8::MAX } else { hits });
         let was_felled = prev == Some(u8::MAX);
@@ -1734,7 +1743,7 @@ pub fn realign_floor_after_shift(
     for (&(sx, sy), &entity) in &tiles.live {
         if let Ok(mut t) = transforms.get_mut(entity) {
             let (cx, cy) = slot_center(sx, sy);
-            t.translation = Vec3::new(cx, cy, floor_depth(cy));
+            t.translation = Vec3::new(cx, cy, t.translation.z);
         }
     }
 }
@@ -1743,7 +1752,9 @@ pub const FLOOR_SPAWN_RADIUS_SLOTS: i32 = 16;
 
 pub const FLOOR_MAX_RADIUS_UNITS: f32 = 260.0;
 
-const FLOOR_SPAWNS_PER_PASS: usize = 512;
+pub const FLOOR_HIDE_BELOW_ZOOM: f32 = 2.5;
+
+const FLOOR_SPAWNS_PER_PASS: usize = if cfg!(target_arch = "wasm32") { 160 } else { 512 };
 
 const RENDER_RADIUS_HEXES: f32 = 12.0 * WorldGenConfig::TILE_SIZE;
 
@@ -1754,6 +1765,7 @@ pub fn update_world_floor(
     streaming_world: Res<StreamingWorldResource>,
     player_transform: Res<PlayerTransform>,
     extent: Res<crate::plugins::camera::ViewExtent>,
+    zoom: Res<crate::plugins::camera::CameraZoom>,
     mut tiles: ResMut<FloorTiles>,
     mut paths: ResMut<RaidPathSlots>,
     water: Res<WaterTextures>,
@@ -1788,8 +1800,12 @@ pub fn update_world_floor(
     let player_slot = world_pos_to_slot(px, py);
 
     let (psx, psy) = player_slot;
-    let spawn_r = (FLOOR_SPAWN_RADIUS_SLOTS as f32 * SLOT_SIZE)
-        .max((extent.half_diagonal * 1.15).min(FLOOR_MAX_RADIUS_UNITS));
+    let min_r = FLOOR_SPAWN_RADIUS_SLOTS as f32 * SLOT_SIZE;
+    let spawn_r = if zoom.scale < FLOOR_HIDE_BELOW_ZOOM {
+        0.0
+    } else {
+        min_r.max((extent.half_diagonal * 1.15).min(FLOOR_MAX_RADIUS_UNITS))
+    };
     let spawn_slots = (spawn_r / SLOT_SIZE).ceil() as i32;
     let spawn_r2 = spawn_r * spawn_r;
 
@@ -1924,6 +1940,7 @@ pub fn update_world_floor(
             ];
             (handle, tint)
         };
+        let z = floor_tile_z(&image);
         let entity = commands
             .spawn((
                 Name::new(format!("tile({sx},{sy})")),
@@ -1934,7 +1951,7 @@ pub fn update_world_floor(
                     flip_x: false,
                     ..default()
                 },
-                Transform::from_xyz(cx, cy, floor_depth(cy)),
+                Transform::from_xyz(cx, cy, z),
             ))
             .id();
         tiles.live.insert((*sx, *sy), entity);

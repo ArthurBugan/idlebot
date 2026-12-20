@@ -207,16 +207,17 @@ fn login_page_sync(
 ) {
     let Ok(mut vis) = root_q.single_mut() else { return };
     let logged_in = net.address.is_some();
-    *vis = if logged_in { Visibility::Hidden } else { Visibility::Visible };
+    vis.set_if_neq(if logged_in { Visibility::Hidden } else { Visibility::Visible });
     if logged_in {
         return;
     }
     if let Ok(mut t) = name_q.single_mut() {
-        t.0 = if page.buffer.is_empty() {
+        let want = if page.buffer.is_empty() {
             "your name_".to_string()
         } else {
             format!("{}_", page.buffer)
         };
+        t.set_if_neq(Text(want));
     }
     let status = match (&net.status, &net.pending_name) {
         (NetStatus::Connected, Some(name)) => format!("logging in as {name}…"),
@@ -227,7 +228,7 @@ fn login_page_sync(
         }
     };
     if let Ok(mut t) = status_q.single_mut() {
-        t.0 = status;
+        t.set_if_neq(Text(status));
     }
 }
 

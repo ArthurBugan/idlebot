@@ -111,7 +111,7 @@ fn update_hint(
 ) {
     let Ok((mut text, mut vis)) = q.single_mut() else { return };
     if net.as_ref().is_none_or(|n| n.address.is_none()) {
-        *vis = Visibility::Hidden;
+        vis.set_if_neq(Visibility::Hidden);
         return;
     }
     let h = Have::from_inventory(&inv);
@@ -122,9 +122,9 @@ fn update_hint(
             if text.0 != label {
                 text.0 = label;
             }
-            *vis = Visibility::Inherited;
+            vis.set_if_neq(Visibility::Inherited);
         }
-        None => *vis = Visibility::Hidden,
+        None => { vis.set_if_neq(Visibility::Hidden); }
     }
 }
 
