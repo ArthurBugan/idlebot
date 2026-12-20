@@ -25,7 +25,7 @@ pub struct TreeArt {
     pub x: u32,
     pub y: u32,
     pub hit: Option<(&'static str, u32)>,
-    pub stump: (&'static str, u32),
+    pub stump: (&'static str, u32, u32),
 }
 
 const fn t(
@@ -35,7 +35,7 @@ const fn t(
     x: u32,
     y: u32,
     hit: Option<(&'static str, u32)>,
-    stump: (&'static str, u32),
+    stump: (&'static str, u32, u32),
 ) -> TreeArt {
     TreeArt { style, key, file, x, y, hit, stump }
 }
@@ -44,12 +44,14 @@ const MAHOGANY_ANIM: &str = "Mahogany_Tree_Animation.png";
 const MAPLE_ANIM: &str = "Maple_Tree_Animation.png";
 const PINE_ANIM: &str = "Pine_Tree_Animation.png";
 const BIRCH_ANIM: &str = "Birch_Tree_Animation.png";
-const MAHOGANY_STUMP: (&str, u32) = (MAHOGANY_ANIM, 5);
-const MAPLE_STUMP: (&str, u32) = (MAPLE_ANIM, 5);
-const PINE_STUMP: (&str, u32) = (PINE_ANIM, 3);
-const BIRCH_STUMP: (&str, u32) = (BIRCH_ANIM, 2);
+const MAHOGANY_STUMP: (&str, u32, u32) = (MAHOGANY_ANIM, 0, 5 * 48);
+const MAPLE_STUMP: (&str, u32, u32) = (MAPLE_ANIM, 0, 5 * 48);
+const PINE_STUMP: (&str, u32, u32) = (PINE_ANIM, 0, 3 * 48);
+const BIRCH_STUMP: (&str, u32, u32) = (BIRCH_ANIM, 0, 2 * 48);
+const PALM: &str = "../../../../Crops/Fruits_Tree/Summer/Coconut_tree.png";
+const PALM_STUMP: (&str, u32, u32) = (PALM, 256, 0);
 
-pub const TREE_SPRITES: [TreeArt; 15] = [
+pub const TREE_SPRITES: [TreeArt; 16] = [
     t(TreeStyle::Broadleaf, "scn_broad_0", "Mahogany_Tree.png", 96, 0, Some((MAHOGANY_ANIM, 1)), MAHOGANY_STUMP),
     t(TreeStyle::Broadleaf, "scn_broad_1", "Maple_Tree.png", 0, 48, Some((MAPLE_ANIM, 1)), MAPLE_STUMP),
     t(TreeStyle::Broadleaf, "scn_broad_2", "Birch_Tree.png", 96, 0, Some((BIRCH_ANIM, 1)), BIRCH_STUMP),
@@ -64,7 +66,8 @@ pub const TREE_SPRITES: [TreeArt; 15] = [
     t(TreeStyle::Dead, "scn_dead_1", "Maple_Tree.png", 192, 48, Some((MAPLE_ANIM, 6)), MAPLE_STUMP),
     t(TreeStyle::Deep, "scn_deep_0", "../../Deep_Forest/Tree.png", 64, 0, None, MAHOGANY_STUMP),
     t(TreeStyle::Deep, "scn_deep_1", "../../Deep_Forest/Tree.png", 64, 48, None, MAHOGANY_STUMP),
-    t(TreeStyle::Palm, "scn_palm_0", "../../../Exterior/Beach/Coconut_Tree.png", 0, 0, None, MAHOGANY_STUMP),
+    t(TreeStyle::Palm, "scn_palm_0", PALM, 160, 0, None, PALM_STUMP),
+    t(TreeStyle::Palm, "scn_palm_1", PALM, 32, 0, None, PALM_STUMP),
 ];
 
 pub const TREE_HIT_FRAMES: u32 = 4;

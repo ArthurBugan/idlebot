@@ -478,10 +478,10 @@ pub fn enqueue_model_slices(
                 r(&crate::nature_art::hit_key(t.key, f), path, f * 32, row * 48, 32, 48);
             }
         }
-        let (file, row) = t.stump;
-        r(&crate::nature_art::stump_key(t.key), leak_path(crate::nature_art::tree_sprite_path(file)), 0, row * 48, 32, 48);
+        let (file, x, y) = t.stump;
+        r(&crate::nature_art::stump_key(t.key), leak_path(crate::nature_art::tree_sprite_path(file)), x, y, 32, 48);
     }
-    r(crate::nature_art::LOGS_KEY, crate::nature_art::LOGS_PATH, 0, 16, 32, 16);
+    r(crate::nature_art::LOGS_KEY, crate::nature_art::LOGS_PATH, 0, 0, 32, 16);
     r(atlas::GRASS, "models/Crops/Summer/Wheat.png", 0, 0, 16, 16);
     r(atlas::GRASS_MATURE, "models/Crops/Summer/Wheat.png", 80, 0, 16, 16);
     r(atlas::TREE, "models/Objects/Tree/Common/Shadow/Mahogany_Tree.png", 123, 60, 38, 34);
@@ -1057,7 +1057,7 @@ pub fn sync_scenery_stumps(
                         commands.spawn((
                             Name::new("log-pop"),
                             LogPop(0.0),
-                            Sprite { image: log, custom_size: Some(Vec2::new(32.0, 16.0) * crate::nature_art::TEXEL), ..default() },
+                            Sprite { image: log, custom_size: Some(Vec2::new(32.0, 16.0) * crate::nature_art::TEXEL * 0.7), ..default() },
                             bevy::sprite::Anchor::BOTTOM_CENTER,
                             Transform::from_translation(tf.translation + Vec3::new(side, 0.0, 0.02)),
                         ));
