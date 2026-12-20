@@ -21,27 +21,27 @@ pub const HOUSES: [VillageSprite; 7] = [
 ];
 
 pub const FOUNTAIN: [VillageSprite; 4] = [
-    s("vil_fountain_0", "models/Objects/Exterior/Water fountain.png", 0, 0, 48, 64),
-    s("vil_fountain_1", "models/Objects/Exterior/Water fountain.png", 48, 0, 48, 64),
-    s("vil_fountain_2", "models/Objects/Exterior/Water fountain.png", 96, 0, 48, 64),
-    s("vil_fountain_3", "models/Objects/Exterior/Water fountain.png", 144, 0, 48, 64),
+    s("vil_fountain_0", "models/Objects/Exterior/Water_fountain.png", 0, 0, 48, 64),
+    s("vil_fountain_1", "models/Objects/Exterior/Water_fountain.png", 48, 0, 48, 64),
+    s("vil_fountain_2", "models/Objects/Exterior/Water_fountain.png", 96, 0, 48, 64),
+    s("vil_fountain_3", "models/Objects/Exterior/Water_fountain.png", 144, 0, 48, 64),
 ];
 
 pub const STALL: [VillageSprite; 4] = [
-    s("vil_stall_0", "models/Enemy/Goblins/Goblin merchant/1.png", 0, 0, 96, 64),
-    s("vil_stall_1", "models/Enemy/Goblins/Goblin merchant/1.png", 96, 0, 96, 64),
-    s("vil_stall_2", "models/Enemy/Goblins/Goblin merchant/1.png", 192, 0, 96, 64),
-    s("vil_stall_3", "models/Enemy/Goblins/Goblin merchant/1.png", 288, 0, 96, 64),
+    s("vil_stall_0", "models/Enemy/Goblins/Goblin_merchant/1.png", 0, 0, 96, 64),
+    s("vil_stall_1", "models/Enemy/Goblins/Goblin_merchant/1.png", 96, 0, 96, 64),
+    s("vil_stall_2", "models/Enemy/Goblins/Goblin_merchant/1.png", 192, 0, 96, 64),
+    s("vil_stall_3", "models/Enemy/Goblins/Goblin_merchant/1.png", 288, 0, 96, 64),
 ];
 
 pub const PROPS: [VillageSprite; 8] = [
-    s("vil_well", "models/Objects/Exterior/Well .png", 0, 0, 32, 48),
-    s("vil_statue", "models/Objects/Exterior/Stone Statue.png", 0, 0, 32, 48),
-    s("vil_lamp", "models/Objects/Exterior/Street Lamp.png", 32, 0, 32, 48),
-    s("vil_barrel_0", "models/Objects/Exterior/Village Barrels.png", 0, 0, 32, 32),
-    s("vil_barrel_1", "models/Objects/Exterior/Village Barrels.png", 32, 0, 32, 32),
-    s("vil_stack", "models/Objects/Exterior/Stacked Barrels.png", 0, 0, 48, 48),
-    s("vil_board", "models/Objects/Exterior/Notice Boards.png", 0, 0, 32, 32),
+    s("vil_well", "models/Objects/Exterior/Well.png", 0, 0, 32, 48),
+    s("vil_statue", "models/Objects/Exterior/Stone_Statue.png", 0, 0, 32, 48),
+    s("vil_lamp", "models/Objects/Exterior/Street_Lamp.png", 32, 0, 32, 48),
+    s("vil_barrel_0", "models/Objects/Exterior/Village_Barrels.png", 0, 0, 32, 32),
+    s("vil_barrel_1", "models/Objects/Exterior/Village_Barrels.png", 32, 0, 32, 32),
+    s("vil_stack", "models/Objects/Exterior/Stacked_Barrels.png", 0, 0, 48, 48),
+    s("vil_board", "models/Objects/Exterior/Notice_Boards.png", 0, 0, 32, 32),
     s("vil_news", "models/Objects/Exterior/Newsstand.png", 0, 0, 32, 48),
 ];
 

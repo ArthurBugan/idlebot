@@ -86,9 +86,31 @@ pub fn random_starter_tile(mut next_u64: impl FnMut() -> u64, attempts: u32) -> 
 }
 
 pub fn mob_dmg_for_level(base: u32, level: u32, elite: bool) -> u32 {
-    let scaled = base as f32 * (1.0 + 0.11 * level.saturating_sub(1) as f32);
+    let scaled = base as f32 * (1.0 + 0.14 * level.saturating_sub(1) as f32);
     let d = if elite { scaled * 1.4 } else { scaled };
     (d.round() as u32).max(1)
+}
+
+pub fn outgoing_gap_mult(mob_level: u32, player_level: u32) -> f32 {
+    let gap = mob_level as i32 - player_level as i32;
+    if gap <= 2 {
+        1.0
+    } else {
+        0.85f32.powi(gap - 2).max(0.06)
+    }
+}
+
+pub fn incoming_gap_mult(mob_level: u32, player_level: u32) -> f32 {
+    let gap = mob_level as i32 - player_level as i32;
+    if gap <= 2 {
+        1.0
+    } else {
+        (1.0 + 0.1 * (gap - 2) as f32).min(3.5)
+    }
+}
+
+pub fn windup_scale(mob_level: u32) -> f32 {
+    1.0 - 0.3 * (mob_level.saturating_sub(1) as f32 / (LEVEL_CAP - 1) as f32).min(1.0)
 }
 
 pub fn base_kill_xp(mob_level: u32) -> u64 {
@@ -121,6 +143,25 @@ pub fn gear_level_ok(item_level: u32, player_level: u32) -> bool {
 mod tests {
     use super::*;
     use crate::progression::{calculate_level, xp_for_next_level};
+
+    #[test]
+    fn a_huge_level_gap_is_not_winnable() {
+        assert_eq!(outgoing_gap_mult(5, 7), 1.0);
+        assert!(outgoing_gap_mult(12, 7) < 0.65);
+        assert!(outgoing_gap_mult(50, 7) <= 0.06 + f32::EPSILON);
+        assert!(incoming_gap_mult(50, 7) >= 3.5 - f32::EPSILON);
+        assert_eq!(incoming_gap_mult(7, 50), 1.0);
+        let hits_to_kill = |mob: u32, me: u32| {
+            let hp = crate::action_combat::mob_hp_for_level(40, mob, false) as f32;
+            let swing = 14.0 * outgoing_gap_mult(mob, me);
+            (hp / swing).ceil()
+        };
+        assert!(hits_to_kill(7, 7) <= 8.0);
+        assert!(hits_to_kill(50, 7) >= 300.0);
+        let hit = mob_dmg_for_level(5, 50, false) as f32 * incoming_gap_mult(50, 7);
+        assert!(hit >= 100.0);
+        assert!(windup_scale(60) < windup_scale(1));
+    }
 
     #[test]
     fn bands_climb_with_danger_and_stay_under_the_cap() {

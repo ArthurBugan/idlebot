@@ -25,11 +25,11 @@ pub const BIG_FOOT_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::new
 fn action_paths(name: &str) -> [String; ACTION_SHEETS] {
     let base = format!("models/Character/Character/Pre-made/{name}/");
     let (watering, hurt, dead, heal, learn, pickup, wait, caught, missed) = match name {
-        "Josh" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Magic Water", "Pick Up Itens/Pick Up Itens", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured No Fish"),
-        "Lyria" => ("watering", "damage", "dead", "Magic/healer", "Magic/water", "Pick up itens/Pick up", "Fishing/idle wait", "Fishing/Captured fish", "Fishing/Captured no fish"),
-        "Manu" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick Up Itens/Pick Up", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured no Fish"),
-        "Tori" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick Up Itens/pick up", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured no Fish"),
-        _ => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick Up itens/pick up", "Fishing/Wait Idle", "Fishing/Captured Fish", "Fishing/Captured no Fish"),
+        "Josh" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Magic_Water", "Pick_Up_Itens/Pick_Up_Itens", "Fishing/Wait_Idle", "Fishing/Captured_Fish", "Fishing/Captured_No_Fish"),
+        "Lyria" => ("watering", "damage", "dead", "Magic/healer", "Magic/water", "Pick_up_itens/Pick_up", "Fishing/idle_wait", "Fishing/Captured_fish", "Fishing/Captured_no_fish"),
+        "Manu" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick_Up_Itens/Pick_Up", "Fishing/Wait_Idle", "Fishing/Captured_Fish", "Fishing/Captured_no_Fish"),
+        "Tori" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick_Up_Itens/pick_up", "Fishing/Wait_Idle", "Fishing/Captured_Fish", "Fishing/Captured_no_Fish"),
+        _ => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick_Up_itens/pick_up", "Fishing/Wait_Idle", "Fishing/Captured_Fish", "Fishing/Captured_no_Fish"),
     };
     [watering, pickup, heal, learn, hurt, dead, "Fishing/Casting", wait, caught, missed].map(|f| format!("{base}{f}.png"))
 }
@@ -38,23 +38,23 @@ fn sheet_paths(name: &str) -> [String; 13] {
     let base = format!("models/Character/Character/Pre-made/{name}/");
     let sword = if name == "Lyria" { "sword" } else { "Sword" };
     let (idle, run) = match name {
-        "Lyria" => ("horse/horse idle", "horse/horse run"),
-        "Josh" => ("Horse/Horse Idle", "Horse/Horse Run"),
-        "Manu" => ("Horse/Horse Idle ", "Horse/Horse Run"),
-        _ => ("Horse/Horse idle", "Horse/Horse run"),
+        "Lyria" => ("horse/horse_idle", "horse/horse_run"),
+        "Josh" => ("Horse/Horse_Idle", "Horse/Horse_Run"),
+        "Manu" => ("Horse/Horse_Idle", "Horse/Horse_Run"),
+        _ => ("Horse/Horse_idle", "Horse/Horse_run"),
     };
     [
         format!("{base}Idle.png"),
         format!("{base}Walk.png"),
         format!("{base}Run.png"),
         format!("{base}{sword}.png"),
-        format!("{base}Bow and Arrow.png"),
+        format!("{base}Bow_and_Arrow.png"),
         format!("{base}Axe.png"),
         format!("{base}Sickle.png"),
         format!("{base}Pickaxe.png"),
         format!("{base}Hoe.png"),
         format!("{base}Shovel.png"),
-        format!("{base}Throwing items.png"),
+        format!("{base}Throwing_items.png"),
         format!("{base}{idle}.png"),
         format!("{base}{run}.png"),
     ]

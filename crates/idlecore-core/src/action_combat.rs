@@ -292,10 +292,10 @@ pub fn enraged_attack(a: MobAttack) -> MobAttack {
 }
 
 pub const ELITE_HP_MULT: u32 = 3;
-pub const MAX_ATTACKERS_PER_PLAYER: usize = 2;
+pub const MAX_ATTACKERS_PER_PLAYER: usize = 3;
 pub const ELITE_DMG_MULT: f32 = 1.3;
 pub fn mob_hp_for_level(base_hp: u32, level: u32, elite: bool) -> u32 {
-    let scaled = base_hp as f32 * (1.0 + 0.15 * level.saturating_sub(1) as f32);
+    let scaled = base_hp as f32 * (1.0 + 0.2 * level.saturating_sub(1) as f32);
     let hp = scaled.round() as u32;
     if elite {
         hp * ELITE_HP_MULT

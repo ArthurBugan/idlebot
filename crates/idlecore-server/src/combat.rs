@@ -359,6 +359,11 @@ fn resolve_swing(
         let crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
         let punish = m.capital_id == 0 && m.ai_state == ac::AI_RECOVER;
         let base = ac::hit_damage(weapon.dmg, p.gear_dmg, sw.dmg_mult, crit);
+        let base = if m.capital_id == 0 {
+            ((base as f32 * idlecore_core::zones::outgoing_gap_mult(m.mob_level, p.level)).round() as u32).max(1)
+        } else {
+            base
+        };
         let dmg = if punish { (base as f32 * ac::PUNISH_MULT).round() as u32 } else { base };
         let crit = crit || punish;
         emit_player_event(
@@ -371,7 +376,7 @@ fn resolve_swing(
             now,
         );
         let mut hit = m.clone();
-        crate::roam::on_player_hit(&mut hit, &p.address, origin, sw.knockback, sw.staggers, now_ms_val);
+        crate::roam::on_player_hit(&mut hit, &p.address, p.level, origin, sw.knockback, sw.staggers, now_ms_val);
         kill_or_wound(ctx, &hit, dmg, &capitals, Some(&p.address));
     }
 }

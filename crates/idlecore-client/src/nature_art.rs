@@ -40,36 +40,36 @@ const fn t(
     TreeArt { style, key, file, x, y, hit, stump }
 }
 
-const MAHOGANY_ANIM: &str = "Mahogany Tree Animation.png";
-const MAPLE_ANIM: &str = "Maple Tree Animation.png";
-const PINE_ANIM: &str = "Pine Tree Animation.png";
-const BIRCH_ANIM: &str = "Birch Tree Animation.png";
+const MAHOGANY_ANIM: &str = "Mahogany_Tree_Animation.png";
+const MAPLE_ANIM: &str = "Maple_Tree_Animation.png";
+const PINE_ANIM: &str = "Pine_Tree_Animation.png";
+const BIRCH_ANIM: &str = "Birch_Tree_Animation.png";
 const MAHOGANY_STUMP: (&str, u32) = (MAHOGANY_ANIM, 5);
 const MAPLE_STUMP: (&str, u32) = (MAPLE_ANIM, 5);
 const PINE_STUMP: (&str, u32) = (PINE_ANIM, 3);
 const BIRCH_STUMP: (&str, u32) = (BIRCH_ANIM, 2);
 
 pub const TREE_SPRITES: [TreeArt; 15] = [
-    t(TreeStyle::Broadleaf, "scn_broad_0", "Mahogany Tree.png", 96, 0, Some((MAHOGANY_ANIM, 1)), MAHOGANY_STUMP),
-    t(TreeStyle::Broadleaf, "scn_broad_1", "Maple Tree.png", 0, 48, Some((MAPLE_ANIM, 1)), MAPLE_STUMP),
-    t(TreeStyle::Broadleaf, "scn_broad_2", "Birch Tree.png", 96, 0, Some((BIRCH_ANIM, 1)), BIRCH_STUMP),
-    t(TreeStyle::DarkBroadleaf, "scn_dark_0", "Mahogany Tree.png", 192, 0, Some((MAHOGANY_ANIM, 4)), MAHOGANY_STUMP),
-    t(TreeStyle::DarkBroadleaf, "scn_dark_1", "Maple Tree.png", 128, 48, Some((MAPLE_ANIM, 4)), MAPLE_STUMP),
-    t(TreeStyle::Pine, "scn_pine_0", "Pine Tree.png", 96, 0, Some((PINE_ANIM, 1)), PINE_STUMP),
-    t(TreeStyle::SnowPine, "scn_snow_0", "Pine Tree.png", 128, 0, None, PINE_STUMP),
-    t(TreeStyle::SnowPine, "scn_snow_1", "Birch Tree.png", 160, 0, None, BIRCH_STUMP),
-    t(TreeStyle::Autumn, "scn_autumn_0", "Maple Tree.png", 64, 48, Some((MAPLE_ANIM, 2)), MAPLE_STUMP),
-    t(TreeStyle::Autumn, "scn_autumn_1", "Mahogany Tree.png", 128, 0, Some((MAHOGANY_ANIM, 2)), MAHOGANY_STUMP),
-    t(TreeStyle::Dead, "scn_dead_0", "Pine Tree.png", 160, 0, Some((PINE_ANIM, 2)), PINE_STUMP),
-    t(TreeStyle::Dead, "scn_dead_1", "Maple Tree.png", 192, 48, Some((MAPLE_ANIM, 6)), MAPLE_STUMP),
-    t(TreeStyle::Deep, "scn_deep_0", "../../Deep Forest/Tree.png", 64, 0, None, MAHOGANY_STUMP),
-    t(TreeStyle::Deep, "scn_deep_1", "../../Deep Forest/Tree.png", 64, 48, None, MAHOGANY_STUMP),
-    t(TreeStyle::Palm, "scn_palm_0", "../../../Exterior/Beach/Coconut Tree.png", 0, 0, None, MAHOGANY_STUMP),
+    t(TreeStyle::Broadleaf, "scn_broad_0", "Mahogany_Tree.png", 96, 0, Some((MAHOGANY_ANIM, 1)), MAHOGANY_STUMP),
+    t(TreeStyle::Broadleaf, "scn_broad_1", "Maple_Tree.png", 0, 48, Some((MAPLE_ANIM, 1)), MAPLE_STUMP),
+    t(TreeStyle::Broadleaf, "scn_broad_2", "Birch_Tree.png", 96, 0, Some((BIRCH_ANIM, 1)), BIRCH_STUMP),
+    t(TreeStyle::DarkBroadleaf, "scn_dark_0", "Mahogany_Tree.png", 192, 0, Some((MAHOGANY_ANIM, 4)), MAHOGANY_STUMP),
+    t(TreeStyle::DarkBroadleaf, "scn_dark_1", "Maple_Tree.png", 128, 48, Some((MAPLE_ANIM, 4)), MAPLE_STUMP),
+    t(TreeStyle::Pine, "scn_pine_0", "Pine_Tree.png", 96, 0, Some((PINE_ANIM, 1)), PINE_STUMP),
+    t(TreeStyle::SnowPine, "scn_snow_0", "Pine_Tree.png", 128, 0, None, PINE_STUMP),
+    t(TreeStyle::SnowPine, "scn_snow_1", "Birch_Tree.png", 160, 0, None, BIRCH_STUMP),
+    t(TreeStyle::Autumn, "scn_autumn_0", "Maple_Tree.png", 64, 48, Some((MAPLE_ANIM, 2)), MAPLE_STUMP),
+    t(TreeStyle::Autumn, "scn_autumn_1", "Mahogany_Tree.png", 128, 0, Some((MAHOGANY_ANIM, 2)), MAHOGANY_STUMP),
+    t(TreeStyle::Dead, "scn_dead_0", "Pine_Tree.png", 160, 0, Some((PINE_ANIM, 2)), PINE_STUMP),
+    t(TreeStyle::Dead, "scn_dead_1", "Maple_Tree.png", 192, 48, Some((MAPLE_ANIM, 6)), MAPLE_STUMP),
+    t(TreeStyle::Deep, "scn_deep_0", "../../Deep_Forest/Tree.png", 64, 0, None, MAHOGANY_STUMP),
+    t(TreeStyle::Deep, "scn_deep_1", "../../Deep_Forest/Tree.png", 64, 48, None, MAHOGANY_STUMP),
+    t(TreeStyle::Palm, "scn_palm_0", "../../../Exterior/Beach/Coconut_Tree.png", 0, 0, None, MAHOGANY_STUMP),
 ];
 
 pub const TREE_HIT_FRAMES: u32 = 4;
 pub const LOGS_KEY: &str = "scn_logs";
-pub const LOGS_PATH: &str = "models/Objects/Tree/TREE TRUNKS copiar.png";
+pub const LOGS_PATH: &str = "models/Objects/Tree/TREE_TRUNKS_copiar.png";
 
 pub fn hit_key(key: &str, frame: u32) -> String {
     format!("{key}_hit_{frame}")
