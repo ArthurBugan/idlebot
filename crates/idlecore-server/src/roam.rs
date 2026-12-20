@@ -156,10 +156,16 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
         }
     }
 
+    let present: Vec<(f64, f64)> = ctx
+        .db
+        .player()
+        .iter()
+        .filter(|p| p.status == "online")
+        .map(|p| (p.position_x, p.position_y))
+        .collect();
     for m in roamers {
         let here = (m.position_x, m.position_y);
-        let nearest = targets.iter().map(|t| dist(here, (t.x, t.y))).fold(f64::MAX, f64::min);
-        if nearest > ac::ROAM_DESPAWN_RADIUS {
+        if should_despawn(here, &present) && !crate::world_boss::is_boss(ctx, m.mob_id) {
             ctx.db.mob().mob_id().delete(m.mob_id);
             continue;
         }
@@ -430,6 +436,10 @@ fn aim_for(atk: &ac::MobAttack, here: (f64, f64), target: (f64, f64)) -> (f64, f
     }
 }
 
+pub fn should_despawn(here: (f64, f64), present: &[(f64, f64)]) -> bool {
+    present.iter().map(|p| dist(here, *p)).fold(f64::MAX, f64::min) > ac::ROAM_DESPAWN_RADIUS
+}
+
 fn circle_step(here: (f64, f64), player: (f64, f64), mob_id: u64, step: f64, keep: f64) -> (f64, f64) {
     let (ux, uy) = ac::unit(player, here);
     let side = if mob_id % 2 == 0 { 1.0 } else { -1.0 };
@@ -512,11 +522,11 @@ pub fn on_player_hit(m: &mut Mob, attacker: &str, attacker_level: u32, from: (f6
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), level: u32, elite: bool, affixes: u8, pack: u64, now_s: u64) {
-    let Some(kind) = cfg::mob_kind(kind_name) else { return };
+pub(crate) fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), level: u32, elite: bool, affixes: u8, pack: u64, now_s: u64) -> Option<Mob> {
+    let kind = cfg::mob_kind(kind_name)?;
     let hp = ac::mob_hp_for_level(kind.hp, level, elite);
     let (q, r) = global_to_tile(at.0, at.1);
-    ctx.db.mob().insert(Mob {
+    Some(ctx.db.mob().insert(Mob {
         mob_id: 0,
         capital_id: 0,
         wave_id: 0,
@@ -552,7 +562,7 @@ fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), level: u32, 
         max_hp: hp,
         mob_level: level.max(1),
         affixes,
-    });
+    }))
 }
 
 pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
@@ -642,6 +652,14 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mobs_stay_while_any_online_player_is_near_even_if_downed() {
+        assert!(!super::should_despawn((0.0, 0.0), &[(10.0, 0.0)]));
+        assert!(super::should_despawn((0.0, 0.0), &[]));
+        assert!(super::should_despawn((0.0, 0.0), &[(ac::ROAM_DESPAWN_RADIUS + 1.0, 0.0)]));
+        assert!(!super::should_despawn((0.0, 0.0), &[(ac::ROAM_DESPAWN_RADIUS + 1.0, 0.0), (5.0, 5.0)]));
+    }
+
     use super::*;
 
     fn shore() -> ((f64, f64), (f64, f64)) {

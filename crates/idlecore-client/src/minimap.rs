@@ -397,6 +397,10 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32) {
     }
 }
 
+pub fn clamp_to_edge(x: i64, y: i64, n: i64) -> (i64, i64) {
+    (x.clamp(3, n - 4), y.clamp(3, n - 4))
+}
+
 fn dot(buf: &mut [u8], n: usize, x: i64, y: i64, r: i64, c: [u8; 4]) {
     for dy in -r - 1..=r + 1 {
         for dx in -r - 1..=r + 1 {
@@ -512,6 +516,15 @@ pub fn redraw_minimap(
                 [255, 30, 50, 255]
             };
             dot(&mut buf, n, x, y, if m.elite { 2 } else { 1 }, c);
+        }
+        {
+            use crate::net::gen::WorldBossTableAccess;
+            for b in conn.db.world_boss().iter() {
+                let (bx, by) = conn.db.mob().mob_id().find(&b.mob_id).map(|m| (m.position_x, m.position_y)).unwrap_or((b.x, b.y));
+                let (x, y) = to_img(bx, by);
+                let (x, y) = clamp_to_edge(x, y, n as i64);
+                dot(&mut buf, n, x, y, 2, [200, 70, 255, 255]);
+            }
         }
         let now = crate::time_ext::now_unix_secs();
         let mates: Vec<String> = me

@@ -24,6 +24,8 @@ pub mod idle;
 pub mod eco;
 pub mod scheduler;
 pub mod party;
+pub mod world_boss;
+pub mod scroll_market;
 
 use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
 use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance, scheduled_mob_tick, scheduled_raid_tick, scheduled_combat_cleanup, scheduled_combat_tick };
@@ -671,4 +673,28 @@ pub fn revive_ally(ctx: &ReducerContext, target: String) -> Result<(), String> {
         return Err("Not logged in — connect first".to_string());
     };
     crate::party::revive(ctx, &address, &target)
+}
+
+#[reducer]
+pub fn market_list_scroll(ctx: &ReducerContext, item: String, price: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::scroll_market::list(ctx, &address, &item, price)
+}
+
+#[reducer]
+pub fn market_buy_scroll(ctx: &ReducerContext, listing_id: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::scroll_market::buy(ctx, &address, listing_id)
+}
+
+#[reducer]
+pub fn market_cancel_scroll(ctx: &ReducerContext, listing_id: u64) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::scroll_market::cancel(ctx, &address, listing_id)
 }

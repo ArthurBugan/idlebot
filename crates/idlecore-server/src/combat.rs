@@ -116,6 +116,9 @@ pub(crate) fn kill_or_wound(
     } else {
         damage
     };
+    if let Some(who) = credit_fallback {
+        crate::world_boss::record_hit(ctx, mob_row.mob_id, who, damage.min(mob_row.hp));
+    }
     if mob_row.hp > damage {
         let mut m = mob_row.clone();
         m.hp -= damage;
@@ -462,6 +465,8 @@ pub fn tick(ctx: &ReducerContext) {
     crate::roam::spawner_pass(ctx, now);
     player_pass(ctx, now);
     crate::party::expire_invites(ctx, now);
+    crate::world_boss::tick(ctx, now);
+    crate::scroll_market::expire(ctx, now);
 }
 
 fn blast_pass(ctx: &ReducerContext, now_ms: u64) {

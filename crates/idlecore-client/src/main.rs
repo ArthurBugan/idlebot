@@ -13,6 +13,8 @@ mod player;
 mod inventory;
 mod status_hud;
 mod party_hud;
+mod market_ui;
+mod boss_hud;
 mod onboarding;
 mod zone_hud;
 mod ground_art;
@@ -94,6 +96,8 @@ fn main() {
         .add_plugins(floating_origin::FloatingOriginPlugin)
         .add_plugins(world_map::WorldMapPlugin)
         .add_plugins(party_hud::PartyHudPlugin)
+        .add_plugins(market_ui::MarketUiPlugin)
+        .add_plugins(boss_hud::BossHudPlugin)
         .add_plugins(plugins::player::PlayerPlugin)
         .add_plugins(plugins::camera::CameraPlugin)
         .add_plugins(plugins::world::WorldPlugin)

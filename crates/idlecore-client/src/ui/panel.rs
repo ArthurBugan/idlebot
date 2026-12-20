@@ -75,6 +75,7 @@ pub enum Tab {
     Inventory,
     Forge,
     Build,
+    Market,
 }
 
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,10 +215,11 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
 
-    let per_tab: [(Tab, &str, &str); 3] = [
+    let per_tab: [(Tab, &str, &str); 4] = [
         (Tab::Inventory, "Mochila", "Tab"),
         (Tab::Forge, "Receitas", "G"),
         (Tab::Build, "Construir", "B"),
+        (Tab::Market, "Mercado", "K"),
     ];
     let mut chips = Vec::new();
     for (tab, label, key) in per_tab {
@@ -305,7 +307,7 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             PanelBody,
             Node {
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
+                align_items: AlignItems::Stretch,
                 row_gap: Val::Px(4.0),
                 padding: UiRect::all(Val::Px(12.0)),
                 ..default()
@@ -393,6 +395,10 @@ fn sync_panel_tabs(
         }
     }
     for (tab, mut node) in contents {
+        if node.width != Val::Percent(100.0) {
+            node.width = Val::Percent(100.0);
+            node.min_width = Val::Px(452.0);
+        }
         let want = if panel.is_open(tab.0) { Display::Flex } else { Display::None };
         if node.display != want {
             node.display = want;

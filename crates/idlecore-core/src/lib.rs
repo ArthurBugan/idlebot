@@ -17,6 +17,8 @@ pub mod player_combat;
 pub mod action_combat;
 pub mod affixes;
 pub mod party;
+pub mod world_boss;
+pub mod scroll_market;
 pub mod combat_clock;
 pub mod progression;
 pub mod teleport;

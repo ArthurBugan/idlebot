@@ -540,6 +540,57 @@ pub struct PartyInvite {
 }
 
 #[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = world_boss, public)]
+pub struct WorldBoss {
+    #[primary_key]
+    pub mob_id: u64,
+    pub name: String,
+    pub level: u32,
+    pub x: f64,
+    pub y: f64,
+    pub spawned_at: u64,
+    pub expires_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = boss_hit,
+    public,
+    index(accessor = hits_by_boss, btree(columns = [mob_id]))
+)]
+pub struct BossHit {
+    #[primary_key]
+    pub key: String,
+    pub mob_id: u64,
+    pub player: String,
+    pub dmg: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = boss_clock)]
+pub struct BossClock {
+    #[primary_key]
+    pub id: u8,
+    pub next_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = scroll_listing,
+    public,
+    index(accessor = listings_by_seller, btree(columns = [seller]))
+)]
+pub struct ScrollListing {
+    #[primary_key]
+    #[auto_inc]
+    pub listing_id: u64,
+    pub seller: String,
+    pub item: String,
+    pub price: u64,
+    pub listed_at: u64,
+}
+
+#[derive(Clone, Debug)]
 #[spacetimedb::table(accessor = mob_blast, public)]
 pub struct MobBlast {
     #[primary_key]

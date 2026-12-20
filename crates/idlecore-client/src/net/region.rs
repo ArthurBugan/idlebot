@@ -23,8 +23,12 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM raid_wave",
     "SELECT * FROM combat_event",
     "SELECT * FROM chest_item",
-    "SELECT * FROM market_listing",
     "SELECT * FROM voice_channel",
+    "SELECT * FROM party_member",
+    "SELECT * FROM party_invitation",
+    "SELECT * FROM world_boss",
+    "SELECT * FROM boss_hit",
+    "SELECT * FROM scroll_listing",
 ];
 
 pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
@@ -67,6 +71,14 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
         format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
+        format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
+        format!(
+            "SELECT * FROM mob_blast WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
+            cx - reach,
+            cx + reach,
+            cy - reach,
+            cy + reach
+        ),
     ]
 }
 
@@ -135,6 +147,19 @@ pub fn region_subscriptions(net: Res<Net>, mut state: Local<RegionState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_table_the_hud_reads_is_subscribed() {
+        let mut all: Vec<String> = super::GLOBAL_QUERIES.iter().map(|q| q.to_string()).collect();
+        all.extend(super::region_queries("someone", 0, 0));
+        for table in [
+            "player", "mob", "world_object", "ground_item", "player_item", "gear", "recipe_known",
+            "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast",
+        ] {
+            assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
+        }
+        assert!(!all.iter().any(|q| q.contains("market_listing")));
+    }
+
     use super::*;
 
     #[test]
