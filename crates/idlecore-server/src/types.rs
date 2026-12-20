@@ -92,8 +92,11 @@ pub struct Player {
     #[default(0)]
     pub gear_hp: u32,
     #[default(0)]
-    pub gear_crit: u32,    #[default(0)]
+    pub gear_crit: u32,
+    #[default(0)]
     pub armor_look: u32,
+    #[default(0)]
+    pub rested_until: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -511,6 +514,7 @@ pub fn gear_weapon_ids(ctx: &spacetimedb::ReducerContext, owner: &str) -> Vec<u8
         .collect()
 }
 
+#[derive(Clone, Debug)]
 #[spacetimedb::table(accessor = respawn_point, public)]
 pub struct RespawnPoint {
     #[primary_key]
@@ -518,6 +522,8 @@ pub struct RespawnPoint {
     pub hex_q: i32,
     pub hex_r: i32,
     pub set_at: u64,
+    #[default(0)]
+    pub campfire_id: u64,
 }
 
 #[derive(Clone, Debug)]

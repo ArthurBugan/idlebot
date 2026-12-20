@@ -99,7 +99,7 @@ fn shape_image(half_deg: Option<f32>) -> Image {
 }
 
 fn init_textures(mut state: ResMut<TelegraphState>, mut images: ResMut<Assets<Image>>, assets: Res<AssetServer>) {
-    state.font = assets.load("fonts/PixelifySans.ttf");
+    state.font = crate::ui::panel::ui_font();
     state.disc = images.add(shape_image(None));
     state.shadow = images.add(soft_shadow_image());
 }

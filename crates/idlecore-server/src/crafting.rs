@@ -92,12 +92,14 @@ fn object_world_pos(hex_id: u64, ox: f32, oy: f32) -> (f64, f64) {
 }
 
 pub fn station_near(ctx: &ReducerContext, p: &Player, station: Station) -> bool {
-    let Some(kind) = station.object_kind() else { return true };
+    if station.object_kind().is_none() {
+        return true;
+    }
     for dq in -1..=1 {
         for dr in -1..=1 {
             let hex = crate::types::tile_id_of(p.hex_q + dq, p.hex_r + dr);
             for o in ctx.db.world_object().object_by_hex().filter(hex) {
-                if o.kind != kind {
+                if !Station::of_object(&o.kind).is_some_and(|st| station.satisfied_by(st)) {
                     continue;
                 }
                 let (x, y) = object_world_pos(o.hex_id, o.offset_x, o.offset_y);
@@ -163,7 +165,41 @@ pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times:
 pub fn place_station(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32, item: &str) -> Result<(), String> {
     let station = Station::of_item(item).ok_or("Esse item não é uma estação")?;
     let kind = station.object_kind().ok_or("Esse item não é uma estação")?;
-    crate::objects::place_object_from_item(ctx, address, hex_id, slot_x, slot_y, item, kind)
+    let object_id = crate::objects::place_object_from_item(ctx, address, hex_id, slot_x, slot_y, item, kind)?;
+    if station == Station::Campfire {
+        if let Some(mut p) = find_player(ctx, &address.to_lowercase()) {
+            rest_at_campfire(ctx, &mut p, object_id);
+        }
+    }
+    Ok(())
+}
+
+pub fn bind_campfire(ctx: &ReducerContext, address: &str, object_id: u64) {
+    use crate::types::{respawn_point, world_object, RespawnPoint};
+    let Some(obj) = ctx.db.world_object().object_id().find(object_id) else { return };
+    let (q, r) = crate::types::hex_coords_of(obj.hex_id);
+    let row = RespawnPoint { player: address.to_string(), hex_q: q, hex_r: r, set_at: crate::types::now_secs(ctx), campfire_id: object_id };
+    if ctx.db.respawn_point().player().find(&row.player).is_some() {
+        ctx.db.respawn_point().player().update(row);
+    } else {
+        ctx.db.respawn_point().insert(row);
+    }
+}
+
+pub fn bound_campfire(ctx: &ReducerContext, address: &str) -> Option<u64> {
+    use crate::types::{respawn_point, world_object};
+    let id = ctx.db.respawn_point().player().find(&address.to_string())?.campfire_id;
+    (id != 0 && ctx.db.world_object().object_id().find(id).is_some_and(|o| o.kind == "Campfire")).then_some(id)
+}
+
+pub fn rest_at_campfire(ctx: &ReducerContext, p: &mut Player, object_id: u64) {
+    let now = crate::types::now_secs(ctx);
+    bind_campfire(ctx, &p.address, object_id);
+    p.rested_until = now + cr::CAMPFIRE_REST_SECS;
+    if p.hostile_until < now {
+        p.player_hp = crate::combat::max_hp_of(p);
+    }
+    ctx.db.player().address().update(p.clone());
 }
 
 pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<(), String> {

@@ -612,7 +612,7 @@ pub(super) fn spawn_float_number(
 
 pub(super) fn load_dmg_font(mut fx: ResMut<TdFx>, asset: Res<AssetServer>) {
     if fx.font_dmg.is_none() {
-        fx.font_dmg = Some(asset.load("fonts/PixelifySans.ttf"));
+        fx.font_dmg = Some(crate::ui::panel::ui_font());
     }
 }
 

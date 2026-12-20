@@ -28,6 +28,11 @@ pub fn add_gold(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str)
 }
 
 pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> bool {
+    let amount = if p.rested_until > crate::types::now_secs(ctx) {
+        amount + (amount * idlecore_core::crafting::RESTED_XP_PCT).div_ceil(100)
+    } else {
+        amount
+    };
     p.total_xp = p.total_xp.saturating_add(amount);
     let new_level = idlecore_core::progression::calculate_level(p.total_xp).min(idlecore_core::zones::LEVEL_CAP);
     let leveled = new_level > p.level;

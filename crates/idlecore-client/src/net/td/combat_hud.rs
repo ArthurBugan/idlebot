@@ -1,29 +1,10 @@
 use super::*;
 
 #[derive(Component)]
-pub struct TdWellnessRoot;
-
-#[derive(Component)]
-pub struct TdHpFill;
-
-#[derive(Component)]
-pub struct TdHpTxt;
-
-#[derive(Component)]
-pub struct TdWeaponTxt;
-
-#[derive(Component)]
-pub struct TdDashTxt;
-
-#[derive(Component)]
 pub struct TdVeilRoot;
 
 #[derive(Component)]
 pub struct TdVeilTxt;
-
-pub(super) fn combat_hp_ratio(hp: u32, max: u32) -> f32 {
-    clamp_ratio(hp as f32, max as f32)
-}
 
 pub(super) fn next_owned_tier(current: u8, owned_mask: u16) -> u8 {
     let owned = owned_mask | 0b1;
@@ -35,66 +16,7 @@ pub(super) fn next_owned_tier(current: u8, owned_mask: u16) -> u8 {
 }
 
 pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = asset_server.load("fonts/PixelifySans.ttf").into();
-
-    commands
-        .spawn((
-            Name::new("td_wellness"),
-            TdWellnessRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(16.0),
-                right: Val::Px(16.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexEnd,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::all(Val::Px(8.0)),
-                border_radius: BorderRadius::all(Val::Px(8.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.13, 0.09, 0.07, 0.85)),
-            BorderColor::all(Color::srgb(0.6, 0.15, 0.15)),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                TdWeaponTxt,
-                Text::default(),
-                TextFont { font: font.clone(), font_size: 12.0.into(), ..default() },
-                TextColor(Color::srgb(1.0, 0.9, 0.5)),
-            ));
-            parent
-                .spawn((
-                    Node {
-                        width: Val::Px(260.0),
-                        height: Val::Px(16.0),
-                        border_radius: BorderRadius::all(Val::Px(3.0)),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.14)),
-                ))
-                .with_child((
-                    TdHpFill,
-                    Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Px(16.0),
-                        border_radius: BorderRadius::all(Val::Px(3.0)),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.25, 0.9, 0.3)),
-                ));
-            parent.spawn((
-                TdHpTxt,
-                Text::default(),
-                TextFont { font: font.clone(), font_size: 15.0.into(), ..default() },
-                TextColor(Color::WHITE),
-            ));
-            parent.spawn((
-                TdDashTxt,
-                Text::default(),
-                TextFont { font: font.clone(), font_size: 12.0.into(), ..default() },
-                TextColor(Color::srgb(0.55, 0.85, 1.0)),
-            ));
-        });
+    let font: bevy::text::FontSource = crate::ui::panel::ui_font().into();
 
     commands
         .spawn((
@@ -115,30 +37,33 @@ pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetS
             GlobalZIndex(50),
         ))
         .with_children(|parent| {
-            parent.spawn((
-                TdVeilTxt,
-                Text::new("You fell."),
-                TextFont { font, font_size: 26.0.into(), ..default() },
-                TextColor(Color::WHITE),
-                TextLayout::new(Justify::Center, bevy::text::LineBreak::NoWrap),
-            ));
+            parent
+                .spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(8.0), ..default() })
+                .with_children(|col| {
+                    col.spawn((
+                        Text::new("Você caiu."),
+                        TextFont { font: font.clone(), font_size: 40.0.into(), ..default() },
+                        TextShadow { color: Color::BLACK, offset: Vec2::new(3.0, 3.0) },
+                        TextColor(Color::srgb(1.0, 0.82, 0.78)),
+                    ));
+                    col.spawn((
+                        TdVeilTxt,
+                        Text::new(""),
+                        TextFont { font, font_size: 16.0.into(), ..default() },
+                        TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
+                        TextColor(crate::ui::panel::BODY_TEXT),
+                    ));
+                });
         });
 }
 
 pub(super) fn update_combat_hud(
     time: Res<Time>,
-    inv: Res<crate::inventory::Inventory>,
     player: Query<&crate::player::ClientPlayer>,
     net: Option<Res<crate::net::plugin::Net>>,
     mut throttle: Local<f32>,
-    mut ps: ParamSet<(
-        Query<(&mut Node, &mut BackgroundColor), With<TdHpFill>>,
-        Query<&mut Node, With<TdVeilRoot>>,
-        Query<&mut Text, With<TdHpTxt>>,
-        Query<&mut Text, With<TdWeaponTxt>>,
-        Query<&mut Text, With<TdDashTxt>>,
-        Query<&mut Text, With<TdVeilTxt>>,
-    )>,
+    mut veil: Query<&mut Node, With<TdVeilRoot>>,
+    mut veil_text: Query<&mut Text, With<TdVeilTxt>>,
 ) {
     *throttle += time.delta_secs();
     if *throttle < 0.1 {
@@ -147,78 +72,21 @@ pub(super) fn update_combat_hud(
     *throttle = 0.0;
     let Ok(p) = player.single() else { return };
     let now = unix_now_secs();
-
-    let known = net
-        .as_ref()
-        .map(|n| n.address.is_some())
-        .unwrap_or(false);
-    if !known {
-        if let Ok(mut text) = ps.p2().single_mut() {
-            **text = String::new();
+    let known = net.as_ref().is_some_and(|n| n.address.is_some());
+    let dead = known && p.death_until_utc > now;
+    if let Ok(mut node) = veil.single_mut() {
+        let want = if dead { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
         }
-        if let Ok(mut text) = ps.p3().single_mut() {
-            **text = String::new();
-        }
-        if let Ok(mut node) = ps.p1().single_mut() {
-            if node.display != Display::None {
-                node.display = Display::None;
+    }
+    if dead {
+        if let Ok(mut text) = veil_text.single_mut() {
+            let want = format!("Voltando ao último lugar seguro em {}s", p.death_until_utc - now);
+            if text.0 != want {
+                text.0 = want;
             }
         }
-        return;
-    }
-
-    if p.death_until_utc > now {
-        if let Ok(mut node) = ps.p1().single_mut() {
-            if node.display != Display::Flex {
-                node.display = Display::Flex;
-            }
-        }
-        if let Ok(mut text) = ps.p5().single_mut() {
-            **text = format!("You fell. Respawning in {}s", p.death_until_utc - now);
-        }
-        return;
-    }
-    if let Ok(mut node) = ps.p1().single_mut() {
-        if node.display != Display::None {
-            node.display = Display::None;
-        }
-    }
-
-    let max = idlecore_core::player_combat::player_max_hp(p.level) + p.gear_hp;
-    let hp = if p.hp == 0 { max } else { p.hp };
-    let ratio = combat_hp_ratio(hp, max);
-    if let Ok((mut node, mut bg)) = ps.p0().single_mut() {
-        if node.width != Val::Percent(ratio * 100.0) {
-            node.width = Val::Percent(ratio * 100.0);
-        }
-        *bg = BackgroundColor(hp_bar_color(ratio));
-    }
-    let in_combat = p.hostile_until_utc > now;
-    if let Ok(mut text) = ps.p2().single_mut() {
-        **text = format!(
-            "Vida {hp} / {max}{}",
-            if in_combat { "  (em combate)" } else { "  +" }
-        );
-    }
-    if let Ok(mut text) = ps.p3().single_mut() {
-        let arrows = match p.weapon_def().ammo {
-            Some(ammo) => inv.counts.get(ammo).copied().unwrap_or(0).to_string(),
-            None => String::new(),
-        };
-        let ammo_note = if arrows.is_empty() {
-            String::new()
-        } else {
-            format!(" · {arrows} {}", p.weapon_def().ammo.unwrap_or(""))
-        };
-        **text = format!("Wpn: {}{}", p.weapon_def().name, ammo_note);
-    }
-    if let Ok(mut text) = ps.p4().single_mut() {
-        let fine_left = p.dodge_cd_until_ms.saturating_sub(unix_ms());
-        **text = if fine_left > 0 {
-            format!("Esquiva [Espaço] · {}ms", fine_left)
-        } else {
-            "Esquiva [Espaço]".to_string()
-        };
     }
 }
 

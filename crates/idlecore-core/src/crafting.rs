@@ -30,6 +30,10 @@ pub const ANVIL: &str = "Anvil";
 pub const CAPITAL_CORE: &str = "CapitalCore";
 pub const WATERING_CAN: &str = "WateringCan";
 pub const COOKING_POT: &str = "Cooking Pot";
+pub const CAMPFIRE: &str = "Campfire";
+pub const CAMPFIRE_REST_SECS: u64 = 600;
+pub const RESTED_XP_PCT: u64 = 10;
+pub const RESTED_REGEN_MULT: u32 = 3;
 pub const FISHING_ROD: &str = crate::fishing::FISHING_ROD;
 pub const ANY_FISH: &str = crate::fishing::ANY_FISH;
 
@@ -40,6 +44,7 @@ pub enum Station {
     Furnace,
     Anvil,
     Kitchen,
+    Campfire,
 }
 
 impl Station {
@@ -50,7 +55,16 @@ impl Station {
             Station::Furnace => Some("Furnace"),
             Station::Anvil => Some("Anvil"),
             Station::Kitchen => Some("CookingPot"),
+            Station::Campfire => Some("Campfire"),
         }
+    }
+
+    pub fn satisfied_by(self, near: Station) -> bool {
+        self == near || (self == Station::Campfire && near == Station::Kitchen)
+    }
+
+    pub fn is_cooking(self) -> bool {
+        matches!(self, Station::Kitchen | Station::Campfire)
     }
 
     pub fn label(self) -> &'static str {
@@ -60,6 +74,7 @@ impl Station {
             Station::Furnace => "Fornalha",
             Station::Anvil => "Bigorna",
             Station::Kitchen => "Panela",
+            Station::Campfire => "Fogueira",
         }
     }
 
@@ -69,6 +84,7 @@ impl Station {
             FURNACE => Some(Station::Furnace),
             ANVIL => Some(Station::Anvil),
             COOKING_POT => Some(Station::Kitchen),
+            CAMPFIRE => Some(Station::Campfire),
             _ => None,
         }
     }
@@ -79,6 +95,7 @@ impl Station {
             "Furnace" => Some(Station::Furnace),
             "Anvil" => Some(Station::Anvil),
             "CookingPot" => Some(Station::Kitchen),
+            "Campfire" => Some(Station::Campfire),
             _ => None,
         }
     }
@@ -122,6 +139,7 @@ pub const RECIPES: &[Recipe] = &[
     weapon("club", "Wood Sword", "Porrete de madeira", Hand, &[(STICK, 4), (ROPE, 1)], 1),
     item("workbench", "Bancada", Hand, &[(STICK, 6), (PEBBLE, 4), (ROPE, 1)], WORKBENCH, 1),
     item("bandage", "Bandagem", Hand, &[(FIBER, 2), (SLIME_GEL, 1)], BANDAGE, 1),
+    item("campfire", "Fogueira", Hand, &[(STICK, 4), (PEBBLE, 4), (WOOD, 2)], CAMPFIRE, 1),
     weapon("wood_pickaxe", "Wood Pickaxe", "Picareta de madeira", Workbench, &[(STICK, 3), (PEBBLE, 3), (ROPE, 1)], 21),
     weapon("wood_axe", "Wood Axe", "Machado de madeira", Workbench, &[(STICK, 3), (PEBBLE, 3), (ROPE, 1)], 11),
     weapon("wood_hoe", "Wood Hoe", "Enxada de madeira", Workbench, &[(STICK, 3), (ROPE, 1)], 31),
@@ -137,14 +155,14 @@ pub const RECIPES: &[Recipe] = &[
     item("cooking_pot", "Panela", Workbench, &[(STONE, 8), (WOOD, 4), (PEBBLE, 4)], COOKING_POT, 1),
     item("fishing_rod", "Vara de pesca", Workbench, &[(STICK, 4), (ROPE, 2), (FIBER, 2)], FISHING_ROD, 1),
     item("bread", "Pão", Kitchen, &[("Wheat", 3)], "Bread", 1),
-    item("baked_potato", "Batata assada", Kitchen, &[("Potato", 1), (WOOD, 1)], "Baked Potato", 1),
-    item("corn_cob", "Milho cozido", Kitchen, &[("Corn", 1)], "Corn on the Cob", 1),
-    item("fried_mushrooms", "Cogumelos fritos", Kitchen, &[(MUSHROOM, 3)], "Fried Mushrooms", 1),
+    item("baked_potato", "Batata assada", Campfire, &[("Potato", 1), (WOOD, 1)], "Baked Potato", 1),
+    item("corn_cob", "Milho cozido", Campfire, &[("Corn", 1)], "Corn on the Cob", 1),
+    item("fried_mushrooms", "Cogumelos fritos", Campfire, &[(MUSHROOM, 3)], "Fried Mushrooms", 1),
     item("salad", "Salada", Kitchen, &[("Cabbage", 1), ("Tomato", 1), ("Carrot", 1)], "Salad", 1),
     item("vegetable_mix", "Legumes refogados", Kitchen, &[("Carrot", 1), ("Beetroot", 1), ("Onion", 1)], "Vegetable Mix", 1),
     item("rice_bowl", "Tigela de arroz", Kitchen, &[("Rice", 2), ("Carrot", 1)], "Rice Bowl", 1),
     item("pumpkin_soup", "Sopa de abóbora", Kitchen, &[("Pumpkin", 1), ("Onion", 1)], "Pumpkin Soup", 1),
-    item("baked_fish", "Peixe assado", Kitchen, &[(ANY_FISH, 1), (WOOD, 1)], "Baked Fish", 1),
+    item("baked_fish", "Peixe assado", Campfire, &[(ANY_FISH, 1), (WOOD, 1)], "Baked Fish", 1),
     item("maki_sushi", "Sushi", Kitchen, &[("Rice", 2), (ANY_FISH, 1)], "Maki Sushi", 1),
     item("fish_stew", "Ensopado de peixe", Kitchen, &[(ANY_FISH, 2), ("Potato", 1), ("Onion", 1)], "Fish Stew", 1),
     item("strawberry_tart", "Torta de morango", Kitchen, &[("Strawberry", 3), ("Wheat", 2)], "Tarte aux fraises", 1),

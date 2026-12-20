@@ -185,7 +185,7 @@ pub fn update_fishing_visuals(
                     Name::new("bite-mark"),
                     BiteMark(addr.clone()),
                     Text2d::new("!"),
-                    TextFont { font: FontSource::Handle(assets.load("fonts/PixelifySans.ttf")), font_size: 42.0.into(), ..default() },
+                    TextFont { font: FontSource::Handle(crate::ui::panel::ui_font()), font_size: 42.0.into(), ..default() },
                     TextColor(Color::srgb(1.0, 0.85, 0.2)),
                     Transform::from_xyz(p.x, p.y + 1.6, crate::world_floor::prop_depth(p.y) + 60.0).with_scale(Vec3::splat(0.05)),
                 ));

@@ -102,7 +102,7 @@ pub fn login(
         let (lon, lat) = idlecore_core::earth::tile_lonlat(sq, sr);
         tracing::info!("SPAWN {lower}: tile ({sq},{sr}) lon {lon:.3} lat {lat:.3}");
         ctx.db.player().insert(outcome.player.clone());
-        ctx.db.respawn_point().insert(crate::types::RespawnPoint { player: lower.clone(), hex_q: sq, hex_r: sr, set_at: now });
+        ctx.db.respawn_point().insert(crate::types::RespawnPoint { player: lower.clone(), hex_q: sq, hex_r: sr, set_at: now, campfire_id: 0 });
         crate::world::ensure_tiles_around(ctx, sq, sr);
         crate::world::ensure_deco_around(ctx, sq, sr);
     } else {
@@ -170,6 +170,7 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         gear_hp: 0,
         gear_crit: 0,
         armor_look: 0,
+        rested_until: 0,
     }
 }
 

@@ -3,11 +3,15 @@ use bevy::ui_widgets::Button;
 
 use crate::touch::TouchControls;
 
-pub const FRAME_BG: Color = Color::srgba(0.15, 0.10, 0.08, 0.96);
-pub const FRAME_BORDER: Color = Color::srgb(0.66, 0.48, 0.28);
-pub const RAIL_BG: Color = Color::srgba(0.20, 0.14, 0.10, 0.92);
-pub const CHIP_BG: Color = Color::srgba(0.25, 0.17, 0.12, 0.94);
-pub const TAB_ACTIVE_BG: Color = Color::srgba(0.32, 0.22, 0.15, 0.96);
+pub const FRAME_BG: Color = Color::srgba(0.13, 0.09, 0.07, 0.96);
+pub const FRAME_BORDER: Color = Color::srgb(0.62, 0.45, 0.27);
+pub const FRAME_OUTLINE: Color = Color::srgb(0.05, 0.03, 0.02);
+pub const RAIL_BG: Color = Color::srgba(0.09, 0.06, 0.05, 0.96);
+pub const CHIP_BG: Color = Color::srgba(0.20, 0.14, 0.10, 0.94);
+pub const TAB_ACTIVE_BG: Color = Color::srgba(0.36, 0.25, 0.15, 0.98);
+pub const KEY_BG: Color = Color::srgba(0.05, 0.035, 0.03, 0.9);
+pub const GOLD_TEXT: Color = Color::srgb(1.0, 0.84, 0.32);
+pub const MUTED_TEXT: Color = Color::srgb(0.62, 0.55, 0.46);
 pub const TAB_TEXT: Color = Color::srgb(0.86, 0.74, 0.56);
 pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.95, 0.6);
 pub const HEAD_TEXT: Color = Color::srgb(1.0, 0.93, 0.78);
@@ -18,8 +22,51 @@ pub const ROW_BG: Color = Color::srgba(0.22, 0.15, 0.11, 0.90);
 pub const FRAME_RADIUS: f32 = 9.0;
 pub const ROW_RADIUS: f32 = 6.0;
 
+pub const UI_FONT_BYTES: &[u8] = include_bytes!("../../assets/fonts/Inter-SemiBold.ttf");
+
+pub fn ui_font() -> Handle<Font> {
+    Handle::default()
+}
+
+pub fn install_ui_font(mut fonts: ResMut<Assets<Font>>) {
+    let _ = fonts.insert(AssetId::<Font>::default(), Font::from_bytes(UI_FONT_BYTES.to_vec()));
+}
+
 pub fn text_shadow() -> TextShadow {
     TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }
+}
+
+pub fn key_badge(font: &Handle<Font>, key: &str) -> impl Bundle {
+    (
+        Node {
+            min_width: Val::Px(16.0),
+            height: Val::Px(15.0),
+            padding: UiRect::horizontal(Val::Px(3.0)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(3.0)),
+            ..default()
+        },
+        BackgroundColor(KEY_BG),
+        BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.7)),
+        children![(
+            Text::new(key.to_string()),
+            TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+            TextColor(TAB_TEXT),
+        )],
+    )
+}
+
+pub fn coin_icon(asset_server: &AssetServer, size: f32) -> impl Bundle {
+    (
+        Node { width: Val::Px(size), height: Val::Px(size), ..default() },
+        ImageNode {
+            image: asset_server.load("models/UI/HUD.png"),
+            rect: Some(Rect::new(96.0, 80.0, 112.0, 96.0)),
+            ..default()
+        },
+    )
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -86,15 +133,18 @@ struct TabChipUnderline(pub Tab);
 struct PanelCloseBtn;
 
 #[derive(Component)]
+struct PanelGoldText;
+
+#[derive(Component)]
 pub struct TabContent(pub Tab);
 
-const FONT: &str = "fonts/PixelifySans.ttf";
 
 pub struct PanelPlugin;
 
 impl Plugin for PanelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CommandPanel>()
+            .add_systems(PreStartup, install_ui_font)
             .add_systems(Startup, spawn_panel_frame)
             .add_systems(
                 Update,
@@ -104,6 +154,7 @@ impl Plugin for PanelPlugin {
                     sync_panel_tabs,
                     update_panel_chrome,
                     panel_button_clicks,
+                    update_panel_gold,
                 )
                     .chain(),
             );
@@ -111,7 +162,7 @@ impl Plugin for PanelPlugin {
 }
 
 fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load(FONT);
+    let font: Handle<Font> = ui_font();
 
     let wrapper = commands
         .spawn((Name::new("command-panel-wrapper"), Node {
@@ -131,17 +182,19 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Name::new("command-panel-frame"),
             PanelFrame,
             Node {
-                margin: UiRect::top(Val::Px(90.0)),
+                margin: UiRect::top(Val::Px(56.0)),
                 flex_direction: FlexDirection::Column,
-                border: UiRect::all(Val::Px(1.0)),
+                border: UiRect::all(Val::Px(2.0)),
                 border_radius: BorderRadius::all(Val::Px(FRAME_RADIUS)),
                 display: Display::None,
                 overflow: Overflow::clip_y(),
-                max_height: Val::Vh(70.0),
+                max_height: Val::Vh(76.0),
                 ..default()
             },
             BackgroundColor(FRAME_BG),
             BorderColor::all(FRAME_BORDER),
+            Outline::new(Val::Px(2.0), Val::ZERO, FRAME_OUTLINE),
+            BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(6.0), Val::Px(0.0), Val::Px(14.0)),
         ))
         .id();
 
@@ -152,19 +205,19 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(6.0),
-                padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
                 border: UiRect::bottom(Val::Px(1.0)),
                 ..default()
             },
             BackgroundColor(RAIL_BG),
-            BorderColor::default(),
+            BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.45)),
         ))
         .id();
 
     let per_tab: [(Tab, &str, &str); 3] = [
-        (Tab::Inventory, "Bag", "Tab"),
-        (Tab::Forge, "Crafting", "G"),
-        (Tab::Build, "Build", "B"),
+        (Tab::Inventory, "Mochila", "Tab"),
+        (Tab::Forge, "Receitas", "G"),
+        (Tab::Build, "Construir", "B"),
     ];
     let mut chips = Vec::new();
     for (tab, label, key) in per_tab {
@@ -177,9 +230,9 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Node {
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(3.0),
-                    height: Val::Px(22.0),
-                    padding: UiRect::horizontal(Val::Px(9.0)),
+                    column_gap: Val::Px(6.0),
+                    height: Val::Px(26.0),
+                    padding: UiRect::horizontal(Val::Px(10.0)),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(ROW_RADIUS)),
                     position_type: PositionType::Relative,
@@ -194,19 +247,12 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             .spawn((
                 TabChipLabel(tab),
                 Text::new(label),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
                 TextColor(TAB_TEXT),
                 text_shadow(),
             ))
             .id();
-        let key_e = commands
-            .spawn((
-                Text::new(key),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 9.0.into(), ..default() },
-                TextColor(TAB_TEXT),
-                text_shadow(),
-            ))
-            .id();
+        let key_e = commands.spawn(key_badge(&font, key)).id();
         let underline = commands
             .spawn((
                 TabChipUnderline(tab),
@@ -233,20 +279,20 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Button,
             Interaction::default(),
             Node {
-                width: Val::Px(22.0),
-                height: Val::Px(22.0),
+                width: Val::Px(26.0),
+                height: Val::Px(26.0),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                margin: UiRect::left(Val::Px(10.0)),
+                margin: UiRect::left(Val::Px(4.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(ROW_RADIUS)),
                 ..default()
             },
-            BackgroundColor(ROW_BG),
-            BorderColor::all(FRAME_BORDER),
+            BackgroundColor(Color::srgba(0.30, 0.10, 0.08, 0.9)),
+            BorderColor::all(Color::srgb(0.62, 0.30, 0.22)),
             children![(
                 Text::new("X"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
                 TextColor(TAB_TEXT),
                 text_shadow(),
             )],
@@ -261,14 +307,33 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(4.0),
-                padding: UiRect::all(Val::Px(10.0)),
+                padding: UiRect::all(Val::Px(12.0)),
                 ..default()
             },
         ))
         .id();
 
+    let spacer = commands.spawn(Node { flex_grow: 1.0, min_width: Val::Px(16.0), ..default() }).id();
+    let gold = commands
+        .spawn((
+            Name::new("panel-gold"),
+            Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), padding: UiRect::horizontal(Val::Px(8.0)), height: Val::Px(26.0), border_radius: BorderRadius::all(Val::Px(ROW_RADIUS)), ..default() },
+            BackgroundColor(KEY_BG),
+        ))
+        .with_children(|g| {
+            g.spawn(coin_icon(&asset_server, 16.0));
+            g.spawn((
+                PanelGoldText,
+                Text::new("0"),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
+                TextColor(GOLD_TEXT),
+                text_shadow(),
+            ));
+        })
+        .id();
+
     commands.entity(rail).add_children(&chips);
-    commands.entity(rail).add_child(close_btn);
+    commands.entity(rail).add_children(&[spacer, gold, close_btn]);
     commands.entity(frame).add_children(&[rail, body]);
     commands.entity(wrapper).add_child(frame);
 }
@@ -332,6 +397,21 @@ fn sync_panel_tabs(
         if node.display != want {
             node.display = want;
         }
+    }
+}
+
+fn update_panel_gold(
+    panel: Res<CommandPanel>,
+    player: Query<&crate::player::ClientPlayer>,
+    mut text: Query<&mut Text, With<PanelGoldText>>,
+) {
+    if !panel.open {
+        return;
+    }
+    let (Ok(p), Ok(mut t)) = (player.single(), text.single_mut()) else { return };
+    let want = p.gold.to_string();
+    if t.0 != want {
+        t.0 = want;
     }
 }
 

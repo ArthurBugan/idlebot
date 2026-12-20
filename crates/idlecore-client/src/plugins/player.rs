@@ -276,7 +276,7 @@ fn spawn_vehicle_indicator(
         .spawn((
             Name::new("vehicle-label"),
             Text2d::new(""),
-            TextFont { font_size: 14.0.into(), ..default() },
+            TextFont { font_size: 15.0.into(), ..default() },
             TextColor(Color::BLACK),
             TextShadow { color: Color::WHITE, offset: Vec2::new(0.5, 0.5) },
             Visibility::Hidden,

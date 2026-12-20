@@ -13,25 +13,24 @@ impl Plugin for ZoneHudPlugin {
 }
 
 #[derive(Component)]
-struct ZoneLabel;
+struct ZoneBanner;
 
 #[derive(Component)]
-struct ZoneToast;
+struct ZoneBannerTitle;
 
 #[derive(Component)]
-struct LevelLabel;
+struct ZoneBannerSub;
 
 #[derive(Component)]
-struct XpFill;
-
-#[derive(Component)]
-struct ZoneHudRoot;
+struct ZoneBannerCard;
 
 #[derive(Default)]
 struct ZoneMemory {
     name: Option<&'static str>,
     toast_left: f32,
 }
+
+const BANNER_SECS: f32 = 4.5;
 
 pub fn zone_line(name: &str, level: u32, player_level: u32) -> String {
     let warn = if level > player_level + 4 { "  ! perigoso" } else { "" };
@@ -48,45 +47,53 @@ pub fn danger_color(level: u32, player_level: u32) -> Color {
     }
 }
 
+fn danger_word(level: u32, player_level: u32) -> &'static str {
+    let gap = level as i32 - player_level as i32;
+    match gap {
+        g if g >= 5 => "Perigoso para o seu nível",
+        g if g >= 2 => "Desafiador",
+        g if g <= -6 => "Tranquilo",
+        _ => "Na medida",
+    }
+}
+
 fn spawn_zone_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+    let font: Handle<Font> = crate::ui::panel::ui_font();
     let tf = |size: f32| TextFont { font: FontSource::Handle(font.clone()), font_size: size.into(), ..default() };
     commands
         .spawn((
-            Name::new("zone-hud"),
-            ZoneHudRoot,
+            Name::new("zone-banner"),
+            ZoneBanner,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(40.0),
-                left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-130.0)),
-                width: Val::Px(260.0),
+                top: Val::Percent(18.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(3.0),
+                row_gap: Val::Px(2.0),
                 ..default()
             },
             Visibility::Hidden,
+            Pickable::IGNORE,
         ))
         .with_children(|p| {
-            p.spawn((ZoneLabel, Text::new(""), tf(14.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }));
-            p.spawn((LevelLabel, Text::new(""), tf(12.0), TextColor(Color::srgb(0.95, 0.9, 0.7)), TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }));
             p.spawn((
-                Node { width: Val::Px(200.0), height: Val::Px(5.0), ..default() },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
+                ZoneBannerCard,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(2.0),
+                    padding: UiRect::axes(Val::Px(28.0), Val::Px(8.0)),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.06, 0.04, 0.03, 0.0)),
             ))
-            .with_children(|bar| {
-                bar.spawn((XpFill, Node { width: Val::Percent(0.0), height: Val::Percent(100.0), ..default() }, BackgroundColor(Color::srgb(0.55, 0.8, 1.0))));
+            .with_children(|c| {
+                c.spawn((ZoneBannerTitle, Text::new(""), tf(30.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(2.0, 2.0) }));
+                c.spawn((ZoneBannerSub, Text::new(""), tf(15.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }));
             });
-            p.spawn((
-                ZoneToast,
-                Text::new(""),
-                tf(22.0),
-                TextColor(Color::WHITE),
-                TextShadow { color: Color::BLACK, offset: Vec2::new(2.0, 2.0) },
-                Node { margin: UiRect::top(Val::Px(18.0)), ..default() },
-                Visibility::Hidden,
-            ));
         });
 }
 
@@ -95,67 +102,58 @@ fn update_zone_hud(
     time: Res<Time>,
     net: Res<Net>,
     mut memory: Local<ZoneMemory>,
-    mut root: Query<&mut Visibility, (With<ZoneHudRoot>, Without<ZoneToast>)>,
-    mut zone_q: Query<(&mut Text, &mut TextColor), (With<ZoneLabel>, Without<LevelLabel>, Without<ZoneToast>)>,
-    mut level_q: Query<&mut Text, (With<LevelLabel>, Without<ZoneLabel>, Without<ZoneToast>)>,
-    mut toast_q: Query<(&mut Text, &mut TextColor, &mut Visibility), (With<ZoneToast>, Without<ZoneLabel>, Without<LevelLabel>, Without<ZoneHudRoot>)>,
-    mut fill_q: Query<&mut Node, With<XpFill>>,
+    mut banner: Query<&mut Visibility, With<ZoneBanner>>,
+    mut title: Query<(&mut Text, &mut TextColor), (With<ZoneBannerTitle>, Without<ZoneBannerSub>, Without<crate::minimap::MinimapZoneText>)>,
+    mut sub: Query<(&mut Text, &mut TextColor), (With<ZoneBannerSub>, Without<ZoneBannerTitle>, Without<crate::minimap::MinimapZoneText>)>,
+    mut header: Query<(&mut Text, &mut TextColor), (With<crate::minimap::MinimapZoneText>, Without<ZoneBannerTitle>, Without<ZoneBannerSub>)>,
+    mut card: Query<&mut BackgroundColor, With<ZoneBannerCard>>,
 ) {
-    let Ok(mut root_vis) = root.single_mut() else { return };
+    let Ok(mut banner_vis) = banner.single_mut() else { return };
     let me = {
         let guard = net.conn.lock().unwrap();
-        let (Some(conn), Some(addr)) = (guard.as_ref(), net.address.as_ref()) else {
-            root_vis.set_if_neq(Visibility::Hidden);
-            return;
-        };
+        let (Some(conn), Some(addr)) = (guard.as_ref(), net.address.as_ref()) else { return };
         conn.db.player().address().find(addr)
     };
-    let Some(me) = me else {
-        root_vis.set_if_neq(Visibility::Hidden);
-        return;
-    };
-    root_vis.set_if_neq(Visibility::Inherited);
+    let Some(me) = me else { return };
     let player_level = me.level.max(1);
     let biome = idlecore_core::earth::biome_at_tile(me.hex_q, me.hex_r);
     let level = zones::zone_level(me.hex_q, me.hex_r);
     let name = biome.map(zones::zone_name).unwrap_or("Ermos");
-    if let Ok((mut t, mut c)) = zone_q.single_mut() {
+    let color = danger_color(level, player_level);
+    if let Ok((mut t, mut c)) = header.single_mut() {
         let line = zone_line(name, level, player_level);
         if t.0 != line {
             t.0 = line;
         }
-        c.set_if_neq(TextColor(danger_color(level, player_level)));
+        c.set_if_neq(TextColor(color));
     }
-    let (_, into, need, frac) = idlecore_core::progression::level_progress(me.total_xp);
-    let capped = player_level >= zones::LEVEL_CAP;
-    if let Ok(mut t) = level_q.single_mut() {
-        let line = if capped { format!("Nível {player_level} (máximo)") } else { format!("Nível {player_level} · {into}/{need} XP") };
-        if t.0 != line {
-            t.0 = line;
-        }
-    }
-    if let Ok(mut n) = fill_q.single_mut() {
-        let w = Val::Percent(if capped { 100.0 } else { frac * 100.0 });
-        if n.width != w {
-            n.width = w;
-        }
-    }
-    let Ok((mut t, mut c, mut vis)) = toast_q.single_mut() else { return };
     if memory.name != Some(name) {
-        let first = memory.name.is_none();
         memory.name = Some(name);
-        if !first {
-            let (lo, hi) = biome.map(zones::band).unwrap_or((1, 1));
-            t.0 = format!("{name}  (Nv {lo}–{hi})");
-            memory.toast_left = 3.0;
+        let (lo, hi) = biome.map(zones::band).unwrap_or((1, 1));
+        if let Ok((mut t, _)) = title.single_mut() {
+            t.0 = name.to_string();
         }
+        if let Ok((mut t, _)) = sub.single_mut() {
+            t.0 = format!("Nível {lo}–{hi} · {}", danger_word(level, player_level));
+        }
+        memory.toast_left = BANNER_SECS;
     }
     if memory.toast_left > 0.0 {
         memory.toast_left -= time.delta_secs();
-        c.0 = danger_color(level, player_level).with_alpha((memory.toast_left / 0.8).clamp(0.0, 1.0));
-        vis.set_if_neq(Visibility::Inherited);
-    } else if *vis != Visibility::Hidden {
-        vis.set_if_neq(Visibility::Hidden);
+        let elapsed = BANNER_SECS - memory.toast_left;
+        let alpha = (elapsed / 0.4).min(memory.toast_left / 0.8).clamp(0.0, 1.0);
+        if let Ok((_, mut c)) = title.single_mut() {
+            c.0 = Color::srgb(1.0, 0.95, 0.82).with_alpha(alpha);
+        }
+        if let Ok((_, mut c)) = sub.single_mut() {
+            c.0 = color.with_alpha(alpha);
+        }
+        if let Ok(mut bg) = card.single_mut() {
+            bg.0 = Color::srgba(0.06, 0.04, 0.03, 0.62 * alpha);
+        }
+        banner_vis.set_if_neq(Visibility::Inherited);
+    } else {
+        banner_vis.set_if_neq(Visibility::Hidden);
     }
 }
 

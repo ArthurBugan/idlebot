@@ -11,6 +11,7 @@ use plugins::camera::CameraZoom;
 mod player;
 
 mod inventory;
+mod status_hud;
 mod onboarding;
 mod zone_hud;
 mod ground_art;
@@ -100,7 +101,6 @@ fn main() {
         .add_plugins(fps_counter::FpsCounterPlugin)
         .add_plugins(net::plugin::NetPlugin)
         .add_plugins(net::hud::NetHudPlugin)
-        .add_plugins(net::market::MarketPlugin)
         .add_plugins(net::forge::ForgePlugin)
         .add_plugins(net::telegraph::TelegraphPlugin)
         .add_plugins(net::loot::LootPlugin)
@@ -219,6 +219,7 @@ fn setup(mut commands: Commands) {
             hostile_until_utc: 0,
             death_until_utc: 0,
             grace_until_utc: 0,
+            rested_until_utc: 0,
             move_lock_until_ms: 0,
             dodge_until_ms: 0,
             attack_cd_until_ms: 0,

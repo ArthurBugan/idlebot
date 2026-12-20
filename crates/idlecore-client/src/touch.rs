@@ -44,6 +44,17 @@ enum ButtonAction {
 pub struct TouchPlugin;
 
 #[cfg(target_arch = "wasm32")]
+pub fn is_touch_device() -> bool {
+    static TOUCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TOUCH.get_or_init(|| web_sys::window().map(|w| w.navigator().max_touch_points() > 0).unwrap_or(false))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_touch_device() -> bool {
+    false
+}
+
+#[cfg(target_arch = "wasm32")]
 impl Plugin for TouchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<TouchControls>()
@@ -72,7 +83,10 @@ fn spawn_touch_controls(
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let font: Handle<Font> = asset_server.load("fonts/PixelifySans.ttf");
+    if !is_touch_device() {
+        return;
+    }
+    let font: Handle<Font> = crate::ui::panel::ui_font();
 
     let root = commands
         .spawn((
@@ -213,7 +227,7 @@ fn touch_visibility(
     inv: Res<crate::inventory::Inventory>,
     mut root_q: Query<&mut Node, With<TouchRoot>>,
 ) {
-    let visible = net.address.is_some() && !inv.open;
+    let visible = is_touch_device() && net.address.is_some() && !inv.open;
     if let Ok(mut node) = root_q.single_mut() {
         let want = if visible { Display::Flex } else { Display::None };
         if node.display != want {

@@ -88,7 +88,7 @@ impl Blueprint {
             Kind::Craft(r) => match r.station {
                 Station::Hand => 30,
                 Station::Workbench => 16,
-                Station::Kitchen => 14,
+                Station::Kitchen | Station::Campfire => 14,
                 Station::Furnace => 10,
                 Station::Anvil => 6,
             },

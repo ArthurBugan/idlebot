@@ -41,6 +41,13 @@ pub fn crop_frame_key(c: &Crop, frame: u32) -> String {
     format!("crop_{}_{frame}", c.name)
 }
 
+pub const CAMPFIRE_FRAMES: u32 = 6;
+const CAMPFIRE_PATH: &str = "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png";
+
+pub fn campfire_key(frame: u32) -> String {
+    format!("campfire_{frame}")
+}
+
 pub fn pot_key(frame: u32) -> String {
     format!("cooking_pot_{frame}")
 }
@@ -82,6 +89,10 @@ pub fn slices() -> Vec<Slice> {
         push(pot_key(f), pot.clone(), (f * 32, 0, 32, 32));
     }
     push(item_key(idlecore_core::crafting::COOKING_POT), pot, (0, 0, 32, 32));
+    for f in 0..CAMPFIRE_FRAMES {
+        push(campfire_key(f), CAMPFIRE_PATH.into(), (f * 16, 0, 16, 32));
+    }
+    push(item_key(idlecore_core::crafting::CAMPFIRE), CAMPFIRE_PATH.into(), (0, 14, 16, 16));
     push(BOBBER_KEY.into(), "models/Icons/Fish/Worm_bait.png".into(), (0, 0, 16, 16));
     push(item_key(SCROLL_ICON), SCROLL_PATH.into(), (16, 48, 16, 16));
     out
@@ -110,7 +121,7 @@ mod tests {
 
     #[test]
     fn every_cooked_food_has_an_icon_and_heals() {
-        for r in idlecore_core::crafting::RECIPES.iter().filter(|r| r.station == idlecore_core::crafting::Station::Kitchen) {
+        for r in idlecore_core::crafting::RECIPES.iter().filter(|r| r.station.is_cooking()) {
             assert!(FOODS.iter().any(|(i, _)| *i == r.name), "{}", r.name);
             assert!(idlecore_core::crafting::heal_of(r.name).is_some(), "{}", r.name);
         }

@@ -58,6 +58,10 @@ pub fn is_alive(p: &Player, now: u64) -> bool {
     p.death_until <= now
 }
 
+pub fn respawn_due(death_until: u64, now: u64) -> bool {
+    death_until != 0 && death_until <= now
+}
+
 pub fn pick_arc_target(
     candidates: &[(u64, i32, f32, f32)],
     dir: i32,
@@ -987,31 +991,34 @@ fn hunted_player(ctx: &ReducerContext, address: &str, now: u64) -> Option<Player
 fn player_pass(ctx: &ReducerContext, now: u64) {
     for p in ctx.db.player().iter().collect::<Vec<Player>>() {
         if !is_alive(&p, now) {
+            continue;
+        }
+        if respawn_due(p.death_until, now) {
+            let camp = crate::crafting::bound_campfire(ctx, &p.address);
             if let Some(capital) = ctx
                 .db
                 .capital()
                 .capital_by_owner()
                 .filter(&p.address)
                 .find(|c| !c.destroyed)
+                .filter(|_| camp.is_none())
             {
-                if p.death_until <= now {
-                    let mut s = p.clone();
-                    let (cq, cr) = hex_coords_of(capital.hex_id);
-                    let (cx, cy) = tile_center(cq, cr);
-                    s.hex_id = capital.hex_id;
-                    s.hex_q = cq;
-                    s.hex_r = cr;
-                    s.position_x = cx;
-                    s.position_y = cy;
-                    s.player_hp = max_hp_of(&p);
-                    s.grace_until = now + combat::RESPAWN_GRACE_SECS;
-                    s.death_until = 0;
-                    s.dash_until = 0;
-                    s.hostile_until = 0;
-                    ctx.db.player().address().update(s);
-                    tracing::info!("PLAYER-RESPAWN {}", p.address);
-                }
-            } else if p.death_until <= now {
+                let mut s = p.clone();
+                let (cq, cr) = hex_coords_of(capital.hex_id);
+                let (cx, cy) = tile_center(cq, cr);
+                s.hex_id = capital.hex_id;
+                s.hex_q = cq;
+                s.hex_r = cr;
+                s.position_x = cx;
+                s.position_y = cy;
+                s.player_hp = max_hp_of(&p);
+                s.grace_until = now + combat::RESPAWN_GRACE_SECS;
+                s.death_until = 0;
+                s.dash_until = 0;
+                s.hostile_until = 0;
+                ctx.db.player().address().update(s);
+                tracing::info!("PLAYER-RESPAWN {}", p.address);
+            } else {
                 let mut s = p.clone();
                 let (rq, rr) = respawn_tile(ctx, &p);
                 let (rx, ry) = tile_center(rq, rr);
@@ -1037,7 +1044,8 @@ fn player_pass(ctx: &ReducerContext, now: u64) {
         let cur = hp_of(&p);
         if cur < max && cur > 0 && p.hostile_until < now {
             let mut s = p.clone();
-            s.player_hp = (cur + combat::PLAYER_REGEN_PER_TICK).min(max);
+            let regen = if p.rested_until > now { combat::PLAYER_REGEN_PER_TICK * idlecore_core::crafting::RESTED_REGEN_MULT } else { combat::PLAYER_REGEN_PER_TICK };
+            s.player_hp = (cur + regen).min(max);
             ctx.db.player().address().update(s);
         }
     }
@@ -1051,6 +1059,9 @@ fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
         return;
     }
     let here = (p.hex_q, p.hex_r);
+    if crate::crafting::bound_campfire(ctx, &p.address).is_some() {
+        return;
+    }
     let stored = ctx.db.respawn_point().player().find(&p.address);
     if stored.as_ref().is_some_and(|s| (s.hex_q, s.hex_r) == here) {
         return;
@@ -1058,7 +1069,7 @@ fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
     if !idlecore_core::zones::is_safe_for(here.0, here.1, p.level) {
         return;
     }
-    let row = RespawnPoint { player: p.address.clone(), hex_q: here.0, hex_r: here.1, set_at: now };
+    let row = RespawnPoint { player: p.address.clone(), hex_q: here.0, hex_r: here.1, set_at: now, campfire_id: 0 };
     if stored.is_some() {
         ctx.db.respawn_point().player().update(row);
     } else {
@@ -1069,7 +1080,11 @@ fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
 pub fn respawn_tile(ctx: &ReducerContext, p: &Player) -> (i32, i32) {
     use crate::types::respawn_point;
     if let Some(r) = ctx.db.respawn_point().player().find(&p.address) {
-        return (r.hex_q, r.hex_r);
+        if r.campfire_id == 0 || crate::crafting::bound_campfire(ctx, &p.address).is_some() {
+            return (r.hex_q, r.hex_r);
+        }
+        return idlecore_core::zones::nearest_safe_tile(r.hex_q, r.hex_r, p.level, idlecore_core::zones::SAFE_SEARCH_RADIUS)
+            .unwrap_or((r.hex_q, r.hex_r));
     }
     idlecore_core::zones::nearest_safe_tile(p.hex_q, p.hex_r, p.level, idlecore_core::zones::SAFE_SEARCH_RADIUS)
         .unwrap_or((p.hex_q, p.hex_r))
@@ -1112,6 +1127,14 @@ pub(crate) fn emit_player_event(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn respawn_due_only_after_death_timer_runs_out() {
+        assert!(!super::respawn_due(0, 100));
+        assert!(!super::respawn_due(150, 100));
+        assert!(super::respawn_due(100, 100));
+        assert!(super::respawn_due(40, 100));
+    }
+
     use super::*;
 
     #[test]
@@ -1453,6 +1476,7 @@ mod tests {
         gear_hp: 0,
         gear_crit: 0,
         armor_look: 0,
+        rested_until: 0,
         }
     }
 }

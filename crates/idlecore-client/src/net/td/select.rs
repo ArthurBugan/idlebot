@@ -45,9 +45,9 @@ pub(super) fn remove_refund_preview(kind: &cfg::DefenseKind) -> String {
         })
         .collect();
     if parts.is_empty() {
-        "Refund: nothing".to_string()
+        "Devolve: nada".to_string()
     } else {
-        format!("Refund: {}", parts.join(", "))
+        format!("Devolve: {}", parts.join(", "))
     }
 }
 
@@ -365,20 +365,20 @@ pub(super) fn update_select_panel(
             node.width = Val::Percent(ratio * 100.0);
         }
     }
-    let hp_txt = format!("HP {}/{}", row.hp, max);
+    let hp_txt = format!("Vida {}/{}", row.hp, max);
     let stat = if def.dps > 0 && def.burn_secs > 0 {
         format!(
-            "{hp_txt} · burn {}dps×{}s (fuel = HP)",
+            "{hp_txt} · queima {}/s por {}s (gasta vida)",
             cfg::structure_dps(def, row.level),
             def.burn_secs
         )
     } else if def.trap_dmg > 0 {
-        format!("{hp_txt} · burst {} dmg", def.trap_dmg)
+        format!("{hp_txt} · estouro {} de dano", def.trap_dmg)
     } else if def.pin_secs > 0 {
-        format!("{hp_txt} · pin {}s", def.pin_secs)
+        format!("{hp_txt} · prende {}s", def.pin_secs)
     } else if def.dps > 0 {
         format!(
-            "{hp_txt} · dps {} · range {}",
+            "{hp_txt} · dano {}/s · alcance {}",
             cfg::structure_dps(def, row.level),
             def.range_hexes
         )
@@ -397,12 +397,12 @@ pub(super) fn update_select_panel(
         text.set_if_neq(Text(if !is_mine {
             String::new()
         } else if row.level >= cfg::STRUCTURE_LEVEL_MAX {
-            "MAX level".to_string()
+            "Nível máximo".to_string()
         } else if spendable == 0 {
-            "No spare XP in your level — earn XP".to_string()
+            "Sem XP sobrando no seu nível, ganhe mais XP".to_string()
         } else {
             format!(
-                "XP {}/{} · surplus {} · {}",
+                "XP {}/{} · sobra {} · {}",
                 row.total_xp,
                 cfg::structure_xp_for_next_level(row.level),
                 spendable,
@@ -417,17 +417,17 @@ pub(super) fn update_select_panel(
         .unwrap_or(0);
     if let Ok(mut text) = ps.p6().single_mut() {
         text.set_if_neq(Text(if !is_mine {
-            "Upgrade (not yours)".to_string()
+            "Melhorar (não é sua)".to_string()
         } else if row.level >= cfg::STRUCTURE_LEVEL_MAX {
-            "Upgrade (MAX)".to_string()
+            "Melhorar (máximo)".to_string()
         } else if cooling > 0 {
-            format!("Upgrade ({cooling}s)")
+            format!("Melhorar ({cooling}s)")
         } else {
-            format!("Upgrade > L{}", row.level + 1)
+            format!("Melhorar para Nv {}", row.level + 1)
         }));
     }
     if let Ok(mut text) = ps.p7().single_mut() {
-        text.set_if_neq(Text(if select.confirm_remove { "Sure?".to_string() } else { "Remove".to_string() }));
+        text.set_if_neq(Text(if select.confirm_remove { "Certeza?".to_string() } else { "Remover".to_string() }));
     }
     if let Ok(mut node) = ps.p1().single_mut() {
         let want = if is_mine { Display::Flex } else { Display::None };
