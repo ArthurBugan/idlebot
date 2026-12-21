@@ -36,8 +36,21 @@ struct ZoneMemory {
 const BANNER_SECS: f32 = 4.5;
 
 pub fn zone_line(name: &str, level: u32, player_level: u32) -> String {
-    let warn = if level > player_level + 4 { "  ! perigoso" } else { "" };
+    let warn = if level > player_level + 4 { " !" } else { "" };
     format!("{name} · Nv {level}{warn}")
+}
+
+pub const HEADER_FIT_CHARS: usize = 18;
+pub const HEADER_MIN_FONT: f32 = 9.0;
+
+pub fn header_font_size(line: &str) -> f32 {
+    let n = line.chars().count();
+    let base = crate::ui::theme::FONT_LABEL;
+    if n <= HEADER_FIT_CHARS {
+        base
+    } else {
+        (base * HEADER_FIT_CHARS as f32 / n as f32).max(HEADER_MIN_FONT)
+    }
 }
 
 pub fn danger_color(level: u32, player_level: u32) -> Color {
@@ -113,7 +126,7 @@ fn update_zone_hud(
     mut banner: Query<&mut Visibility, With<ZoneBanner>>,
     mut title: Query<(&mut Text, &mut TextColor), (With<ZoneBannerTitle>, Without<ZoneBannerSub>, Without<crate::minimap::MinimapZoneText>)>,
     mut sub: Query<(&mut Text, &mut TextColor), (With<ZoneBannerSub>, Without<ZoneBannerTitle>, Without<crate::minimap::MinimapZoneText>)>,
-    mut header: Query<(&mut Text, &mut TextColor), (With<crate::minimap::MinimapZoneText>, Without<ZoneBannerTitle>, Without<ZoneBannerSub>)>,
+    mut header: Query<(&mut Text, &mut TextColor, &mut TextFont), (With<crate::minimap::MinimapZoneText>, Without<ZoneBannerTitle>, Without<ZoneBannerSub>)>,
     mut card: Query<&mut BackgroundColor, (With<ZoneBannerCard>, Without<ZoneOrnament>)>,
     mut ornaments: Query<(&ZoneOrnament, &mut BackgroundColor), Without<ZoneBannerCard>>,
 ) {
@@ -129,9 +142,10 @@ fn update_zone_hud(
     let level = zones::zone_level(me.hex_q, me.hex_r);
     let name = biome.map(zones::zone_name).unwrap_or("Ermos");
     let color = danger_color(level, player_level);
-    if let Ok((mut t, mut c)) = header.single_mut() {
+    if let Ok((mut t, mut c, mut f)) = header.single_mut() {
         let line = zone_line(name, level, player_level);
         if t.0 != line {
+            f.font_size = header_font_size(&line).into();
             t.0 = line;
         }
         c.set_if_neq(TextColor(color));
@@ -176,7 +190,38 @@ mod tests {
 
     #[test]
     fn zone_line_warns_only_when_far_above_you() {
-        assert!(zone_line("Deserto", 25, 10).contains("perigoso"));
-        assert!(!zone_line("Campos", 5, 4).contains("perigoso"));
+        assert!(zone_line("Deserto", 25, 10).ends_with(" !"));
+        assert!(!zone_line("Campos", 5, 4).contains('!'));
+    }
+
+    #[test]
+    fn every_zone_header_fits_the_minimap() {
+        let biomes = [
+            idlecore_core::earth::Biome::Grass,
+            idlecore_core::earth::Biome::Forest,
+            idlecore_core::earth::Biome::Desert,
+            idlecore_core::earth::Biome::City,
+            idlecore_core::earth::Biome::Taiga,
+            idlecore_core::earth::Biome::Tundra,
+            idlecore_core::earth::Biome::Mountain,
+            idlecore_core::earth::Biome::Rainforest,
+            idlecore_core::earth::Biome::PolarIce,
+            idlecore_core::earth::Biome::Water,
+        ];
+        let budget = crate::minimap::HEADER_TEXT_WIDTH;
+        for b in biomes {
+            let line = zone_line(zones::zone_name(b), 60, 1);
+            let size = header_font_size(&line);
+            let width = line.chars().count() as f32 * size * 0.6;
+            assert!(width <= budget, "{line} needs {width}px at {size}px");
+        }
+    }
+
+    #[test]
+    fn header_font_shrinks_only_for_long_lines() {
+        assert_eq!(header_font_size("Campos · Nv 3"), crate::ui::theme::FONT_LABEL);
+        let long = "Gelo Eterno Distante · Nv 60 !";
+        assert!(header_font_size(long) < crate::ui::theme::FONT_LABEL);
+        assert!(header_font_size(&"x".repeat(200)) >= HEADER_MIN_FONT);
     }
 }

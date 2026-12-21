@@ -1,0 +1,300 @@
+use super::*;
+
+#[derive(Component)]
+pub struct RemotePlayerMarker(pub String);
+
+#[derive(Component, Clone)]
+pub(crate) struct MarkerMove {
+    pub(super) target: Vec3,
+    pub(super) speed: f32,
+    pub(super) last_seen: Instant,
+}
+
+pub(crate) fn shift_origin_caches(
+    mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
+    mut net: ResMut<Net>,
+    mut pos_sync: ResMut<PositionSync>,
+    mut markers: Query<&mut MarkerMove>,
+) {
+    for crate::floating_origin::OriginShifted { delta } in shifted.read().copied() {
+        if let Some(p) = pos_sync.last_pos.as_mut() {
+            *p += delta;
+        }
+        for snap in net.players.values_mut() {
+            snap.x += delta.x;
+            snap.y += delta.y;
+        }
+        for mut m in &mut markers {
+            m.target += delta.extend(0.0);
+        }
+    }
+}
+
+pub(super) const INTERP_MIN_SECS: f32 = 0.05;
+pub(super) const INTERP_MAX_SECS: f32 = 0.25;
+
+pub(crate) fn interp_speed(dist: f32, since_update: f32) -> f32 {
+    dist / since_update.clamp(INTERP_MIN_SECS, INTERP_MAX_SECS)
+}
+
+pub(super) fn animate_remote_markers(
+    time: Res<Time>,
+    mut markers: Query<(&mut Transform, &mut MarkerMove), With<RemotePlayerMarker>>,
+) {
+    let dt = time.delta_secs();
+    for (mut transform, interp) in &mut markers {
+        let delta = interp.target - transform.translation;
+        let dist = delta.length();
+        if dist <= 0.001 {
+            continue;
+        }
+        let step = (interp.speed * dt).min(dist);
+        transform.translation += delta / dist * step;
+    }
+}
+
+pub(super) fn sync_remote_players(
+    mut net: ResMut<Net>,
+    mut player: Query<&mut ClientPlayer>,
+    mut bodies: Query<&mut Transform, (With<PhysicsBody>, Without<RemotePlayerMarker>)>,
+    mut skins: ResMut<crate::skins::PlayerSkins>,
+    mut player_transform: ResMut<crate::player::PlayerTransform>,
+    mut pos_sync: ResMut<PositionSync>,
+    mut commands: Commands,
+    mut markers: Query<(
+        Entity,
+        &RemotePlayerMarker,
+        &mut Transform,
+        Option<&mut MarkerMove>,
+        Option<&mut crate::skins::RemoteSkin>,
+    )>,
+) {
+    let Some(mine) = net.address.clone() else {
+        return;
+    };
+
+    if !net.poll_players_dirty() && !net.players.is_empty() {
+        return;
+    }
+    let own_hex: Option<(i32, i32)> = player
+        .single()
+        .ok()
+        .and_then(|p| p.current_hex.map(|h| (h.x, h.y)))
+        .or_else(|| {
+            player.single().ok().map(|p| {
+                idlecore_core::grid::world_pos_to_tile(
+                    p.position.x,
+                    p.position.y,
+                    WorldGenConfig::TILE_SIZE,
+                )
+            })
+        });
+    let in_view = |row_hex_id: u64| -> bool {
+        let Some((q, r)) = own_hex else { return true };
+        let rc = idlecore_core::grid::TileCoord::from_id(row_hex_id);
+        axial_tile_distance((q, r), (rc.x, rc.y)) <= 3
+    };
+
+    let rows: Vec<Player> = {
+        let conn_guard = net.conn.lock().unwrap();
+        let Some(conn) = conn_guard.as_ref() else {
+            return;
+        };
+        conn.db.player().iter().collect()
+    };
+    let tx = net.sender();
+    let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for row in &rows {
+        if row.address.eq_ignore_ascii_case(mine.as_str()) {
+            if let Ok(mut p) = player.single_mut() {
+                let old_level = p.level;
+                if row.last_action_at > p.last_action_seen {
+                    p.last_action_seen = row.last_action_at;
+                    p.action_cd_until_utc = row.last_action_at
+                        + idlecore_core::actions::ACTION_COOLDOWN_SECS;
+                }
+                p.gold = row.gold;
+                p.usdt = row.usdt;
+                p.xp = row.total_xp;
+                p.level = row.level;                p.eco_points = row.eco_points as u64;
+                p.hp = row.player_hp;
+                p.weapon = row.weapon;
+                p.weapons_owned = row.weapons_owned;
+                p.attack_cd_until_utc = row.attack_cd_until;
+                p.dash_cd_until_utc = row.dash_cd_until;
+                p.dash_until_utc = row.dash_until;
+                p.hostile_until_utc = row.hostile_until;
+                p.death_until_utc = row.death_until;
+                p.grace_until_utc = row.grace_until;
+                p.rested_until_utc = row.rested_until;
+                p.poisoned_until_utc = row.poisoned_until;
+                p.move_lock_until_ms = row.move_lock_until_ms;
+                p.dodge_until_ms = row.dodge_until_ms;
+                p.attack_cd_until_ms = p.attack_cd_until_ms.max(row.attack_cd_until_ms);
+                if row.combo_until_ms >= p.combo_until_ms {
+                    p.combo_step = row.combo_step;
+                    p.combo_until_ms = row.combo_until_ms;
+                }
+                p.special_cd_until_ms = p.special_cd_until_ms.max(row.special_cd_until_ms);
+                p.dodge_cd_until_ms = p.dodge_cd_until_ms.max(row.dodge_cd_until_ms);
+                p.gear_dmg = row.gear_dmg;
+                p.gear_def = row.gear_def;
+                p.gear_hp = row.gear_hp;
+                p.gear_crit = row.gear_crit;
+                p.owned_vehicle = vehicle_from_str(&row.vehicle);
+                p.avatar = row.avatar.clone();
+                crate::skins::set_skin_by_name(&mut skins, &row.avatar);
+                if !p.position_restored {
+                    let local = crate::floating_origin::server_to_local(
+                        row.position_x,
+                        row.position_y,
+                    );
+                    if let Ok(mut t) = bodies.single_mut() {
+                        t.translation = Vec3::new(
+                            local.x,
+                            local.y,
+                            crate::world_floor::prop_depth(local.y) + 0.5,
+                        );
+                    }
+                    p.position = local.extend(0.0);
+                    p.current_hex = Some(crate::player::CurrentHex {
+                        x: row.hex_q,
+                        y: row.hex_r,
+                    });
+                    player_transform.translation = p.position;
+                    p.position_restored = true;
+                    pos_sync.last_send = Instant::now();
+                    pos_sync.last_pos = Some(local);
+                    let _ = tx.send(NetEvent::ServerMessage(format!(
+                        "session restored: position ({:.0},{:.0}) hex ({},{})",
+                        row.position_x, row.position_y, row.hex_q, row.hex_r
+                    )));
+                }
+                if row.level > old_level {
+                    let _ = tx.send(NetEvent::ServerMessage(format!(
+                        "LEVEL UP! Now level {}",
+                        row.level
+                    )));
+                }
+            }
+            continue;
+        }
+        if !in_view(row.hex_id) || !idlecore_core::combat_event::PlayerStatus::is_online(&row.status) {
+            known.insert(row.address.clone());
+            continue;
+        }
+        known.insert(row.address.clone());
+        let local = crate::floating_origin::server_to_local(row.position_x, row.position_y);
+        net.players.insert(
+            row.address.clone(),
+            ServerPlayerSnapshot {
+                x: local.x,
+                y: local.y,
+                online: idlecore_core::combat_event::PlayerStatus::is_online(&row.status),
+            },
+        );
+        let pos = Vec3::new(
+            local.x,
+            local.y,
+            crate::world_floor::prop_depth(local.y) + 0.4,
+        );
+        let mut found = false;
+        for (entity, marker, transform, interp_slot, remote_skin) in markers.iter_mut() {
+            if marker.0 == row.address {
+                if let Some(mut rs) = remote_skin {
+                    if rs.look != row.armor_look {
+                        rs.look = row.armor_look;
+                    }
+                    let dead = row.death_until > crate::time_ext::now_unix_secs();
+                    if rs.dead != dead {
+                        rs.dead = dead;
+                    }
+                    if row.attack_cd_until_ms > rs.attack_mark {
+                        if rs.attack_mark != 0 && !dead {
+                            let w = idlecore_core::player_combat::weapon(row.weapon)
+                                .unwrap_or(&idlecore_core::player_combat::weapons()[0]);
+                            rs.attack = Some((crate::skins::AttackAnim::of_weapon(w.anim), 0.0));
+                        }
+                        rs.attack_mark = row.attack_cd_until_ms;
+                    }
+                }
+                let now = Instant::now();
+                let mut interp = match &interp_slot {
+                    Some(i) => (**i).clone(),
+                    None => MarkerMove {
+                        target: pos,
+                        speed: 0.0,
+                        last_seen: now,
+                    },
+                };
+                let dist = (pos - transform.translation).length();
+                let since = now.saturating_duration_since(interp.last_seen).as_secs_f32();
+                interp.speed = interp_speed(dist, since);
+                interp.target = pos;
+                interp.last_seen = now;
+                if let Some(mut slot) = interp_slot {
+                    *slot = interp;
+                } else {
+                    commands.entity(entity).insert(interp);
+                }
+                found = true;
+                break;
+            }
+        }
+        if found {
+            continue;
+        }
+        let name = row.display_name.clone().unwrap_or_else(|| row.address.clone());
+        commands
+            .spawn((
+                RemotePlayerMarker(row.address.clone()),
+                MarkerMove {
+                    target: pos,
+                    speed: 0.0,
+                    last_seen: Instant::now(),
+                },
+                Sprite {
+                    color: Color::NONE,
+                    custom_size: Some(Vec2::splat(1.0)),
+                    ..default()
+                },
+                bevy::sprite::Anchor::default(),
+                crate::skins::RemoteSkin { look: row.armor_look, ..crate::skins::RemoteSkin::for_player(&row.address, &row.avatar) },
+                Transform::from_translation(pos),
+            ))
+            .with_children(|c| {
+                c.spawn((
+                    Text2d::new(name),
+                    TextFont { font_size: bevy::text::FontSize::Px(28.0), ..default() },
+                    TextColor(Color::srgb(0.85, 0.95, 1.0)),
+                    Transform::from_xyz(0.0, crate::player::PLAYER_SIZE * 0.95, 1.0).with_scale(Vec3::splat(0.045)),
+                ));
+            });
+    }
+
+    net.players.retain(|k, _| known.contains(k));
+
+    for (entity, marker, _, _, _) in markers.iter_mut() {
+        if !known.contains(&marker.0) {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+pub(super) fn vehicle_from_str(s: &str) -> Option<idlecore_core::Vehicle> {
+    match s {
+        "Horse" | "Car" | "Bicycle" => Some(idlecore_core::Vehicle::Bicycle),
+        "Scooter" => Some(idlecore_core::Vehicle::Scooter),
+        "Motorcycle" => Some(idlecore_core::Vehicle::Motorcycle),
+        "Boat" => Some(idlecore_core::Vehicle::Boat),
+        "Airplane" => Some(idlecore_core::Vehicle::Airplane),
+        _ => None,
+    }
+}
+
+pub(super) fn axial_tile_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
+    let dq = (a.0 - b.0).abs();
+    let dr = (a.1 - b.1).abs();
+    let ds = (a.0 + a.1 - b.0 - b.1).abs();
+    dq.max(dr).max(ds)
+}

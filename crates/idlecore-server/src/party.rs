@@ -1,3 +1,4 @@
+use idlecore_core::combat_event::STATUS_ONLINE;
 use crate::economy::find_player;
 use crate::types::{now_secs, party_invitation, party_member, player, PartyInvite, PartyMember, Player};
 use idlecore_core::party as pt;
@@ -25,7 +26,7 @@ pub fn share_targets(ctx: &ReducerContext, killer: &Player) -> Vec<Player> {
     members(ctx, pid)
         .into_iter()
         .filter_map(|a| find_player(ctx, &a))
-        .filter(|p| p.address == killer.address || (p.status == "online" && crate::combat::is_alive(p, now)))
+        .filter(|p| p.address == killer.address || (p.status == STATUS_ONLINE && crate::combat::is_alive(p, now)))
         .filter(|p| (p.position_x - killer.position_x).hypot(p.position_y - killer.position_y) <= pt::SHARE_RADIUS)
         .collect()
 }
@@ -48,7 +49,7 @@ pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> 
     }
     let me = find_player(ctx, from).ok_or("Jogador não encontrado")?;
     let other = find_player(ctx, &to).ok_or("Jogador não encontrado")?;
-    if other.status != "online" {
+    if other.status != STATUS_ONLINE {
         return Err("Esse jogador não está online".into());
     }
     if (me.position_x - other.position_x).hypot(me.position_y - other.position_y) > pt::INVITE_REACH {

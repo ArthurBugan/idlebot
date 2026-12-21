@@ -1,5 +1,7 @@
+use idlecore_core::combat_event::STATUS_ONLINE;
 use spacetimedb::{ReducerContext, Table};
 use idlecore_core::crafting::{self as cr, Output, Station};
+use idlecore_core::world_object::{OBJ_CRAFT_BENCH, OBJ_GRASS, OBJ_LOG, OBJ_ROCK, OBJ_TREE};
 use crate::objects::count_item;
 use crate::types::{bot, gear, ground_deco, item_known, mob, player, player_item, tile_center, tile_id_of, world_object, Bot};
 
@@ -74,7 +76,7 @@ pub fn spawn_near(ctx: &ReducerContext, caller: &str, count: u32) -> Result<(), 
         p.hex_id = tile_id_of(q, r);
         p.display_name = Some(format!("{name} (bot)"));
         p.avatar = SKINS[made % SKINS.len()].to_string();
-        p.status = "online".to_string();
+        p.status = STATUS_ONLINE.to_string();
         p.weapon = 0;
         ctx.db.player().insert(p);
         ctx.db.bot().insert(Bot {
@@ -214,7 +216,7 @@ fn try_place_station(ctx: &ReducerContext, addr: &str) -> bool {
             if idlecore_core::slots::slot_tile(tx, ty) != (q, r) {
                 continue;
             }
-            let kind = station.object_kind().unwrap_or("CraftBench");
+            let kind = station.object_kind().unwrap_or(OBJ_CRAFT_BENCH);
             if crate::objects::place_object_from_item(ctx, addr, tile_id_of(q, r), tx, ty, item, kind).is_ok() {
                 return true;
             }
@@ -278,13 +280,13 @@ fn think(ctx: &ReducerContext, b: &mut Bot, now_ms: u64) {
         }
     }
     let want = wanted_materials(ctx, &b.address);
-    let has_pick = crate::objects::has_tool(ctx, &b.address, "Pickaxe");
-    let mut kinds = vec!["Grass", "Log"];
+    let has_pick = crate::objects::has_tool(ctx, &b.address, cr::PICKAXE);
+    let mut kinds = vec![OBJ_GRASS, OBJ_LOG];
     if has_pick || want.contains(&cr::PEBBLE) {
-        kinds.push("Rock");
+        kinds.push(OBJ_ROCK);
     }
-    if crate::objects::has_tool(ctx, &b.address, "Axe") {
-        kinds.push("Tree");
+    if crate::objects::has_tool(ctx, &b.address, cr::AXE) {
+        kinds.push(OBJ_TREE);
     }
     let wants_node = want.iter().any(|i| [cr::FIBER, cr::WOOD, cr::STONE, cr::COPPER_ORE, cr::COAL, cr::IRON_ORE].contains(i));
     if wants_node {
@@ -381,8 +383,8 @@ pub fn tick(ctx: &ReducerContext, now_ms: u64) {
             ctx.db.bot().address().delete(&b.address);
             continue;
         };
-        if p.status != "online" {
-            p.status = "online".to_string();
+        if p.status != STATUS_ONLINE {
+            p.status = STATUS_ONLINE.to_string();
             ctx.db.player().address().update(p.clone());
         }
         if !crate::combat::is_alive(&p, now_s) {

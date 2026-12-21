@@ -13,7 +13,7 @@ use idlecore_core::daylight::{self as dl, LightProbe};
 pub const MAX_LIGHTS: usize = 48;
 const OVERLAY_Z: f32 = 300_000.0;
 const PEAK: f32 = 1.55;
-const FADE_SPAN: f32 = 0.6;
+const MAP_AMBIENT: f32 = 0.55;
 const MIN_LIGHT_PX: f32 = 10.0;
 const DEBUG_TIMES: [Option<f32>; 6] = [None, Some(0.255), Some(0.5), Some(0.765), Some(0.81), Some(0.0)];
 
@@ -271,14 +271,18 @@ fn px_per_unit(zoom: f32) -> f32 {
     zoom.max(1e-4)
 }
 
-pub fn zoom_fade(zoom: f32) -> f32 {
+pub fn light_fade(zoom: f32) -> f32 {
     let lo = crate::world_map::SHOW_BELOW_ZOOM;
-    let x = ((zoom - lo) / (lo * FADE_SPAN)).clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
+    idlecore_core::daylight::smooth((zoom - lo * 0.8) / (lo * 0.2))
 }
 
-pub fn overlay_needed(ambient: [f32; 3], lights: usize, ground_view: bool) -> bool {
-    ground_view && (lights > 0 || ambient.iter().any(|c| (c - 1.0).abs() > 0.004))
+pub fn ambient_fade(zoom: f32) -> f32 {
+    let lo = crate::world_map::SHOW_BELOW_ZOOM;
+    MAP_AMBIENT + (1.0 - MAP_AMBIENT) * idlecore_core::daylight::smooth((zoom - lo * 0.5) / (lo * 0.5))
+}
+
+pub fn overlay_needed(ambient: [f32; 3], lights: usize) -> bool {
+    lights > 0 || ambient.iter().any(|c| (c - 1.0).abs() > 0.004)
 }
 
 fn write_light_map(
@@ -298,9 +302,10 @@ fn write_light_map(
     let Ok((handle, mut vis, mut xf)) = overlay.single_mut() else { return };
     let Ok((haze_handle, mut haze_vis, mut haze_xf)) = haze_overlay.single_mut() else { return };
     let (Ok(window), Ok(cam)) = (windows.single(), camera.single()) else { return };
-    let fade = zoom_fade(zoom.scale);
+    let fade = light_fade(zoom.scale);
     let ground = fade > 0.0;
-    let ambient = clock.ambient.map(|c| 1.0 + (c - 1.0) * fade);
+    let dim = ambient_fade(zoom.scale);
+    let ambient = clock.ambient.map(|c| 1.0 + (c - 1.0) * dim);
     let min_radius = MIN_LIGHT_PX / px_per_unit(zoom.scale);
     let center = cam.translation().xy();
     let px = px_per_unit(zoom.scale);
@@ -330,8 +335,8 @@ fn write_light_map(
         picked.push((Vec4::new(at.x, at.y, r, s), Vec4::new(light.color[0], light.color[1], light.color[2], 1.0)));
     }
 
-    let on = overlay_needed(ambient, picked.len(), ground);
-    let haze = [clock.haze[0], clock.haze[1], clock.haze[2], clock.haze[3] * fade];
+    let on = overlay_needed(ambient, picked.len());
+    let haze = [clock.haze[0], clock.haze[1], clock.haze[2], clock.haze[3] * dim];
     let hazy = on && haze[3] > 0.004;
     set_visible(&mut vis, on);
     set_visible(&mut haze_vis, hazy);
@@ -387,21 +392,35 @@ mod tests {
     }
 
     #[test]
-    fn overlay_skips_plain_daylight_and_the_world_map() {
-        assert!(!overlay_needed([1.0, 1.0, 1.0], 0, true));
-        assert!(overlay_needed([1.0, 1.0, 1.0], 2, true));
-        assert!(overlay_needed(dl::ambient(0.0), 0, true));
-        assert!(!overlay_needed(dl::ambient(0.0), 5, false));
+    fn overlay_skips_plain_daylight_only() {
+        assert!(!overlay_needed([1.0, 1.0, 1.0], 0));
+        assert!(overlay_needed([1.0, 1.0, 1.0], 2));
+        assert!(overlay_needed(dl::ambient(0.0), 0));
     }
 
     #[test]
-    fn lighting_fades_out_toward_the_world_map() {
+    fn night_holds_across_every_ground_zoom() {
         let lo = crate::world_map::SHOW_BELOW_ZOOM;
-        assert_eq!(zoom_fade(lo * 0.5), 0.0);
-        assert_eq!(zoom_fade(lo), 0.0);
-        assert_eq!(zoom_fade(crate::plugins::camera::CameraZoom::default().scale), 1.0);
-        let mid = zoom_fade(lo * (1.0 + FADE_SPAN * 0.5));
-        assert!(mid > 0.3 && mid < 0.7);
+        let default = crate::plugins::camera::CameraZoom::default().scale;
+        for z in [lo, lo * 1.2, lo * 1.6, default * 0.5, default, default * 4.0] {
+            assert_eq!(light_fade(z), 1.0, "lights fade at zoom {z}");
+            assert_eq!(ambient_fade(z), 1.0, "night fades at zoom {z}");
+        }
+    }
+
+    #[test]
+    fn world_map_keeps_a_softer_night_without_point_lights() {
+        let lo = crate::world_map::SHOW_BELOW_ZOOM;
+        assert_eq!(light_fade(lo * 0.5), 0.0);
+        assert!((ambient_fade(lo * 0.1) - MAP_AMBIENT).abs() < 1e-6);
+        let mid = ambient_fade(lo * 0.75);
+        assert!(mid > MAP_AMBIENT && mid < 1.0);
+        let mut last = 0.0;
+        for i in 0..=40 {
+            let a = ambient_fade(lo * i as f32 / 40.0);
+            assert!(a >= last - 1e-6);
+            last = a;
+        }
     }
 
     #[test]

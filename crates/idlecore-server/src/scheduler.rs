@@ -1,3 +1,4 @@
+use idlecore_core::combat_event::STATUS_OFFLINE;
 use spacetimedb::{ReducerContext, ScheduleAt, Table, TimeDuration};
 use crate::types::{player, hex_tile, scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance,
     now_secs, scheduled_log, ScheduledLog, combat_event,
@@ -51,7 +52,7 @@ pub fn idle_gains_tick_body(ctx: &ReducerContext) {
         .db
         .player()
         .status()
-        .filter("offline")
+        .filter(STATUS_OFFLINE)
         .map(|p| p.address)
         .collect();
     for address in players {

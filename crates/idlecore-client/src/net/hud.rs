@@ -306,7 +306,7 @@ fn update_hud_text(
             .unwrap()
             .as_ref()
             .and_then(|c| c.db.player().address().find(addr))
-            .map(|p| p.status == "online")
+            .map(|p| idlecore_core::combat_event::PlayerStatus::is_online(&p.status))
             .unwrap_or(false);
         if self_online {
             online += 1;
@@ -387,7 +387,7 @@ fn update_hud_text(
                 .db
                 .player_item()
                 .iter()
-                .find(|i| Some(&i.player) == net.address.as_ref() && i.item == "Seed")
+                .find(|i| Some(&i.player) == net.address.as_ref() && i.item == idlecore_core::crafting::SEED)
             {
                 stats.push_str(&format!("\nSeeds: {}", item.count));
             }
@@ -604,7 +604,7 @@ fn hud_buttons(
                         let holding_seed = inventory
                             .active_item()
                             .map(String::as_str)
-                            == Some("Seed");
+                            == Some(idlecore_core::crafting::SEED);
                         if !holding_seed {
                             let _ = tx.send(NetEvent::ServerMessage(
                                 "Select Seeds in your hotbar first [1-9]".to_string(),

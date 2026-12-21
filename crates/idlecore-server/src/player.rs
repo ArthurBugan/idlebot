@@ -1,3 +1,4 @@
+use idlecore_core::combat_event::{STATUS_ONLINE, STATUS_OFFLINE};
 use spacetimedb::{ReducerContext, Table};
 use crate::types::respawn_point;
 use crate::types::{
@@ -64,7 +65,7 @@ pub fn resolve_login(
         player.rapid_login_count = 0;
     }
 
-    player.status = "online".to_string();
+    player.status = STATUS_ONLINE.to_string();
     player.last_login = now;
     player.last_seen = now;
     Ok(LoginOutcome {
@@ -124,7 +125,7 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
     Player {
         address: address.to_string(),
         identity: identity.to_string(),
-        status: "online".to_string(),
+        status: STATUS_ONLINE.to_string(),
         display_name: None,
         avatar: "Tetrahedron".to_string(),
         bio: None,
@@ -206,7 +207,7 @@ pub fn logout(ctx: &ReducerContext, address: &str) {
         return;
     };
     let now = now_secs(ctx);
-    p.status = "offline".to_string();
+    p.status = STATUS_OFFLINE.to_string();
     p.total_play_time = p.total_play_time.saturating_add(now.saturating_sub(p.last_seen));
     p.last_seen = now;
     ctx.db.player().address().update(p);
@@ -273,7 +274,7 @@ pub fn hex_changed(old: (i32, i32), new: (i32, i32)) -> bool {
 }
 
 pub fn online_players(ctx: &ReducerContext) -> impl Iterator<Item = Player> + '_ {
-    ctx.db.player().status().filter("online")
+    ctx.db.player().status().filter(STATUS_ONLINE)
 }
 
 pub fn players_in_hex(ctx: &ReducerContext, hex_id: u64) -> usize {

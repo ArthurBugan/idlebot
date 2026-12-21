@@ -1,0 +1,112 @@
+use super::*;
+
+#[derive(Component)]
+pub struct RemoteSkin {
+    pub character: String,
+    pub facing: f32,
+    pub frame: usize,
+    pub time: f32,
+    pub last: Vec2,
+    pub moving: f32,
+    pub applied: bool,
+    pub look: u32,
+    pub attack: Option<(AttackAnim, f32)>,
+    pub attack_mark: u64,
+    pub dead: bool,
+}
+
+impl RemoteSkin {
+    pub fn for_player(address: &str, avatar: &str) -> Self {
+        let character = CHARACTERS
+            .iter()
+            .find(|c| avatar.to_lowercase().contains(&c.to_lowercase()))
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| {
+                let h = address.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+                CHARACTERS[h as usize % CHARACTERS.len()].to_string()
+            });
+        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0, attack: None, attack_mark: 0, dead: false }
+    }
+}
+
+pub fn animate_remote_skins(
+    time: Res<Time>,
+    skins: Res<PlayerSkins>,
+    mut q: Query<(&mut Transform, &mut Sprite, &mut Anchor, &mut RemoteSkin)>,
+) {
+    let dt = time.delta_secs();
+    for (mut t, mut sprite, mut anchor, mut rs) in &mut q {
+        let Some(ch) = skins.characters.get(&rs.character) else { continue };
+        if !rs.applied {
+            sprite.custom_size = Some(Vec2::splat(TINY_FIGURE_HEIGHT));
+            sprite.color = Color::WHITE;
+            *anchor = PLAYER_FOOT_ANCHOR;
+            rs.applied = true;
+        }
+        let pos = t.translation.truncate();
+        let step = if rs.last.is_nan() { Vec2::ZERO } else { pos - rs.last };
+        rs.last = pos;
+        if step.length() > 0.001 {
+            rs.facing = step.y.atan2(step.x);
+            rs.moving = 0.15;
+        } else {
+            rs.moving = (rs.moving - dt).max(0.0);
+        }
+        let d = direction_index(Facing::from_angle(rs.facing));
+        let dead_tint = Color::srgba(0.8, 0.8, 0.85, 0.85);
+        if rs.dead {
+            let frames = AttackAnim::Dead.frames_of(ch);
+            let per_dir = frames.len() / DIRECTIONS;
+            if per_dir > 0 {
+                let h = &frames[d * per_dir + per_dir - 1];
+                if sprite.image != *h {
+                    sprite.image = h.clone();
+                }
+            } else {
+                t.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+            }
+            if sprite.color != dead_tint {
+                sprite.color = dead_tint;
+            }
+            continue;
+        }
+        if sprite.color == dead_tint {
+            sprite.color = Color::WHITE;
+            t.rotation = Quat::IDENTITY;
+        }
+        if let Some((anim, at)) = rs.attack {
+            let frames = anim.frames_of(ch);
+            let per_dir = frames.len() / DIRECTIONS;
+            let at = at + dt;
+            let idx = (at / ATTACK_FRAME_TIME) as usize;
+            if per_dir == 0 || idx >= per_dir {
+                rs.attack = None;
+            } else {
+                rs.attack = Some((anim, at));
+                if let Some(h) = frames.get(d * per_dir + idx) {
+                    if sprite.image != *h {
+                        sprite.image = h.clone();
+                    }
+                }
+                continue;
+            }
+        }
+        rs.time += dt;
+        let armored = skins.remote_armored.get(&(rs.character.clone(), rs.look)).filter(|_| rs.look != 0);
+        let (frames, count, ft) = if rs.moving > 0.0 {
+            (armored.map(|a| &a.walk).unwrap_or(&ch.walk), WALK_FRAMES, WALK_FRAME_TIME)
+        } else {
+            (armored.map(|a| &a.idle).unwrap_or(&ch.idle), IDLE_FRAMES, IDLE_FRAME_TIME)
+        };
+        if rs.time >= ft {
+            rs.time = 0.0;
+            rs.frame = (rs.frame + 1) % count;
+        }
+        let f = rs.frame % count;
+        if let Some(h) = frames.get(d * count + f) {
+            if sprite.image != *h {
+                sprite.image = h.clone();
+            }
+        }
+    }
+}

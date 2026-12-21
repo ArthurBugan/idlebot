@@ -20,9 +20,7 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-pub const BASE_SPEED: f32 = 10.0;
-
-pub const SPRINT_MULTIPLIER: f32 = 2.0;
+pub use idlecore_core::player::BASE_SPEED;
 
 const ACCELERATION: f32 = 16.0;
 
@@ -97,7 +95,7 @@ fn player_movement(
         let dt_ms = (time.delta_secs().min(MAX_FRAME_DT) * 1000.0) as u64;
         let now_ms = crate::time_ext::now_unix_ms();
         if stamina.as_mut().is_none_or(|s| s.sprint(dt_ms, now_ms)) {
-            speed *= SPRINT_MULTIPLIER;
+            speed *= idlecore_core::stamina::SPRINT_MULT;
         }
     }
     {

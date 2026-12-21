@@ -122,8 +122,8 @@ pub fn build_defense(
         built_at: now,
         level: 1,
         total_xp: 0,
-        hex_q: crate::types::hex_qr(hex_id).0,
-        hex_r: crate::types::hex_qr(hex_id).1,
+        hex_q: crate::types::hex_coords_of(hex_id).0,
+        hex_r: crate::types::hex_coords_of(hex_id).1,
     });
     touch(ctx, &p.address, now);
     tracing::info!(

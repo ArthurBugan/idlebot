@@ -1,4 +1,5 @@
 use super::*;
+use idlecore_core::combat_event::{detail_damage, CE_MOB_WIND, CE_PLAYER_HIT, CE_PLAYER_HURT, CE_STRUCT_FELL};
 
 pub(super) fn glide_td_markers(time: Res<Time>, mut markers: Query<(&mut Transform, &mut TdMove)>) {
     let dt = time.delta_secs();
@@ -317,10 +318,10 @@ pub(super) fn process_combat_events(
         }
         fx.last_event_id = fx.last_event_id.max(row.event_id);
         let Some(plan) = fx_plan(&row.kind) else { continue };
-        if row.attacker_mob > 0 && row.kind != "player_hit" {
+        if row.attacker_mob > 0 && row.kind != CE_PLAYER_HIT {
             fx.posing.insert(row.attacker_mob, 0.55);
         }
-        if row.kind == "mob_wind" && row.attacker_mob > 0 {
+        if row.kind == CE_MOB_WIND && row.attacker_mob > 0 {
             let boss = snap
                 .mobs
                 .iter()
@@ -331,10 +332,10 @@ pub(super) fn process_combat_events(
                 if boss { WIND_POSE_BOSS_SECS } else { WIND_POSE_SECS },
             );
         }
-        if row.kind == "player_hit" {
+        if row.kind == CE_PLAYER_HIT {
             fx.player_swing = 0.35;
         }
-        if row.kind == "player_hurt" {
+        if row.kind == CE_PLAYER_HURT {
             shake.shake(0.3);
             fx.hitstop_left = fx.hitstop_left.max(0.05);
             fx.hurt_flash = 0.45;
@@ -373,7 +374,7 @@ pub(super) fn process_combat_events(
                     ));
                 } else {
                     impact_sprite(commands, color, tx, ty, 0.9);
-                    if let Some(dmg) = strike_damage(&row.detail) {
+                    if let Some(dmg) = detail_damage(&row.detail) {
                         let jitter = dmg_jitter(fx.dmg_salt);
                         fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
                         spawn_float_number(
@@ -393,9 +394,9 @@ pub(super) fn process_combat_events(
                 }
             }
             FxBirth::Impact(color) => {
-                let size = if row.kind == "struct_fell" { 1.6 } else { 1.0 };
+                let size = if row.kind == CE_STRUCT_FELL { 1.6 } else { 1.0 };
                 impact_sprite(commands, color, tx, ty, size);
-                if let Some(dmg) = strike_damage(&row.detail) {
+                if let Some(dmg) = detail_damage(&row.detail) {
                     let jitter = dmg_jitter(fx.dmg_salt);
                     fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
                     spawn_float_number(
@@ -521,18 +522,6 @@ pub(super) fn impact_sprite(commands: &mut Commands, color: [f32; 3], x: f32, y:
     ));
 }
 
-pub(super) fn strike_damage(detail: &str) -> Option<u32> {
-    strip_actor(detail).rsplit_once('|')?.1.trim().parse::<u32>().ok()
-}
-
-pub(crate) fn event_actor(detail: &str) -> Option<&str> {
-    detail.rsplit_once("|@").map(|(_, a)| a)
-}
-
-pub(super) fn strip_actor(detail: &str) -> &str {
-    detail.rsplit_once("|@").map(|(d, _)| d).unwrap_or(detail)
-}
-
 pub(super) fn event_weapon_is_ranged(detail: &str) -> bool {
     let Some(name) = detail.split_once('|').map(|(w, _)| w.trim()) else {
         return false;
@@ -626,7 +615,7 @@ pub(super) fn fx_target_pos(row: &FxEventRow) -> (f32, f32) {
         return (x, y);
     }
     let c = TileCoord::from_id(row.target_hex_id);
-    hex_center(c.x, c.y)
+    WorldGrid::tile_center_local(c.x, c.y)
 }
 
 #[allow(clippy::type_complexity)]

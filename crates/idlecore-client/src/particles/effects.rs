@@ -1,3 +1,5 @@
+use idlecore_core::world_object::{OBJ_ANVIL, OBJ_FURNACE, OBJ_GRASS, OBJ_LOG, OBJ_ROCK, OBJ_TREE};
+use idlecore_core::combat_event::{detail_actor, detail_is_crit, pickup_player, CombatEventKind};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use idlecore_core::action_combat::Shape as AreaShape;
@@ -69,15 +71,15 @@ pub enum Target {
 }
 
 pub fn cues_for_event(kind: &str, detail: &str) -> Vec<Cue> {
-    match kind {
-        "player_hit" if is_crit(detail) => vec![Cue::Crit, Cue::Gore],
-        "player_hit" => vec![Cue::Spark, Cue::Gore],
-        "player_hurt" => vec![Cue::Hurt],
-        "player_dodge" => vec![Cue::Dodge],
-        "mob_fell" => vec![Cue::Death],
-        "pickup" => vec![Cue::Pickup],
-        "mob_wind" => vec![Cue::Wind],
-        "bomb" | "splash" => vec![Cue::Blast],
+    match CombatEventKind::parse(kind) {
+        Some(CombatEventKind::PlayerHit) if detail_is_crit(detail) => vec![Cue::Crit, Cue::Gore],
+        Some(CombatEventKind::PlayerHit) => vec![Cue::Spark, Cue::Gore],
+        Some(CombatEventKind::PlayerHurt) => vec![Cue::Hurt],
+        Some(CombatEventKind::PlayerDodge) => vec![Cue::Dodge],
+        Some(CombatEventKind::MobFell) => vec![Cue::Death],
+        Some(CombatEventKind::Pickup) => vec![Cue::Pickup],
+        Some(CombatEventKind::MobWind) => vec![Cue::Wind],
+        Some(CombatEventKind::Bomb | CombatEventKind::Splash) => vec![Cue::Blast],
         _ => Vec::new(),
     }
 }
@@ -104,14 +106,10 @@ pub fn effect_for_cue(cue: Cue, ichor: [f32; 3]) -> Effect {
     }
 }
 
-pub fn is_crit(detail: &str) -> bool {
-    detail.split('|').next().is_some_and(|w| w.trim_end().ends_with('!'))
-}
-
 pub fn event_player(kind: &str, detail: &str) -> Option<String> {
-    match kind {
-        "pickup" => detail.split('|').nth(3).map(str::to_string),
-        _ => detail.rsplit_once("|@").map(|(_, a)| a.to_string()),
+    match CombatEventKind::parse(kind) {
+        Some(CombatEventKind::Pickup) => pickup_player(detail).map(str::to_string),
+        _ => detail_actor(detail).map(str::to_string),
     }
 }
 
@@ -156,10 +154,10 @@ pub fn skill_fx(skill: &Skill, ranged: bool) -> SkillFx {
 
 pub fn object_hit_effect(kind: &str) -> Option<Effect> {
     match kind {
-        "Tree" | "Log" => Some(Effect::WoodChips),
-        "Rock" => Some(Effect::RockChips),
-        "Grass" => Some(Effect::GrassBits),
-        "Anvil" | "Furnace" => Some(Effect::ForgeSparks),
+        OBJ_TREE | OBJ_LOG => Some(Effect::WoodChips),
+        OBJ_ROCK => Some(Effect::RockChips),
+        OBJ_GRASS => Some(Effect::GrassBits),
+        OBJ_ANVIL | OBJ_FURNACE => Some(Effect::ForgeSparks),
         _ => None,
     }
 }
@@ -597,6 +595,29 @@ mod tests {
         assert_eq!(cue_target(Cue::Hurt), Target::Player);
         assert_eq!(cue_target(Cue::Pickup), Target::Player);
         assert_eq!(cue_target(Cue::Blast), Target::Spot);
+    }
+
+    #[test]
+    fn server_detail_formats_resolve_on_the_client() {
+        use idlecore_core::combat_event::{pickup_detail, strike_detail};
+        let hit = strike_detail("Iron Sword", true, 30, Some("me"));
+        assert_eq!(cues_for_event(CombatEventKind::PlayerHit.as_str(), &hit), vec![Cue::Crit, Cue::Gore]);
+        assert_eq!(event_player(CombatEventKind::PlayerHit.as_str(), &hit).as_deref(), Some("me"));
+        let pick = pickup_detail("Wood", 0, 3, "me", false);
+        assert_eq!(event_player(CombatEventKind::Pickup.as_str(), &pick).as_deref(), Some("me"));
+        for kind in idlecore_core::world_object::ObjectKind::ALL {
+            let effect = object_hit_effect(kind.as_str());
+            let expected = matches!(
+                kind,
+                idlecore_core::world_object::ObjectKind::Tree
+                    | idlecore_core::world_object::ObjectKind::Log
+                    | idlecore_core::world_object::ObjectKind::Rock
+                    | idlecore_core::world_object::ObjectKind::Grass
+                    | idlecore_core::world_object::ObjectKind::Anvil
+                    | idlecore_core::world_object::ObjectKind::Furnace
+            );
+            assert_eq!(effect.is_some(), expected, "{kind:?}");
+        }
     }
 
     #[test]

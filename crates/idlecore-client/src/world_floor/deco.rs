@@ -1,0 +1,201 @@
+use super::*;
+
+pub const DECO_MIN_ZOOM: f32 = 12.0;
+pub(super) const DECO_SPAWNS_PER_PASS: usize = 400;
+
+pub(super) struct DecoArt {
+    pub(super) key: &'static str,
+    pub(super) height: f32,
+    pub(super) aspect: f32,
+    pub(super) tint: [f32; 3],
+    pub(super) anim: Option<(&'static str, usize)>,
+}
+
+pub(super) const fn art(key: &'static str, height: f32, w: f32, h: f32, tint: [f32; 3]) -> DecoArt {
+    DecoArt { key, height, aspect: w / h, tint, anim: None }
+}
+
+pub(super) const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
+
+pub(super) fn deco_art(kind: &str) -> Option<DecoArt> {
+    Some(match kind {
+        "flowers_pink" => art(atlas::G_FLOWERS_PINK, 0.9, 13.0, 15.0, WHITE),
+        "flowers_purple" => art(atlas::G_FLOWERS_PURPLE, 0.85, 16.0, 15.0, WHITE),
+        "flower_white" => art(atlas::G_FLOWER_WHITE, 0.5, 9.0, 4.0, WHITE),
+        "flower_white_dry" => art(atlas::G_FLOWER_WHITE, 0.5, 9.0, 4.0, [1.15, 1.05, 0.8]),
+        "blue_bush" => art(atlas::G_BLUE_BUSH, 0.9, 13.0, 12.0, [1.0, 1.05, 1.1]),
+        "bush" => art(atlas::G_BUSH, 0.8, 13.0, 9.0, WHITE),
+        "bush_dry" => art(atlas::G_BUSH, 0.75, 13.0, 9.0, [1.15, 1.05, 0.75]),
+        "bush_forest" => art(atlas::G_BUSH, 0.85, 13.0, 9.0, [0.85, 1.0, 0.92]),
+        "bush_jungle" => art(atlas::G_BUSH, 0.9, 13.0, 9.0, [0.8, 1.15, 0.9]),
+        "mush_tan" => art(atlas::G_MUSH_TAN, 0.8, 16.0, 15.0, [1.05, 1.0, 0.95]),
+        "mush_tan_forest" => art(atlas::G_MUSH_TAN, 0.8, 16.0, 15.0, [0.92, 0.95, 1.0]),
+        "mush_tan2_forest" => art(atlas::G_MUSH_TAN2, 0.75, 16.0, 15.0, [0.9, 0.95, 1.0]),
+        "mush_tan2_jungle" => art(atlas::G_MUSH_TAN2, 0.8, 16.0, 15.0, [0.85, 1.05, 0.95]),
+        "mush_blue" => art(atlas::G_MUSH_BLUE, 0.8, 15.0, 13.0, [1.0, 1.05, 1.1]),
+        "mush_baby" => art(atlas::G_MUSH_BABY, 0.55, 13.0, 8.0, WHITE),
+        "mush_baby2" => art(atlas::G_MUSH_BABY2, 0.75, 12.0, 8.0, [0.95, 1.05, 1.15]),
+        "tuft" => art(atlas::G_TUFT, 0.55, 5.0, 7.0, WHITE),
+        "tuft_dry" => art(atlas::G_TUFT, 0.6, 5.0, 7.0, [1.2, 1.05, 0.72]),
+        "pebbles" => art(atlas::G_PEBBLES, 0.5, 14.0, 7.0, WHITE),
+        "pebbles_forest" => art(atlas::G_PEBBLES, 0.45, 14.0, 7.0, [0.8, 0.85, 0.9]),
+        "pebbles_desert" => art(atlas::G_PEBBLES, 0.55, 14.0, 7.0, [1.05, 1.0, 0.95]),
+        "pebbles_frost" => art(atlas::G_PEBBLES, 0.5, 13.0, 8.0, [1.05, 1.2, 1.3]),
+        "pebbles_toxic" => art(atlas::G_PEBBLES, 0.6, 13.0, 8.0, [0.72, 0.95, 0.78]),
+        "pebbles_stone" => art(atlas::G_PEBBLES_STONE, 1.2, 16.0, 16.0, [1.0, 1.0, 1.05]),
+        "pebbles_stone_desert" => art(atlas::G_PEBBLES_STONE, 1.1, 16.0, 16.0, [1.1, 1.0, 0.9]),
+        "pebbles_burnt" => art(atlas::G_PEBBLES_BURNT, 0.9, 16.0, 16.0, [0.75, 1.0, 0.8]),
+        "leaf_spray_forest" => art(atlas::G_LEAF_SPRAY, 0.9, 12.0, 13.0, [0.9, 1.0, 0.95]),
+        "leaf_spray_jungle" => art(atlas::G_LEAF_SPRAY, 0.95, 12.0, 13.0, [0.85, 1.1, 0.9]),
+        "driftwood" => art(atlas::G_DRIFTWOOD, 0.8, 32.0, 16.0, [1.1, 1.05, 0.95]),
+        "sparkle_frost" => art(atlas::G_SPARKLE, 0.5, 16.0, 16.0, [1.0, 1.0, 1.15]),
+        "sparkle_taiga" => art(atlas::G_SPARKLE, 0.55, 16.0, 16.0, [0.95, 1.0, 1.1]),
+        "droplet_toxic" => art(atlas::G_DROPLET, 0.6, 16.0, 16.0, [0.6, 1.1, 0.7]),
+        "butterfly" => DecoArt { anim: Some(("crit_butterfly_", 7)), ..art(atlas::CRIT_BUTTERFLY, 0.6, 1.0, 1.0, WHITE) },
+        "monarch" => DecoArt { anim: Some(("crit_monarch_", 7)), ..art(atlas::CRIT_MONARCH, 0.6, 1.0, 1.0, WHITE) },
+        "bee" => DecoArt { anim: Some(("crit_bee_", 4)), ..art(atlas::CRIT_BEE, 0.5, 1.0, 1.0, WHITE) },
+        "crow" => art(atlas::CRIT_CROW, 0.8, 1.0, 1.0, WHITE),
+        "rabbit" => art(atlas::CRIT_RABBIT, 0.9, 1.0, 1.0, WHITE),
+        "fox" => art(atlas::CRIT_FOX, 1.1, 1.0, 1.0, WHITE),
+        "frog" => art(atlas::CRIT_FROG, 0.7, 1.0, 1.0, WHITE),
+        "turtle" => art(atlas::CRIT_TURTLE, 0.6, 1.0, 1.0, WHITE),
+        "penguin" => art(atlas::CRIT_PENGUIN, 1.0, 1.0, 1.0, WHITE),
+        "goat" => art(atlas::CRIT_GOAT, 1.0, 1.0, 1.0, WHITE),
+        _ => return None,
+    })
+}
+
+#[derive(Component)]
+pub struct DecoAnim {
+    pub(super) frames: Vec<Handle<Image>>,
+    pub(super) index: usize,
+    pub(super) timer: Timer,
+}
+
+#[derive(Resource, Default)]
+pub struct GroundDecoState {
+    pub visuals: HashMap<u64, (Entity, (i32, i32))>,
+}
+
+pub fn update_ground_deco(
+    mut commands: Commands,
+    net: Res<crate::net::plugin::Net>,
+    player_transform: Res<PlayerTransform>,
+    extent: Res<crate::plugins::camera::ViewExtent>,
+    zoom: Res<crate::plugins::camera::CameraZoom>,
+    atlas: Res<crate::slice::SlicedAtlas>,
+    time: Res<Time>,
+    mut next_scan: Local<f64>,
+    mut last: Local<(f32, f32, f32)>,
+    mut state: ResMut<GroundDecoState>,
+    mut moved_q: Query<&mut Transform>,
+) {
+    if zoom.scale < DECO_MIN_ZOOM {
+        if !state.visuals.is_empty() {
+            info!("GROUND-DECO culled at zoom {:.1}", zoom.scale);
+        }
+        for (_, (e, _)) in state.visuals.drain() {
+            commands.entity(e).try_despawn();
+        }
+        return;
+    }
+    let px = player_transform.translation.x;
+    let py = player_transform.translation.y;
+    let radius = (extent.half_diagonal * 1.15).clamp(30.0, 110.0);
+    let now = time.elapsed_secs_f64();
+    let moved = ((px - last.0).powi(2) + (py - last.1).powi(2)).sqrt();
+    let interval = if moved > 2.0 || (radius - last.2).abs() > 1.0 { 0.12 } else { 1.0 };
+    if now < *next_scan {
+        return;
+    }
+    *next_scan = now + interval;
+    *last = (px, py, radius);
+
+    let conn_guard = net.conn.lock().unwrap();
+    let Some(conn) = conn_guard.as_ref() else { return };
+    use crate::net::gen::GroundDecoTableAccess;
+
+    let mut seen: std::collections::HashSet<u64> = std::collections::HashSet::new();
+    let mut pending: Vec<(f32, u64, f32, f32, String)> = Vec::new();
+    for row in conn.db.ground_deco().iter() {
+        let coord = idlecore_core::grid::TileCoord::from_id(row.hex_id);
+        let (hx, hy) = idlecore_core::grid::WorldGrid::tile_center_local(coord.x, coord.y);
+        let (wx, wy) = (hx + row.offset_x, hy + row.offset_y);
+        let d2 = (wx - px).powi(2) + (wy - py).powi(2);
+        if d2 > radius * radius {
+            continue;
+        }
+        seen.insert(row.deco_id);
+        let key = ((wx * 16.0) as i32, (wy * 16.0) as i32);
+        match state.visuals.get_mut(&row.deco_id) {
+            Some((_, k)) if *k == key => {}
+            Some((e, k)) => {
+                if let Ok(mut t) = moved_q.get_mut(*e) {
+                    t.translation = Vec3::new(wx, wy, prop_depth(wy));
+                }
+                *k = key;
+            }
+            None => pending.push((d2, row.deco_id, wx, wy, row.kind.clone())),
+        }
+    }
+    drop(conn_guard);
+
+    if pending.len() > DECO_SPAWNS_PER_PASS {
+        pending.sort_by(|a, b| a.0.total_cmp(&b.0));
+        pending.truncate(DECO_SPAWNS_PER_PASS);
+    }
+    for (_, id, wx, wy, kind) in pending {
+        let Some(a) = deco_art(&kind) else { continue };
+        let Some(image) = atlas.items.get(a.key).cloned() else {
+            *next_scan = now + 0.12;
+            continue;
+        };
+        let (size, tint) = (Vec2::new(a.height * a.aspect, a.height), Color::srgb(a.tint[0], a.tint[1], a.tint[2]));
+        let mut e = commands.spawn((
+            Name::new("ground-deco"),
+            Sprite {
+                image,
+                custom_size: Some(size),
+                color: tint,
+                flip_x: id % 2 == 0,
+                ..default()
+            },
+            bevy::sprite::Anchor::BOTTOM_CENTER,
+            Transform::from_xyz(wx, wy, prop_depth(wy)),
+        ));
+        if let Some((prefix, n)) = a.anim {
+            let frames: Vec<Handle<Image>> = (0..n)
+                .filter_map(|i| atlas.items.get(&format!("{prefix}{i}")).cloned())
+                .collect();
+            if frames.len() == n {
+                e.insert(DecoAnim {
+                    index: (id as usize) % n,
+                    frames,
+                    timer: Timer::from_seconds(0.14, TimerMode::Repeating),
+                });
+            }
+        }
+        state.visuals.insert(id, (e.id(), ((wx * 16.0) as i32, (wy * 16.0) as i32)));
+    }
+
+    debug!(
+        "GROUND-DECO zoom {:.1} radius {:.0} near {} drawn {} at ({px:.0},{py:.0})",
+        zoom.scale, radius, seen.len(), state.visuals.len()
+    );
+    let stale: Vec<u64> = state.visuals.keys().filter(|id| !seen.contains(id)).copied().collect();
+    for id in stale {
+        if let Some((e, _)) = state.visuals.remove(&id) {
+            commands.entity(e).try_despawn();
+        }
+    }
+}
+
+pub fn animate_ground_deco(time: Res<Time>, mut q: Query<(&mut Sprite, &mut DecoAnim)>) {
+    for (mut sprite, mut anim) in &mut q {
+        anim.timer.tick(time.delta());
+        if anim.timer.just_finished() {
+            anim.index = (anim.index + 1) % anim.frames.len();
+            sprite.image = anim.frames[anim.index].clone();
+        }
+    }
+}

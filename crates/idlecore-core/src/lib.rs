@@ -15,6 +15,8 @@ pub mod cosmetic;
 pub mod player;
 pub mod player_combat;
 pub mod action_combat;
+pub mod combat_event;
+pub mod world_object;
 pub mod affixes;
 pub mod party;
 pub mod world_boss;
@@ -241,19 +243,11 @@ impl Player {
     }
 
     pub fn xp_for_next_level(level: u32) -> u64 {
-        100 * (level as u64).pow(2)
+        crate::progression::xp_for_next_level(level)
     }
 
     pub fn calculate_level(total_xp: u64) -> u32 {
-        let mut level = 1u32;
-        let mut xp_needed = 100u64;
-        let mut remaining = total_xp;
-        while remaining >= xp_needed {
-            remaining -= xp_needed;
-            level += 1;
-            xp_needed = Self::xp_for_next_level(level);
-        }
-        level
+        crate::progression::calculate_level(total_xp)
     }
 }
 

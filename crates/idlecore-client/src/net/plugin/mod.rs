@@ -1,0 +1,427 @@
+use super::hud::{reducer_report, send_reducer};
+use idlecore_core::world_object::{OBJ_CAMPFIRE, OBJ_GRASS, OBJ_LOG, OBJ_ROCK, OBJ_TREE};
+use idlecore_core::crafting::{AXE, HOE, PICKAXE, SHOVEL, WATERING_CAN};
+use crate::plugins::player::PhysicsBody;
+use bevy::prelude::*;
+use spacetimedb_sdk::__codegen::{TableLike, TableWithPrimaryKey, WithDelete, WithInsert};
+use spacetimedb_sdk::DbContext;
+use std::collections::{HashMap, VecDeque};
+use std::sync::mpsc::{self, Receiver, Sender};
+
+use crate::player::ClientPlayer;
+use idlecore_core::grid::{world_pos_to_tile, TileCoord};
+use idlecore_core::world_gen::WorldGenConfig;
+
+use super::gen::*;
+use crate::time_ext::{Instant, now_unix_secs};
+
+type ConnSlot = std::sync::Arc<std::sync::Mutex<Option<DbConnection>>>;
+
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen_futures::spawn_local;
+
+mod callbacks;
+mod remote;
+mod token;
+mod interact;
+mod sync;
+mod latency;
+use callbacks::*;
+pub use remote::*;
+pub use token::*;
+pub use interact::*;
+pub(crate) use sync::*;
+pub use latency::*;
+
+pub const SERVER_URI: &str = "https://db.nestfeed.app";
+pub const MODULE_NAME: &str = "nestfeed";
+
+#[derive(Debug, Clone)]
+pub enum NetEvent {
+    Connected {
+        identity: String,
+    },
+    ConnectError(String),
+    Disconnected(String),
+    StaleToken,
+    ReducerResult {
+        name: &'static str,
+        ok: bool,
+        msg: String,
+    },
+    Teleported {
+        q: i32,
+        r: i32,
+    },
+    ServerMessage(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum NetStatus {
+    #[default]
+    Disconnected,
+    Connecting,
+    Connected,
+    Error(String),
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ServerPlayerSnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub online: bool,
+}
+
+pub const LOG_HISTORY: usize = 80;
+
+#[derive(Resource)]
+pub struct Net {
+    pub status: NetStatus,
+    pub conn: ConnSlot,
+    pub address: Option<String>,
+    pub pending_name: Option<String>,
+    pub identity: String,
+    pub players: HashMap<String, ServerPlayerSnapshot>,
+    pub log: VecDeque<String>,
+    pub log_times: VecDeque<u64>,
+    pub results: Vec<(&'static str, bool)>,
+    auth_retried: bool,
+    players_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    players_dirty_last: u64,
+    pub td_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    td_dirty_last: u64,
+    tx: Sender<NetEvent>,
+    rx: std::sync::Mutex<Receiver<NetEvent>>,
+}
+
+impl Default for Net {
+    fn default() -> Self {
+        let (tx, rx) = mpsc::channel();
+        Self {
+            status: NetStatus::Disconnected,
+            conn: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            address: None,
+            pending_name: None,
+            identity: String::new(),
+            players: HashMap::new(),
+            log: VecDeque::new(),
+            log_times: VecDeque::new(),
+            results: Vec::new(),
+            auth_retried: false,
+            players_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            players_dirty_last: 0,
+            td_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            td_dirty_last: 0,
+            tx,
+            rx: std::sync::Mutex::new(rx),
+        }
+    }
+}
+
+impl Net {
+    pub fn push(&self, ev: NetEvent) {
+        let _ = self.tx.send(ev);
+    }
+
+    pub fn sender(&self) -> Sender<NetEvent> {
+        self.tx.clone()
+    }
+
+    pub fn drain(&mut self) -> Vec<(i32, i32)> {
+        let mut teleports = Vec::new();
+        let mut pending = Vec::new();
+        {
+            let rx = self.rx.get_mut().unwrap();
+            while let Ok(ev) = rx.try_recv() {
+                pending.push(ev);
+            }
+        }
+        for ev in pending {
+            match ev {
+                NetEvent::Connected { identity } => {
+                    self.identity = identity;
+                    self.status = NetStatus::Connected;
+                    self.log_line("Connected to SpacetimeDB");
+                    match self.pending_name.clone() {
+                        Some(name) => self.send_login(&name),
+                        None => self.log_line("enter a name to join the world"),
+                    }
+                }
+                NetEvent::ConnectError(msg) => {
+                    self.status = NetStatus::Error(msg.clone());
+                    self.log_line(&format!("Connect error: {msg}"));
+                }
+                NetEvent::StaleToken => {
+                    if self.auth_retried {
+                        self.log_line("stale token, but already retried — giving up");
+                        continue;
+                    }
+                    self.auth_retried = true;
+                    self.status = NetStatus::Disconnected;
+                    *self.conn.lock().unwrap() = None;
+                    self.log_line("token rejected (server re-key?) — reconnecting anonymously");
+                    self.connect();
+                }
+                NetEvent::Disconnected(reason) => {
+                    self.status = NetStatus::Disconnected;
+                    self.log_line(&format!("Disconnected: {reason}"));
+                }
+                NetEvent::ReducerResult { name, ok, msg } => {
+                    if name == "login" {
+                        if ok {
+                            if self.address.is_none() {
+                                self.address = self.pending_name.clone();
+                                if let Some(ref name) = self.address {
+                                    save_last_username(name);
+                                }
+                            }
+                            self.pending_name = None;
+                            self.log_line(&format!("login: {msg}"));
+                        } else {
+                            self.pending_name = None;
+                            self.log_line(&format!("login FAILED: {msg}"));
+                        }
+                        continue;
+                    }
+                    if self.results.len() < 64 {
+                        self.results.push((name, ok));
+                    }
+                    let line = if ok {
+                        format!("{name}: {msg}")
+                    } else {
+                        format!("{name} FAILED: {msg}")
+                    };
+                    self.log_line(&line);
+                }
+                NetEvent::Teleported { q, r } => teleports.push((q, r)),
+                NetEvent::ServerMessage(msg) => self.log_line(&msg),
+            }
+        }
+        teleports
+    }
+
+    fn log_line(&mut self, line: &str) {
+        self.log.push_back(line.to_string());
+        self.log_times.push_back(now_unix_secs());
+        while self.log.len() > LOG_HISTORY {
+            self.log.pop_front();
+            self.log_times.pop_front();
+        }
+    }
+
+    pub fn request_login(&mut self, raw: String) {
+        let name: String = raw
+            .trim()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_')
+            .take(20)
+            .collect::<String>()
+            .to_lowercase();
+        if name.is_empty() {
+            self.log_line("pick a name first (letters, numbers, _)");
+            return;
+        }
+        self.pending_name = Some(name.clone());
+        if matches!(self.status, NetStatus::Connected) {
+            self.send_login(&name);
+        } else {
+            self.log_line(&format!("connecting as {name}…"));
+        }
+    }
+
+    fn send_login(&mut self, name: &str) {
+        let guard = self.conn.lock().unwrap();
+        let Some(conn) = guard.as_ref() else { return };
+        let tx = self.tx.clone();
+        let name = name.to_string();
+        let _ = conn.reducers.login_then(name.clone(), move |_ctx, res| {
+            let (ok, msg) = match &res {
+                Ok(Ok(())) => (true, format!("welcome, {name}")),
+                Ok(Err(e)) => (false, e.clone()),
+                Err(e) => (false, format!("send error: {e}")),
+            };
+            let _ = tx.send(NetEvent::ReducerResult {
+                name: "login",
+                ok,
+                msg,
+            });
+        });
+    }
+
+    pub fn connect(&mut self) {
+        if !matches!(self.status, NetStatus::Disconnected) {
+            return;
+        }
+        self.status = NetStatus::Connecting;
+        let saved = load_saved_token();
+        let had_saved = saved.is_some();
+        let tx = self.tx.clone();
+
+        let builder = DbConnection::builder()
+            .with_uri(SERVER_URI)
+            .with_database_name(MODULE_NAME)
+            .with_token(saved)
+            .on_connect({
+                let tx = tx.clone();
+                move |_ctx, identity, token| {
+                    save_token(&identity.to_string(), token);
+                    tx.send(NetEvent::Connected {
+                        identity: identity.to_string(),
+                    })
+                    .ok();
+                }
+            })
+            .on_connect_error({
+                let tx = tx.clone();
+                move |_ctx, err, _next| {
+                    let msg = err.to_string();
+                    tx.send(NetEvent::ConnectError(msg.clone())).ok();
+                    if had_saved && is_auth_error(&msg) {
+                        clear_saved_token();
+                        tx.send(NetEvent::StaleToken).ok();
+                    }
+                }
+            })
+            .on_disconnect({
+                let tx = tx.clone();
+                move |_ctx, reason, _next| {
+                    tx.send(NetEvent::Disconnected(format!("{reason:?}"))).ok();
+                }
+            });
+
+        let dirty = self.players_dirty.clone();
+        let td_dirty = self.td_dirty.clone();
+        let conn_slot = self.conn.clone();
+        #[cfg(target_arch = "wasm32")]
+        {
+            spawn_local(async move {
+                let conn = match builder.build().await {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let msg = e.to_string();
+                        let _ = tx.send(NetEvent::ConnectError(msg.clone()));
+                        if had_saved && is_auth_error(&msg) {
+                            clear_saved_token();
+                            let _ = tx.send(NetEvent::StaleToken);
+                        }
+                        return;
+                    }
+                };
+                register_net_callbacks(&conn, tx.clone(), dirty, td_dirty);
+                conn.run_background_task();
+                *conn_slot.lock().unwrap() = Some(conn);
+            });
+            return;
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let conn = match builder.build() {
+                Ok(c) => c,
+                Err(e) => {
+                    let msg = format!("{e:?} {e}");
+                    self.log_line(&format!("Connect error: {e}"));
+                    if had_saved && is_auth_error(&msg) {
+                        clear_saved_token();
+                        let _ = self.tx.send(NetEvent::StaleToken);
+                        self.status = NetStatus::Disconnected;
+                        return;
+                    }
+                    self.status = NetStatus::Error(e.to_string());
+                    return;
+                }
+            };
+            register_net_callbacks(&conn, tx.clone(), dirty, td_dirty);
+            *conn_slot.lock().unwrap() = Some(conn);
+        }
+    }
+
+    pub fn mark_players_dirty(&mut self) {
+        self.players_dirty
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn poll_players_dirty(&mut self) -> bool {
+        let version = self
+            .players_dirty
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let changed = version != self.players_dirty_last;
+        self.players_dirty_last = version;
+        changed
+    }
+
+    pub fn mark_td_dirty(&mut self) {
+        self.td_dirty
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn poll_td_dirty(&mut self) -> bool {
+        let version = self.td_dirty.load(std::sync::atomic::Ordering::Relaxed);
+        let changed = version != self.td_dirty_last;
+        self.td_dirty_last = version;
+        changed
+    }
+
+    pub fn hex_id_at(x: f32, z: f32) -> u64 {
+        let (q, r) = world_pos_to_tile(x, z, WorldGenConfig::TILE_SIZE);
+        TileCoord::new(q, r).to_id()
+    }
+}
+
+pub struct NetPlugin;
+
+impl Plugin for NetPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Net::default())
+            .init_resource::<PositionSync>()
+            .init_resource::<super::fishing::FishingSeen>()
+            .add_systems(Update, (super::fishing::update_fishing_visuals, super::fishing::update_player_pose))
+            .add_plugins(super::login::LoginPlugin)
+            .add_plugins(super::td::TdPlugin)
+            .add_systems(Startup, auto_connect)
+            .add_systems(PreUpdate, (net_frame_tick, net_drain, super::region::region_subscriptions).chain())
+            .add_systems(
+                Update,
+                (
+                    animate_remote_markers,
+                    send_heartbeat,
+                    sync_remote_players,
+                    sync_player_position,
+                    interact_key_press,
+                    super::hud::toggle_debug_hud,
+                ),
+            );
+    }
+}
+
+fn send_heartbeat(time: Res<Time>, net: Res<Net>, mut last: Local<f64>) {
+    let now = time.elapsed_secs_f64();
+    if now - *last < 30.0 {
+        return;
+    }
+    *last = now;
+    if let Some(conn) = net.conn.lock().unwrap().as_ref() {
+        let _ = conn.reducers().heartbeat_then(|_ctx, _res| {});
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct HexPlant {
+    plant_type: String,
+    planted_at: u64,
+    growth_time: u64,
+}
+
+#[derive(serde::Deserialize, Clone)]
+struct ClientPlotState {
+    tilled: bool,
+    kind: Option<String>,
+    watered_at: Option<u64>,
+    growth_time: u64,
+}
+
+impl ClientPlotState {
+    fn mature_at(&self, watered_at: u64) -> u64 {
+        watered_at.saturating_add(self.growth_time.max(1))
+    }
+}

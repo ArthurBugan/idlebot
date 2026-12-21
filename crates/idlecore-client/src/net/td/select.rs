@@ -254,7 +254,7 @@ pub(super) fn td_selection_fx(
     let placed_at: Vec2 = match cursor {
         Some(world) => {
             let (q, r) = world_pos_to_tile(world.x, world.y, WorldGenConfig::TILE_SIZE);
-            let (cx, cy) = hex_center(q, r);
+            let (cx, cy) = WorldGrid::tile_center_local(q, r);
             Vec2::new(cx, cy)
         }
         None => Vec2::new(player_xf.translation.x, player_xf.translation.y),
@@ -413,7 +413,7 @@ pub(super) fn update_select_panel(
     let cooling = player
         .single()
         .ok()
-        .map(|p| p.action_cd_until_utc.saturating_sub(unix_now_secs()))
+        .map(|p| p.action_cd_until_utc.saturating_sub(crate::time_ext::now_unix_secs()))
         .unwrap_or(0);
     if let Ok(mut text) = ps.p6().single_mut() {
         text.set_if_neq(Text(if !is_mine {
@@ -517,7 +517,7 @@ pub(super) fn td_select_buttons(
     let cooling = player
         .single()
         .ok()
-        .is_some_and(|p| p.action_cd_until_utc > unix_now_secs());
+        .is_some_and(|p| p.action_cd_until_utc > crate::time_ext::now_unix_secs());
     if !is_mine || cooling {
         return;
     }
@@ -542,5 +542,105 @@ pub(super) fn td_select_buttons(
             select.sid = None;
             select.confirm_remove = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_spec026_select {
+    use super::*;
+
+    #[test]
+    fn cursor_hits_the_sprite_rect_with_hex_fallback() {
+        let (hx, hy) = (10.0f32, 10.0f32);
+        assert!(structure_cursor_hit(
+            Vec2::new(hx, hy + 1.0),
+            hx,
+            hy,
+            24.0 / 32.0,
+            2.2
+        ), "body rect hit");
+        assert!(structure_cursor_hit(
+            Vec2::new(hx, hy + 1.4),
+            hx,
+            hy,
+            24.0 / 32.0,
+            2.2
+        ), "up to the top of the sprite");
+        assert!(!structure_cursor_hit(
+            Vec2::new(hx + 1.6, hy + 1.0),
+            hx,
+            hy,
+            24.0 / 32.0,
+            2.2
+        ) == false || structure_hex_hit(
+            Vec2::new(hx + 1.0, hy),
+            hx,
+            hy,
+        ), "hex fallback catches near-groud.fx");
+        assert!(!structure_cursor_hit(
+            Vec2::new(hx + 9.0, hy + 9.0),
+            hx,
+            hy,
+            1.0,
+            2.0
+        ), "far away is a terrain click (deselect)");
+    }
+
+    #[test]
+    fn chebyshev_hex_hit_matches_the_tile_size() {
+        let half = WorldGenConfig::TILE_SIZE * 0.5;
+        assert!(structure_hex_hit(
+            Vec2::new(half, half - 0.01),
+            0.0,
+            0.0
+        ), "inside the half-tile box");
+        assert!(!structure_hex_hit(
+            Vec2::new(half + 0.01, half + 0.01),
+            0.0,
+            0.0
+        ), "outside is another hex");
+        assert!(structure_hex_hit(Vec2::new(half, half), 0.0, 0.0));
+    }
+
+    #[test]
+    fn range_square_sides_cover_the_full_chebyshev_window() {
+        assert_eq!(range_square_side(0), WorldGenConfig::TILE_SIZE);
+        assert_eq!(range_square_side(2), 5.0 * WorldGenConfig::TILE_SIZE);
+        assert_eq!(range_square_side(3), 7.0 * WorldGenConfig::TILE_SIZE);
+        assert_eq!(range_square_side(-1), WorldGenConfig::TILE_SIZE, "clamp");
+    }
+
+    #[test]
+    fn selection_ring_differs_for_owners_and_neighbors() {
+        let mine = selection_ring_color(Some("arthur"), Some("arthur"));
+        let theirs = selection_ring_color(Some("bob"), Some("arthur"));
+        assert_ne!(mine, theirs, "own land reads teal, others read ice");
+    }
+
+    #[test]
+    fn remove_refund_preview_matches_half_of_every_ingredient() {
+        let tower = cfg::defense_kind(cfg::ITEM_ARROW_TOWER).unwrap();
+        assert_eq!(remove_refund_preview(tower), "Devolve: Wood×4, Stone×2");
+        let band = cfg::defense_kind(cfg::ITEM_BONE_BARRICADE).unwrap();
+        assert_eq!(remove_refund_preview(band), "Devolve: Bone×3");
+        let iron = cfg::defense_kind(cfg::ITEM_IRON_WALL).unwrap();
+        assert_eq!(remove_refund_preview(iron), "Devolve: MetalPart×3, Stone×2");
+    }
+
+    #[test]
+    fn upgrade_delta_line_reports_hp_and_dps_per_tier() {
+        let tower = cfg::defense_kind(cfg::ITEM_ARROW_TOWER).unwrap();
+        assert_eq!(
+            upgrade_delta_line(tower, 1).as_deref(),
+            Some("hp 80>104 dps 10>12"),
+            "L2: +30% hp over base (10·L), +25% dps floored"
+        );
+        assert_eq!(upgrade_delta_line(tower, 5), None, "cap hides the row");
+        let wall = cfg::defense_kind(cfg::ITEM_WOOD_WALL).unwrap();
+        assert_eq!(
+            upgrade_delta_line(wall, 1).as_deref(),
+            Some("hp 70>91"),
+            "extra text trimmed on wall tiers"
+        );
     }
 }

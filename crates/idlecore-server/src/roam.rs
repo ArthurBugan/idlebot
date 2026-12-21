@@ -1,3 +1,4 @@
+use idlecore_core::action_combat::dist;
 use idlecore_core::affixes as fx;
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
@@ -50,10 +51,6 @@ fn level_reach(mob_level: u32, player_level: u32) -> f64 {
     } else {
         1.0
     }
-}
-
-fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
-    ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
 fn set_pos(m: &mut Mob, x: f64, y: f64) {
@@ -462,7 +459,7 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, kind: &str, mob_i
     }
     let dmg = (dmg as f32 * idlecore_core::zones::incoming_gap_mult(mob_level, p.level)).round() as u32;
     let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
-    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, mob_id, &format!("{kind}|{dmg}|@{}", p.address), now_s);
+    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, mob_id, &idlecore_core::combat_event::strike_detail(kind, false, dmg, Some(&p.address)), now_s);
     let cur = hp_of(p);
     let mut s = p.clone();
     if cur > dmg {
