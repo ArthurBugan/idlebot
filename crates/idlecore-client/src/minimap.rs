@@ -14,6 +14,7 @@ use idlecore_core::terrain::TerrainType;
 use idlecore_core::world_gen::{WaterClass, WorldGenConfig};
 
 const COMPACT_SIZE: f32 = 180.0;
+pub const HEADER_TEXT_WIDTH: f32 = COMPACT_SIZE - 4.0 - 16.0 - 18.0;
 const EXPANDED_SIZE: f32 = 340.0;
 const MINIMAP_PADDING: f32 = 10.0;
 const PIXEL: f32 = 2.0;
@@ -163,6 +164,7 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                 .with_children(|h| {
                     h.spawn((
                         MinimapZoneText,
+                        Node { max_width: Val::Px(HEADER_TEXT_WIDTH), flex_shrink: 1.0, ..default() },
                         Text::new(""),
                         TextFont { font: FontSource::Handle(font.clone()), font_size: crate::ui::theme::FONT_LABEL.into(), ..default() },
                         TextColor(Color::WHITE),

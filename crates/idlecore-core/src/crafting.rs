@@ -1,4 +1,5 @@
 use crate::action_combat::{SLOT_ARMOR, SLOT_BOOTS, SLOT_HELMET, SLOT_LEGS};
+use crate::world_object::{OBJ_ANVIL, OBJ_CAMPFIRE, OBJ_COOKING_POT, OBJ_CRAFT_BENCH, OBJ_FURNACE};
 
 pub const STICK: &str = "Stick";
 pub const FIBER: &str = "Fiber";
@@ -22,6 +23,12 @@ pub const GOLD_INGOT: &str = "Gold Ingot";
 pub const METAL_PART: &str = "MetalPart";
 pub const ARROW: &str = "Arrow";
 pub const SEED: &str = "Seed";
+pub const GRASS: &str = "Grass";
+pub const LOG: &str = "Log";
+pub const PICKAXE: &str = "Pickaxe";
+pub const AXE: &str = "Axe";
+pub const SHOVEL: &str = "Shovel";
+pub const HOE: &str = "Hoe";
 pub const BANDAGE: &str = "Bandage";
 pub const POTION: &str = "Healing Potion";
 pub const WORKBENCH: &str = "Workbench";
@@ -51,11 +58,11 @@ impl Station {
     pub fn object_kind(self) -> Option<&'static str> {
         match self {
             Station::Hand => None,
-            Station::Workbench => Some("CraftBench"),
-            Station::Furnace => Some("Furnace"),
-            Station::Anvil => Some("Anvil"),
-            Station::Kitchen => Some("CookingPot"),
-            Station::Campfire => Some("Campfire"),
+            Station::Workbench => Some(OBJ_CRAFT_BENCH),
+            Station::Furnace => Some(OBJ_FURNACE),
+            Station::Anvil => Some(OBJ_ANVIL),
+            Station::Kitchen => Some(OBJ_COOKING_POT),
+            Station::Campfire => Some(OBJ_CAMPFIRE),
         }
     }
 
@@ -91,11 +98,11 @@ impl Station {
 
     pub fn of_object(kind: &str) -> Option<Station> {
         match kind {
-            "CraftBench" => Some(Station::Workbench),
-            "Furnace" => Some(Station::Furnace),
-            "Anvil" => Some(Station::Anvil),
-            "CookingPot" => Some(Station::Kitchen),
-            "Campfire" => Some(Station::Campfire),
+            OBJ_CRAFT_BENCH => Some(Station::Workbench),
+            OBJ_FURNACE => Some(Station::Furnace),
+            OBJ_ANVIL => Some(Station::Anvil),
+            OBJ_COOKING_POT => Some(Station::Kitchen),
+            OBJ_CAMPFIRE => Some(Station::Campfire),
             _ => None,
         }
     }

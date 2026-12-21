@@ -1,9 +1,10 @@
+use idlecore_core::combat_event::{STATUS_ONLINE, STATUS_OFFLINE};
 use spacetimedb::ReducerContext;
 use idlecore_core::player_combat as combat;
 use crate::types::{tile_id_of, now_secs, player, Player};
 use crate::player::update_hex;
 
-pub const BASE_SPEED: f32 = 10.0;
+pub use idlecore_core::player::BASE_SPEED;
 
 pub const ONLINE_WINDOW_SECS: u64 = 90;
 const SPEED_TOLERANCE: f32 = 1.2;
@@ -137,14 +138,14 @@ pub fn heartbeat(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
     p.last_seen = now;
-    p.status = "online".to_string();
+    p.status = STATUS_ONLINE.to_string();
     ctx.db.player().address().update(p);
 
     let stale: Vec<Player> = crate::player::online_players(ctx)
         .filter(|o| is_stale(now, o.last_seen))
         .collect();
     for mut other in stale {
-        other.status = "offline".to_string();
+        other.status = STATUS_OFFLINE.to_string();
         ctx.db.player().address().update(other);
     }
     Ok(())

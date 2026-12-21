@@ -1,0 +1,105 @@
+use super::*;
+
+pub(super) fn update_slot_tooltip(
+    inv: Res<Inventory>,
+    view: Res<crate::net::forge::CraftView>,
+    tooltip: Res<TooltipRoot>,
+    mut tip: Query<(&mut Text, &mut Node, &mut Visibility, &mut BorderColor, &ComputedNode), With<SlotTooltip>>,
+    hot_q: Query<(&Interaction, &HotbarSlot)>,
+    inv_q: Query<(&Interaction, &InvSlot)>,
+    equip_q: Query<(&Interaction, &EquipSlot)>,
+    windows: Query<&Window>,
+) {
+    let Some(entity) = tooltip.0 else { return };
+    let Ok((mut text, mut node, mut vis, mut border, computed)) = tip.get_mut(entity) else {
+        return;
+    };
+    let hovered = hot_q
+        .iter()
+        .find(|(i, _)| **i == Interaction::Hovered)
+        .map(|(_, s)| HOTBAR_BASE + s.0)
+        .or_else(|| {
+            inv_q
+                .iter()
+                .find(|(i, _)| **i == Interaction::Hovered)
+                .map(|(_, s)| s.0)
+        });
+
+    let worn = equip_q
+        .iter()
+        .find(|(i, _)| **i == Interaction::Hovered)
+        .and_then(|(_, s)| inv.equipped_in(s.0).map(|g| gear_key(g.id)).or_else(|| Some(format!("empty:{}", s.0))));
+    let show = worn
+        .or_else(|| hovered.and_then(|idx| inv.slots[idx].clone()))
+        .map(|item| {
+            if let Some(slot) = item.strip_prefix("empty:").and_then(|s| s.parse::<u8>().ok()) {
+                return (format!("{} — vazio", ac::slot_name(slot)), None);
+            }
+            if let Some(g) = inv.gear.get(&item) {
+                return (gear_tooltip(g), Some(g.rarity));
+            }
+            let count = inv.counts.get(item.as_str()).copied().unwrap_or(0);
+            let name = normalize_item_name(&item);
+            let mut label = format!("{} ×{}", crate::net::forge::display_label(name), count);
+            if idlecore_core::blueprints::scroll_of(name).is_some() {
+                label.push_str("\nSegure e aperte [T] para aprender a receita.\nPode ser vendido ou trocado.");
+            }
+            let uses: Vec<&str> = idlecore_core::crafting::used_in(name)
+                .filter(|r| view.recipes.contains(r.id))
+                .map(|r| r.label)
+                .collect();
+            if !uses.is_empty() {
+                let shown = uses.iter().take(4).copied().collect::<Vec<_>>().join(", ");
+                let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
+                label.push_str(&format!("\nUsado em: {shown}{more}"));
+            }
+            (label, None)
+        });
+    let window = windows.single().ok();
+    let cursor = window.and_then(|w| w.cursor_position());
+    let screen = window.map(|w| Vec2::new(w.width(), w.height())).unwrap_or(Vec2::splat(f32::MAX));
+    let size = computed.size() * computed.inverse_scale_factor();
+    match (show, cursor) {
+        (Some((label, rarity)), Some(cursor)) => {
+            if text.0 != label {
+                text.set_if_neq(Text(label));
+            }
+            let edge = rarity.map(theme::rarity_frame).unwrap_or(theme::GOLD);
+            let want_border = BorderColor { top: edge, left: edge.with_alpha(0.6), right: edge.with_alpha(0.6), bottom: edge.with_alpha(0.6) };
+            if *border != want_border {
+                *border = want_border;
+            }
+            let want = Visibility::Visible;
+            if *vis != want {
+                *vis = want;
+            }
+            let at = tooltip_anchor(cursor, size, screen);
+            let left = Val::Px(at.x);
+            let top = Val::Px(at.y);
+            if node.left != left {
+                node.left = left;
+            }
+            if node.top != top {
+                node.top = top;
+            }
+        }
+        _ => {
+            let want = Visibility::Hidden;
+            if *vis != want {
+                *vis = want;
+            }
+        }
+    }
+}
+
+pub fn tooltip_anchor(cursor: Vec2, size: Vec2, screen: Vec2) -> Vec2 {
+    let mut x = cursor.x + 16.0;
+    let mut y = cursor.y + 12.0;
+    if x + size.x > screen.x - 4.0 {
+        x = (cursor.x - size.x - 12.0).max(4.0);
+    }
+    if y + size.y > screen.y - 4.0 {
+        y = (cursor.y - size.y - 8.0).max(4.0);
+    }
+    Vec2::new(x, y)
+}

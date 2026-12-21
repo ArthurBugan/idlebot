@@ -165,7 +165,7 @@ fn nearest_stranger(net: &Net, at: Vec2) -> Option<String> {
     conn.db
         .player()
         .iter()
-        .filter(|p| p.address != me && p.status == "online" && p.death_until <= now && !mates.contains(&p.address))
+        .filter(|p| p.address != me && idlecore_core::combat_event::PlayerStatus::is_online(&p.status) && p.death_until <= now && !mates.contains(&p.address))
         .map(|p| (crate::floating_origin::server_to_local(p.position_x, p.position_y).distance(at), p.address))
         .filter(|(d, _)| *d <= pt::INVITE_REACH as f32)
         .min_by(|a, b| a.0.total_cmp(&b.0))

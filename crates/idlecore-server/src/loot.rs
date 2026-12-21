@@ -250,7 +250,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
                 p.hex_id,
                 0,
                 0,
-                &format!("{}|{}|{}|{}|{}", d.name, d.rarity, d.qty, p.address, if better { "up" } else { "" }),
+                &idlecore_core::combat_event::pickup_detail(&d.name, d.rarity, d.qty, &p.address, better),
                 now_s,
             );
             ctx.db.ground_item().drop_id().delete(d.drop_id);
@@ -264,7 +264,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
             p.hex_id,
             0,
             0,
-            &format!("{}|{}|{}|{}|", d.name, d.rarity, d.qty, p.address),
+            &idlecore_core::combat_event::pickup_detail(&d.name, d.rarity, d.qty, &p.address, false),
             now_s,
         );
         ctx.db.ground_item().drop_id().delete(d.drop_id);

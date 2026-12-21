@@ -47,14 +47,7 @@ pub fn object_kind(name: &str) -> Option<&str> {
 }
 
 pub fn station_kind(kind: &str) -> Option<&'static str> {
-    match kind {
-        "Anvil" => Some("Anvil"),
-        "Furnace" => Some("Furnace"),
-        "CraftBench" => Some("CraftBench"),
-        "CookingPot" => Some("CookingPot"),
-        "Campfire" => Some("Campfire"),
-        _ => None,
-    }
+    idlecore_core::crafting::Station::of_object(kind).and_then(idlecore_core::crafting::Station::object_kind)
 }
 
 pub fn ambient_for_station(kind: &str) -> Option<(Effect, Vec2)> {

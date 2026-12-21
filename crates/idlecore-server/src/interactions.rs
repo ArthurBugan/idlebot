@@ -159,7 +159,7 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
         Ok(v) => v,
         Err(e) => return Outcome::err(e),
     };
-    if !crate::objects::has_tool(ctx, &p.address, "Hoe") {
+    if !crate::objects::has_tool(ctx, &p.address, idlecore_core::crafting::HOE) {
         return Outcome::err("You need a Hoe to till the soil — craft one first");
     }
 

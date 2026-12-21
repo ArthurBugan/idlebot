@@ -21,7 +21,7 @@ pub const CLEAR_XP_REWARD: u64 = 5;
 
 pub const VEHICLE_MAINTENANCE_RATE_PER_HOUR: u64 = 5;
 
-pub const TELEPORT_BASE_COST: u64 = 100;
+pub use crate::teleport::{teleport_cost, TELEPORT_BASE_COST};
 
 pub const MAX_HEX_PLAYERS: u32 = 8;
 
@@ -80,30 +80,11 @@ impl Default for PlayerEconomy {
     }
 }
 
-pub fn xp_for_next_level(level: u32) -> u64 {
-    100 * (level as u64).pow(2)
-}
-
-pub fn calculate_level(total_xp: u64) -> u32 {
-    let mut level = 1u32;
-    let mut xp_needed = xp_for_next_level(1);
-    let mut remaining = total_xp;
-    while remaining >= xp_needed {
-        remaining -= xp_needed;
-        level += 1;
-        xp_needed = xp_for_next_level(level);
-    }
-    level
-}
+pub use crate::progression::{calculate_level, xp_for_next_level};
 
 pub fn recalculate_level(econ: &mut PlayerEconomy) {
     econ.level = calculate_level(econ.xp);
     econ.next_level_xp_needed = xp_for_next_level(econ.level);
-}
-
-pub fn teleport_cost(level: u32) -> u64 {
-    (((TELEPORT_BASE_COST as f64) * (level as f64).sqrt()) as u64)
-        .min((level as u64).pow(2))
 }
 
 pub fn calculate_idle_gains(seconds_idle: u64) -> (u64, u64) {

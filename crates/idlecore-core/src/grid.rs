@@ -159,6 +159,10 @@ impl WorldGrid {
         )
     }
 
+    pub fn tile_center_local(x: i32, y: i32) -> (f32, f32) {
+        Self::tile_center(x, y, TILE_SIZE)
+    }
+
     pub fn world_to_tile(world_x: f32, world_z: f32, tile_size: f32) -> (i32, i32) {
         let (ox, oy) = render_origin();
         (
@@ -199,6 +203,12 @@ impl core::ops::Sub for TileCoord {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tile_center_local_uses_world_tile_size() {
+        assert_eq!(WorldGrid::tile_center_local(3, -2), WorldGrid::tile_center(3, -2, TILE_SIZE));
+        assert_eq!(TILE_SIZE, crate::world_gen::WorldGenConfig::TILE_SIZE);
+    }
 
     #[test]
     fn tile_center_is_lattice() {

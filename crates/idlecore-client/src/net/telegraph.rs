@@ -1,3 +1,4 @@
+use idlecore_core::combat_event::{detail_actor, detail_damage, detail_is_crit, CE_PLAYER_HIT, CE_PLAYER_HURT};
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -557,7 +558,7 @@ fn hit_indicators(
         conn.db
             .combat_event()
             .iter()
-            .filter(|e| e.event_id > state.last_event && (e.kind == "player_hurt" || e.kind == "player_hit"))
+            .filter(|e| e.event_id > state.last_event && (e.kind == CE_PLAYER_HURT || e.kind == CE_PLAYER_HIT))
             .map(|e| (e.event_id, e.kind.clone(), e.attacker_mob, e.detail.clone()))
             .collect()
     };
@@ -570,29 +571,24 @@ fn hit_indicators(
     let ppos = pxf.translation.truncate();
     for (id, kind, mob_id, detail) in fresh {
         state.last_event = state.last_event.max(id);
-        let actor = crate::net::td::event_actor(&detail);
+        let actor = detail_actor(&detail);
         if actor.is_some_and(|a| !a.eq_ignore_ascii_case(&me)) {
             continue;
         }
         let mob = markers.iter().find(|(a, _)| a.mob_id == mob_id).map(|(a, xf)| {
             (xf.translation.truncate(), crate::net::td::mob_body_scale(&a.kind, a.elite))
         });
-        let dmg = detail
-            .rsplit_once("|@")
-            .map(|(d, _)| d)
-            .unwrap_or(&detail)
-            .rsplit_once('|')
-            .and_then(|(_, n)| n.trim().parse::<u32>().ok());
+        let dmg = detail_damage(&detail);
         let Some(dmg) = dmg else { continue };
         state.salt = state.salt.wrapping_add(1);
         let salt = state.salt;
-        if kind == "player_hurt" {
+        if kind == CE_PLAYER_HURT {
             let from = mob.map(|(m, _)| (m - ppos).to_angle());
             let font = state.font.clone();
             spawn_number(&mut commands, font, Anchor::Player, format!("-{dmg}"), NumberStyle::Hurt, 2.2, PLAYER_CENTER, from, salt);
         } else {
             let Some((mpos, scale)) = mob else { continue };
-            let crit = detail.split('|').next().is_some_and(|w| w.ends_with('!'));
+            let crit = detail_is_crit(&detail);
             let away = Some((mpos - ppos).to_angle());
             let style = if crit { NumberStyle::Crit } else { NumberStyle::Hit };
             let text = if crit { format!("{dmg}!") } else { dmg.to_string() };

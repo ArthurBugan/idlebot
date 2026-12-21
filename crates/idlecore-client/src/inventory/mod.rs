@@ -1,0 +1,315 @@
+use idlecore_core::crafting as cr;
+use bevy::prelude::*;
+use bevy::ui_widgets::Button;
+use bevy::ui::FocusPolicy;
+use bevy::input::mouse::MouseButton;
+use spacetimedb_sdk::Table;
+use crate::net::gen::player_item_table::PlayerItemTableAccess;
+use crate::net::gen::gear_table::GearTableAccess;
+use crate::net::gen::gear_upgrade_table::GearUpgradeTableAccess;
+use crate::net::gen::equip_gear_reducer::equip_gear;
+use crate::net::gen::unequip_gear_reducer::unequip_gear;
+use crate::net::gen::salvage_gear_reducer::salvage_gear;
+use idlecore_core::action_combat as ac;
+use crate::net::gen::player_vehicle_table::PlayerVehicleTableAccess;
+use crate::net::gen::defense_structure_table::DefenseStructureTableAccess;
+use crate::net::gen::chest_item_table::ChestItemTableAccess;
+use crate::net::gen::chest_deposit_reducer::chest_deposit;
+use crate::net::gen::chest_withdraw_reducer::chest_withdraw;
+use crate::net::hud::{reducer_report, send_reducer};
+use crate::net::gen::equip_vehicle_reducer::equip_vehicle;
+use crate::net::gen::equip_weapon_reducer::equip_weapon;
+use crate::net::gen::place_station_reducer::place_station;
+use crate::net::gen::gather_object_reducer::gather_object;
+use crate::net::gen::world_object_table::WorldObjectTableAccess;
+use crate::player::ClientPlayer;
+use crate::plugins::player::PhysicsBody;
+use crate::ui::panel::{CommandPanel, Tab, TabContent};
+use crate::ui::theme;
+use bevy::picking::hover::Hovered;
+use crate::world_floor::ActionTarget;
+
+mod icons;
+mod hotbar;
+mod panel;
+mod chest;
+mod tooltip;
+mod equip;
+mod layout;
+mod interact;
+mod toast;
+pub use icons::*;
+pub use hotbar::*;
+use panel::*;
+use chest::*;
+pub use tooltip::*;
+pub use equip::*;
+pub use layout::*;
+use interact::*;
+pub use toast::*;
+
+const SLOT_SIZE: f32 = 48.0;
+const HOTBAR_W: f32 = SLOT_SIZE * 9.0 + 4.0 * 9.0;
+const CELL_SIZE: f32 = 44.0;
+pub(crate) const HOTBAR_BASE: usize = 27;
+const TOTAL_SLOTS: usize = 36;
+
+const SLOT_BG: Color = Color::srgba(0.13, 0.095, 0.07, 0.94);
+const SLOT_BORDER: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
+const SLOT_HOVER_BORDER: Color = Color::srgb(0.86, 0.70, 0.45);
+const ACTIVE_BORDER: Color = Color::srgb(1.0, 0.88, 0.52);
+const PICKED_BORDER: Color = Color::srgb(1.0, 0.62, 0.15);
+const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
+
+#[derive(Resource)]
+pub struct Inventory {
+    pub slots: [Option<String>; TOTAL_SLOTS],
+    pub active: usize,
+    pub open: bool,
+    pub picked: Option<usize>,
+    pub held: Option<String>,
+    pub counts: std::collections::HashMap<String, u64>,
+    pub gear: std::collections::HashMap<String, GearInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GearInfo {
+    pub id: u64,
+    pub slot: u8,
+    pub weapon_id: u8,
+    pub base: String,
+    pub name: String,
+    pub rarity: u8,
+    pub item_level: u32,
+    pub dmg: u32,
+    pub def: u32,
+    pub hp: u32,
+    pub crit_pct: u32,
+    pub equipped: bool,
+    pub plus: u8,
+    pub progress: u32,
+}
+
+static ARROWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn ammo_count(item: &str) -> u64 {
+    if item == "Arrow" {
+        ARROWS.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        0
+    }
+}
+
+pub fn gear_key(id: u64) -> String {
+    format!("gear:{id}")
+}
+
+impl Inventory {
+    pub fn equipped_in(&self, slot: u8) -> Option<&GearInfo> {
+        self.gear.values().find(|g| g.equipped && g.slot == slot)
+    }
+
+    pub fn icon<'a>(&self, icons: &'a ItemIcons, name: &str) -> Option<&'a Handle<Image>> {
+        match self.gear.get(name) {
+            Some(g) if g.slot == ac::SLOT_CHARM => icons.by_item.get("Charm"),
+            Some(g) => icons.by_item.get(&g.base),
+            None if name.starts_with(idlecore_core::blueprints::SCROLL_PREFIX) => icons.by_item.get(crate::food_art::SCROLL_ICON),
+            None if idlecore_core::upgrade::grade_of_item(name).is_some() => icons.by_item.get(crate::food_art::ARCANE_ICON),
+            None => icons.by_item.get(name),
+        }
+    }
+}
+
+impl Default for Inventory {
+    fn default() -> Self {
+        Self {
+            slots: std::array::from_fn(|_| None),
+            active: 0,
+            open: false,
+            picked: None,
+            held: None,
+            counts: std::collections::HashMap::new(),
+            gear: std::collections::HashMap::new(),
+        }
+    }
+}
+
+impl Inventory {
+    pub fn active_item(&self) -> Option<&String> {
+        self.slots[HOTBAR_BASE + self.active].as_ref()
+    }
+}
+#[derive(Component)]
+pub(crate) struct HotbarSlot(pub(crate) usize);
+
+#[derive(Component)]
+pub(crate) struct InvSlot(pub(crate) usize);
+
+#[derive(Component)]
+pub(crate) struct EquipSlot(pub u8);
+
+#[derive(Component)]
+struct SlotIcon;
+
+#[derive(Component)]
+struct SlotCount;
+
+#[derive(Component)]
+struct SlotTooltip;
+
+#[derive(Resource, Default)]
+struct TooltipRoot(Option<Entity>);
+
+#[derive(Resource, Default)]
+pub struct ChestNear(pub Option<u64>);
+
+#[derive(Component)]
+struct ChestTabRoot;
+
+#[derive(Component)]
+struct ChestRowList;
+
+#[derive(Component)]
+struct ChestRow {
+    chest_id: u64,
+    item: String,
+    count: u64,
+}
+
+#[derive(Component)]
+struct ChestDepositBtn;
+
+#[derive(Component)]
+struct ActiveItemLabel;
+
+#[derive(Component)]
+struct ToastText;
+
+#[derive(Component)]
+struct ToastCard;
+
+#[derive(Resource, Default)]
+pub struct DragState {
+    pub item: Option<String>,
+    pub ghost: Option<Entity>,
+}
+
+#[derive(Component)]
+struct DragGhost;
+
+pub struct InventoryPlugin;
+
+impl Plugin for InventoryPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Inventory>()
+            .init_resource::<TooltipRoot>()
+            .init_resource::<ChestNear>()
+            .init_resource::<DragState>()
+            .add_systems(Startup, (spawn_hotbar, spawn_inventory_panel))
+            .add_systems(Update, crate::status_hud::announce_rest)
+            .add_systems(
+                Update,
+                (
+                    load_item_icons,
+                    sync_inventory,
+                    update_slot_uis,
+                    update_slot_tooltip,
+                    update_chest_near,
+                    update_chest_tab,
+                    chest_row_clicks,
+                    chest_deposit_click,
+                    handle_inventory_input,
+                    sync_inventory_from_panel,
+                    handle_slot_clicks,
+                    update_drag_ghost,
+                    auto_unequip_on_deselect,
+                    auto_equip_weapon_on_select,
+                    update_toast,
+                    handle_world_click,
+                    update_hotbar_xp_bar,
+                    update_hotbar_cooldown,
+                    crate::status_hud::update_status,
+                    crate::status_hud::hide_hud_until_login,
+                ),
+            )
+            .add_systems(Update, (update_equip_slots, gear_right_click, update_gear_stats));
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn tooltip_stays_on_screen() {
+        let screen = Vec2::new(1280.0, 720.0);
+        let size = Vec2::new(200.0, 80.0);
+        assert_eq!(tooltip_anchor(Vec2::new(100.0, 100.0), size, screen), Vec2::new(116.0, 112.0));
+        let right = tooltip_anchor(Vec2::new(1250.0, 100.0), size, screen);
+        assert!(right.x + size.x <= screen.x);
+        let bottom = tooltip_anchor(Vec2::new(100.0, 700.0), size, screen);
+        assert!(bottom.y + size.y <= screen.y);
+    }
+
+    #[test]
+    fn slot_border_priority_and_rarity() {
+        assert_eq!(slot_border(true, true, true, Some(ac::RARITY_EPIC)), PICKED_BORDER);
+        assert_eq!(slot_border(false, true, true, None), ACTIVE_BORDER);
+        assert_eq!(slot_border(false, false, true, None), SLOT_HOVER_BORDER);
+        assert_eq!(slot_border(false, false, false, Some(ac::RARITY_RARE)), theme::rarity_frame(ac::RARITY_RARE));
+        assert_eq!(slot_border(false, false, false, Some(ac::RARITY_COMMON)), SLOT_BORDER);
+        assert_eq!(slot_glow(false, false, None), Color::NONE);
+        assert_eq!(slot_glow(false, false, Some(ac::RARITY_COMMON)), Color::NONE);
+        assert_ne!(slot_glow(false, false, Some(ac::RARITY_LEGENDARY)), Color::NONE);
+        assert_ne!(slot_glow(false, true, None), Color::NONE);
+    }
+
+    fn piece(plus: u8, equipped: bool, slot: u8) -> GearInfo {
+        GearInfo {
+            id: 3,
+            slot,
+            weapon_id: 0,
+            base: "Iron Helmet".into(),
+            name: "Iron Helmet".into(),
+            rarity: 0,
+            item_level: 3,
+            dmg: 0,
+            def: 10,
+            hp: 0,
+            crit_pct: 0,
+            equipped,
+            plus,
+            progress: 0,
+        }
+    }
+
+    #[test]
+    fn plus_badges_and_tooltips() {
+        assert_eq!(plus_badge(&piece(0, true, ac::SLOT_HELMET)), "E");
+        assert_eq!(plus_badge(&piece(0, false, ac::SLOT_HELMET)), "");
+        assert_eq!(plus_badge(&piece(7, false, ac::SLOT_HELMET)), "+7");
+        let tip = gear_tooltip(&piece(3, true, ac::SLOT_HELMET));
+        assert!(tip.starts_with("Iron Helmet +3"));
+        assert!(tip.contains(&format!("Aprimoramento +3: +{} defesa", idlecore_core::upgrade::stat_bonus(10, 3))));
+        assert!(upgrade_line(&piece(0, true, ac::SLOT_HELMET)).is_none());
+    }
+
+    #[test]
+    fn arcane_items_are_tinted_by_grade() {
+        assert_ne!(item_tint("Arcane:baixo"), item_tint("Arcane:altissimo"));
+        assert_eq!(item_tint("Wood"), Color::WHITE);
+    }
+
+    #[test]
+    fn layout_round_trips_and_drops_duplicates() {
+        let mut slots: [Option<String>; TOTAL_SLOTS] = std::array::from_fn(|_| None);
+        slots[3] = Some("Rope".into());
+        slots[HOTBAR_BASE] = Some("gear:7".into());
+        let back = decode_layout(&encode_layout(&slots)).unwrap();
+        assert_eq!(back, slots);
+        let dup = decode_layout(r#"["Rope","Rope",null]"#).unwrap();
+        assert_eq!(dup[0].as_deref(), Some("Rope"));
+        assert!(dup[1].is_none());
+        assert!(decode_layout("not json").is_none());
+    }
+}

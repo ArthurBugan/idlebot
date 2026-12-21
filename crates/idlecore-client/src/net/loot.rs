@@ -333,7 +333,7 @@ fn pickup_toasts(
         conn.db
             .combat_event()
             .iter()
-            .filter(|e| e.kind == "pickup" && e.event_id > state.last_event)
+            .filter(|e| e.kind == idlecore_core::combat_event::CE_PICKUP && e.event_id > state.last_event)
             .map(|e| (e.event_id, e.detail.clone()))
             .collect()
     };
@@ -343,14 +343,13 @@ fn pickup_toasts(
         if first_pass {
             continue;
         }
-        let parts: Vec<&str> = detail.split('|').collect();
-        if parts.len() < 4 || !parts[3].eq_ignore_ascii_case(&me) {
+        let Some(pick) = idlecore_core::combat_event::parse_pickup(&detail) else { continue };
+        if !pick.player.eq_ignore_ascii_case(&me) {
             continue;
         }
-        let rarity: u8 = parts[1].parse().unwrap_or(0);
-        let qty: u32 = parts[2].parse().unwrap_or(1);
-        let mut text = if qty > 1 { format!("+{qty} {}", parts[0]) } else { format!("+ {}", parts[0]) };
-        if parts.get(4) == Some(&"up") {
+        let (rarity, qty) = (pick.rarity, pick.qty);
+        let mut text = if qty > 1 { format!("+{qty} {}", pick.name) } else { format!("+ {}", pick.name) };
+        if pick.upgrade {
             text.push_str("  ↑ melhor que o equipado — [Tab]");
         }
         let Ok(col) = column.single() else { continue };

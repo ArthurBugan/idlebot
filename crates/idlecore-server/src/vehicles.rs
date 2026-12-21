@@ -1,15 +1,16 @@
 use spacetimedb::{ReducerContext, Table};
+use idlecore_core::Vehicle;
 use crate::economy::spend_gold;
 use crate::objects::add_item;
 use crate::types::{now_secs, player, player_vehicle, VEHICLE_MAINTENANCE_PER_HOUR};
 
 pub fn catalog() -> [(&'static str, f32, u64); 5] {
     [
-        ("Horse", 2.0, 100),
-        ("Scooter", 3.0, 1_000),
-        ("Motorcycle", 5.0, 2_500),
-        ("Boat", 4.0, 2_000),
-        ("Airplane", 10.0, 10_000),
+        (Vehicle::Bicycle.display_name(), Vehicle::Bicycle.speed_multiplier(), 100),
+        (Vehicle::Scooter.display_name(), Vehicle::Scooter.speed_multiplier(), 1_000),
+        (Vehicle::Motorcycle.display_name(), Vehicle::Motorcycle.speed_multiplier(), 2_500),
+        (Vehicle::Boat.display_name(), Vehicle::Boat.speed_multiplier(), 2_000),
+        (Vehicle::Airplane.display_name(), Vehicle::Airplane.speed_multiplier(), 10_000),
     ]
 }
 

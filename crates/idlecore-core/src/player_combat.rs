@@ -70,10 +70,10 @@ pub struct WeaponKindDef {
 
 pub const WEA_KINDS: [WeaponKindDef; 7] = [
     WeaponKindDef { name: "Sword", anim: WeaponAnim::Sword, dmg_base: 8, dmg_step: 2, cd_secs: 1, range_hexes: 1, primary: ITEM_BONE },
-    WeaponKindDef { name: "Axe", anim: WeaponAnim::Axe, dmg_base: 12, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_WOOD },
-    WeaponKindDef { name: "Pickaxe", anim: WeaponAnim::Pickaxe, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_STONE },
-    WeaponKindDef { name: "Hoe", anim: WeaponAnim::Hoe, dmg_base: 7, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: ITEM_WOOD },
-    WeaponKindDef { name: "Shovel", anim: WeaponAnim::Shovel, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_STONE },
+    WeaponKindDef { name: crate::crafting::AXE, anim: WeaponAnim::Axe, dmg_base: 12, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_WOOD },
+    WeaponKindDef { name: crate::crafting::PICKAXE, anim: WeaponAnim::Pickaxe, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_STONE },
+    WeaponKindDef { name: crate::crafting::HOE, anim: WeaponAnim::Hoe, dmg_base: 7, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: ITEM_WOOD },
+    WeaponKindDef { name: crate::crafting::SHOVEL, anim: WeaponAnim::Shovel, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_STONE },
     WeaponKindDef { name: "Sickle", anim: WeaponAnim::Sickle, dmg_base: 8, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: ITEM_GRASS },
     WeaponKindDef { name: "Bow", anim: WeaponAnim::Bow, dmg_base: 6, dmg_step: 2, cd_secs: 2, range_hexes: 3, primary: ITEM_WOOD },
 ];

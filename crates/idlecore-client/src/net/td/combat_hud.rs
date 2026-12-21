@@ -81,7 +81,7 @@ pub(super) fn update_combat_hud(
     }
     *throttle = 0.0;
     let Ok(p) = player.single() else { return };
-    let now = unix_now_secs();
+    let now = crate::time_ext::now_unix_secs();
     let known = net.as_ref().is_some_and(|n| n.address.is_some());
     let dead = known && p.death_until_utc > now;
     if let Ok(mut node) = veil.single_mut() {
@@ -124,7 +124,7 @@ pub(super) fn td_combat_input(
     let armed_build = mode_panel.p0().kind.is_some();
     let panel_open = mode_panel.p1().open || mode_panel.p1().is_open(Tab::Build);
     let Ok(mut player) = p.single_mut() else { return };
-    let now = unix_now_secs();
+    let now = crate::time_ext::now_unix_secs();
     if player.death_until_utc > now {
         return;
     }

@@ -2,6 +2,8 @@ use crate::Position;
 use crate::Vehicle;
 use serde::{Deserialize, Serialize};
 
+pub const BASE_SPEED: f32 = 10.0;
+
 #[derive(Debug, Clone)]
 pub struct InventoryItem {
     pub vehicle_type: Vehicle,

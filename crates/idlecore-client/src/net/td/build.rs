@@ -213,7 +213,7 @@ pub(super) fn td_place_hints(
     let player_hex = TileCoord::new(phq, phr);
 
     let spawn_hint = |commands: &mut Commands, q: i32, r: i32| {
-        let (cx, cy) = hex_center(q, r);
+        let (cx, cy) = WorldGrid::tile_center_local(q, r);
         commands.spawn((
             TdHint,
             Sprite {
@@ -232,7 +232,7 @@ pub(super) fn td_place_hints(
                     continue;
                 }
                 let c = TileCoord::from_id(hex_id);
-                let (cx, cy) = hex_center(c.x, c.y);
+                let (cx, cy) = WorldGrid::tile_center_local(c.x, c.y);
                 if (cx - px).powi(2) + (cy - py).powi(2) > terr_r2 {
                     continue;
                 }
@@ -247,7 +247,7 @@ pub(super) fn td_place_hints(
                     if dist == 0 || dist > 9 {
                         continue;
                     }
-                    let (cx, cy) = hex_center(coord.x, coord.y);
+                    let (cx, cy) = WorldGrid::tile_center_local(coord.x, coord.y);
                     if !idlecore_core::earth::is_land_at(cx, cy) {
                         continue;
                     }
@@ -270,7 +270,7 @@ pub(super) fn td_place_hints(
                     continue;
                 }
                 let c = TileCoord::from_id(hex_id);
-                let (cx, cy) = hex_center(c.x, c.y);
+                let (cx, cy) = WorldGrid::tile_center_local(c.x, c.y);
                 if (cx - px).powi(2) + (cy - py).powi(2) > terr_r2 {
                     continue;
                 }
@@ -290,7 +290,7 @@ pub(super) fn td_place_hints(
                     if td.owners.contains_key(&id) {
                         continue;
                     }
-                    let (cx, cy) = hex_center(nq, nr);
+                    let (cx, cy) = WorldGrid::tile_center_local(nq, nr);
                     if !idlecore_core::earth::is_land_at(cx, cy) {
                         continue;
                     }
