@@ -42,8 +42,19 @@
         }
       })();
     </script>
+    <div id="no-webgpu" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;color:#e8e2d0;font:16px/1.5 system-ui,sans-serif;text-align:center">
+      <div>
+        <h2 style="margin:0 0 8px;color:#f5c542">Seu navegador não suporta WebGPU</h2>
+        <p style="margin:0">Use uma versão recente do Chrome, Edge ou Safari para jogar.</p>
+      </div>
+    </div>
     <script type="module">
       import init from "./idlecore_client.js";
+      if (!navigator.gpu || !(await navigator.gpu.requestAdapter().catch(() => null))) {
+        const el = document.getElementById("no-webgpu");
+        el.style.display = "flex";
+        throw new Error("WebGPU unavailable");
+      }
       // Bevy's `main` is registered as the wasm start function, so importing
       // and awaiting `init()` boots the game and creates its canvas.
       init();

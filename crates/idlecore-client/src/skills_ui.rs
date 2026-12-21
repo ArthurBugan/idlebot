@@ -304,6 +304,11 @@ pub fn fire_skill(
     state.local[slot as usize] = (now_ms + skill.cooldown_ms, now_ms);
     let step = if skill.kind == Kind::Special { 9 } else { 2 };
     crate::net::telegraph::queue_swing_at(Vec2::new(player.position.x, player.position.y), angle, sw, step, sk::aim_reach(skill));
+    crate::particles::request(
+        crate::particles::effects::Effect::Skill(crate::particles::effects::skill_fx(skill, class == ac::WeaponClass::Ranged)),
+        Vec2::new(player.position.x, player.position.y),
+        Some(angle),
+    );
     let tx = net.sender();
     let (dx, dy) = (angle.cos(), angle.sin());
     use crate::net::gen::use_skill;

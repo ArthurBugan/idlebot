@@ -35,6 +35,8 @@ mod time_ext;
 mod ui;
 mod plugins;
 mod armor_look;
+mod particles;
+mod gear_glow;
 mod skins;
 mod net;
 mod fps_counter;
@@ -44,6 +46,8 @@ mod slice;
 mod assets;
 mod floating_origin;
 mod world_map;
+mod lighting;
+mod shadows;
 
 fn main() {
     #[cfg(not(target_arch = "wasm32"))]
@@ -127,6 +131,10 @@ fn main() {
         .add_plugins(onboarding::OnboardingPlugin)
         .add_plugins(zone_hud::ZoneHudPlugin)
         .add_plugins(audio::GameAudioPlugin)
+        .add_plugins(lighting::LightingPlugin)
+        .add_plugins(shadows::ShadowsPlugin)
+        .add_plugins(particles::ParticlesPlugin)
+        .add_plugins(gear_glow::GearGlowPlugin)
         .add_plugins(touch::TouchPlugin)
         .insert_resource(PlayerTransform::default())
         .insert_resource(world_floor::FloorPlantState::default())

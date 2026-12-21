@@ -1575,6 +1575,18 @@ pub fn update_world_object_visuals(
             Visibility::Visible,
         ));
         let sprite_id = sprite.id();
+        match row.kind.as_str() {
+            "Campfire" => {
+                commands.entity(sprite_id).insert(crate::lighting::GameLight::fire());
+            }
+            "Furnace" => {
+                commands.entity(sprite_id).insert((crate::lighting::GameLight::forge(), crate::shadows::CastsSunShadow));
+            }
+            "Tree" | "Rock" | "CraftBench" | "Log" | "Anvil" | "CookingPot" => {
+                commands.entity(sprite_id).insert(crate::shadows::CastsSunShadow);
+            }
+            _ => {}
+        }
         if was_hit {
             commands.entity(sprite_id).insert(HitShake { base_x: wx, left: HIT_SHAKE_SECS });
         }
@@ -1971,6 +1983,7 @@ pub fn update_world_floor(
                         .spawn((
                             Name::new("scenery-tree"),
                             SceneryTrunk(*sx, *sy, crate::nature_art::tree_key(tree.style, tree.salt)),
+                            crate::shadows::CastsSunShadow,
                             Sprite {
                                 image,
                                 custom_size: Some(size),
@@ -2002,6 +2015,7 @@ pub fn update_world_floor(
                     let size = Vec2::new(rect.2 as f32, rect.3 as f32) * crate::nature_art::TEXEL;
                     let mut e = commands.spawn((
                         Name::new("village-piece"),
+                        crate::shadows::CastsSunShadow,
                         Sprite {
                             image: handles[0].clone(),
                             custom_size: Some(size),
@@ -2012,6 +2026,15 @@ pub fn update_world_floor(
                         Transform::from_xyz(cx, cy - SLOT_SIZE * 0.45, prop_depth(cy - SLOT_SIZE * 0.45)),
                         Visibility::Visible,
                     ));
+                    match piece {
+                        Piece::Prop("vil_lamp") => {
+                            e.insert(crate::lighting::GameLight::lamp(size.y));
+                        }
+                        Piece::House(_) if (*sx ^ *sy).rem_euclid(3) != 0 => {
+                            e.insert(crate::lighting::GameLight::window(size.y));
+                        }
+                        _ => {}
+                    }
                     if bob && handles.len() > 1 {
                         e.insert(DecoAnim {
                             frames: handles,

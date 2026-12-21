@@ -621,7 +621,9 @@ fn handle_craft_clicks(
         let times = (b.1 as u64).min(craftable_times(&blueprints()[b.0], &inv)).max(1) as u32;
         let id = r.id.to_string();
         let tx = net.sender();
+        let cue = crate::audio::craft_cue(r.station);
         super::hud::send_reducer(&mut net, |rd| {
+            crate::audio::expect_ok("craft", cue);
             rd.craft_recipe_then(id.clone(), times, super::hud::reducer_report("craft", tx.clone(), 0))
         });
     }

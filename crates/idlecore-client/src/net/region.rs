@@ -47,6 +47,7 @@ pub fn party_queries(party_id: u64) -> Vec<String> {
 
 pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
     let (q0, q1, r0, r1) = (q - REGION_RADIUS, q + REGION_RADIUS, r - REGION_RADIUS, r + REGION_RADIUS);
+    let near = |table: &str| format!("{table}.hex_q >= {q0} AND {table}.hex_q <= {q1} AND {table}.hex_r >= {r0} AND {table}.hex_r <= {r1}");
     let hex = |table: &str| format!("SELECT * FROM {table} WHERE hex_q >= {q0} AND hex_q <= {q1} AND hex_r >= {r0} AND hex_r <= {r1}");
     let (cx, cy) = idlecore_core::grid::tile_center_global(q, r);
     let reach = (REGION_RADIUS as f64 + 1.0) * idlecore_core::world_gen::WorldGenConfig::TILE_SIZE as f64 * 1.2;
@@ -82,6 +83,8 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM player_item WHERE player = '{addr}'"),
         format!("SELECT * FROM gear WHERE owner = '{addr}'"),
         format!("SELECT * FROM gear_upgrade WHERE owner = '{addr}'"),
+        format!("SELECT gear.* FROM gear JOIN player ON gear.owner = player.address WHERE {} AND gear.equipped = true", near("player")),
+        format!("SELECT gear_upgrade.* FROM gear_upgrade JOIN player ON gear_upgrade.owner = player.address WHERE {}", near("player")),
         format!("SELECT * FROM item_known WHERE player = '{addr}'"),
         format!("SELECT * FROM recipe_known WHERE player = '{addr}'"),
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
@@ -257,6 +260,8 @@ mod tests {
         assert!(qs.iter().any(|q| q.contains("FROM mob WHERE hex_q >= -19 AND hex_q <= 9 AND hex_r >= -7 AND hex_r <= 21")));
         assert!(qs.iter().any(|q| q.contains("player_item WHERE player = 'arthur'")));
         assert!(qs.iter().any(|q| q == "SELECT * FROM gear_upgrade WHERE owner = 'arthur'"));
+        assert!(qs.iter().any(|q| q.starts_with("SELECT gear_upgrade.* FROM gear_upgrade JOIN player ON gear_upgrade.owner = player.address WHERE player.hex_q >= ")));
+        assert!(qs.iter().any(|q| q.starts_with("SELECT gear.* FROM gear JOIN player") && q.ends_with("AND gear.equipped = true")));
         assert!(qs.iter().any(|q| q == "SELECT * FROM weapon_mastery WHERE player = 'arthur'"));
         assert!(qs.iter().any(|q| q == "SELECT * FROM player_stamina WHERE player = 'arthur'"));
         assert!(qs.iter().any(|q| q == "SELECT * FROM skill_loadout WHERE player = 'arthur'"));

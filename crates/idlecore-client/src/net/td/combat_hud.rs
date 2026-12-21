@@ -270,6 +270,7 @@ pub(super) fn fire_player_strike(
     );
     let now_ms = unix_ms();
     let w = player.weapon_def();
+    crate::audio::emit(crate::audio::swing_cue(w.anim), 0.5);
     let class = idlecore_core::action_combat::weapon_class(w.anim);
     let step = idlecore_core::action_combat::next_combo_step(player.combo_step, player.combo_until_ms, now_ms);
     let sw = idlecore_core::action_combat::combo_swing(class, step, w.cd_secs >= 2);
