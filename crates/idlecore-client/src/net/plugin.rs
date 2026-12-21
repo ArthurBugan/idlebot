@@ -69,6 +69,7 @@ pub struct Net {
     pub players: HashMap<String, ServerPlayerSnapshot>,
     pub log: VecDeque<String>,
     pub log_times: VecDeque<u64>,
+    pub results: Vec<(&'static str, bool)>,
     auth_retried: bool,
     players_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
     players_dirty_last: u64,
@@ -90,6 +91,7 @@ impl Default for Net {
             players: HashMap::new(),
             log: VecDeque::new(),
             log_times: VecDeque::new(),
+            results: Vec::new(),
             auth_retried: false,
             players_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             players_dirty_last: 0,
@@ -165,6 +167,9 @@ impl Net {
                             self.log_line(&format!("login FAILED: {msg}"));
                         }
                         continue;
+                    }
+                    if self.results.len() < 64 {
+                        self.results.push((name, ok));
                     }
                     let line = if ok {
                         format!("{name}: {msg}")
@@ -715,7 +720,9 @@ fn interact_key_press(
         let held = inventory.active_item().cloned();
         if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::heal_of(i).is_some()) {
             let item = item.to_string();
+            let cue = crate::audio::use_cue(&item);
             super::hud::send_reducer(&mut net, |r| {
+                crate::audio::expect_ok("use", cue);
                 r.use_item_then(item.clone(), super::hud::reducer_report("use", tx.clone(), hex_id))
             });
             return;
@@ -749,12 +756,15 @@ fn interact_key_press(
         match held.as_deref() {
             Some("Pickaxe") => {
                 match nearest("Rock") {
-                    Some((object_id, _)) => super::hud::send_reducer(&mut net, |r| {
-                        r.gather_object_then(
-                            object_id,
-                            super::hud::reducer_report("mine", tx.clone(), hex_id),
-                        )
-                    }),
+                    Some((object_id, _)) => {
+                        crate::audio::watch_object(object_id, crate::audio::Cue::RockBreak);
+                        super::hud::send_reducer(&mut net, |r| {
+                            r.gather_object_then(
+                                object_id,
+                                super::hud::reducer_report("mine", tx.clone(), hex_id),
+                            )
+                        })
+                    }
                     None => net.push(NetEvent::ServerMessage("[T] no rock here to mine".to_string())),
                 }
                 return;
@@ -857,6 +867,9 @@ fn interact_key_press(
                 "Campfire" => "rest",
                 _ => "harvest_tree",
             };
+            if action == "mine" {
+                crate::audio::watch_object(object_id, crate::audio::Cue::RockBreak);
+            }
             super::hud::send_reducer(&mut net, |r| {
                 r.gather_object_then(
                     object_id,

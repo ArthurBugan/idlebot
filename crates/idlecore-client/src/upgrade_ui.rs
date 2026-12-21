@@ -178,6 +178,11 @@ fn rebuild_box(
             return;
         };
         c.spawn(label(&font, name, 13.0, crate::net::loot::rarity_color(g.rarity, 1.0)));
+        let tier = idlecore_core::glow::tier_for_level(g.plus);
+        if tier != idlecore_core::glow::GlowTier::None {
+            let [r, gr, b] = tier.color();
+            c.spawn(label(&font, tier.label(), 12.0, Color::srgb(r, gr, b)));
+        }
         if p.level < up::MAX_LEVEL {
             let [r, gr, b] = p.grade.tint();
             c.spawn(label(&font, format!("{} · você tem {}", p.grade.label(), p.owned), 12.0, Color::srgb(r, gr, b)));
@@ -235,6 +240,8 @@ fn watch_outcome(inv: Res<Inventory>, time: Res<Time>, mut sel: ResMut<UpgradeSe
     }
     let Some(g) = inv.gear.values().find(|g| g.id == p.id) else { return };
     if let Some(msg) = outcome_toast(p.slot, (p.plus, p.progress), (g.plus, g.progress)) {
+        let cue = if g.plus > p.plus { crate::audio::Cue::UpgradeOk } else { crate::audio::Cue::UpgradeFail };
+        crate::audio::emit(cue, 0.6);
         net.push(NetEvent::ServerMessage(msg));
         sel.pending = None;
     }

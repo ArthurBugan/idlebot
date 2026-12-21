@@ -202,7 +202,7 @@ fn update_telegraphs(
             }
             commands
                 .entity(outer)
-                .remove::<TelegraphArea>()
+                .remove::<(TelegraphArea, crate::lighting::GameLight)>()
                 .insert(FadeFx { left: 0.22, total: 0.22, alpha: 0.75, grow: 0.0 });
         }
     }
@@ -233,6 +233,7 @@ fn update_telegraphs(
                     .spawn((
                         Name::new("telegraph"),
                         TelegraphArea,
+                        crate::lighting::GameLight::danger(t.size),
                         outer_sprite,
                         Transform::from_xyz(center.x, center.y, TELEGRAPH_Z)
                             .with_rotation(Quat::from_rotation_z(rot)),

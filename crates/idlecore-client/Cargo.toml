@@ -21,7 +21,7 @@ virtual_joystick = { path = "../virtual_joystick" }
 # On web, the SpacetimeDB SDK must use its browser (wasm) transport.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 spacetimedb-sdk = { version = "2.19", default-features = false, features = ["browser"] }
-bevy = { workspace = true, features = ["webgl2"] }
+bevy = { workspace = true, features = ["webgpu"] }
 wasm-bindgen-futures = "0.4"
 wasm-bindgen = "0.2.127"
 js-sys = "0.3"

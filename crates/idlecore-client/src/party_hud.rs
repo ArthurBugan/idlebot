@@ -143,7 +143,7 @@ fn spawn_party_hud(mut commands: Commands) {
         });
 }
 
-fn pending_invite(net: &Net) -> Option<String> {
+pub(crate) fn pending_invite(net: &Net) -> Option<String> {
     let me = net.address.clone()?;
     let guard = net.conn.lock().unwrap();
     let conn = guard.as_ref()?;

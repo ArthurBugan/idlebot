@@ -128,7 +128,7 @@ pub fn load_item_icons(
 const SLOT_SIZE: f32 = 48.0;
 const HOTBAR_W: f32 = SLOT_SIZE * 9.0 + 4.0 * 9.0;
 const CELL_SIZE: f32 = 44.0;
-const HOTBAR_BASE: usize = 27;
+pub(crate) const HOTBAR_BASE: usize = 27;
 const TOTAL_SLOTS: usize = 36;
 
 const SLOT_BG: Color = Color::srgba(0.13, 0.095, 0.07, 0.94);
@@ -242,10 +242,10 @@ fn item_badge(item: &str) -> (Color, &'static str) {
 }
 
 #[derive(Component)]
-struct HotbarSlot(usize);
+pub(crate) struct HotbarSlot(pub(crate) usize);
 
 #[derive(Component)]
-struct InvSlot(usize);
+pub(crate) struct InvSlot(pub(crate) usize);
 
 #[derive(Component)]
 pub(crate) struct EquipSlot(pub u8);

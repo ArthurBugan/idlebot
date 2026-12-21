@@ -28,6 +28,8 @@ impl Plugin for DevShotPlugin {
                 "T" => Some(KeyCode::KeyT),
                 "H" => Some(KeyCode::KeyH),
                 "R" => Some(KeyCode::KeyR),
+                "F9" => Some(KeyCode::F9),
+                "Minus" => Some(KeyCode::Minus),
                 _ => None,
             })
             .collect();

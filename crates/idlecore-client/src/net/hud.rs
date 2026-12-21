@@ -490,12 +490,14 @@ fn short(s: &str) -> String {
 
 pub(crate) fn reducer_report(name: &'static str, tx: std::sync::mpsc::Sender<NetEvent>, hex: u64) -> impl FnOnce(&super::gen::ReducerEventContext, Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>) + Send + 'static {
     crate::skins::queue_action_for(name);
+    crate::audio::action_sent(name);
     move |_ctx, res| {
         let (ok, msg) = match &res {
             Ok(Ok(())) => (true, format!("{name} ok (hex {hex})")),
             Ok(Err(e)) => (false, e.clone()),
             Err(e) => (false, format!("send error: {e}")),
         };
+        crate::audio::action_done(name, ok);
         let _ = tx.send(NetEvent::ReducerResult { name, ok, msg });
     }
 }
