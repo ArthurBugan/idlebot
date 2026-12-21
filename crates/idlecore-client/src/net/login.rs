@@ -63,6 +63,7 @@ fn dev_autologin(mut net: ResMut<Net>) {
 
 fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
     use crate::ui::panel;
+    use crate::ui::theme;
     let font: Handle<Font> = crate::ui::panel::ui_font();
     let tf = |size: f32| TextFont { font: FontSource::Handle(font.clone()), font_size: size.into(), ..default() };
     commands
@@ -77,35 +78,43 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.72)),
+            BackgroundColor(Color::srgba(0.03, 0.02, 0.015, 0.55)),
+            BackgroundGradient::from(RadialGradient::new(
+                UiPosition::CENTER,
+                RadialGradientShape::FarthestCorner,
+                vec![ColorStop::auto(Color::srgba(0.0, 0.0, 0.0, 0.0)), ColorStop::auto(Color::srgba(0.0, 0.0, 0.0, 0.75))],
+            )),
             GlobalZIndex(40),
         ))
         .with_children(|parent| {
             parent
                 .spawn((
                     Node {
-                        width: Val::Px(380.0),
+                        width: Val::Px(400.0),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(12.0),
-                        padding: UiRect::axes(Val::Px(32.0), Val::Px(28.0)),
-                        border: UiRect::all(Val::Px(2.0)),
+                        row_gap: Val::Px(theme::SPACE_4),
+                        padding: UiRect::new(Val::Px(36.0), Val::Px(36.0), Val::Px(32.0), Val::Px(28.0)),
+                        border: UiRect::all(Val::Px(1.0)),
                         border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
                         ..default()
                     },
-                    BackgroundColor(panel::FRAME_BG),
-                    BorderColor::all(panel::FRAME_BORDER),
-                    Outline::new(Val::Px(2.0), Val::ZERO, panel::FRAME_OUTLINE),
-                    BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.5), Val::Px(0.0), Val::Px(8.0), Val::Px(0.0), Val::Px(18.0)),
+                    theme::surface(),
                 ))
                 .with_children(|card| {
-                    card.spawn((Text::new("IdleBot"), tf(40.0), TextColor(panel::GOLD_TEXT), TextShadow { color: Color::srgb(0.25, 0.12, 0.04), offset: Vec2::new(3.0, 3.0) }));
-                    card.spawn((Text::new("Explore, crie e sobreviva\nnum mundo compartilhado"), tf(14.0), TextColor(panel::BODY_TEXT), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
+                    card.spawn(theme::inner_rim(4.0, panel::FRAME_RADIUS - 4.0));
+                    card.spawn((Text::new("IdleBot"), tf(44.0), TextColor(theme::GOLD_BRIGHT), TextShadow { color: Color::srgb(0.22, 0.10, 0.03), offset: Vec2::new(3.0, 3.0) }));
+                    card.spawn(Node { width: Val::Percent(100.0), align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), margin: UiRect::top(Val::Px(-6.0)), ..default() }).with_children(|o| {
+                        o.spawn((Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, theme::hgrad(theme::GOLD.with_alpha(0.0), theme::GOLD.with_alpha(0.8))));
+                        o.spawn((Node { width: Val::Px(7.0), height: Val::Px(7.0), ..default() }, BackgroundColor(theme::GOLD_BRIGHT), UiTransform::from_rotation(Rot2::degrees(45.0))));
+                        o.spawn((Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, theme::hgrad(theme::GOLD.with_alpha(0.8), theme::GOLD.with_alpha(0.0))));
+                    });
+                    card.spawn((Text::new("Explore, crie e sobreviva\nnum mundo compartilhado"), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
                     card.spawn((
                         Text::new("Nome do aventureiro"),
-                        tf(13.0),
+                        tf(theme::FONT_LABEL),
                         TextColor(panel::MUTED_TEXT),
-                        Node { align_self: AlignSelf::Start, margin: UiRect::top(Val::Px(8.0)), ..default() },
+                        Node { align_self: AlignSelf::Start, margin: UiRect::new(Val::ZERO, Val::ZERO, Val::Px(theme::SPACE_3), Val::Px(-6.0)), ..default() },
                     ));
                     card.spawn((
                         Button,
@@ -113,34 +122,29 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                         LoginNameField,
                         Node {
                             width: Val::Percent(100.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
-                            border: UiRect::all(Val::Px(2.0)),
+                            padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                            border: UiRect::all(Val::Px(1.0)),
                             border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 1.0)),
-                        BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.8)),
+                        theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.85), Color::srgba(0.07, 0.05, 0.04, 0.95)),
+                        BorderColor::all(theme::GOLD.with_alpha(0.7)),
+                        theme::glow(theme::GOLD.with_alpha(0.18), 0.0, 8.0),
                     ))
                     .with_child((Text::new("seu nome_"), tf(18.0), TextColor(panel::HEAD_TEXT), LoginNameText));
                     card.spawn((
-                        Button,
                         Interaction::default(),
                         LoginButton,
                         Node {
                             width: Val::Percent(100.0),
-                            height: Val::Px(44.0),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
-                            margin: UiRect::top(Val::Px(4.0)),
-                            ..default()
+                            height: Val::Px(46.0),
+                            margin: UiRect::top(Val::Px(theme::SPACE_1)),
+                            ..theme::button_node()
                         },
-                        BackgroundColor(Color::srgb(0.30, 0.50, 0.20)),
-                        BorderColor::all(Color::srgb(0.55, 0.80, 0.35)),
+                        theme::button_paint(theme::ButtonKind::Primary, true),
                     ))
-                    .with_child((Text::new("Entrar no mundo"), tf(17.0), TextColor(Color::srgb(0.97, 1.0, 0.92)), panel::text_shadow()));
-                    card.spawn((Text::new("conectando..."), tf(13.0), TextColor(panel::MUTED_TEXT), LoginStatusText));
+                    .with_child((theme::ThemedButtonLabel, Text::new("Entrar no mundo"), tf(17.0), TextColor(theme::TEXT_ON_ACCENT), theme::shadow()));
+                    card.spawn((Text::new("conectando..."), tf(theme::FONT_LABEL), TextColor(panel::MUTED_TEXT), LoginStatusText));
                 });
         });
 }

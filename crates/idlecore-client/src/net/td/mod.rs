@@ -1611,7 +1611,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .with_children(|panel| {
                 panel.spawn((
-                    Text::new("Escolha uma construção e aperte [E] no espaço iluminado"),
+                    Text::new("Escolha uma construção e aperte [T] no espaço iluminado"),
                     TextFont {
                         font: font.clone(),
                         font_size: FontSize::Px(13.0),
@@ -1631,8 +1631,7 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                             border_radius: BorderRadius::all(Val::Px(crate::ui::panel::ROW_RADIUS)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
-                        BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.35)),
+                        crate::ui::theme::card_paint(),
                     ))
                     .with_children(|e| {
                         e.spawn((
@@ -1650,15 +1649,10 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 for (gi, (label, kinds)) in BUILD_GROUPS.iter().enumerate() {
                     panel.spawn((
                         TdBuildGroupHeader(gi),
-                        Text::new(*label),
-                        TextFont {
-                            font: font.clone(),
-                            font_size: FontSize::Px(12.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.55, 0.7, 0.75)),
-                        TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
-                        Node { margin: UiRect::top(Val::Px(2.0)), ..default() },
+                        crate::ui::theme::section_header_in(
+                            Node { margin: UiRect::new(Val::ZERO, Val::ZERO, Val::Px(crate::ui::theme::SPACE_3), Val::Px(crate::ui::theme::SPACE_1)), ..crate::ui::theme::section_header_node() },
+                            *label,
+                        ),
                     ));
                     for kind in kinds.iter().copied() {
                     let cost = cfg::defense_kind(kind)
@@ -1671,16 +1665,17 @@ fn spawn_td_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                             Interaction::default(),
                             Node {
                                 width: Val::Percent(100.0),
-                                height: Val::Px(34.0),
+                                height: Val::Px(38.0),
                                 justify_content: JustifyContent::SpaceBetween,
                                 align_items: AlignItems::Center,
-                                padding: UiRect::horizontal(Val::Px(7.0)),
+                                padding: UiRect::horizontal(Val::Px(crate::ui::theme::SPACE_3 + 2.0)),
                                 border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(6.0)),
+                                border_radius: BorderRadius::all(Val::Px(crate::ui::theme::RADIUS_MD)),
                                 ..default()
                             },
                             BackgroundColor(crate::ui::panel::ROW_BG),
-                            BorderColor::all(crate::ui::panel::FRAME_BORDER),
+                            crate::ui::theme::vgrad(Color::srgba(1.0, 0.9, 0.7, 0.06), Color::srgba(0.0, 0.0, 0.0, 0.2)),
+                            BorderColor::all(crate::ui::theme::CARD_BORDER),
                             TdBuildRow(kind),
                         ))
                         .with_children(|row| {

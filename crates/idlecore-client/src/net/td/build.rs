@@ -395,7 +395,7 @@ pub(super) fn td_build_row_clicks(
             .map(|d| d.cost.iter().map(|(i, q)| format!("{q}× {}", crate::net::forge::display_label(i))).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
         net.push(NetEvent::ServerMessage(format!(
-            "Construindo {} ({cost}): [E] no espaço iluminado, [Esc] cancela",
+            "Construindo {} ({cost}): [T] no espaço iluminado, [Esc] cancela",
             idlecore_core::blueprints::build_label(kind).unwrap_or(kind)
         )));
         panel.close();
@@ -468,11 +468,11 @@ pub(super) fn td_build_row_tint(
             })
             .unwrap_or(true);
         let want_bg = if armed {
-            Color::srgb(0.16, 0.42, 0.32)
+            Color::srgba(0.16, 0.36, 0.24, 0.85)
         } else if can_afford {
             crate::ui::panel::ROW_BG
         } else {
-            Color::srgb(0.09, 0.1, 0.14)
+            Color::srgba(0.08, 0.06, 0.05, 0.7)
         };
         if bg.0 != want_bg {
             bg.0 = want_bg;
@@ -480,7 +480,7 @@ pub(super) fn td_build_row_tint(
         let want_border = if armed {
             crate::ui::panel::GOOD
         } else {
-            crate::ui::panel::FRAME_BORDER
+            crate::ui::theme::CARD_BORDER
         };
         if border.top != want_border {
             *border = BorderColor::all(want_border);

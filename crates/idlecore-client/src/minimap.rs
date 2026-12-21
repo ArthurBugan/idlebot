@@ -121,12 +121,13 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                 height: Val::Px(COMPACT_SIZE),
                 overflow: Overflow::clip(),
                 border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(8.0)),
+                border_radius: BorderRadius::all(Val::Px(crate::ui::theme::RADIUS_LG)),
                 ..default()
             },
             BackgroundColor(Color::srgb(VOID[0], VOID[1], VOID[2])),
-            BorderColor::all(crate::ui::panel::FRAME_BORDER),
-            Outline::new(Val::Px(2.0), Val::ZERO, crate::ui::panel::FRAME_OUTLINE),
+            BorderColor::all(crate::ui::theme::GOLD),
+            Outline::new(Val::Px(2.0), Val::ZERO, crate::ui::theme::INK),
+            BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0), Val::Px(14.0)),
         ))
         .with_children(|parent| {
             parent.spawn((
@@ -149,19 +150,21 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                         left: Val::Px(0.0),
                         right: Val::Px(0.0),
                         top: Val::Px(0.0),
-                        height: Val::Px(20.0),
-                        padding: UiRect::horizontal(Val::Px(6.0)),
+                        height: Val::Px(22.0),
+                        padding: UiRect::horizontal(Val::Px(8.0)),
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
+                        border: UiRect::bottom(Val::Px(1.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.04, 0.03, 0.78)),
+                    crate::ui::theme::vgrad(Color::srgba(0.12, 0.085, 0.065, 0.94), Color::srgba(0.06, 0.04, 0.03, 0.88)),
+                    BorderColor::all(crate::ui::theme::GOLD.with_alpha(0.5)),
                 ))
                 .with_children(|h| {
                     h.spawn((
                         MinimapZoneText,
                         Text::new(""),
-                        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: crate::ui::theme::FONT_LABEL.into(), ..default() },
                         TextColor(Color::WHITE),
                         crate::ui::panel::text_shadow(),
                     ));
@@ -189,8 +192,29 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                     p.spawn((
                         FpsText,
                         Text::new("FPS: 0"),
-                        TextFont { font: FontSource::Handle(font), font_size: 11.0.into(), ..default() },
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
                         TextColor(Color::srgb(0.8, 1.0, 0.8)),
+                    ));
+                });
+            parent
+                .spawn((
+                    Name::new("minimap-ping"),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(4.0),
+                        bottom: Val::Px(3.0),
+                        padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+                ))
+                .with_children(|p| {
+                    p.spawn((
+                        crate::ping::PingText,
+                        Text::new(crate::ping::ping_label(None)),
+                        TextFont { font: FontSource::Handle(font), font_size: 11.0.into(), ..default() },
+                        TextColor(crate::ping::ping_color(None)),
                     ));
                 });
         });

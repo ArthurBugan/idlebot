@@ -228,6 +228,7 @@ pub fn player_attack(ctx: &ReducerContext, address: &str, direction: i32) -> Res
     if let Some(ammo) = weapon.ammo {
         crate::objects::remove_item(ctx, &p.address, ammo, 1);
     }
+    let power = strike_power(ctx, &p.address, now_ms_val);
 
     if p.grace_until > now {
         p.grace_until = 0;
@@ -238,11 +239,11 @@ pub fn player_attack(ctx: &ReducerContext, address: &str, direction: i32) -> Res
     let mut mastery_xp = 0;
     for (vid, scale) in victims {
         let Some(vrow) = ctx.db.mob().mob_id().find(vid) else { continue };
-        let dmg = ms::apply_damage(if scale == 0 {
+        let dmg = powered(ms::apply_damage(if scale == 0 {
             weapon.dmg
         } else {
             (weapon.dmg / 2).max(1)
-        }, mastery);
+        }, mastery), power);
         emit_player_event(
             ctx,
             CE_PLAYER_HIT,
@@ -311,6 +312,7 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
         }
         crate::objects::remove_item(ctx, &p.address, ammo, 1);
     }
+    let power = strike_power(ctx, &p.address, now_ms_val);
     let class = ac::weapon_class(weapon.anim);
     let step = ac::next_combo_step(p.combo_step, p.combo_until_ms, now_ms_val);
     let sw = ac::combo_swing(class, step, weapon.cd_secs >= 2);
@@ -324,7 +326,7 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
         p.grace_until = 0;
     }
     ctx.db.player().address().update(p.clone());
-    resolve_swing(ctx, &p, weapon, angle, sw, now_ms_val);
+    resolve_swing(ctx, &p, weapon, angle, sw, now_ms_val, power);
     Ok(())
 }
 
@@ -340,6 +342,7 @@ pub fn player_special(ctx: &ReducerContext, address: &str, angle: f32) -> Result
         return Err("Special cooldown".to_string());
     }
     let weapon = combat::weapon(p.weapon).ok_or("Weapon tier vanished — unequipped".to_string())?;
+    crate::stamina::try_spend(ctx, &p.address, idlecore_core::stamina::Use::Special, now_ms_val)?;
     let sw = ac::special_swing(ac::weapon_class(weapon.anim));
     p.special_cd_until_ms = now_ms_val + ac::SPECIAL_CD_MS;
     p.attack_cd_until_ms = now_ms_val + ms::recovery_ms(crate::mastery::level_of(ctx, &p.address, p.weapon), sw.recovery_ms);
@@ -351,8 +354,24 @@ pub fn player_special(ctx: &ReducerContext, address: &str, angle: f32) -> Result
         p.grace_until = 0;
     }
     ctx.db.player().address().update(p.clone());
-    resolve_swing(ctx, &p, weapon, angle, sw, now_ms_val);
+    resolve_swing(ctx, &p, weapon, angle, sw, now_ms_val, 1.0);
     Ok(())
+}
+
+pub fn powered(dmg: u32, power: f32) -> u32 {
+    if power >= 1.0 {
+        dmg
+    } else {
+        ((dmg as f32 * power).round() as u32).max(1)
+    }
+}
+
+fn strike_power(ctx: &ReducerContext, address: &str, now_ms_val: u64) -> f32 {
+    if crate::crafting::is_bot(ctx, address) {
+        1.0
+    } else {
+        crate::stamina::spend_or_weaken(ctx, address, now_ms_val)
+    }
 }
 
 fn resolve_swing(
@@ -362,10 +381,26 @@ fn resolve_swing(
     angle: f32,
     sw: ac::Swing,
     now_ms_val: u64,
+    power: f32,
+) {
+    resolve_swing_at(ctx, p, weapon, angle, sw, now_ms_val, power, 10.0);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_swing_at(
+    ctx: &ReducerContext,
+    p: &Player,
+    weapon: &combat::Weapon,
+    angle: f32,
+    sw: ac::Swing,
+    now_ms_val: u64,
+    power: f32,
+    reach: f32,
 ) {
     let now = now_ms_val / 1000;
     let origin = (p.position_x, p.position_y);
-    let aim = (origin.0 + angle.cos() as f64 * 10.0, origin.1 + angle.sin() as f64 * 10.0);
+    let reach = reach as f64;
+    let aim = (origin.0 + angle.cos() as f64 * reach, origin.1 + angle.sin() as f64 * reach);
     let mut victims: Vec<(f64, Mob)> = ctx
         .db
         .mob()
@@ -399,7 +434,7 @@ fn resolve_swing(
         } else {
             base
         };
-        let dmg = if punish { (base as f32 * ac::PUNISH_MULT).round() as u32 } else { base };
+        let dmg = powered(if punish { (base as f32 * ac::PUNISH_MULT).round() as u32 } else { base }, power);
         let crit = crit || punish;
         emit_player_event(
             ctx,
@@ -430,6 +465,7 @@ pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Resul
     if p.dodge_cd_until_ms > now_ms_val {
         return Err("Dodge cooldown".to_string());
     }
+    crate::stamina::try_spend(ctx, &p.address, idlecore_core::stamina::Use::Dodge, now_ms_val)?;
     if p.grace_until > now {
         p.grace_until = 0;
     }
@@ -485,10 +521,7 @@ fn blast_pass(ctx: &ReducerContext, now_ms: u64) {
     let due: Vec<crate::types::MobBlast> = ctx.db.mob_blast().iter().filter(|b| b.detonate_at_ms <= now_ms).collect();
     for b in due {
         ctx.db.mob_blast().blast_id().delete(b.blast_id);
-        let hit: Vec<Player> = ctx
-            .db
-            .player()
-            .iter()
+        let hit: Vec<Player> = crate::player::online_players(ctx)
             .filter(|p| is_alive(p, now_ms / 1000) && p.grace_until <= now_ms / 1000)
             .filter(|p| (p.position_x - b.x).hypot(p.position_y - b.y) <= b.radius as f64 + ac::PLAYER_RADIUS as f64)
             .collect();
@@ -1044,8 +1077,15 @@ fn hunted_player(ctx: &ReducerContext, address: &str, now: u64) -> Option<Player
         .filter(|p| p.status == "online" && is_alive(p, now) && p.grace_until <= now)
 }
 
+pub const TICKS_PER_SEC: u64 = 4;
+
+pub fn offline_regen(cur: u32, max: u32, offline_secs: u64) -> u32 {
+    let gained = offline_secs.saturating_mul(TICKS_PER_SEC).saturating_mul(combat::PLAYER_REGEN_PER_TICK as u64);
+    (cur as u64).saturating_add(gained).min(max as u64) as u32
+}
+
 fn player_pass(ctx: &ReducerContext, now: u64) {
-    for p in ctx.db.player().iter().collect::<Vec<Player>>() {
+    for p in crate::player::online_players(ctx).collect::<Vec<Player>>() {
         if !is_alive(&p, now) {
             continue;
         }
@@ -1190,6 +1230,14 @@ pub(crate) fn emit_player_event(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn offline_regen_heals_at_tick_rate_and_caps() {
+        assert_eq!(super::offline_regen(10, 100, 0), 10);
+        assert_eq!(super::offline_regen(10, 100, 1), 10 + 4 * idlecore_core::player_combat::PLAYER_REGEN_PER_TICK);
+        assert_eq!(super::offline_regen(10, 100, 3600), 100);
+        assert_eq!(super::offline_regen(10, 100, u64::MAX), 100);
+    }
+
+    #[test]
     fn respawn_due_only_after_death_timer_runs_out() {
         assert!(!super::respawn_due(0, 100));
         assert!(!super::respawn_due(150, 100));
@@ -1198,6 +1246,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn powered_weakens_only_out_of_stamina() {
+        assert_eq!(powered(50, 1.0), 50);
+        assert_eq!(powered(50, idlecore_core::stamina::WEAK_ATTACK_MULT), 30);
+        assert_eq!(powered(1, 0.6), 1);
+        assert_eq!(powered(7, 0.6), 4);
+    }
 
     #[test]
     fn beat_phase_walks_wind_then_strike() {

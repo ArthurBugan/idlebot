@@ -6,6 +6,7 @@ use spacetimedb_sdk::Table;
 use crate::net::gen::{BossHitTableAccess, MobTableAccess, WorldBossTableAccess};
 use crate::net::plugin::{Net, NetEvent};
 use crate::ui::panel;
+use crate::ui::theme;
 
 pub const BAR_RANGE: f32 = 90.0;
 
@@ -100,6 +101,9 @@ fn announce_bosses(mut seen: Local<HashSet<u64>>, mut events: Local<Vec<String>>
     }
 }
 
+#[derive(Component)]
+struct BossTrail;
+
 fn spawn_boss_bar(mut commands: Commands) {
     let font = panel::ui_font();
     commands
@@ -109,65 +113,77 @@ fn spawn_boss_bar(mut commands: Commands) {
             crate::status_hud::GameHud,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(72.0),
+                top: Val::Px(64.0),
                 left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-220.0)),
-                width: Val::Px(440.0),
+                margin: UiRect::left(Val::Px(-240.0)),
+                width: Val::Px(480.0),
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
+                align_items: AlignItems::Stretch,
+                row_gap: Val::Px(theme::SPACE_2 + 1.0),
+                padding: UiRect::new(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                 display: Display::None,
                 ..default()
             },
+            theme::vgrad(Color::srgba(0.14, 0.07, 0.14, 0.86), Color::srgba(0.06, 0.03, 0.06, 0.86)),
+            BorderColor::all(Color::srgba(0.78, 0.48, 0.86, 0.55)),
+            Outline::new(Val::Px(1.0), Val::ZERO, theme::INK),
+            theme::drop_shadow(),
             Pickable::IGNORE,
         ))
         .with_children(|c| {
-            c.spawn((
-                BossTitle,
-                Text::new(""),
-                TextFont { font: font.clone().into(), font_size: 17.0.into(), ..default() },
-                TextColor(Color::srgb(0.95, 0.75, 1.0)),
-                TextShadow { color: Color::BLACK, offset: Vec2::new(2.0, 2.0) },
-            ));
-            c.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(12.0),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(4.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.05, 0.02, 0.06, 0.85)),
-                BorderColor::all(Color::srgb(0.45, 0.25, 0.5)),
-            ))
-            .with_child((
-                BossFill,
-                Node { width: Val::Percent(100.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(2.0)), ..default() },
-                BackgroundColor(Color::srgb(0.72, 0.22, 0.75)),
-            ));
+            c.spawn(Node { justify_content: JustifyContent::Center, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() })
+                .with_children(|h| {
+                    h.spawn((
+                        Node { width: Val::Px(7.0), height: Val::Px(7.0), ..default() },
+                        BackgroundColor(Color::srgb(0.95, 0.62, 1.0)),
+                        UiTransform::from_rotation(Rot2::degrees(45.0)),
+                    ));
+                    h.spawn((
+                        BossTitle,
+                        Text::new(""),
+                        TextFont { font: font.clone().into(), font_size: theme::FONT_TITLE.into(), ..default() },
+                        TextColor(Color::srgb(1.0, 0.86, 1.0)),
+                        theme::deep_shadow(),
+                    ));
+                    h.spawn((
+                        Node { width: Val::Px(7.0), height: Val::Px(7.0), ..default() },
+                        BackgroundColor(Color::srgb(0.95, 0.62, 1.0)),
+                        UiTransform::from_rotation(Rot2::degrees(45.0)),
+                    ));
+                });
+            c.spawn(theme::bar_track(14.0)).with_children(|track| {
+                track.spawn(theme::bar_trail(Color::srgb(1.0, 0.92, 0.75))).insert(BossTrail);
+                track.spawn((BossFill, theme::bar_fill(Color::srgb(0.88, 0.36, 0.92), Color::srgb(0.48, 0.12, 0.56), 1.0)));
+            });
             c.spawn((
                 BossInfo,
                 Text::new(""),
-                TextFont { font: font.into(), font_size: 12.0.into(), ..default() },
+                TextFont { font: font.into(), font_size: theme::FONT_LABEL.into(), ..default() },
                 TextColor(panel::BODY_TEXT),
+                TextLayout::justify(Justify::Center),
                 panel::text_shadow(),
             ));
         });
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_boss_bar(
     net: Res<Net>,
     time: Res<Time>,
     mut t: Local<f32>,
+    mut last_boss: Local<Option<u64>>,
+    panel_state: Res<panel::CommandPanel>,
     player: Query<&crate::player::ClientPlayer>,
-    mut bar: Query<&mut Node, (With<BossBar>, Without<BossFill>)>,
-    mut fill: Query<&mut Node, (With<BossFill>, Without<BossBar>)>,
+    mut bar: Query<&mut Node, With<BossBar>>,
+    mut fill: Query<&mut theme::SmoothFill, With<BossFill>>,
+    mut trail: Query<&mut theme::TrailFill, With<BossTrail>>,
     mut title: Query<&mut Text, (With<BossTitle>, Without<BossInfo>)>,
     mut info: Query<&mut Text, (With<BossInfo>, Without<BossTitle>)>,
 ) {
     *t += time.delta_secs();
-    if *t < 0.2 {
+    if *t < 0.1 {
         return;
     }
     *t = 0.0;
@@ -175,15 +191,29 @@ fn update_boss_bar(
     let here = me.position.truncate();
     let near = bosses(&net).into_iter().filter(|b| b.hp > 0 && b.pos.distance(here) <= BAR_RANGE).min_by(|a, b| a.pos.distance(here).total_cmp(&b.pos.distance(here)));
     let Ok(mut node) = bar.single_mut() else { return };
-    let want = if near.is_some() { Display::Flex } else { Display::None };
+    let want = if near.is_some() && !panel_state.open { Display::Flex } else { Display::None };
     if node.display != want {
         node.display = want;
     }
-    let Some(b) = near else { return };
+    let Some(b) = near else {
+        *last_boss = None;
+        return;
+    };
+    let frac = b.hp as f32 / b.max_hp as f32;
+    let fresh = *last_boss != Some(b.mob_id);
+    *last_boss = Some(b.mob_id);
     if let Ok(mut f) = fill.single_mut() {
-        let w = Val::Percent(b.hp as f32 * 100.0 / b.max_hp as f32);
-        if f.width != w {
-            f.width = w;
+        if fresh {
+            *f = theme::SmoothFill::at(frac);
+        } else {
+            f.set(frac);
+        }
+    }
+    if let Ok(mut tr) = trail.single_mut() {
+        if fresh {
+            *tr = theme::TrailFill { target: frac, shown: frac, hold: 0.0 };
+        } else {
+            tr.set(frac);
         }
     }
     if let Ok(mut tx) = title.single_mut() {
@@ -193,7 +223,7 @@ fn update_boss_bar(
         }
     }
     if let Ok(mut tx) = info.single_mut() {
-        let want = format!("Sua contribuição: {}% · some em {}", b.my_share_pct, fmt_left(b.left_secs));
+        let want = format!("{} / {}   ·   Sua contribuição: {}%   ·   some em {}", b.hp, b.max_hp, b.my_share_pct, fmt_left(b.left_secs));
         if tx.0 != want {
             tx.0 = want;
         }

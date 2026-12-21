@@ -63,6 +63,7 @@ fn player_movement(
     name_edit: Option<Res<crate::net::hud::NameEdit>>,
     touch: Res<crate::touch::TouchControls>,
     trunk_q: Query<(&Transform, &Visibility), (With<crate::world_floor::SceneryTrunk>, Without<PhysicsBody>)>,
+    mut stamina: Option<ResMut<crate::stamina_hud::StaminaPrediction>>,
 ) {
     let ui_focus = net.as_ref().map(|n| n.address.is_none()).unwrap_or(false)
         || name_edit.as_ref().map(|e| e.editing).unwrap_or(false);
@@ -91,8 +92,13 @@ fn player_movement(
     if let Some(v) = &player.owned_vehicle {
         speed *= v.speed_multiplier();
     }
-    if keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint {
-        speed *= SPRINT_MULTIPLIER;
+    let sprint_held = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint;
+    if sprint_held && input != Vec2::ZERO {
+        let dt_ms = (time.delta_secs().min(MAX_FRAME_DT) * 1000.0) as u64;
+        let now_ms = crate::time_ext::now_unix_ms();
+        if stamina.as_mut().is_none_or(|s| s.sprint(dt_ms, now_ms)) {
+            speed *= SPRINT_MULTIPLIER;
+        }
     }
     {
         let now = crate::time_ext::now_unix_ms() as f64 / 1000.0;
@@ -104,10 +110,14 @@ fn player_movement(
                 idlecore_core::player_combat::heading_index(orientation.facing_angle)
             };
             if let Some(mut net) = net {
-                if net.address.is_some()
+                let ready = net.address.is_some()
                     && player.death_until_utc <= now as u64
-                    && player.dodge_cd_until_ms <= now_ms
-                {
+                    && player.dodge_cd_until_ms <= now_ms;
+                let winded = ready && !stamina.as_mut().is_none_or(|s| s.try_spend(idlecore_core::stamina::Use::Dodge, now_ms));
+                if winded {
+                    net.push(crate::net::plugin::NetEvent::ServerMessage(idlecore_core::stamina::EMPTY_MSG.to_string()));
+                }
+                if ready && !winded {
                     let tx = net.sender();
                     use crate::net::gen::player_dash;
                     crate::net::hud::send_reducer(&mut net, |r| {

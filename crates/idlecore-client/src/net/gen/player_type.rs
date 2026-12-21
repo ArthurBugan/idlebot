@@ -221,6 +221,8 @@ impl __sdk::__query_builder::HasCols for Player {
 /// Provides typed access to indexed columns for query building.
 pub struct PlayerIxCols {
     pub address: __sdk::__query_builder::IxCol<Player, String>,
+    pub identity: __sdk::__query_builder::IxCol<Player, String>,
+    pub status: __sdk::__query_builder::IxCol<Player, String>,
 }
 
 impl __sdk::__query_builder::HasIxCols for Player {
@@ -228,6 +230,8 @@ impl __sdk::__query_builder::HasIxCols for Player {
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
         PlayerIxCols {
             address: __sdk::__query_builder::IxCol::new(table_name, "address"),
+            identity: __sdk::__query_builder::IxCol::new(table_name, "identity"),
+            status: __sdk::__query_builder::IxCol::new(table_name, "status"),
         }
     }
 }

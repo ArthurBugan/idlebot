@@ -24,6 +24,9 @@ struct ZoneBannerSub;
 #[derive(Component)]
 struct ZoneBannerCard;
 
+#[derive(Component)]
+struct ZoneOrnament(u8);
+
 #[derive(Default)]
 struct ZoneMemory {
     name: Option<&'static str>,
@@ -84,14 +87,19 @@ fn spawn_zone_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     row_gap: Val::Px(2.0),
-                    padding: UiRect::axes(Val::Px(28.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(48.0), Val::Px(12.0)),
+                    border_radius: BorderRadius::all(Val::Px(40.0)),
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.06, 0.04, 0.03, 0.0)),
             ))
             .with_children(|c| {
-                c.spawn((ZoneBannerTitle, Text::new(""), tf(30.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(2.0, 2.0) }));
+                c.spawn((ZoneBannerTitle, Text::new(""), tf(crate::ui::theme::FONT_DISPLAY + 4.0), TextColor(Color::WHITE), TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 0.9), offset: Vec2::new(2.0, 3.0) }));
+                c.spawn(Node { width: Val::Px(360.0), align_items: AlignItems::Center, column_gap: Val::Px(crate::ui::theme::SPACE_3), ..default() }).with_children(|o| {
+                    o.spawn((ZoneOrnament(0), Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, BackgroundColor(Color::NONE)));
+                    o.spawn((ZoneOrnament(1), Node { width: Val::Px(6.0), height: Val::Px(6.0), ..default() }, BackgroundColor(Color::NONE), UiTransform::from_rotation(Rot2::degrees(45.0))));
+                    o.spawn((ZoneOrnament(0), Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, BackgroundColor(Color::NONE)));
+                });
                 c.spawn((ZoneBannerSub, Text::new(""), tf(15.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }));
             });
         });
@@ -106,7 +114,8 @@ fn update_zone_hud(
     mut title: Query<(&mut Text, &mut TextColor), (With<ZoneBannerTitle>, Without<ZoneBannerSub>, Without<crate::minimap::MinimapZoneText>)>,
     mut sub: Query<(&mut Text, &mut TextColor), (With<ZoneBannerSub>, Without<ZoneBannerTitle>, Without<crate::minimap::MinimapZoneText>)>,
     mut header: Query<(&mut Text, &mut TextColor), (With<crate::minimap::MinimapZoneText>, Without<ZoneBannerTitle>, Without<ZoneBannerSub>)>,
-    mut card: Query<&mut BackgroundColor, With<ZoneBannerCard>>,
+    mut card: Query<&mut BackgroundColor, (With<ZoneBannerCard>, Without<ZoneOrnament>)>,
+    mut ornaments: Query<(&ZoneOrnament, &mut BackgroundColor), Without<ZoneBannerCard>>,
 ) {
     let Ok(mut banner_vis) = banner.single_mut() else { return };
     let me = {
@@ -149,7 +158,11 @@ fn update_zone_hud(
             c.0 = color.with_alpha(alpha);
         }
         if let Ok(mut bg) = card.single_mut() {
-            bg.0 = Color::srgba(0.06, 0.04, 0.03, 0.62 * alpha);
+            bg.0 = Color::srgba(0.06, 0.04, 0.03, 0.5 * alpha);
+        }
+        for (o, mut bg) in &mut ornaments {
+            let base = if o.0 == 1 { crate::ui::theme::GOLD_BRIGHT } else { crate::ui::theme::GOLD.with_alpha(0.75) };
+            bg.0 = base.with_alpha(base.alpha() * alpha);
         }
         banner_vis.set_if_neq(Visibility::Inherited);
     } else {

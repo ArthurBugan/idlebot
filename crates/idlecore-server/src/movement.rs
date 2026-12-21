@@ -1,6 +1,6 @@
-use spacetimedb::{ReducerContext, Table};
+use spacetimedb::ReducerContext;
 use idlecore_core::player_combat as combat;
-use crate::types::{tile_id_of, now_secs, player};
+use crate::types::{tile_id_of, now_secs, player, Player};
 use crate::player::update_hex;
 
 pub const BASE_SPEED: f32 = 10.0;
@@ -33,7 +33,15 @@ pub fn move_player(
 
     let multiplier = crate::vehicles::multiplier(&p.vehicle);
     let dash_burst = if p.dash_until > now { combat::DASH_SPEED_MULT as f32 } else { 1.0 };
-    let max_speed = BASE_SPEED * multiplier * dash_burst;
+    let walk = BASE_SPEED * multiplier;
+    let now_ms_val = crate::types::now_ms(ctx);
+    let sprinting = dash_burst == 1.0
+        && idlecore_core::stamina::is_sprinting(intended_speed, walk)
+        && crate::stamina::drain_sprint(ctx, &p.address, now_ms_val);
+    if !sprinting && dash_burst == 1.0 {
+        crate::stamina::mark_walking(ctx, &p.address);
+    }
+    let max_speed = sprint_cap(walk, sprinting) * dash_burst;
     let speed = intended_speed.clamp(0.0, max_speed);
 
     let dx = to_x - p.position_x;
@@ -69,11 +77,11 @@ pub fn move_player(
         let (cx, cy) = crate::types::tile_center(q, r);
         let my_d2 = (x - cx).powi(2) + (y - cy).powi(2);
         let mut occupant: Option<(f64, u64)> = None;
-        for other in ctx.db.player().iter() {
-            if other.address == p.address || other.status != "online" {
+        for other in crate::player::online_players(ctx) {
+            if other.address == p.address {
                 continue;
             }
-            if now.saturating_sub(other.last_seen) > ONLINE_WINDOW_SECS {
+            if is_stale(now, other.last_seen) {
                 continue;
             }
             if other.hex_q == q && other.hex_r == r {
@@ -95,6 +103,14 @@ pub fn move_player(
     update_hex(ctx, &p.address, q, r, x, y, now);
 
     Ok((x, y, tile_id_of(q, r), corrected))
+}
+
+pub fn is_stale(now: u64, last_seen: u64) -> bool {
+    now.saturating_sub(last_seen) > ONLINE_WINDOW_SECS
+}
+
+pub fn sprint_cap(walk: f32, sprinting: bool) -> f32 {
+    if sprinting { walk * idlecore_core::stamina::SPRINT_MULT } else { walk }
 }
 
 fn occupancy_resolution(
@@ -124,11 +140,12 @@ pub fn heartbeat(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     p.status = "online".to_string();
     ctx.db.player().address().update(p);
 
-    for mut other in ctx.db.player().iter() {
-        if other.status == "online" && now.saturating_sub(other.last_seen) > ONLINE_WINDOW_SECS {
-            other.status = "offline".to_string();
-            ctx.db.player().address().update(other);
-        }
+    let stale: Vec<Player> = crate::player::online_players(ctx)
+        .filter(|o| is_stale(now, o.last_seen))
+        .collect();
+    for mut other in stale {
+        other.status = "offline".to_string();
+        ctx.db.player().address().update(other);
     }
     Ok(())
 }
@@ -146,6 +163,21 @@ mod tests {
     fn equal_distance_earlier_connection_wins() {
         assert!(occupancy_resolution(2.0, 2.0, 100, 200));
         assert!(!occupancy_resolution(2.0, 2.0, 200, 100));
+    }
+
+    #[test]
+    fn sprint_cap_doubles_only_with_stamina() {
+        assert_eq!(sprint_cap(BASE_SPEED, false), BASE_SPEED);
+        assert_eq!(sprint_cap(BASE_SPEED, true), BASE_SPEED * 2.0);
+        assert_eq!(sprint_cap(15.0, true), 30.0);
+    }
+
+    #[test]
+    fn stale_after_online_window() {
+        assert!(!is_stale(1_000, 1_000));
+        assert!(!is_stale(1_000, 1_000 - ONLINE_WINDOW_SECS));
+        assert!(is_stale(1_000, 1_000 - ONLINE_WINDOW_SECS - 1));
+        assert!(!is_stale(5, 10));
     }
 
     #[test]

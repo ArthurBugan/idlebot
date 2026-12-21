@@ -1,5 +1,4 @@
 use bevy::prelude::*;
-use bevy::ui_widgets::Button;
 use idlecore_core::blueprints::{self as bp, Blueprint, Kind};
 use idlecore_core::crafting::{self as cr, Output, Station, RECIPES};
 
@@ -10,6 +9,7 @@ use crate::net::gen::remove_bots_reducer::remove_bots;
 use crate::net::gen::spawn_bots_reducer::spawn_bots;
 use crate::net::plugin::Net;
 use crate::professions_ui::{self as pu, ProfLevels};
+use crate::ui::theme;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 
 #[derive(Component)]
@@ -163,50 +163,25 @@ fn text(font: &Handle<Font>, s: &str, size: f32, color: Color) -> impl Bundle {
     )
 }
 
-fn button(font: &Handle<Font>, i: usize, times: u32) -> impl Bundle {
+fn button(i: usize, times: u32) -> impl Bundle {
+    let kind = theme::ButtonKind::Primary;
     (
         RecipeButton(i, times),
-        Button,
         Interaction::default(),
-        Node {
-            width: Val::Px(if times == 1 { 62.0 } else { 34.0 }),
-            height: Val::Px(20.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(Val::Px(1.0)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.16, 0.14, 0.10, 0.95)),
-        BorderColor::all(panel::ACCENT),
-        children![(
-            RecipeButtonLabel,
-            Text::new(if times == 1 { "Criar".to_string() } else { format!("×{times}") }),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-            TextColor(Color::srgb(1.0, 0.9, 0.6)),
-        )],
+        Node { min_width: Val::Px(if times == 1 { 58.0 } else { 34.0 }), padding: UiRect::horizontal(Val::Px(theme::SPACE_3)), ..theme::button_node() },
+        theme::button_paint(kind, false),
+        children![(RecipeButtonLabel, theme::button_label(if times == 1 { "Criar".to_string() } else { format!("×{times}") }, kind, false))],
     )
 }
 
-fn scroll_button(font: &Handle<Font>, i: usize) -> impl Bundle {
+fn scroll_button(i: usize) -> impl Bundle {
+    let kind = theme::ButtonKind::Secondary;
     (
         ScrollButton(i),
-        Button,
         Interaction::default(),
-        Node {
-            width: Val::Px(70.0),
-            height: Val::Px(20.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(Val::Px(1.0)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.20, 0.16, 0.10, 0.95)),
-        BorderColor::all(Color::srgb(0.75, 0.62, 0.38)),
-        children![(
-            Text::new("Pergaminho"),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: 12.0.into(), ..default() },
-            TextColor(Color::srgb(0.95, 0.85, 0.65)),
-        )],
+        Node { padding: UiRect::horizontal(Val::Px(theme::SPACE_3)), ..theme::button_node() },
+        theme::button_paint(kind, true),
+        children![theme::button_label("Pergaminho", kind, true)],
     )
 }
 
@@ -242,17 +217,9 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     let header = commands
         .spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() })
         .with_children(|h| {
-            h.spawn((CraftStatus, text(&font, "", 14.0, panel::HEAD_TEXT)));
-            h.spawn((
-                Node { height: Val::Px(6.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-            ))
-            .with_child((
-                CraftProgressFill,
-                Node { width: Val::Percent(0.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
-                BackgroundColor(panel::GOLD_TEXT),
-            ));
-            h.spawn((CraftNearText, text(&font, "", 13.0, panel::BODY_TEXT)));
+            h.spawn((CraftStatus, text(&font, "", theme::FONT_TITLE, panel::HEAD_TEXT)));
+            h.spawn(theme::bar_track(7.0)).with_child((CraftProgressFill, theme::bar_fill(theme::GOLD_BRIGHT, Color::srgb(0.70, 0.46, 0.16), 0.0)));
+            h.spawn((CraftNearText, text(&font, "", theme::FONT_LABEL, panel::MUTED_TEXT)));
         })
         .id();
     let empty = commands
@@ -268,8 +235,7 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
-            BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.35)),
+            theme::card_paint(),
         ))
         .with_children(|e| {
             e.spawn((
@@ -282,7 +248,7 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             ));
             e.spawn(text(&font, "Você ainda não conhece nenhuma receita", 15.0, panel::HEAD_TEXT));
             e.spawn((
-                text(&font, "Colete materiais, derrote monstros ou leia pergaminhos com [E] para descobrir receitas.", 13.0, panel::BODY_TEXT),
+                text(&font, "Colete materiais, derrote monstros ou leia pergaminhos com [T] para descobrir receitas.", 13.0, panel::BODY_TEXT),
                 TextLayout::justify(Justify::Center),
             ));
         })
@@ -293,9 +259,9 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             crate::plugins::camera::WheelBlocker,
             Interaction::default(),
             Node {
-                max_height: Val::Px(380.0),
+                max_height: Val::Vh(48.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(5.0),
+                row_gap: Val::Px(theme::SPACE_2 + 1.0),
                 overflow: Overflow { x: OverflowAxis::Visible, y: OverflowAxis::Scroll },
                 ..default()
             },
@@ -304,7 +270,7 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
         .id();
     let footer = commands
         .spawn((
-            text(&font, "Dica: quem conhece uma receita pode copiá-la num Pergaminho (3 Fibras + 1 Graveto) para vender ou trocar.", 12.0, panel::MUTED_TEXT),
+            text(&font, "Dica: quem conhece uma receita pode copiá-la num Pergaminho (3 Fibras + 1 Graveto) para vender ou trocar.", theme::FONT_CAPTION, panel::MUTED_TEXT),
             Node { margin: UiRect::top(Val::Px(2.0)), ..default() },
         ))
         .id();
@@ -348,7 +314,7 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
     for station in sections {
         let title = station.map(|s| s.label()).unwrap_or("Construções");
         let header = commands
-            .spawn((StationHeader(station), Node { margin: UiRect::top(Val::Px(4.0)), ..default() }, text(&font, title, 14.0, panel::HEAD_TEXT)))
+            .spawn((StationHeader(station), theme::section_header_in(Node { margin: UiRect::new(Val::ZERO, Val::ZERO, Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_1)), ..theme::section_header_node() }, title)))
             .id();
         commands.entity(list).add_child(header);
         let in_section = |b: &Blueprint| match b.kind {
@@ -359,15 +325,8 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
             let row = commands
                 .spawn((
                     RecipeRow(i),
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(1.0),
-                        padding: UiRect::all(Val::Px(5.0)),
-                        border: UiRect::all(Val::Px(1.0)),
-                        ..default()
-                    },
-                    BackgroundColor(panel::ROW_BG),
-                    BorderColor::all(panel::FRAME_BORDER),
+                    theme::card_node(),
+                    theme::card_paint(),
                 ))
                 .id();
             let head = commands
@@ -375,15 +334,15 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
                 .id();
             let title = commands.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() }).id();
             let icon = commands.spawn((RecipeIcon(output_name(r)), icon_node(28.0))).id();
-            let label = commands.spawn(text(&font, r.label, 14.0, Color::srgb(0.95, 0.95, 1.0))).id();
+            let label = commands.spawn((text(&font, r.label, theme::FONT_HEADING, panel::HEAD_TEXT), theme::shadow())).id();
             commands.entity(title).add_children(&[icon, label]);
             let name = title;
-            let buttons = commands.spawn(Node { column_gap: Val::Px(3.0), ..default() }).id();
-            let sc = commands.spawn(scroll_button(&font, i)).id();
+            let buttons = commands.spawn(Node { column_gap: Val::Px(theme::SPACE_2), ..default() }).id();
+            let sc = commands.spawn(scroll_button(i)).id();
             commands.entity(buttons).add_child(sc);
             if matches!(r.kind, Kind::Craft(_)) {
-                let b1 = commands.spawn(button(&font, i, 1)).id();
-                let b5 = commands.spawn(button(&font, i, 5)).id();
+                let b1 = commands.spawn(button(i, 1)).id();
+                let b5 = commands.spawn(button(i, 5)).id();
                 commands.entity(buttons).add_children(&[b1, b5]);
             }
             commands.entity(head).add_children(&[name, buttons]);
@@ -392,10 +351,10 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
                 let ic = commands.spawn((InputIcon(i, k), icon_node(16.0))).id();
                 commands.entity(inputs_row).add_child(ic);
             }
-            let inputs_text = commands.spawn((RecipeInputs(i), text(&font, "", 12.0, Color::srgb(1.0, 0.95, 0.6)))).id();
+            let inputs_text = commands.spawn((RecipeInputs(i), text(&font, "", theme::FONT_LABEL, Color::srgb(1.0, 0.92, 0.66)))).id();
             commands.entity(inputs_row).add_child(inputs_text);
             let inputs = inputs_row;
-            let out = commands.spawn(text(&font, &output_line(r), 12.0, Color::srgb(0.7, 0.8, 0.9))).id();
+            let out = commands.spawn(text(&font, &output_line(r), theme::FONT_CAPTION, Color::srgb(0.66, 0.78, 0.90))).id();
             commands.entity(row).add_children(&[head, inputs, out]);
             if let Kind::Craft(rc) = r.kind {
                 if let Some((req, _)) = pu::requirement_line(rc, &ProfLevels::default()) {
@@ -544,13 +503,13 @@ fn update_craft_panel(
     view: Res<CraftView>,
     inv: Res<Inventory>,
     levels: Res<ProfLevels>,
-    mut rows: Query<(&RecipeRow, &mut Node, &mut BackgroundColor)>,
+    mut rows: Query<(&RecipeRow, &mut Node, &mut BorderColor)>,
     mut inputs: Query<(&RecipeInputs, &mut Text), (Without<RecipeButtonLabel>, Without<CraftStatus>)>,
-    mut buttons: Query<(&RecipeButton, &mut BackgroundColor), Without<RecipeRow>>,
+    mut buttons: Query<(&RecipeButton, &mut theme::ThemedButton), Without<RecipeRow>>,
     mut headers: Query<(&StationHeader, &mut Node), Without<RecipeRow>>,
     mut status: Query<&mut Text, (With<CraftStatus>, Without<CraftNearText>)>,
     mut near_text: Query<&mut Text, (With<CraftNearText>, Without<CraftStatus>, Without<RecipeInputs>)>,
-    mut fill: Query<&mut Node, (With<CraftProgressFill>, Without<RecipeRow>, Without<StationHeader>, Without<CraftEmpty>)>,
+    mut fill: Query<&mut theme::SmoothFill, With<CraftProgressFill>>,
     mut empty: Query<&mut Node, (With<CraftEmpty>, Without<RecipeRow>, Without<StationHeader>)>,
 ) {
     if !panel.is_open(Tab::Forge) {
@@ -560,7 +519,7 @@ fn update_craft_panel(
         view.known.contains(i) || (i == cr::ANY_FISH && idlecore_core::fishing::FISH.iter().any(|f| view.known.contains(f.name)))
     };
     let mut shown_by_station: std::collections::HashMap<Option<Station>, usize> = Default::default();
-    for (row, mut node, mut bg) in &mut rows {
+    for (row, mut node, mut border) in &mut rows {
         let r = &blueprints()[row.0];
         let visible = view.recipes.contains(r.id);
         let want = if visible { Display::Flex } else { Display::None };
@@ -572,9 +531,9 @@ fn update_craft_panel(
         }
         *shown_by_station.entry(station_of(r)).or_default() += 1;
         let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) > 0 && view.level >= r.level() && prof_ok(r, &levels);
-        let tint = if ok { Color::srgba(0.12, 0.18, 0.13, 0.95) } else { panel::ROW_BG };
-        if bg.0 != tint {
-            bg.0 = tint;
+        let tint = if ok { theme::GOOD.with_alpha(0.55) } else { theme::CARD_BORDER };
+        if border.top != tint {
+            *border = BorderColor::all(tint);
         }
     }
     for (h, mut node) in &mut headers {
@@ -603,12 +562,11 @@ fn update_craft_panel(
             t.0 = want;
         }
     }
-    for (b, mut bg) in &mut buttons {
+    for (b, mut themed) in &mut buttons {
         let r = &blueprints()[b.0];
         let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= r.level() && prof_ok(r, &levels);
-        let tint = if ok { Color::srgba(0.18, 0.30, 0.16, 0.95) } else { Color::srgba(0.12, 0.10, 0.10, 0.8) };
-        if bg.0 != tint {
-            bg.0 = tint;
+        if themed.enabled != ok {
+            themed.enabled = ok;
         }
     }
     let total = blueprints().len();
@@ -619,11 +577,8 @@ fn update_craft_panel(
             t.0 = want;
         }
     }
-    if let Ok(mut n) = fill.single_mut() {
-        let w = Val::Percent(100.0 * known as f32 / total.max(1) as f32);
-        if n.width != w {
-            n.width = w;
-        }
+    if let Ok(mut f) = fill.single_mut() {
+        f.set(known as f32 / total.max(1) as f32);
     }
     if let Ok(mut n) = empty.single_mut() {
         let want = if known == 0 { Display::Flex } else { Display::None };

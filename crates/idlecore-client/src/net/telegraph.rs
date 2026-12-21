@@ -50,13 +50,18 @@ struct SwingReq {
     angle: f32,
     swing: Swing,
     step: u8,
+    reach: f32,
 }
 
 static SWINGS: Mutex<Vec<SwingReq>> = Mutex::new(Vec::new());
 
 pub fn queue_swing(origin: Vec2, angle: f32, swing: Swing, step: u8) {
+    queue_swing_at(origin, angle, swing, step, 10.0);
+}
+
+pub fn queue_swing_at(origin: Vec2, angle: f32, swing: Swing, step: u8, reach: f32) {
     if let Ok(mut q) = SWINGS.lock() {
-        q.push(SwingReq { origin, angle, swing, step });
+        q.push(SwingReq { origin, angle, swing, step, reach });
     }
 }
 
@@ -293,7 +298,7 @@ fn spawn_swings(mut commands: Commands, mut state: ResMut<TelegraphState>, mut i
             }
             continue;
         }
-        let aim = r.origin + Vec2::from_angle(r.angle) * 10.0;
+        let aim = r.origin + Vec2::from_angle(r.angle) * r.reach;
         let color = match r.step {
             9 => Color::srgba(0.55, 0.85, 1.0, 0.55),
             2 => Color::srgba(1.0, 0.92, 0.55, 0.55),

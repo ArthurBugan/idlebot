@@ -33,19 +33,29 @@ pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetS
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.08, 0.0, 0.04, 0.65)),
+            BackgroundColor(Color::srgba(0.10, 0.0, 0.03, 0.35)),
+            BackgroundGradient::from(RadialGradient::new(
+                UiPosition::CENTER,
+                RadialGradientShape::FarthestCorner,
+                vec![ColorStop::auto(Color::srgba(0.05, 0.0, 0.02, 0.35)), ColorStop::auto(Color::srgba(0.18, 0.0, 0.03, 0.85))],
+            )),
             GlobalZIndex(50),
         ))
         .with_children(|parent| {
             parent
-                .spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(8.0), ..default() })
+                .spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(10.0), ..default() })
                 .with_children(|col| {
                     col.spawn((
                         Text::new("Você caiu."),
-                        TextFont { font: font.clone(), font_size: 40.0.into(), ..default() },
-                        TextShadow { color: Color::BLACK, offset: Vec2::new(3.0, 3.0) },
-                        TextColor(Color::srgb(1.0, 0.82, 0.78)),
+                        TextFont { font: font.clone(), font_size: 48.0.into(), ..default() },
+                        TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 0.95), offset: Vec2::new(3.0, 4.0) },
+                        TextColor(Color::srgb(1.0, 0.80, 0.74)),
                     ));
+                    col.spawn(Node { width: Val::Px(320.0), align_items: AlignItems::Center, column_gap: Val::Px(crate::ui::theme::SPACE_3), ..default() }).with_children(|o| {
+                        o.spawn((Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, crate::ui::theme::hgrad(Color::srgba(1.0, 0.5, 0.45, 0.0), Color::srgba(1.0, 0.5, 0.45, 0.8))));
+                        o.spawn((Node { width: Val::Px(7.0), height: Val::Px(7.0), ..default() }, BackgroundColor(Color::srgb(1.0, 0.6, 0.5)), UiTransform::from_rotation(Rot2::degrees(45.0))));
+                        o.spawn((Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, crate::ui::theme::hgrad(Color::srgba(1.0, 0.5, 0.45, 0.8), Color::srgba(1.0, 0.5, 0.45, 0.0))));
+                    });
                     col.spawn((
                         TdVeilTxt,
                         Text::new(""),
@@ -103,9 +113,8 @@ pub(super) fn td_combat_input(
     player_xf: Res<PlayerTransform>,
     mut orientation: ResMut<crate::player::PlayerOrientation>,
     mut p: Query<&mut crate::player::ClientPlayer>,
-    rows: Res<TdStructRows>,
-    td_tex: Res<TdTextures>,
-    mut skins: ResMut<crate::skins::PlayerSkins>,
+    (rows, td_tex): (Res<TdStructRows>, Res<TdTextures>),
+    (mut skins, mut stamina, mut skills): (ResMut<crate::skins::PlayerSkins>, Option<ResMut<crate::stamina_hud::StaminaPrediction>>, ResMut<crate::skills_ui::SkillState>),
     minimap_state: Res<crate::minimap::MinimapState>,
     _fx: ResMut<TdFx>,
 ) {
@@ -128,6 +137,9 @@ pub(super) fn td_combat_input(
             skins.buffered_attack = None;
         } else if !armed_build && !panel_open && !swing_busy {
             skins.buffered_attack = None;
+            if let Some(s) = stamina.as_mut() {
+                s.strike(now_ms);
+            }
             fire_player_strike(
                 &mut skins,
                 &mut orientation,
@@ -138,11 +150,15 @@ pub(super) fn td_combat_input(
         }
     }
 
-    let special_pressed = keys.just_pressed(KeyCode::KeyQ)
-        || (ground_zoom && mouse.just_pressed(MouseButton::Right));
-    if special_pressed && !armed_build && !panel_open && player.special_cd_until_ms <= now_ms {
+    let skill_slot = crate::skills_ui::slot_pressed(
+        keys.just_pressed(KeyCode::KeyQ),
+        keys.just_pressed(KeyCode::KeyE),
+        keys.just_pressed(KeyCode::KeyR),
+        ground_zoom && mouse.just_pressed(MouseButton::Right),
+    );
+    if let Some(slot) = skill_slot.filter(|_| !armed_build && !panel_open) {
         let angle = cursor_angle(&windows, &cameras, &player_xf).unwrap_or(orientation.facing_angle);
-        fire_player_special(&mut skins, &mut orientation, &mut net, &mut player, angle);
+        crate::skills_ui::fire_skill(slot, angle, &mut skills, &mut player, stamina.as_deref_mut(), &mut net, &mut skins, &mut orientation);
     }
 
     if keys.just_pressed(KeyCode::KeyF) && !armed_build {
@@ -150,6 +166,9 @@ pub(super) fn td_combat_input(
         if swing_busy {
             skins.buffered_attack = Some((angle, now_ms as f64 / 1000.0));
         } else {
+            if let Some(s) = stamina.as_mut() {
+                s.strike(now_ms);
+            }
             fire_player_strike(
                 &mut skins,
                 &mut orientation,
@@ -221,6 +240,9 @@ pub(super) fn td_combat_input(
     if swing_busy {
         skins.buffered_attack = Some((angle, now_ms as f64 / 1000.0));
     } else {
+        if let Some(s) = stamina.as_mut() {
+            s.strike(now_ms);
+        }
         fire_player_strike(
             &mut skins,
             &mut orientation,
@@ -283,37 +305,6 @@ pub(super) fn out_of_ammo(net: &mut Net, player: &crate::player::ClientPlayer) -
         )));
     }
     true
-}
-
-pub(super) fn fire_player_special(
-    skins: &mut crate::skins::PlayerSkins,
-    orientation: &mut crate::player::PlayerOrientation,
-    net: &mut Net,
-    player: &mut crate::player::ClientPlayer,
-    angle: f32,
-) {
-    if out_of_ammo(net, player) {
-        return;
-    }
-    orientation.facing_angle = angle;
-    crate::skins::start_attack(
-        skins,
-        crate::skins::AttackAnim::of_weapon(player.weapon_def().anim),
-    );
-    let now_ms = unix_ms();
-    let class = idlecore_core::action_combat::weapon_class(player.weapon_def().anim);
-    let sw = idlecore_core::action_combat::special_swing(class);
-    player.special_cd_until_ms = now_ms + idlecore_core::action_combat::SPECIAL_CD_MS;
-    player.attack_cd_until_ms = now_ms + sw.recovery_ms;
-    player.move_lock_until_ms = now_ms + sw.commit_ms;
-    player.dodge_until_ms = player.dodge_until_ms.max(now_ms + idlecore_core::action_combat::SPECIAL_IFRAME_MS);
-    player.combo_step = 0;
-    player.combo_until_ms = 0;
-    crate::net::telegraph::queue_swing(Vec2::new(player.position.x, player.position.y), angle, sw, 9);
-    let tx = net.sender();
-    send_reducer(net, |r| {
-        r.player_special_then(angle, reducer_report("special", tx, 0))
-    });
 }
 
 pub(super) fn cursor_angle(

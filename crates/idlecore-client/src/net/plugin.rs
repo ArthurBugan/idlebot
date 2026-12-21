@@ -355,24 +355,14 @@ fn register_net_callbacks(
     td_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
 ) {
     conn.db.player().on_insert({
-        let tx = tx.clone();
         let dirty = dirty.clone();
-        move |_ctx, row| {
-            let _ = tx.send(NetEvent::ServerMessage(format!(
-                "player joined {}",
-                row.address
-            )));
+        move |_ctx, _row| {
             dirty.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
     });
     conn.db.player().on_delete({
-        let tx = tx.clone();
         let dirty = dirty.clone();
-        move |_ctx, row| {
-            let _ = tx.send(NetEvent::ServerMessage(format!(
-                "player left {}",
-                row.address
-            )));
+        move |_ctx, _row| {
             dirty.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
     });
@@ -444,6 +434,13 @@ pub(crate) fn shift_origin_caches(
             m.target += delta.extend(0.0);
         }
     }
+}
+
+const INTERP_MIN_SECS: f32 = 0.05;
+const INTERP_MAX_SECS: f32 = 0.25;
+
+pub(crate) fn interp_speed(dist: f32, since_update: f32) -> f32 {
+    dist / since_update.clamp(INTERP_MIN_SECS, INTERP_MAX_SECS)
 }
 
 fn animate_remote_markers(
@@ -656,7 +653,7 @@ fn interact_key_press(
     build_mode: Res<crate::net::td::TdBuildMode>,
     mut touch: ResMut<crate::touch::TouchControls>,
 ) {
-    let e_pressed = keyboard.just_pressed(KeyCode::KeyE) || touch.interact;
+    let e_pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY) || touch.interact;
     let touch_used = touch.interact;
     if !e_pressed {
         return;
@@ -689,7 +686,7 @@ fn interact_key_press(
         let nodes: Vec<(f32, u64, String, bool)> = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
-                net.push(NetEvent::ServerMessage("E: not connected".to_string()));
+                net.push(NetEvent::ServerMessage("[T] not connected".to_string()));
                 return;
             };
             let mut nodes = Vec::new();
@@ -744,7 +741,7 @@ fn interact_key_press(
                     r.fish_cast_then(x, y, super::hud::reducer_report("cast", tx.clone(), hex_id))
                 }),
                 super::fishing::RodAction::NoWater => {
-                    net.push(NetEvent::ServerMessage("E: nenhuma água ao alcance para pescar".to_string()))
+                    net.push(NetEvent::ServerMessage("[T] nenhuma água ao alcance para pescar".to_string()))
                 }
             }
             return;
@@ -758,7 +755,7 @@ fn interact_key_press(
                             super::hud::reducer_report("mine", tx.clone(), hex_id),
                         )
                     }),
-                    None => net.push(NetEvent::ServerMessage("E: no rock here to mine".to_string())),
+                    None => net.push(NetEvent::ServerMessage("[T] no rock here to mine".to_string())),
                 }
                 return;
             }
@@ -771,13 +768,13 @@ fn interact_key_press(
                         )
                     }),
                     Some((_, false)) => {
-                        net.push(NetEvent::ServerMessage("E: tree still growing".to_string()))
+                        net.push(NetEvent::ServerMessage("[T] tree still growing".to_string()))
                     }
                     None => match nearest_scenery_tree(&net, Vec2::new(me.position.x, me.position.y)) {
                         Some((sx, sy)) => super::hud::send_reducer(&mut net, |r| {
                             r.chop_scenery_then(sx, sy, super::hud::reducer_report("chop", tx.clone(), hex_id))
                         }),
-                        None => net.push(NetEvent::ServerMessage("E: no tree here to chop".to_string())),
+                        None => net.push(NetEvent::ServerMessage("[T] no tree here to chop".to_string())),
                     },
                 }
                 return;
@@ -791,9 +788,9 @@ fn interact_key_press(
                         )
                     }),
                     Some((_, false)) => {
-                        net.push(NetEvent::ServerMessage("E: grass still growing".to_string()))
+                        net.push(NetEvent::ServerMessage("[T] grass still growing".to_string()))
                     }
-                    None => net.push(NetEvent::ServerMessage("E: no grass here to dig".to_string())),
+                    None => net.push(NetEvent::ServerMessage("[T] no grass here to dig".to_string())),
                 }
                 return;
             }
@@ -809,7 +806,7 @@ fn interact_key_press(
                         )
                     });
                 } else {
-                    net.push(NetEvent::ServerMessage("E: clear the plot before tilling".to_string()));
+                    net.push(NetEvent::ServerMessage("[T] clear the plot before tilling".to_string()));
                 }
                 return;
             }
@@ -850,7 +847,7 @@ fn interact_key_press(
             .map(|(_, id, kind, mature)| (*id, kind.clone(), *mature));
         if let Some((object_id, kind, mature)) = node {
             if !mature {
-                net.push(NetEvent::ServerMessage(format!("E: {kind} still growing")));
+                net.push(NetEvent::ServerMessage(format!("[T] {kind} still growing")));
                 return;
             }
             let action = match kind.as_str() {
@@ -903,14 +900,14 @@ fn interact_key_press(
         let hex_opt = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
-                net.push(NetEvent::ServerMessage("E: not connected".to_string()));
+                net.push(NetEvent::ServerMessage("[T] not connected".to_string()));
                 return;
             };
             conn.db.hex_tile().hex_id().find(&hex_id)
         };
         let Some(hex) = hex_opt else {
             net.push(NetEvent::ServerMessage(format!(
-                "E: hex {hex_id} not found"
+                "[T] hex {hex_id} not found"
             )));
             return;
         };
@@ -935,14 +932,14 @@ fn interact_key_press(
                         return;
                     }
                     net.push(NetEvent::ServerMessage(format!(
-                        "E: {kind} still growing ({}s left)",
+                        "[T] {kind} still growing ({}s left)",
                         plot.mature_at(wa).saturating_sub(now)
                     )));
                     return;
                 }
                 if held.as_deref() != Some("WateringCan") {
                     net.push(NetEvent::ServerMessage(format!(
-                        "E: {kind} needs water before it can grow"
+                        "[T] {kind} needs water before it can grow"
                     )));
                     return;
                 }
@@ -961,13 +958,13 @@ fn interact_key_press(
                         });
                     } else {
                         net.push(NetEvent::ServerMessage(format!(
-                            "E: {} still growing ({}s left)",
+                            "[T] {} still growing ({}s left)",
                             plant.plant_type,
                             plant.planted_at + plant.growth_time - now
                         )));
                     }
                 }
-                Err(_) => net.push(NetEvent::ServerMessage("E: corrupt plant data".to_string())),
+                Err(_) => net.push(NetEvent::ServerMessage("[T] corrupt plant data".to_string())),
             }
             return;
         }
@@ -1073,7 +1070,7 @@ fn interact_key_press(
                     });
                 } else {
                     net.push(NetEvent::ServerMessage(
-                        "E: till the soil with a Hoe before planting".to_string(),
+                        "[T] till the soil with a Hoe before planting".to_string(),
                     ));
                 }
             }
@@ -1099,7 +1096,7 @@ fn interact_key_press(
             }
             _ => {
                 net.push(NetEvent::ServerMessage(format!(
-                    "E: nothing to interact with on {}",
+                    "[T] nothing to interact with on {}",
                     hex.terrain
                 )));
             }
@@ -1164,7 +1161,13 @@ impl Default for PositionSync {
     }
 }
 
-const POSITION_SYNC_INTERVAL: f32 = 0.06;
+const POSITION_SYNC_INTERVAL: f32 = 0.1;
+const MOVE_HEARTBEAT_SECS: f32 = 0.5;
+const MOVE_EPSILON: f32 = 0.02;
+
+pub(crate) fn move_due(elapsed: f32, moved: f32) -> bool {
+    elapsed >= POSITION_SYNC_INTERVAL && (moved > MOVE_EPSILON || elapsed > MOVE_HEARTBEAT_SECS)
+}
 
 fn movement_report(prev: Vec2, cur: Vec2, dt: f32) -> Option<(Vec2, f32)> {
     let delta = cur - prev;
@@ -1189,28 +1192,26 @@ fn sync_player_position(
     if !player.position_restored {
         return;
     }
-    if state.last_send.elapsed().as_secs_f32() < POSITION_SYNC_INTERVAL {
+    let elapsed = state.last_send.elapsed().as_secs_f32();
+    if elapsed < POSITION_SYNC_INTERVAL {
         return;
     }
-    let dt = state.last_send.elapsed().as_secs_f32().max(0.001);
+    let dt = elapsed.max(0.001);
 
     let pos = Vec2::new(body.translation.x, body.translation.y);
     let Some(prev) = state.last_pos else {
         state.last_pos = Some(pos);
         return;
     };
-    let heartbeat = dt > 0.5;
-    let report = movement_report(prev, pos, dt).or_else(|| {
-        let delta = pos - prev;
-        (delta.length() > 0.02 || heartbeat).then(|| {
-            let len = delta.length();
-            let dir = if len > 1e-6 { delta / len } else { Vec2::X };
-            (dir, len / dt)
-        })
-    });
-    let Some((dir, speed)) = report else {
+    if !move_due(elapsed, (pos - prev).length()) {
         return;
-    };
+    }
+    let (dir, speed) = movement_report(prev, pos, dt).unwrap_or_else(|| {
+        let delta = pos - prev;
+        let len = delta.length();
+        let dir = if len > 1e-6 { delta / len } else { Vec2::X };
+        (dir, len / dt)
+    });
     state.last_pos = Some(pos);
     let hex_id = Net::hex_id_at(pos.x, pos.y);
     let (to_x, to_y) = crate::floating_origin::local_to_server(pos);
@@ -1404,11 +1405,8 @@ fn sync_remote_players(
                     },
                 };
                 let dist = (pos - transform.translation).length();
-                let since = now
-                    .saturating_duration_since(interp.last_seen)
-                    .as_secs_f32()
-                    .max(0.05);
-                interp.speed = dist / since;
+                let since = now.saturating_duration_since(interp.last_seen).as_secs_f32();
+                interp.speed = interp_speed(dist, since);
                 interp.target = pos;
                 interp.last_seen = now;
                 if let Some(mut slot) = interp_slot {
@@ -1579,6 +1577,24 @@ mod latency_tests {
 #[cfg(test)]
 mod sync_tests {
     use super::*;
+
+    #[test]
+    fn move_due_waits_for_interval_and_real_motion() {
+        assert!(!move_due(0.06, 5.0));
+        assert!(move_due(0.1, 5.0));
+        assert!(!move_due(0.2, 0.0));
+        assert!(!move_due(0.45, 0.01));
+        assert!(move_due(0.51, 0.0));
+        assert!(move_due(0.12, 0.03));
+    }
+
+    #[test]
+    fn interp_speed_covers_gap_within_one_update() {
+        assert!((interp_speed(1.0, 0.1) - 10.0).abs() < 1e-4);
+        assert!((interp_speed(1.0, 0.01) - 20.0).abs() < 1e-4);
+        assert!((interp_speed(1.0, 5.0) - 4.0).abs() < 1e-4);
+        assert_eq!(interp_speed(0.0, 0.1), 0.0);
+    }
 
     #[test]
     fn vehicle_from_str_maps_all_vehicles() {

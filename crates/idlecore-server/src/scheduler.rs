@@ -50,9 +50,9 @@ pub fn idle_gains_tick_body(ctx: &ReducerContext) {
     let players: Vec<String> = ctx
         .db
         .player()
-        .iter()
-        .filter(|p| p.status == "offline")
-        .map(|p| p.address.clone())
+        .status()
+        .filter("offline")
+        .map(|p| p.address)
         .collect();
     for address in players {
         crate::idle::accrue(ctx, &address);

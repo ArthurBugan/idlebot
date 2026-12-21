@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use crate::ui::theme;
 use idlecore_core::crafting as cr;
 
 use crate::inventory::Inventory;
@@ -46,10 +47,10 @@ impl Have {
 }
 
 pub const STEPS: &[&str] = &[
-    "Colete 3 fibras: chegue perto do capim e aperte [E]",
+    "Colete 3 fibras: chegue perto do capim e aperte [T]",
     "Coletar materiais faz você descobrir receitas. Descubra a Corda e faça uma [G]",
-    "Pegue gravetos sacudindo árvores com [E]; descubra e faça um Porrete [G]",
-    "Junte gravetos e pedrinhas (pedras com [E]) até descobrir a Bancada [G]",
+    "Pegue gravetos sacudindo árvores com [T]; descubra e faça um Porrete [G]",
+    "Junte gravetos e pedrinhas (pedras com [T]) até descobrir a Bancada [G]",
     "Clique na Bancada no inventário [I] para colocá-la no chão",
     "Continue coletando para descobrir a Picareta de madeira [G]",
     "Derrote inimigos, junte couro e faça uma armadura de couro",
@@ -102,36 +103,45 @@ fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
             wrap.spawn((
                 HintCard,
                 Node {
-                    max_width: Val::Px(520.0),
+                    max_width: Val::Px(540.0),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                    column_gap: Val::Px(theme::SPACE_4),
+                    padding: UiRect::new(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_5), Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3)),
                     border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(8.0)),
+                    border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.10, 0.07, 0.05, 0.88)),
-                BorderColor::all(crate::ui::panel::FRAME_BORDER),
+                theme::vgrad(Color::srgba(0.15, 0.105, 0.08, 0.93), Color::srgba(0.08, 0.055, 0.045, 0.93)),
+                BorderColor { top: theme::GOLD.with_alpha(0.8), left: theme::GOLD.with_alpha(0.5), right: theme::GOLD.with_alpha(0.5), bottom: theme::GOLD.with_alpha(0.35) },
+                Outline::new(Val::Px(1.0), Val::ZERO, Color::srgba(0.0, 0.0, 0.0, 0.6)),
+                BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.4), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0), Val::Px(12.0)),
                 Visibility::Hidden,
             ))
             .with_children(|card| {
                 card.spawn((
-                    Node { padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(4.0)), ..default() },
-                    BackgroundColor(Color::srgb(0.55, 0.38, 0.16)),
+                    Node {
+                        padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(3.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM + 2.0)),
+                        ..default()
+                    },
+                    theme::vgrad(Color::srgb(0.62, 0.44, 0.18), Color::srgb(0.38, 0.25, 0.09)),
+                    BorderColor::all(theme::GOLD_BRIGHT.with_alpha(0.7)),
                 ))
                 .with_child((
                     HintStep,
                     TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
                     Text::new(""),
-                    TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-                    TextColor(Color::srgb(1.0, 0.95, 0.82)),
+                    TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_LABEL.into(), ..default() },
+                    TextColor(Color::srgb(1.0, 0.96, 0.86)),
+                    theme::shadow(),
                 ));
                 card.spawn((
                     HintText,
                     Text::new(""),
-                    TextFont { font: FontSource::Handle(font), font_size: 15.0.into(), ..default() },
-                    TextColor(Color::srgb(1.0, 0.93, 0.72)),
-                    TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
+                    TextFont { font: FontSource::Handle(font), font_size: 14.0.into(), ..default() },
+                    TextColor(theme::TEXT_TITLE),
+                    theme::shadow(),
                 ));
             });
     });

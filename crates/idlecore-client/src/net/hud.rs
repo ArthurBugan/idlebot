@@ -312,7 +312,7 @@ fn update_hud_text(
             online += 1;
         }
     }
-    status_line.push_str(&format!("\nplayers: {online} online"));
+    status_line.push_str(&format!("\njogadores por perto: {online}"));
     if let Ok(mut t) = status_q.single_mut() {
         t.0 = status_line;
     }

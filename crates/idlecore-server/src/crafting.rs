@@ -311,7 +311,8 @@ pub fn use_item(ctx: &ReducerContext, address: &str, item: &str) -> Result<(), S
     }
     let max = crate::combat::max_hp_of(&p);
     let cur = crate::combat::hp_of(&p);
-    if cur >= max {
+    let refreshed = crate::stamina::restore(ctx, &address, idlecore_core::stamina::food_stamina(heal), crate::types::now_ms(ctx));
+    if cur >= max && !refreshed {
         return Err("Vida cheia".to_string());
     }
     if !remove_item(ctx, &address, item, 1) {

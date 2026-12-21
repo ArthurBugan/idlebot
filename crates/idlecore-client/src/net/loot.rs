@@ -8,6 +8,7 @@ use spacetimedb_sdk::Table;
 use super::gen::combat_event_table::CombatEventTableAccess;
 use super::gen::ground_item_table::GroundItemTableAccess;
 use super::plugin::Net;
+use crate::ui::theme;
 use crate::world_floor::prop_depth;
 
 pub struct LootPlugin;
@@ -74,20 +75,57 @@ pub(crate) struct ToastColumn;
 
 #[derive(Component)]
 struct Toast {
-    left: f32,
+    age: f32,
+    life: f32,
+    color: Color,
 }
+
+#[derive(Component)]
+struct ToastLabel;
+
+pub const MAX_TOASTS: usize = 5;
 
 pub(crate) fn push_toast(commands: &mut Commands, column: Entity, text: String, color: Color, secs: f32) {
     let child = commands
         .spawn((
-            Toast { left: secs },
-            Text::new(text),
-            TextFont { font: crate::ui::panel::ui_font().into(), font_size: FontSize::Px(18.0), ..default() },
-            TextColor(color),
-            TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
+            Toast { age: 0.0, life: secs, color },
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(theme::SPACE_3),
+                padding: UiRect::new(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_4 + 2.0), Val::Px(theme::SPACE_2 + 1.0), Val::Px(theme::SPACE_2 + 1.0)),
+                border: UiRect::new(Val::Px(3.0), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)),
+                ..default()
+            },
+            theme::hgrad(Color::srgba(0.06, 0.04, 0.03, 0.0), Color::srgba(0.06, 0.04, 0.03, 0.0)),
+            BorderColor::all(Color::NONE),
+            UiTransform::from_translation(Val2::px(0.0, theme::TOAST_RISE_PX)),
+            Pickable::IGNORE,
         ))
+        .with_children(|t| {
+            t.spawn((
+                Node { width: Val::Px(7.0), height: Val::Px(7.0), ..default() },
+                BackgroundColor(color.with_alpha(0.0)),
+                UiTransform::from_rotation(Rot2::degrees(45.0)),
+            ));
+            t.spawn((
+                ToastLabel,
+                Text::new(text),
+                TextFont { font: crate::ui::panel::ui_font().into(), font_size: FontSize::Px(16.0), ..default() },
+                TextColor(color.with_alpha(0.0)),
+                TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 0.0), offset: Vec2::new(1.0, 1.0) },
+            ));
+        })
         .id();
     commands.entity(column).add_child(child);
+}
+
+pub fn toast_paint(color: Color, alpha: f32) -> (BackgroundGradient, BorderColor) {
+    let edge = color.with_alpha(0.28 * alpha);
+    (
+        theme::hgrad(Color::srgba(0.10, 0.07, 0.05, 0.92 * alpha), Color::srgba(0.06, 0.04, 0.03, 0.80 * alpha)),
+        BorderColor { left: color.with_alpha(alpha), top: edge, right: edge, bottom: edge },
+    )
 }
 
 
@@ -233,11 +271,11 @@ fn spawn_loot_ui(
         Node {
             position_type: PositionType::Absolute,
             top: Val::Px(150.0),
-            left: Val::Percent(30.0),
-            width: Val::Percent(40.0),
+            left: Val::Percent(25.0),
+            width: Val::Percent(50.0),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: Val::Px(3.0),
+            row_gap: Val::Px(theme::SPACE_2 + 1.0),
             ..default()
         },
         Pickable::IGNORE,
@@ -249,16 +287,43 @@ fn pickup_toasts(
     net: Res<Net>,
     mut state: ResMut<LootState>,
     column: Query<Entity, With<ToastColumn>>,
-    mut toasts: Query<(Entity, &mut Toast, &mut TextColor)>,
+    mut toasts: Query<(Entity, &mut Toast, &mut BackgroundGradient, &mut BorderColor, &mut UiTransform, &Children)>,
+    mut labels: Query<(&mut TextColor, &mut TextShadow), With<ToastLabel>>,
+    mut gems: Query<&mut BackgroundColor, Without<Toast>>,
+    columns: Query<&Children, With<ToastColumn>>,
     time: Res<Time>,
 ) {
     let dt = time.delta_secs();
-    for (e, mut t, mut color) in &mut toasts {
-        t.left -= dt;
-        if t.left <= 0.0 {
+    let crowd: Vec<Entity> = columns.iter().flat_map(|c| c.iter()).collect();
+    let overflow = crowd.len().saturating_sub(MAX_TOASTS);
+    for (e, mut t, mut grad, mut border, mut xf, children) in &mut toasts {
+        t.age += dt;
+        if crowd.iter().position(|c| *c == e).is_some_and(|i| i < overflow) {
+            t.life = t.life.min(t.age + theme::TOAST_OUT_SECS * 0.5);
+        }
+        if t.age >= t.life {
             commands.entity(e).despawn();
-        } else if t.left < 0.6 {
-            color.0.set_alpha(t.left / 0.6);
+            continue;
+        }
+        let (alpha, dy) = theme::toast_motion(t.age, t.life);
+        let (g, b) = toast_paint(t.color, alpha);
+        if *grad != g {
+            *grad = g;
+        }
+        if *border != b {
+            *border = b;
+        }
+        let want = UiTransform { translation: Val2::px(0.0, dy), ..*xf };
+        if *xf != want {
+            *xf = want;
+        }
+        for child in children.iter() {
+            if let Ok((mut c, mut sh)) = labels.get_mut(child) {
+                c.0 = t.color.with_alpha(alpha);
+                sh.color = Color::srgba(0.0, 0.0, 0.0, 0.9 * alpha);
+            } else if let Ok(mut bg) = gems.get_mut(child) {
+                bg.0 = t.color.with_alpha(alpha);
+            }
         }
     }
     let Some(me) = net.address.clone() else { return };
@@ -286,10 +351,33 @@ fn pickup_toasts(
         let qty: u32 = parts[2].parse().unwrap_or(1);
         let mut text = if qty > 1 { format!("+{qty} {}", parts[0]) } else { format!("+ {}", parts[0]) };
         if parts.get(4) == Some(&"up") {
-            text.push_str("  ^ melhor que o equipado — [Tab]");
+            text.push_str("  ↑ melhor que o equipado — [Tab]");
         }
         let Ok(col) = column.single() else { continue };
         push_toast(&mut commands, col, text, rarity_color(rarity, 1.0), 3.0);
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toast_paint_fades_with_alpha_and_keeps_rarity_stripe() {
+        let gold = rarity_color(ac::RARITY_LEGENDARY, 1.0);
+        let (_, full) = toast_paint(gold, 1.0);
+        assert_eq!(full.left, gold);
+        let (_, gone) = toast_paint(gold, 0.0);
+        assert_eq!(gone.left.alpha(), 0.0);
+        assert_eq!(gone.top.alpha(), 0.0);
+        let (_, half) = toast_paint(gold, 0.5);
+        assert!(half.left.alpha() > half.top.alpha());
+    }
+
+    #[test]
+    fn rarity_labels_are_portuguese() {
+        assert_eq!(rarity_label(ac::RARITY_COMMON), "Comum");
+        assert_eq!(rarity_label(ac::RARITY_LEGENDARY), "Lendário");
+    }
+}
