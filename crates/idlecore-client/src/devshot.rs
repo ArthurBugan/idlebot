@@ -16,6 +16,7 @@ impl Plugin for DevShotPlugin {
                 "B" => Some(KeyCode::KeyB),
                 "M" => Some(KeyCode::KeyM),
                 "K" => Some(KeyCode::KeyK),
+                "J" => Some(KeyCode::KeyJ),
                 "C" => Some(KeyCode::KeyC),
                 "Esc" => Some(KeyCode::Escape),
                 "E" => Some(KeyCode::KeyE),

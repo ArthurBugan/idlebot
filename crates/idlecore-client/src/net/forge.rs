@@ -9,6 +9,7 @@ use crate::net::gen::write_scroll_reducer::write_scroll;
 use crate::net::gen::remove_bots_reducer::remove_bots;
 use crate::net::gen::spawn_bots_reducer::spawn_bots;
 use crate::net::plugin::Net;
+use crate::professions_ui::{self as pu, ProfLevels};
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 
 #[derive(Component)]
@@ -16,6 +17,9 @@ struct RecipeRow(usize);
 
 #[derive(Component)]
 struct RecipeInputs(usize);
+
+#[derive(Component)]
+struct RecipeProfReq(usize);
 
 #[derive(Component)]
 struct RecipeIcon(&'static str);
@@ -65,8 +69,9 @@ pub struct ForgePlugin;
 impl Plugin for ForgePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CraftView>()
+            .init_resource::<ProfLevels>()
             .add_systems(Startup, spawn_craft_panel)
-            .add_systems(Update, (refresh_view, sync_craft_rows, update_craft_panel, handle_craft_clicks, handle_scroll_clicks, craft_wheel_scroll, bot_keys, update_craft_icons));
+            .add_systems(Update, (refresh_view, sync_craft_rows, update_craft_panel, handle_craft_clicks, handle_scroll_clicks, craft_wheel_scroll, bot_keys, update_craft_icons, update_prof_requirements));
     }
 }
 
@@ -141,6 +146,9 @@ fn extra_label(item: &str) -> Option<&'static str> {
         }
         for r in RECIPES.iter().filter(|r| r.station.is_cooking()) {
             m.insert(r.name, r.label);
+        }
+        for g in idlecore_core::upgrade::GRADES {
+            m.insert(&*Box::leak(g.item().into_boxed_str()), &*Box::leak(g.label().into_boxed_str()));
         }
         m
     });
@@ -389,6 +397,12 @@ fn spawn_rows(commands: &mut Commands, font: &Handle<Font>, list: Entity, known:
             let inputs = inputs_row;
             let out = commands.spawn(text(&font, &output_line(r), 12.0, Color::srgb(0.7, 0.8, 0.9))).id();
             commands.entity(row).add_children(&[head, inputs, out]);
+            if let Kind::Craft(rc) = r.kind {
+                if let Some((req, _)) = pu::requirement_line(rc, &ProfLevels::default()) {
+                    let req_e = commands.spawn((RecipeProfReq(i), text(&font, &req, 12.0, pu::requirement_color(false)))).id();
+                    commands.entity(row).add_child(req_e);
+                }
+            }
             commands.entity(list).add_child(row);
         }
     }
@@ -488,6 +502,34 @@ fn refresh_view(
     }
 }
 
+fn prof_ok(b: &Blueprint, levels: &ProfLevels) -> bool {
+    match b.kind {
+        Kind::Craft(r) => pu::requirement_met(r, levels),
+        Kind::Build(_) => true,
+    }
+}
+
+fn update_prof_requirements(
+    panel: Res<CommandPanel>,
+    levels: Res<ProfLevels>,
+    mut q: Query<(&RecipeProfReq, &mut Text, &mut TextColor)>,
+) {
+    if !panel.is_open(Tab::Forge) {
+        return;
+    }
+    for (req, mut t, mut color) in &mut q {
+        let Kind::Craft(r) = blueprints()[req.0].kind else { continue };
+        let Some((line, met)) = pu::requirement_line(r, &levels) else { continue };
+        if t.0 != line {
+            t.0 = line;
+        }
+        let want = pu::requirement_color(met);
+        if color.0 != want {
+            color.0 = want;
+        }
+    }
+}
+
 fn craftable_times(r: &Blueprint, inv: &Inventory) -> u64 {
     r.inputs()
         .iter()
@@ -501,6 +543,7 @@ fn update_craft_panel(
     panel: Res<CommandPanel>,
     view: Res<CraftView>,
     inv: Res<Inventory>,
+    levels: Res<ProfLevels>,
     mut rows: Query<(&RecipeRow, &mut Node, &mut BackgroundColor)>,
     mut inputs: Query<(&RecipeInputs, &mut Text), (Without<RecipeButtonLabel>, Without<CraftStatus>)>,
     mut buttons: Query<(&RecipeButton, &mut BackgroundColor), Without<RecipeRow>>,
@@ -528,7 +571,7 @@ fn update_craft_panel(
             continue;
         }
         *shown_by_station.entry(station_of(r)).or_default() += 1;
-        let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) > 0 && view.level >= r.level();
+        let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) > 0 && view.level >= r.level() && prof_ok(r, &levels);
         let tint = if ok { Color::srgba(0.12, 0.18, 0.13, 0.95) } else { panel::ROW_BG };
         if bg.0 != tint {
             bg.0 = tint;
@@ -562,7 +605,7 @@ fn update_craft_panel(
     }
     for (b, mut bg) in &mut buttons {
         let r = &blueprints()[b.0];
-        let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= r.level();
+        let ok = station_of(r).is_none_or(|s| view.near.iter().any(|n| s.satisfied_by(*n))) && craftable_times(r, &inv) >= b.1 as u64 && view.level >= r.level() && prof_ok(r, &levels);
         let tint = if ok { Color::srgba(0.18, 0.30, 0.16, 0.95) } else { Color::srgba(0.12, 0.10, 0.10, 0.8) };
         if bg.0 != tint {
             bg.0 = tint;
@@ -683,6 +726,12 @@ fn craft_wheel_scroll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arcane_items_have_portuguese_labels() {
+        assert_eq!(item_label("Arcane:baixo"), "Aprimoramento Arcano (baixo)");
+        assert_eq!(display_label("Arcane:altissimo"), "Aprimoramento Arcano (altíssimo)");
+    }
 
     #[test]
     fn every_ingredient_has_a_label() {

@@ -141,24 +141,37 @@ pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times:
     if !station_near(ctx, &p, recipe.station) {
         return Err(format!("Precisa estar perto de uma {}", recipe.station.label()));
     }
+    if let Some((prof, need)) = idlecore_core::professions::requirement(recipe) {
+        let have = crate::professions::level(ctx, &address, prof);
+        if have < need {
+            return Err(format!("Requer {} nível {need} (você tem {have})", prof.label()));
+        }
+    }
     let missing = cr::missing(recipe, |i| count_item(ctx, &address, i), times);
     if !missing.is_empty() {
         let list: Vec<String> = missing.iter().map(|(i, n)| format!("{n} {i}")).collect();
         return Err(format!("Faltam: {}", list.join(", ")));
     }
+    let saved = idlecore_core::professions::Prof::of_action(idlecore_core::professions::craft_action(recipe.station)) == Some(idlecore_core::professions::Prof::Smithing)
+        && crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Smithing);
     for (i, n) in recipe.inputs {
-        for (item, take) in cr::take_plan(i, *n as u64 * times as u64, |x| count_item(ctx, &address, x)) {
+        let need = if saved { *n as u64 * (times as u64 - 1) } else { *n as u64 * times as u64 };
+        for (item, take) in cr::take_plan(i, need, |x| count_item(ctx, &address, x)) {
             remove_item(ctx, &address, item, take);
         }
     }
+    let cooking = recipe.station.is_cooking();
     for _ in 0..times {
         match recipe.output {
-            Output::Item(item, qty) => add_item(ctx, &address, item, qty as u64),
+            Output::Item(item, qty) => {
+                let bonus = cooking && crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Cooking);
+                add_item(ctx, &address, item, qty as u64 + u64::from(bonus))
+            }
             Output::Weapon(id) => grant_piece(ctx, &address, ac::SLOT_WEAPON, id, recipe.name, 0),
             Output::Armor { slot, def } => grant_piece(ctx, &address, slot, 0, recipe.name, def),
         }
     }
-    add_xp(ctx, &mut p, crate::types::CRAFT_XP * times as u64, "craft");
+    add_xp(ctx, &mut p, crate::types::CRAFT_XP * times as u64, idlecore_core::professions::craft_action(recipe.station));
     Ok(format!("Craftou {} ×{times}", recipe.label))
 }
 
@@ -263,8 +276,9 @@ pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i3
     } else {
         ctx.db.scenery_stump().insert(row);
     }
-    for (item, n) in sc::CHOP_YIELD {
-        add_item(ctx, &address, item, *n as u64);
+    let extra = crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Woodcutting);
+    for (i, (item, n)) in sc::CHOP_YIELD.iter().enumerate() {
+        add_item(ctx, &address, item, *n as u64 + u64::from(extra && i == 0));
     }
     if ctx.random::<u64>() % 100 < sc::SEED_CHANCE_PCT {
         add_item(ctx, &address, cr::SEED, 1);

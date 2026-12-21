@@ -42,7 +42,13 @@ pub fn reel(ctx: &ReducerContext, address: &str) -> Result<String, String> {
             let (q, r) = crate::movement::tile_at(row.x, row.y);
             let water = fi::water_at_tile(q, r).unwrap_or(fi::Water::River);
             let cold = idlecore_core::earth::temperature_at_lat(idlecore_core::earth::tile_lonlat(q, r).1) < -0.1;
-            let fish = fi::roll_fish(water, cold, ctx.random::<u64>());
+            let mut fish = fi::roll_fish(water, cold, ctx.random::<u64>());
+            if crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Fishing) {
+                let other = fi::roll_fish(water, cold, ctx.random::<u64>());
+                if other.weight < fish.weight {
+                    fish = other;
+                }
+            }
             add_item(ctx, &address, fish.name, 1);
             add_xp(ctx, &mut p, fish.xp, "fish");
             Ok(format!("Pescou {}!", fish.label))

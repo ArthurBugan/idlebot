@@ -327,8 +327,9 @@ pub fn gather_object(
             let roll = ctx.random::<u64>();
             let (zq, zr) = crate::types::hex_qr(obj.hex_id);
             let zone = idlecore_core::zones::zone_level(zq, zr);
-            for (item, n) in idlecore_core::crafting::rock_yield(tier, roll, zone) {
-                add_item(ctx, &p.address, item, n as u64);
+            let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Mining);
+            for (i, (item, n)) in idlecore_core::crafting::rock_yield(tier, roll, zone).into_iter().enumerate() {
+                add_item(ctx, &p.address, item, n as u64 + u64::from(extra && i == 0));
             }
             if tier.is_some() || obj.hits + 1 >= idlecore_core::crafting::ROCK_HAND_HITS {
                 ctx.db.world_object().object_id().delete(object_id);
@@ -344,7 +345,8 @@ pub fn gather_object(
         OBJ_LOG => {
             ctx.db.world_object().object_id().delete(object_id);
             consume_slot(ctx, obj.hex_id, obj.slot);
-            add_item(ctx, &p.address, ITEM_WOOD, 2);
+            let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Woodcutting);
+            add_item(ctx, &p.address, ITEM_WOOD, 2 + u64::from(extra));
             add_item(ctx, &p.address, idlecore_core::crafting::STICK, 1 + object_id % 2);
             add_xp(ctx, &mut p, GATHER_XP + 1, "gather_log");
         }
@@ -364,7 +366,8 @@ pub fn gather_object(
             } else {
                 ctx.db.world_object().object_id().delete(object_id);
                 consume_slot(ctx, obj.hex_id, obj.slot);
-                add_item(ctx, &p.address, ITEM_WOOD, WOOD_PER_TREE);
+                let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Woodcutting);
+                add_item(ctx, &p.address, ITEM_WOOD, WOOD_PER_TREE + u64::from(extra));
                 add_item(ctx, &p.address, idlecore_core::crafting::STICK, 2);
                 add_item(ctx, &p.address, ITEM_SEED, 1 + object_id % 2);
                 add_xp(ctx, &mut p, HARVEST_TREE_XP, "harvest_tree");

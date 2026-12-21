@@ -15,6 +15,7 @@ use crate::types::{
 };
 use idlecore_core::combat_clock as clock;
 use idlecore_core::action_combat as ac;
+use idlecore_core::mastery as ms;
 use crate::types::gear;
 
 pub fn boss_enraged(hp: u32, full_hp: u32) -> bool {
@@ -233,13 +234,15 @@ pub fn player_attack(ctx: &ReducerContext, address: &str, direction: i32) -> Res
     }
 
     let capitals: HashMap<u64, Capital> = ctx.db.capital().iter().map(|c| (c.capital_id, c)).collect();
+    let mastery = crate::mastery::level_of(ctx, &p.address, p.weapon);
+    let mut mastery_xp = 0;
     for (vid, scale) in victims {
         let Some(vrow) = ctx.db.mob().mob_id().find(vid) else { continue };
-        let dmg = if scale == 0 {
+        let dmg = ms::apply_damage(if scale == 0 {
             weapon.dmg
         } else {
             (weapon.dmg / 2).max(1)
-        };
+        }, mastery);
         emit_player_event(
             ctx,
             CE_PLAYER_HIT,
@@ -250,6 +253,7 @@ pub fn player_attack(ctx: &ReducerContext, address: &str, direction: i32) -> Res
             now,
         );
         kill_or_wound(ctx, &vrow, dmg, &capitals, Some(address));
+        mastery_xp += ms::xp_for_hit(ctx.db.mob().mob_id().find(vid).is_none());
         if combat::weapon_shoves(weapon.anim) {
             if let Some(mut fresh) = ctx.db.mob().mob_id().find(vid) {
                 fresh.aggro_target = p.address.clone();
@@ -281,6 +285,7 @@ pub fn player_attack(ctx: &ReducerContext, address: &str, direction: i32) -> Res
         }
     }
 
+    crate::mastery::grant(ctx, &p.address, p.weapon, mastery_xp);
     p.attack_cd_until = now + weapon.cd_secs;
     p.attack_cd_until_ms = now_ms_val + weapon.cd_secs * 1000;
     p.move_lock_until_ms = now_ms_val + clock::weapon_commit_ms(weapon.anim);
@@ -309,9 +314,10 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
     let class = ac::weapon_class(weapon.anim);
     let step = ac::next_combo_step(p.combo_step, p.combo_until_ms, now_ms_val);
     let sw = ac::combo_swing(class, step, weapon.cd_secs >= 2);
+    let recovery = ms::recovery_ms(crate::mastery::level_of(ctx, &p.address, p.weapon), sw.recovery_ms);
     p.combo_step = step;
-    p.attack_cd_until_ms = now_ms_val + sw.recovery_ms;
-    p.combo_until_ms = now_ms_val + sw.recovery_ms + ac::COMBO_WINDOW_MS;
+    p.attack_cd_until_ms = now_ms_val + recovery;
+    p.combo_until_ms = now_ms_val + recovery + ac::COMBO_WINDOW_MS;
     p.move_lock_until_ms = now_ms_val + sw.commit_ms;
     p.attack_cd_until = 0;
     if p.grace_until > now {
@@ -336,7 +342,7 @@ pub fn player_special(ctx: &ReducerContext, address: &str, angle: f32) -> Result
     let weapon = combat::weapon(p.weapon).ok_or("Weapon tier vanished — unequipped".to_string())?;
     let sw = ac::special_swing(ac::weapon_class(weapon.anim));
     p.special_cd_until_ms = now_ms_val + ac::SPECIAL_CD_MS;
-    p.attack_cd_until_ms = now_ms_val + sw.recovery_ms;
+    p.attack_cd_until_ms = now_ms_val + ms::recovery_ms(crate::mastery::level_of(ctx, &p.address, p.weapon), sw.recovery_ms);
     p.move_lock_until_ms = now_ms_val + sw.commit_ms;
     p.dodge_until_ms = p.dodge_until_ms.max(now_ms_val + ac::SPECIAL_IFRAME_MS);
     p.combo_step = 0;
@@ -381,10 +387,13 @@ fn resolve_swing(
         return;
     }
     let capitals: HashMap<u64, Capital> = ctx.db.capital().iter().map(|c| (c.capital_id, c)).collect();
+    let mastery = crate::mastery::level_of(ctx, &p.address, p.weapon);
+    let mut mastery_xp = 0;
     for (_, m) in victims {
-        let crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
+        let gear_crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
+        let crit = gear_crit || (ms::crit_unlocked(mastery) && ms::crit_hits(mastery, ctx.random::<u32>()));
         let punish = m.capital_id == 0 && m.ai_state == ac::AI_RECOVER;
-        let base = ac::hit_damage(weapon.dmg, p.gear_dmg, sw.dmg_mult, crit);
+        let base = ms::apply_damage(ac::hit_damage(weapon.dmg, p.gear_dmg, sw.dmg_mult, crit), mastery);
         let base = if m.capital_id == 0 {
             ((base as f32 * idlecore_core::zones::outgoing_gap_mult(m.mob_level, p.level)).round() as u32).max(1)
         } else {
@@ -404,7 +413,9 @@ fn resolve_swing(
         let mut hit = m.clone();
         crate::roam::on_player_hit(&mut hit, &p.address, p.level, origin, sw.knockback, sw.staggers, now_ms_val);
         kill_or_wound(ctx, &hit, dmg, &capitals, Some(&p.address));
+        mastery_xp += ms::xp_for_hit(ctx.db.mob().mob_id().find(m.mob_id).is_none());
     }
+    crate::mastery::grant(ctx, &p.address, p.weapon, mastery_xp);
 }
 
 pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Result<(), String> {

@@ -540,6 +540,20 @@ pub struct PartyInvite {
 }
 
 #[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = profession_xp,
+    public,
+    index(accessor = professions_by_player, btree(columns = [player]))
+)]
+pub struct ProfessionXp {
+    #[primary_key]
+    pub key: String,
+    pub player: String,
+    pub prof: u8,
+    pub xp: u64,
+}
+
+#[derive(Clone, Debug)]
 #[spacetimedb::table(accessor = world_boss, public)]
 pub struct WorldBoss {
     #[primary_key]
@@ -880,6 +894,20 @@ pub struct Gear {
 }
 
 #[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = gear_upgrade,
+    public,
+    index(accessor = upgrade_by_owner, btree(columns = [owner]))
+)]
+pub struct GearUpgrade {
+    #[primary_key]
+    pub gear_id: u64,
+    pub owner: String,
+    pub level: u8,
+    pub progress: u32,
+}
+
+#[derive(Clone, Debug)]
 #[spacetimedb::table(accessor = ground_item, public)]
 pub struct GroundItem {
     #[primary_key]
@@ -1137,4 +1165,18 @@ mod tests {
         assert!(p.is_mature(9000), "overgrown stays mature");
         assert_eq!(p.time_remaining(1000), 3600);
     }
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = weapon_mastery,
+    public,
+    index(accessor = mastery_by_player, btree(columns = [player]))
+)]
+pub struct WeaponMastery {
+    #[primary_key]
+    pub key: String,
+    pub player: String,
+    pub weapon_type: u8,
+    pub xp: u64,
 }

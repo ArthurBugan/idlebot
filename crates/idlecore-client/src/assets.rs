@@ -226,7 +226,7 @@ pub fn toggle_cosmetic_layers(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<CosmeticLayers>,
 ) {
-    if keys.just_pressed(KeyCode::KeyJ) {
+    if keys.just_pressed(KeyCode::F7) {
         state.mode = next_cosmetic_mode(state.mode);
     }
 }

@@ -28,6 +28,7 @@ pub mod claim_land_reducer;
 pub mod clean_reducer;
 pub mod combat_event_table;
 pub mod combat_event_type;
+pub mod combine_arcane_reducer;
 pub mod cosmetic_owned_type;
 pub mod craft_recipe_reducer;
 pub mod debug_force_wave_reducer;
@@ -49,6 +50,8 @@ pub mod gather_deco_reducer;
 pub mod gather_object_reducer;
 pub mod gear_table;
 pub mod gear_type;
+pub mod gear_upgrade_table;
+pub mod gear_upgrade_type;
 pub mod ground_deco_table;
 pub mod ground_deco_type;
 pub mod ground_item_table;
@@ -100,6 +103,8 @@ pub mod player_strike_reducer;
 pub mod player_table;
 pub mod player_type;
 pub mod player_vehicle_table;
+pub mod profession_xp_table;
+pub mod profession_xp_type;
 pub mod publish_listing_reducer;
 pub mod raid_wave_table;
 pub mod raid_wave_type;
@@ -148,6 +153,7 @@ pub mod transaction_type;
 pub mod transfer_building_xp_reducer;
 pub mod unequip_gear_reducer;
 pub mod update_profile_reducer;
+pub mod upgrade_gear_reducer;
 pub mod use_item_reducer;
 pub mod vehicle_owned_type;
 pub mod voice_channel_table;
@@ -155,6 +161,8 @@ pub mod voice_channel_type;
 pub mod voice_join_reducer;
 pub mod voice_leave_reducer;
 pub mod water_plot_reducer;
+pub mod weapon_mastery_table;
+pub mod weapon_mastery_type;
 pub mod world_boss_table;
 pub mod world_boss_type;
 pub mod world_object_table;
@@ -183,6 +191,7 @@ pub use claim_land_reducer::claim_land;
 pub use clean_reducer::clean;
 pub use combat_event_table::*;
 pub use combat_event_type::CombatEvent;
+pub use combine_arcane_reducer::combine_arcane;
 pub use cosmetic_owned_type::CosmeticOwned;
 pub use craft_recipe_reducer::craft_recipe;
 pub use debug_force_wave_reducer::debug_force_wave;
@@ -204,6 +213,8 @@ pub use gather_deco_reducer::gather_deco;
 pub use gather_object_reducer::gather_object;
 pub use gear_table::*;
 pub use gear_type::Gear;
+pub use gear_upgrade_table::*;
+pub use gear_upgrade_type::GearUpgrade;
 pub use ground_deco_table::*;
 pub use ground_deco_type::GroundDeco;
 pub use ground_item_table::*;
@@ -255,6 +266,8 @@ pub use player_strike_reducer::player_strike;
 pub use player_table::*;
 pub use player_type::Player;
 pub use player_vehicle_table::*;
+pub use profession_xp_table::*;
+pub use profession_xp_type::ProfessionXp;
 pub use publish_listing_reducer::publish_listing;
 pub use raid_wave_table::*;
 pub use raid_wave_type::RaidWave;
@@ -303,6 +316,7 @@ pub use transaction_type::Transaction;
 pub use transfer_building_xp_reducer::transfer_building_xp;
 pub use unequip_gear_reducer::unequip_gear;
 pub use update_profile_reducer::update_profile;
+pub use upgrade_gear_reducer::upgrade_gear;
 pub use use_item_reducer::use_item;
 pub use vehicle_owned_type::VehicleOwned;
 pub use voice_channel_table::*;
@@ -310,6 +324,8 @@ pub use voice_channel_type::VoiceChannel;
 pub use voice_join_reducer::voice_join;
 pub use voice_leave_reducer::voice_leave;
 pub use water_plot_reducer::water_plot;
+pub use weapon_mastery_table::*;
+pub use weapon_mastery_type::WeaponMastery;
 pub use world_boss_table::*;
 pub use world_boss_type::WorldBoss;
 pub use world_object_table::*;
@@ -361,6 +377,9 @@ pub enum Reducer {
     },
     Clean {
         hex_id: u64,
+    },
+    CombineArcane {
+        item: String,
     },
     CraftRecipe {
         recipe_id: String,
@@ -526,6 +545,9 @@ pub enum Reducer {
         avatar: Option<String>,
         bio: Option<String>,
     },
+    UpgradeGear {
+        gear_id: u64,
+    },
     UseItem {
         item: String,
     },
@@ -563,6 +585,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::ClaimIdleGains => "claim_idle_gains",
             Reducer::ClaimLand { .. } => "claim_land",
             Reducer::Clean { .. } => "clean",
+            Reducer::CombineArcane { .. } => "combine_arcane",
             Reducer::CraftRecipe { .. } => "craft_recipe",
             Reducer::DebugForceWave => "debug_force_wave",
             Reducer::DisputeListing { .. } => "dispute_listing",
@@ -611,6 +634,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::TransferBuildingXp { .. } => "transfer_building_xp",
             Reducer::UnequipGear { .. } => "unequip_gear",
             Reducer::UpdateProfile { .. } => "update_profile",
+            Reducer::UpgradeGear { .. } => "upgrade_gear",
             Reducer::UseItem { .. } => "use_item",
             Reducer::VoiceJoin { .. } => "voice_join",
             Reducer::VoiceLeave { .. } => "voice_leave",
@@ -687,6 +711,11 @@ impl __sdk::Reducer for Reducer {
             Reducer::Clean { hex_id } => __sats::bsatn::to_vec(&clean_reducer::CleanArgs {
                 hex_id: hex_id.clone(),
             }),
+            Reducer::CombineArcane { item } => {
+                __sats::bsatn::to_vec(&combine_arcane_reducer::CombineArcaneArgs {
+                    item: item.clone(),
+                })
+            }
             Reducer::CraftRecipe { recipe_id, times } => {
                 __sats::bsatn::to_vec(&craft_recipe_reducer::CraftRecipeArgs {
                     recipe_id: recipe_id.clone(),
@@ -952,6 +981,11 @@ impl __sdk::Reducer for Reducer {
                 avatar: avatar.clone(),
                 bio: bio.clone(),
             }),
+            Reducer::UpgradeGear { gear_id } => {
+                __sats::bsatn::to_vec(&upgrade_gear_reducer::UpgradeGearArgs {
+                    gear_id: gear_id.clone(),
+                })
+            }
             Reducer::UseItem { item } => {
                 __sats::bsatn::to_vec(&use_item_reducer::UseItemArgs { item: item.clone() })
             }
@@ -997,6 +1031,7 @@ pub struct DbUpdate {
     eco_transaction: __sdk::TableUpdate<EcoTransaction>,
     fishing_cast: __sdk::TableUpdate<FishingCast>,
     gear: __sdk::TableUpdate<Gear>,
+    gear_upgrade: __sdk::TableUpdate<GearUpgrade>,
     ground_deco: __sdk::TableUpdate<GroundDeco>,
     ground_item: __sdk::TableUpdate<GroundItem>,
     hex_tile: __sdk::TableUpdate<HexTile>,
@@ -1012,6 +1047,7 @@ pub struct DbUpdate {
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_item: __sdk::TableUpdate<PlayerItem>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
+    profession_xp: __sdk::TableUpdate<ProfessionXp>,
     raid_wave: __sdk::TableUpdate<RaidWave>,
     recipe_known: __sdk::TableUpdate<RecipeKnown>,
     respawn_point: __sdk::TableUpdate<RespawnPoint>,
@@ -1030,6 +1066,7 @@ pub struct DbUpdate {
     territory: __sdk::TableUpdate<Territory>,
     transaction: __sdk::TableUpdate<Transaction>,
     voice_channel: __sdk::TableUpdate<VoiceChannel>,
+    weapon_mastery: __sdk::TableUpdate<WeaponMastery>,
     world_boss: __sdk::TableUpdate<WorldBoss>,
     world_object: __sdk::TableUpdate<WorldObject>,
 }
@@ -1067,6 +1104,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "gear" => db_update
                     .gear
                     .append(gear_table::parse_table_update(table_update)?),
+                "gear_upgrade" => db_update
+                    .gear_upgrade
+                    .append(gear_upgrade_table::parse_table_update(table_update)?),
                 "ground_deco" => db_update
                     .ground_deco
                     .append(ground_deco_table::parse_table_update(table_update)?),
@@ -1112,6 +1152,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "player_vehicle" => db_update
                     .player_vehicle
                     .append(player_vehicle_table::parse_table_update(table_update)?),
+                "profession_xp" => db_update
+                    .profession_xp
+                    .append(profession_xp_table::parse_table_update(table_update)?),
                 "raid_wave" => db_update
                     .raid_wave
                     .append(raid_wave_table::parse_table_update(table_update)?),
@@ -1166,6 +1209,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "voice_channel" => db_update
                     .voice_channel
                     .append(voice_channel_table::parse_table_update(table_update)?),
+                "weapon_mastery" => db_update
+                    .weapon_mastery
+                    .append(weapon_mastery_table::parse_table_update(table_update)?),
                 "world_boss" => db_update
                     .world_boss
                     .append(world_boss_table::parse_table_update(table_update)?),
@@ -1225,6 +1271,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.gear = cache
             .apply_diff_to_table::<Gear>("gear", &self.gear)
             .with_updates_by_pk(|row| &row.gear_id);
+        diff.gear_upgrade = cache
+            .apply_diff_to_table::<GearUpgrade>("gear_upgrade", &self.gear_upgrade)
+            .with_updates_by_pk(|row| &row.gear_id);
         diff.ground_deco = cache
             .apply_diff_to_table::<GroundDeco>("ground_deco", &self.ground_deco)
             .with_updates_by_pk(|row| &row.deco_id);
@@ -1270,6 +1319,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.player_vehicle = cache
             .apply_diff_to_table::<VehicleOwned>("player_vehicle", &self.player_vehicle)
             .with_updates_by_pk(|row| &row.vehicle_id);
+        diff.profession_xp = cache
+            .apply_diff_to_table::<ProfessionXp>("profession_xp", &self.profession_xp)
+            .with_updates_by_pk(|row| &row.key);
         diff.raid_wave = cache
             .apply_diff_to_table::<RaidWave>("raid_wave", &self.raid_wave)
             .with_updates_by_pk(|row| &row.wave_id);
@@ -1348,6 +1400,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.voice_channel = cache
             .apply_diff_to_table::<VoiceChannel>("voice_channel", &self.voice_channel)
             .with_updates_by_pk(|row| &row.hex_id);
+        diff.weapon_mastery = cache
+            .apply_diff_to_table::<WeaponMastery>("weapon_mastery", &self.weapon_mastery)
+            .with_updates_by_pk(|row| &row.key);
         diff.world_boss = cache
             .apply_diff_to_table::<WorldBoss>("world_boss", &self.world_boss)
             .with_updates_by_pk(|row| &row.mob_id);
@@ -1387,6 +1442,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "gear" => db_update
                     .gear
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "gear_upgrade" => db_update
+                    .gear_upgrade
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "ground_deco" => db_update
                     .ground_deco
@@ -1432,6 +1490,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player_vehicle" => db_update
                     .player_vehicle
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "profession_xp" => db_update
+                    .profession_xp
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "raid_wave" => db_update
                     .raid_wave
@@ -1486,6 +1547,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "voice_channel" => db_update
                     .voice_channel
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "weapon_mastery" => db_update
+                    .weapon_mastery
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "world_boss" => db_update
                     .world_boss
@@ -1533,6 +1597,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "gear" => db_update
                     .gear
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "gear_upgrade" => db_update
+                    .gear_upgrade
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "ground_deco" => db_update
                     .ground_deco
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1577,6 +1644,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player_vehicle" => db_update
                     .player_vehicle
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "profession_xp" => db_update
+                    .profession_xp
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "raid_wave" => db_update
                     .raid_wave
@@ -1632,6 +1702,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "voice_channel" => db_update
                     .voice_channel
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "weapon_mastery" => db_update
+                    .weapon_mastery
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "world_boss" => db_update
                     .world_boss
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1662,6 +1735,7 @@ pub struct AppliedDiff<'r> {
     eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
     fishing_cast: __sdk::TableAppliedDiff<'r, FishingCast>,
     gear: __sdk::TableAppliedDiff<'r, Gear>,
+    gear_upgrade: __sdk::TableAppliedDiff<'r, GearUpgrade>,
     ground_deco: __sdk::TableAppliedDiff<'r, GroundDeco>,
     ground_item: __sdk::TableAppliedDiff<'r, GroundItem>,
     hex_tile: __sdk::TableAppliedDiff<'r, HexTile>,
@@ -1677,6 +1751,7 @@ pub struct AppliedDiff<'r> {
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
+    profession_xp: __sdk::TableAppliedDiff<'r, ProfessionXp>,
     raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
     recipe_known: __sdk::TableAppliedDiff<'r, RecipeKnown>,
     respawn_point: __sdk::TableAppliedDiff<'r, RespawnPoint>,
@@ -1695,6 +1770,7 @@ pub struct AppliedDiff<'r> {
     territory: __sdk::TableAppliedDiff<'r, Territory>,
     transaction: __sdk::TableAppliedDiff<'r, Transaction>,
     voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
+    weapon_mastery: __sdk::TableAppliedDiff<'r, WeaponMastery>,
     world_boss: __sdk::TableAppliedDiff<'r, WorldBoss>,
     world_object: __sdk::TableAppliedDiff<'r, WorldObject>,
     __unused: std::marker::PhantomData<&'r ()>,
@@ -1735,6 +1811,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<Gear>("gear", &self.gear, event);
+        callbacks.invoke_table_row_callbacks::<GearUpgrade>(
+            "gear_upgrade",
+            &self.gear_upgrade,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<GroundDeco>("ground_deco", &self.ground_deco, event);
         callbacks.invoke_table_row_callbacks::<GroundItem>("ground_item", &self.ground_item, event);
         callbacks.invoke_table_row_callbacks::<HexTile>("hex_tile", &self.hex_tile, event);
@@ -1772,6 +1853,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<VehicleOwned>(
             "player_vehicle",
             &self.player_vehicle,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<ProfessionXp>(
+            "profession_xp",
+            &self.profession_xp,
             event,
         );
         callbacks.invoke_table_row_callbacks::<RaidWave>("raid_wave", &self.raid_wave, event);
@@ -1854,6 +1940,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<VoiceChannel>(
             "voice_channel",
             &self.voice_channel,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<WeaponMastery>(
+            "weapon_mastery",
+            &self.weapon_mastery,
             event,
         );
         callbacks.invoke_table_row_callbacks::<WorldBoss>("world_boss", &self.world_boss, event);
@@ -2595,6 +2686,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         eco_transaction_table::register_table(client_cache);
         fishing_cast_table::register_table(client_cache);
         gear_table::register_table(client_cache);
+        gear_upgrade_table::register_table(client_cache);
         ground_deco_table::register_table(client_cache);
         ground_item_table::register_table(client_cache);
         hex_tile_table::register_table(client_cache);
@@ -2610,6 +2702,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_cosmetic_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
+        profession_xp_table::register_table(client_cache);
         raid_wave_table::register_table(client_cache);
         recipe_known_table::register_table(client_cache);
         respawn_point_table::register_table(client_cache);
@@ -2628,6 +2721,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         territory_table::register_table(client_cache);
         transaction_table::register_table(client_cache);
         voice_channel_table::register_table(client_cache);
+        weapon_mastery_table::register_table(client_cache);
         world_boss_table::register_table(client_cache);
         world_object_table::register_table(client_cache);
     }
@@ -2641,6 +2735,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "eco_transaction",
         "fishing_cast",
         "gear",
+        "gear_upgrade",
         "ground_deco",
         "ground_item",
         "hex_tile",
@@ -2656,6 +2751,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player_cosmetic",
         "player_item",
         "player_vehicle",
+        "profession_xp",
         "raid_wave",
         "recipe_known",
         "respawn_point",
@@ -2674,6 +2770,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "territory",
         "transaction",
         "voice_channel",
+        "weapon_mastery",
         "world_boss",
         "world_object",
     ];

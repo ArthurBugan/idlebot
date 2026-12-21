@@ -128,6 +128,9 @@ fn world_boss_rewards(ctx: &ReducerContext, m: &Mob, now_s: u64) {
             let g = ac::roll_gear(&mut r, m.mob_level.max(1), 2);
             put_gear(ctx, m, &g, &w, now_s);
         }
+        for (grade, qty) in idlecore_core::upgrade::boss_drops(m.mob_level.max(1)) {
+            put_material(ctx, m, &grade.item(), qty, &w, now_s);
+        }
         if let Some(b) = idlecore_core::blueprints::boss_scroll(m.mob_level, biome_of(m), || r.below(1_000_000)) {
             put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, &w, now_s);
         }
@@ -163,6 +166,13 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
     }
     if let Some(b) = idlecore_core::blueprints::scroll_drop(m.mob_level, m.elite || boss, biome_of(m), || r.below(1_000_000)) {
         put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, killer, now_s);
+    }
+    if boss {
+        for (grade, qty) in idlecore_core::upgrade::boss_drops(m.mob_level.max(1)) {
+            put_material(ctx, m, &grade.item(), qty, killer, now_s);
+        }
+    } else if let Some((grade, qty)) = idlecore_core::upgrade::mob_drop(m.mob_level.max(1), m.elite, || r.below(1_000_000)) {
+        put_material(ctx, m, &grade.item(), qty, killer, now_s);
     }
     let mult = if boss { 6 } else if m.elite { 3 } else { 1 };
     if let Some(k) = crate::economy::find_player(ctx, killer) {
@@ -400,8 +410,9 @@ pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
         if let (Some(shift), Some(mat)) = (ac::armor_look_shift(g.slot), ac::armor_material(&g.base)) {
             look |= (mat as u32 + 1) << shift;
         }
-        dmg += g.dmg;
-        def += g.def;
+        let (gd, gf) = idlecore_core::upgrade::apply(g.slot, g.dmg, g.def, crate::upgrade::level_of(ctx, g.gear_id));
+        dmg += gd;
+        def += gf;
         hp += g.hp;
         crit += g.crit_pct;
         if g.slot == ac::SLOT_WEAPON {
@@ -468,6 +479,7 @@ pub fn salvage(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
     }
     let was_weapon = g.equipped && g.slot == ac::SLOT_WEAPON;
     ctx.db.gear().gear_id().delete(gear_id);
+    crate::upgrade::forget(ctx, gear_id);
     let n = 1 + u64::from(g.rarity) * 2 + u64::from(g.item_level / 4);
     add_item(ctx, owner, cfg::ITEM_BONE, n);
     if g.rarity >= ac::RARITY_RARE {
