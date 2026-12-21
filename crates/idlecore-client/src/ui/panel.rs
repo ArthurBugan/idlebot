@@ -76,6 +76,7 @@ pub enum Tab {
     Forge,
     Build,
     Market,
+    Professions,
 }
 
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,11 +216,12 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
 
-    let per_tab: [(Tab, &str, &str); 4] = [
+    let per_tab: [(Tab, &str, &str); 5] = [
         (Tab::Inventory, "Mochila", "Tab"),
         (Tab::Forge, "Receitas", "G"),
         (Tab::Build, "Construir", "B"),
         (Tab::Market, "Mercado", "K"),
+        (Tab::Professions, "Ofícios", "J"),
     ];
     let mut chips = Vec::new();
     for (tab, label, key) in per_tab {

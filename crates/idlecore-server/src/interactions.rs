@@ -343,6 +343,7 @@ pub fn harvest_plot(
     let mut produce = String::new();
     if let Some(crop) = idlecore_core::farming::crop(&kind) {
         let (qty, seed_back) = idlecore_core::farming::harvest_yield(crop, ctx.random::<u64>());
+        let qty = if crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Farming) { qty * 2 } else { qty };
         crate::objects::add_item(ctx, &p.address, crop.name, qty as u64);
         produce = format!(" +{qty} {}", crop.label);
         if seed_back {

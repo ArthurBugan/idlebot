@@ -66,12 +66,15 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         ),
         format!("SELECT * FROM player_item WHERE player = '{addr}'"),
         format!("SELECT * FROM gear WHERE owner = '{addr}'"),
+        format!("SELECT * FROM gear_upgrade WHERE owner = '{addr}'"),
         format!("SELECT * FROM item_known WHERE player = '{addr}'"),
         format!("SELECT * FROM recipe_known WHERE player = '{addr}'"),
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
         format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
         format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
+        format!("SELECT * FROM weapon_mastery WHERE player = '{addr}'"),
+        format!("SELECT * FROM profession_xp WHERE player = '{addr}'"),
         format!(
             "SELECT * FROM mob_blast WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
             cx - reach,
@@ -152,8 +155,8 @@ mod tests {
         let mut all: Vec<String> = super::GLOBAL_QUERIES.iter().map(|q| q.to_string()).collect();
         all.extend(super::region_queries("someone", 0, 0));
         for table in [
-            "player", "mob", "world_object", "ground_item", "player_item", "gear", "recipe_known",
-            "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast",
+            "player", "mob", "world_object", "ground_item", "player_item", "gear", "gear_upgrade", "recipe_known",
+            "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast", "weapon_mastery", "profession_xp",
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }
@@ -175,6 +178,8 @@ mod tests {
         let qs = region_queries("ar'thur", -5, 7);
         assert!(qs.iter().any(|q| q.contains("FROM mob WHERE hex_q >= -19 AND hex_q <= 9 AND hex_r >= -7 AND hex_r <= 21")));
         assert!(qs.iter().any(|q| q.contains("player_item WHERE player = 'arthur'")));
+        assert!(qs.iter().any(|q| q == "SELECT * FROM gear_upgrade WHERE owner = 'arthur'"));
+        assert!(qs.iter().any(|q| q == "SELECT * FROM weapon_mastery WHERE player = 'arthur'"));
         assert!(qs.iter().all(|q| !q.contains("ar'thur")));
     }
 }

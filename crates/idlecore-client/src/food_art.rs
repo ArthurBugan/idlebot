@@ -26,6 +26,8 @@ pub const FOODS: [(&str, &str); 13] = [
 pub const POT_FRAMES: u32 = 5;
 pub const SCROLL_ICON: &str = "Scroll";
 pub const SCROLL_PATH: &str = "models/Icons/RPG_icons/Extras/Books.png";
+pub const ARCANE_ICON: &str = "Arcane";
+pub const ARCANE_PATH: &str = "models/Icons/RPG_icons/Extras/Gemstones.png";
 pub const BOBBER_KEY: &str = "fish_bobber";
 
 pub fn asset_name(s: &str) -> String {
@@ -95,6 +97,7 @@ pub fn slices() -> Vec<Slice> {
     push(item_key(idlecore_core::crafting::CAMPFIRE), CAMPFIRE_PATH.into(), (0, 14, 16, 16));
     push(BOBBER_KEY.into(), "models/Icons/Fish/Worm_bait.png".into(), (0, 0, 16, 16));
     push(item_key(SCROLL_ICON), SCROLL_PATH.into(), (16, 48, 16, 16));
+    push(item_key(ARCANE_ICON), ARCANE_PATH.into(), (0, 0, 16, 16));
     out
 }
 
@@ -105,6 +108,7 @@ pub fn icon_items() -> Vec<String> {
     items.push(idlecore_core::crafting::FISHING_ROD.to_string());
     items.push(idlecore_core::crafting::COOKING_POT.to_string());
     items.push(SCROLL_ICON.to_string());
+    items.push(ARCANE_ICON.to_string());
     items
 }
 

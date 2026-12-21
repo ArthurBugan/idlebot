@@ -32,7 +32,6 @@ impl Plugin for LootPlugin {
 struct LootState {
     drops: HashMap<u64, Entity>,
     last_event: u64,
-    font: Handle<Font>,
     glow: Handle<Image>,
 }
 
@@ -71,11 +70,24 @@ struct GroundDrop {
 }
 
 #[derive(Component)]
-struct ToastColumn;
+pub(crate) struct ToastColumn;
 
 #[derive(Component)]
 struct Toast {
     left: f32,
+}
+
+pub(crate) fn push_toast(commands: &mut Commands, column: Entity, text: String, color: Color, secs: f32) {
+    let child = commands
+        .spawn((
+            Toast { left: secs },
+            Text::new(text),
+            TextFont { font: crate::ui::panel::ui_font().into(), font_size: FontSize::Px(18.0), ..default() },
+            TextColor(color),
+            TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
+        ))
+        .id();
+    commands.entity(column).add_child(child);
 }
 
 
@@ -214,7 +226,6 @@ fn spawn_loot_ui(
     mut state: ResMut<LootState>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    state.font = crate::ui::panel::ui_font();
     state.glow = images.add(glow_image());
     commands.spawn((
         Name::new("loot-toasts"),
@@ -278,16 +289,7 @@ fn pickup_toasts(
             text.push_str("  ^ melhor que o equipado — [Tab]");
         }
         let Ok(col) = column.single() else { continue };
-        let child = commands
-            .spawn((
-                Toast { left: 3.0 },
-                Text::new(text),
-                TextFont { font: state.font.clone().into(), font_size: FontSize::Px(18.0), ..default() },
-                TextColor(rarity_color(rarity, 1.0)),
-                TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) },
-            ))
-            .id();
-        commands.entity(col).add_child(child);
+        push_toast(&mut commands, col, text, rarity_color(rarity, 1.0), 3.0);
     }
 }
 

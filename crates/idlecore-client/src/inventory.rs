@@ -5,6 +5,7 @@ use bevy::input::mouse::MouseButton;
 use spacetimedb_sdk::Table;
 use crate::net::gen::player_item_table::PlayerItemTableAccess;
 use crate::net::gen::gear_table::GearTableAccess;
+use crate::net::gen::gear_upgrade_table::GearUpgradeTableAccess;
 use crate::net::gen::equip_gear_reducer::equip_gear;
 use crate::net::gen::unequip_gear_reducer::unequip_gear;
 use crate::net::gen::salvage_gear_reducer::salvage_gear;
@@ -159,6 +160,8 @@ pub struct GearInfo {
     pub hp: u32,
     pub crit_pct: u32,
     pub equipped: bool,
+    pub plus: u8,
+    pub progress: u32,
 }
 
 static ARROWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -185,6 +188,7 @@ impl Inventory {
             Some(g) if g.slot == ac::SLOT_CHARM => icons.by_item.get("Charm"),
             Some(g) => icons.by_item.get(&g.base),
             None if name.starts_with(idlecore_core::blueprints::SCROLL_PREFIX) => icons.by_item.get(crate::food_art::SCROLL_ICON),
+            None if idlecore_core::upgrade::grade_of_item(name).is_some() => icons.by_item.get(crate::food_art::ARCANE_ICON),
             None => icons.by_item.get(name),
         }
     }
@@ -241,11 +245,39 @@ struct HotbarSlot(usize);
 struct InvSlot(usize);
 
 #[derive(Component)]
-struct EquipSlot(u8);
+pub(crate) struct EquipSlot(pub u8);
+
+pub fn item_tint(name: &str) -> Color {
+    match idlecore_core::upgrade::grade_of_item(name) {
+        Some(g) => {
+            let [r, gr, b] = g.tint();
+            Color::srgb(r, gr, b)
+        }
+        None if name == "Grass" => Color::srgb(0.42, 0.72, 0.38),
+        None => Color::WHITE,
+    }
+}
+
+pub fn plus_badge(g: &GearInfo) -> String {
+    match (g.plus, g.equipped) {
+        (0, true) => "E".to_string(),
+        (0, false) => String::new(),
+        (n, _) => format!("+{n}"),
+    }
+}
+
+pub fn upgrade_line(g: &GearInfo) -> Option<String> {
+    if g.plus == 0 {
+        return None;
+    }
+    let base = if idlecore_core::upgrade::boosts_damage(g.slot) { g.dmg } else { g.def };
+    let stat = if idlecore_core::upgrade::boosts_damage(g.slot) { "dano" } else { "defesa" };
+    Some(format!("Aprimoramento +{}: +{} {stat}", g.plus, idlecore_core::upgrade::stat_bonus(base, g.plus)))
+}
 
 fn gear_tooltip(g: &GearInfo) -> String {
     let mut lines = vec![
-        g.name.clone(),
+        idlecore_core::upgrade::plus_name(&g.name, g.plus),
         format!(
             "{} · {} · nível {}",
             crate::net::loot::rarity_label(g.rarity),
@@ -276,6 +308,12 @@ fn gear_tooltip(g: &GearInfo) -> String {
     }
     if !bonus.is_empty() {
         lines.push(bonus.join(" · "));
+    }
+    if let Some(line) = upgrade_line(g) {
+        lines.push(line);
+    }
+    if g.progress > 0 {
+        lines.push(format!("Progresso arcano {}%", g.progress));
     }
     lines.push(if g.equipped { "Equipado".to_string() } else { String::new() });
     lines.push(format!(
@@ -743,6 +781,33 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                     ));
                 });
             panel
+                .spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(8.0), ..default() })
+                .with_children(|m| {
+                    m.spawn((
+                        crate::mastery_hud::MasteryText,
+                        Text::new(""),
+                        TextFont { font: FontSource::Handle(font.clone()), font_size: 12.0.into(), ..default() },
+                        TextColor(crate::ui::panel::BODY_TEXT),
+                    ));
+                    m.spawn((
+                        Node {
+                            width: Val::Px(120.0),
+                            height: Val::Px(6.0),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+                    ))
+                    .with_children(|bar| {
+                        bar.spawn((
+                            crate::mastery_hud::MasteryBarFill,
+                            Node { width: Val::Percent(0.0), height: Val::Percent(100.0), ..default() },
+                            BackgroundColor(crate::mastery_hud::LEVEL_UP_COLOR),
+                        ));
+                    });
+                });
+            panel
                 .spawn(Node {
                     display: Display::Flex,
                     justify_content: JustifyContent::Center,
@@ -768,6 +833,7 @@ fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>)
                         });
                     }
                 });
+            crate::upgrade_ui::spawn_box(panel);
             for row in 0..4 {
                 if row == 0 || row == 3 {
                     panel.spawn((
@@ -1388,6 +1454,8 @@ fn sync_inventory(
     }
     ARROWS.store(inv.counts.get("Arrow").copied().unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     let mut gear = std::collections::HashMap::new();
+    let ups: std::collections::HashMap<u64, (u8, u32)> =
+        conn.db.gear_upgrade().iter().filter(|u| u.owner == mine).map(|u| (u.gear_id, (u.level, u.progress))).collect();
     for g in conn.db.gear().iter() {
         if g.owner == mine {
             let key = gear_key(g.gear_id);
@@ -1407,6 +1475,8 @@ fn sync_inventory(
                     hp: g.hp,
                     crit_pct: g.crit_pct,
                     equipped: g.equipped,
+                    plus: ups.get(&g.gear_id).map(|u| u.0).unwrap_or(0),
+                    progress: ups.get(&g.gear_id).map(|u| u.1).unwrap_or(0),
                 },
             );
         }
@@ -1750,11 +1820,7 @@ fn update_slot_uis(
                         };
                     }
                     if let Some(name) = &item {
-                        let want_color = if name == "Grass" {
-                            Color::srgb(0.42, 0.72, 0.38)
-                        } else {
-                            Color::WHITE
-                        };
+                        let want_color = item_tint(name);
                         if image.color != want_color {
                             image.color = want_color;
                         }
@@ -1769,8 +1835,7 @@ fn update_slot_uis(
                 }
                 if let Ok(mut text) = count_texts.get_mut(child) {
                     let label = match (&item, piece) {
-                        (_, Some(g)) if g.equipped => "E".to_string(),
-                        (_, Some(_)) => String::new(),
+                        (_, Some(g)) => plus_badge(g),
                         (Some(n), None) if icon.is_none() => item_badge(n).1.to_string(),
                         _ if count > 1 || (count == 1 && piece.is_none()) => count.to_string(),
                         _ => String::new(),
@@ -1872,6 +1937,7 @@ fn update_equip_slots(
     mut colors: Query<&mut BackgroundColor, With<Button>>,
     mut borders: Query<&mut BorderColor, With<Button>>,
     mut icon_q: Query<(&mut ImageNode, &mut Visibility), With<SlotIcon>>,
+    mut count_q: Query<&mut Text, With<SlotCount>>,
 ) {
     if *primed && !inv.is_changed() && icons.as_ref().is_none_or(|i| !i.is_changed()) {
         return;
@@ -1897,6 +1963,10 @@ fn update_equip_slots(
             _ => None,
         };
         for child in children.iter() {
+            if let Ok(mut text) = count_q.get_mut(child) {
+                let want = worn.filter(|g| g.plus > 0).map(|g| format!("+{}", g.plus)).unwrap_or_default();
+                text.set_if_neq(Text(want));
+            }
             if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
                 *vis = Visibility::Visible;
                 match &icon {
@@ -1957,6 +2027,42 @@ fn gear_right_click(
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    fn piece(plus: u8, equipped: bool, slot: u8) -> GearInfo {
+        GearInfo {
+            id: 3,
+            slot,
+            weapon_id: 0,
+            base: "Iron Helmet".into(),
+            name: "Iron Helmet".into(),
+            rarity: 0,
+            item_level: 3,
+            dmg: 0,
+            def: 10,
+            hp: 0,
+            crit_pct: 0,
+            equipped,
+            plus,
+            progress: 0,
+        }
+    }
+
+    #[test]
+    fn plus_badges_and_tooltips() {
+        assert_eq!(plus_badge(&piece(0, true, ac::SLOT_HELMET)), "E");
+        assert_eq!(plus_badge(&piece(0, false, ac::SLOT_HELMET)), "");
+        assert_eq!(plus_badge(&piece(7, false, ac::SLOT_HELMET)), "+7");
+        let tip = gear_tooltip(&piece(3, true, ac::SLOT_HELMET));
+        assert!(tip.starts_with("Iron Helmet +3"));
+        assert!(tip.contains(&format!("Aprimoramento +3: +{} defesa", idlecore_core::upgrade::stat_bonus(10, 3))));
+        assert!(upgrade_line(&piece(0, true, ac::SLOT_HELMET)).is_none());
+    }
+
+    #[test]
+    fn arcane_items_are_tinted_by_grade() {
+        assert_ne!(item_tint("Arcane:baixo"), item_tint("Arcane:altissimo"));
+        assert_eq!(item_tint("Wood"), Color::WHITE);
+    }
 
     #[test]
     fn layout_round_trips_and_drops_duplicates() {

@@ -99,6 +99,7 @@ pub fn remove_all(ctx: &ReducerContext) {
         for k in items {
             ctx.db.player_item().key().delete(k);
         }
+        crate::upgrade::forget_owner(ctx, &b.address);
         let gears: Vec<u64> = ctx.db.gear().gear_by_owner().filter(&b.address).map(|g| g.gear_id).collect();
         for g in gears {
             ctx.db.gear().gear_id().delete(g);

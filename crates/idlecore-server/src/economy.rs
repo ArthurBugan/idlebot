@@ -28,6 +28,9 @@ pub fn add_gold(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str)
 }
 
 pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> bool {
+    if let Some(prof) = idlecore_core::professions::Prof::of_action(action) {
+        crate::professions::gain(ctx, &p.address, prof, amount * idlecore_core::professions::XP_PER_ACTION_XP);
+    }
     let amount = if p.rested_until > crate::types::now_secs(ctx) {
         amount + (amount * idlecore_core::crafting::RESTED_XP_PCT).div_ceil(100)
     } else {
