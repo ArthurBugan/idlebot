@@ -20,6 +20,8 @@ pub mod party;
 pub mod world_boss;
 pub mod scroll_market;
 pub mod mastery;
+pub mod stamina;
+pub mod skills;
 pub mod upgrade;
 pub mod professions;
 pub mod combat_clock;

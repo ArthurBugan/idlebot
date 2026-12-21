@@ -3,24 +3,20 @@ use bevy::ui_widgets::Button;
 
 use crate::touch::TouchControls;
 
-pub const FRAME_BG: Color = Color::srgba(0.13, 0.09, 0.07, 0.96);
-pub const FRAME_BORDER: Color = Color::srgb(0.62, 0.45, 0.27);
-pub const FRAME_OUTLINE: Color = Color::srgb(0.05, 0.03, 0.02);
-pub const RAIL_BG: Color = Color::srgba(0.09, 0.06, 0.05, 0.96);
-pub const CHIP_BG: Color = Color::srgba(0.20, 0.14, 0.10, 0.94);
-pub const TAB_ACTIVE_BG: Color = Color::srgba(0.36, 0.25, 0.15, 0.98);
-pub const KEY_BG: Color = Color::srgba(0.05, 0.035, 0.03, 0.9);
-pub const GOLD_TEXT: Color = Color::srgb(1.0, 0.84, 0.32);
-pub const MUTED_TEXT: Color = Color::srgb(0.62, 0.55, 0.46);
-pub const TAB_TEXT: Color = Color::srgb(0.86, 0.74, 0.56);
-pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.95, 0.6);
-pub const HEAD_TEXT: Color = Color::srgb(1.0, 0.93, 0.78);
-pub const BODY_TEXT: Color = Color::srgb(0.84, 0.76, 0.64);
-pub const ACCENT: Color = Color::srgb(1.0, 0.8, 0.4);
-pub const GOOD: Color = Color::srgb(0.4, 0.95, 0.6);
-pub const ROW_BG: Color = Color::srgba(0.22, 0.15, 0.11, 0.90);
-pub const FRAME_RADIUS: f32 = 9.0;
-pub const ROW_RADIUS: f32 = 6.0;
+use super::theme;
+
+pub const TAB_ACTIVE_BG: Color = Color::srgba(0.34, 0.24, 0.14, 0.98);
+pub const TAB_HOVER_BG: Color = Color::srgba(0.90, 0.70, 0.40, 0.10);
+pub const GOLD_TEXT: Color = theme::TEXT_GOLD;
+pub const MUTED_TEXT: Color = theme::TEXT_MUTED;
+pub const TAB_TEXT: Color = Color::srgb(0.80, 0.70, 0.55);
+pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.93, 0.66);
+pub const HEAD_TEXT: Color = theme::TEXT_TITLE;
+pub const BODY_TEXT: Color = theme::TEXT_BODY;
+pub const GOOD: Color = theme::GOOD;
+pub const ROW_BG: Color = Color::srgba(0.20, 0.145, 0.105, 0.70);
+pub const FRAME_RADIUS: f32 = theme::RADIUS_LG;
+pub const ROW_RADIUS: f32 = theme::RADIUS_MD;
 
 pub const UI_FONT_BYTES: &[u8] = include_bytes!("../../assets/fonts/Inter-SemiBold.ttf");
 
@@ -33,27 +29,27 @@ pub fn install_ui_font(mut fonts: ResMut<Assets<Font>>) {
 }
 
 pub fn text_shadow() -> TextShadow {
-    TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }
+    theme::shadow()
 }
 
 pub fn key_badge(font: &Handle<Font>, key: &str) -> impl Bundle {
     (
         Node {
-            min_width: Val::Px(16.0),
-            height: Val::Px(15.0),
-            padding: UiRect::horizontal(Val::Px(3.0)),
+            min_width: Val::Px(17.0),
+            height: Val::Px(17.0),
+            padding: UiRect::horizontal(Val::Px(4.0)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(Val::Px(1.0)),
-            border_radius: BorderRadius::all(Val::Px(3.0)),
+            border: UiRect::new(Val::Px(1.0), Val::Px(1.0), Val::Px(1.0), Val::Px(2.0)),
+            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)),
             ..default()
         },
-        BackgroundColor(KEY_BG),
-        BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.7)),
+        theme::vgrad(Color::srgba(0.24, 0.18, 0.13, 0.95), Color::srgba(0.10, 0.07, 0.055, 0.95)),
+        BorderColor { top: theme::GOLD.with_alpha(0.55), left: theme::GOLD.with_alpha(0.4), right: theme::GOLD.with_alpha(0.4), bottom: Color::srgba(0.0, 0.0, 0.0, 0.8) },
         children![(
             Text::new(key.to_string()),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
-            TextColor(TAB_TEXT),
+            TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_CAPTION.into(), ..default() },
+            TextColor(theme::TEXT_TITLE),
         )],
     )
 }
@@ -77,6 +73,7 @@ pub enum Tab {
     Build,
     Market,
     Professions,
+    Skills,
 }
 
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,9 +154,11 @@ impl Plugin for PanelPlugin {
                     update_panel_chrome,
                     panel_button_clicks,
                     update_panel_gold,
+                    animate_panel,
                 )
                     .chain(),
-            );
+            )
+            .add_plugins(theme::ThemePlugin);
     }
 }
 
@@ -167,16 +166,21 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: Handle<Font> = ui_font();
 
     let wrapper = commands
-        .spawn((Name::new("command-panel-wrapper"), Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(0.0),
-            right: Val::Px(0.0),
-            top: Val::Px(0.0),
-            bottom: Val::Px(0.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Start,
-            ..default()
-        }))
+        .spawn((
+            Name::new("command-panel-wrapper"),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                top: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Start,
+                ..default()
+            },
+            GlobalZIndex(20),
+            Pickable::IGNORE,
+        ))
         .id();
 
     let frame = commands
@@ -184,21 +188,20 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Name::new("command-panel-frame"),
             PanelFrame,
             Node {
-                margin: UiRect::top(Val::Px(56.0)),
+                margin: UiRect::top(Val::Px(40.0)),
                 flex_direction: FlexDirection::Column,
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(FRAME_RADIUS)),
                 display: Display::None,
                 overflow: Overflow::clip_y(),
-                max_height: Val::Vh(76.0),
+                max_height: Val::Vh(78.0),
                 ..default()
             },
-            BackgroundColor(FRAME_BG),
-            BorderColor::all(FRAME_BORDER),
-            Outline::new(Val::Px(2.0), Val::ZERO, FRAME_OUTLINE),
-            BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(6.0), Val::Px(0.0), Val::Px(14.0)),
+            theme::surface(),
+            UiTransform::default(),
         ))
         .id();
+    let rim = commands.spawn(theme::inner_rim(3.0, FRAME_RADIUS - 3.0)).id();
 
     let rail = commands
         .spawn((
@@ -206,22 +209,23 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(6.0),
-                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                column_gap: Val::Px(theme::SPACE_1),
+                padding: UiRect::new(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3), Val::Px(0.0)),
                 border: UiRect::bottom(Val::Px(1.0)),
                 ..default()
             },
-            BackgroundColor(RAIL_BG),
-            BorderColor::all(Color::srgba(0.62, 0.45, 0.27, 0.45)),
+            theme::vgrad(theme::RAIL_TOP, theme::RAIL_BOTTOM),
+            BorderColor::all(theme::GOLD.with_alpha(0.45)),
         ))
         .id();
 
-    let per_tab: [(Tab, &str, &str); 5] = [
+    let per_tab: [(Tab, &str, &str); 6] = [
         (Tab::Inventory, "Mochila", "Tab"),
         (Tab::Forge, "Receitas", "G"),
         (Tab::Build, "Construir", "B"),
         (Tab::Market, "Mercado", "K"),
         (Tab::Professions, "Ofícios", "J"),
+        (Tab::Skills, "Habilidades", "H"),
     ];
     let mut chips = Vec::new();
     for (tab, label, key) in per_tab {
@@ -234,24 +238,23 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Node {
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    height: Val::Px(26.0),
-                    padding: UiRect::horizontal(Val::Px(10.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(ROW_RADIUS)),
+                    column_gap: Val::Px(7.0),
+                    height: Val::Px(32.0),
+                    padding: UiRect::new(Val::Px(12.0), Val::Px(10.0), Val::Px(0.0), Val::Px(2.0)),
+                    border: UiRect::new(Val::Px(1.0), Val::Px(1.0), Val::Px(1.0), Val::Px(0.0)),
+                    border_radius: BorderRadius::top(Val::Px(ROW_RADIUS)),
                     position_type: PositionType::Relative,
-                    overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(CHIP_BG),
-                BorderColor::all(FRAME_BORDER),
+                BackgroundColor(Color::NONE),
+                BorderColor::all(Color::NONE),
             ))
             .id();
         let label_e = commands
             .spawn((
                 TabChipLabel(tab),
                 Text::new(label),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
+                TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_HEADING.into(), ..default() },
                 TextColor(TAB_TEXT),
                 text_shadow(),
             ))
@@ -262,14 +265,15 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 TabChipUnderline(tab),
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: Val::Px(0.0),
-                    left: Val::Px(6.0),
-                    right: Val::Px(6.0),
+                    bottom: Val::Px(-1.0),
+                    left: Val::Px(8.0),
+                    right: Val::Px(8.0),
                     height: Val::Px(2.0),
                     border_radius: BorderRadius::all(Val::Px(2.0)),
                     ..default()
                 },
-                BackgroundColor(ACCENT),
+                BackgroundColor(theme::GOLD_BRIGHT),
+                theme::glow(theme::GOLD_BRIGHT.with_alpha(0.7), 0.0, 6.0),
                 Visibility::Hidden,
             ))
             .id();
@@ -280,26 +284,16 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         .spawn((
             Name::new("panel-close-chip"),
             PanelCloseBtn,
-            Button,
             Interaction::default(),
             Node {
                 width: Val::Px(26.0),
                 height: Val::Px(26.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                margin: UiRect::left(Val::Px(4.0)),
-                border: UiRect::all(Val::Px(1.0)),
-                border_radius: BorderRadius::all(Val::Px(ROW_RADIUS)),
-                ..default()
+                margin: UiRect::new(Val::Px(6.0), Val::ZERO, Val::ZERO, Val::Px(4.0)),
+                padding: UiRect::ZERO,
+                ..theme::button_node()
             },
-            BackgroundColor(Color::srgba(0.30, 0.10, 0.08, 0.9)),
-            BorderColor::all(Color::srgb(0.62, 0.30, 0.22)),
-            children![(
-                Text::new("X"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
-                TextColor(TAB_TEXT),
-                text_shadow(),
-            )],
+            theme::button_paint(theme::ButtonKind::Danger, true),
+            children![theme::button_label("X", theme::ButtonKind::Danger, true)],
         ))
         .id();
 
@@ -310,10 +304,11 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::all(Val::Px(12.0)),
+                row_gap: Val::Px(theme::SPACE_2),
+                padding: UiRect::axes(Val::Px(theme::SPACE_5), Val::Px(theme::SPACE_4 + 2.0)),
                 ..default()
             },
+            UiTransform::default(),
         ))
         .id();
 
@@ -321,15 +316,25 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
     let gold = commands
         .spawn((
             Name::new("panel-gold"),
-            Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), padding: UiRect::horizontal(Val::Px(8.0)), height: Val::Px(26.0), border_radius: BorderRadius::all(Val::Px(ROW_RADIUS)), ..default() },
-            BackgroundColor(KEY_BG),
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(5.0),
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(0.0)),
+                height: Val::Px(24.0),
+                margin: UiRect::bottom(Val::Px(4.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(12.0)),
+                ..default()
+            },
+            theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.55), Color::srgba(0.12, 0.09, 0.05, 0.6)),
+            BorderColor::all(theme::GOLD.with_alpha(0.35)),
         ))
         .with_children(|g| {
             g.spawn(coin_icon(&asset_server, 16.0));
             g.spawn((
                 PanelGoldText,
                 Text::new("0"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
+                TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_HEADING.into(), ..default() },
                 TextColor(GOLD_TEXT),
                 text_shadow(),
             ));
@@ -338,8 +343,54 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
 
     commands.entity(rail).add_children(&chips);
     commands.entity(rail).add_children(&[spacer, gold, close_btn]);
-    commands.entity(frame).add_children(&[rail, body]);
+    commands.entity(frame).add_children(&[rim, rail, body]);
     commands.entity(wrapper).add_child(frame);
+}
+
+#[derive(Default)]
+struct PanelMotion {
+    was_open: bool,
+    tab: Option<Tab>,
+    since_open: f32,
+    since_tab: f32,
+}
+
+fn animate_panel(
+    time: Res<Time>,
+    panel: Res<CommandPanel>,
+    mut motion: Local<PanelMotion>,
+    mut frame: Query<&mut UiTransform, (With<PanelFrame>, Without<PanelBody>)>,
+    mut body: Query<&mut UiTransform, (With<PanelBody>, Without<PanelFrame>)>,
+) {
+    let dt = time.delta_secs();
+    if panel.open && !motion.was_open {
+        motion.since_open = 0.0;
+        motion.since_tab = theme::PANEL_OPEN_SECS;
+    }
+    if panel.open && motion.was_open && motion.tab != Some(panel.tab) {
+        motion.since_tab = 0.0;
+    }
+    motion.was_open = panel.open;
+    motion.tab = Some(panel.tab);
+    if !panel.open {
+        return;
+    }
+    motion.since_open += dt;
+    motion.since_tab += dt;
+    if let Ok(mut t) = frame.single_mut() {
+        let k = theme::open_scale(motion.since_open);
+        let want = UiTransform { scale: Vec2::splat(k), translation: Val2::px(0.0, (1.0 - k) * -60.0), ..default() };
+        if *t != want {
+            *t = want;
+        }
+    }
+    if let Ok(mut t) = body.single_mut() {
+        let k = theme::ease_out_cubic(motion.since_tab / theme::PANEL_OPEN_SECS);
+        let want = UiTransform { translation: Val2::px(0.0, 6.0 * (1.0 - k)), ..default() };
+        if *t != want {
+            *t = want;
+        }
+    }
 }
 
 fn command_panel_keys(
@@ -449,16 +500,22 @@ fn update_panel_chrome(
     for (chip, interaction, mut bg, mut border) in chips {
         let active = panel.is_open(chip.0);
         let hovered = matches!(interaction, Interaction::Hovered | Interaction::Pressed);
-        let want_bg = if active { TAB_ACTIVE_BG } else { CHIP_BG };
+        let want_bg = if active {
+            TAB_ACTIVE_BG
+        } else if hovered {
+            TAB_HOVER_BG
+        } else {
+            Color::NONE
+        };
         if bg.0 != want_bg {
             bg.0 = want_bg;
         }
         let want_border = if active {
-            GOOD
+            theme::GOLD
         } else if hovered {
-            ACCENT
+            theme::GOLD.with_alpha(0.3)
         } else {
-            FRAME_BORDER
+            Color::NONE
         };
         if border.top != want_border {
             *border = BorderColor::all(want_border);
@@ -527,6 +584,15 @@ mod tests {
         assert_eq!(panel, p(false, Tab::Forge));
         assert!(!panel.close());
         assert_eq!(panel, p(false, Tab::Forge));
+    }
+
+    #[test]
+    fn skills_tab_toggles_like_the_others() {
+        let mut panel = p(true, Tab::Professions);
+        assert!(on_key(&mut panel, Tab::Skills));
+        assert_eq!(panel, p(true, Tab::Skills));
+        on_key(&mut panel, Tab::Skills);
+        assert_eq!(panel, p(false, Tab::Skills));
     }
 
     #[test]

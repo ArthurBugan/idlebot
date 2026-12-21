@@ -196,11 +196,8 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
     if drops.is_empty() {
         return;
     }
-    let players: Vec<Player> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online" && is_alive(p, now_s))
+    let players: Vec<Player> = crate::player::online_players(ctx)
+        .filter(|p| is_alive(p, now_s))
         .collect();
     for d in drops {
         if d.expires_at <= now_s {

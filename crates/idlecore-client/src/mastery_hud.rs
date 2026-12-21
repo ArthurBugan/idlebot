@@ -103,7 +103,7 @@ fn update_mastery_panel(
     state: Res<MasteryState>,
     player: Query<&ClientPlayer>,
     mut text: Query<&mut Text, With<MasteryText>>,
-    mut fill: Query<&mut Node, With<MasteryBarFill>>,
+    mut fill: Query<&mut crate::ui::theme::SmoothFill, With<MasteryBarFill>>,
 ) {
     let Ok(p) = player.single() else { return };
     let xp = state.xp.get(&ms::weapon_type(p.weapon)).copied().unwrap_or(0);
@@ -113,11 +113,8 @@ fn update_mastery_panel(
             t.0 = want;
         }
     }
-    if let Ok(mut n) = fill.single_mut() {
-        let want = Val::Percent(100.0 * ms::progress(xp));
-        if n.width != want {
-            n.width = want;
-        }
+    if let Ok(mut f) = fill.single_mut() {
+        f.set(ms::progress(xp));
     }
 }
 

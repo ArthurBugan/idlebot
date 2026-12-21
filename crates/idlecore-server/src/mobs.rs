@@ -7,7 +7,7 @@ use crate::capital::destroy_capital;
 use crate::combat::{kill_or_wound};
 use crate::types::{
     capital, combat_event, defense_structure, tile_center, hex_coords_of, tile_distance,
-    tile_id_of, hex_tile, mob, now_secs, player, raid_wave, territory, Capital, DefenseStructure, Mob,
+    tile_id_of, hex_tile, mob, now_secs, raid_wave, territory, Capital, DefenseStructure, Mob,
     RaidWave, CE_BOMB, CE_CAPITAL_HIT, CE_MELEE, CE_SHOT, CE_SPLASH, CE_STRUCT_FELL, CE_TRAP,
 };
 
@@ -631,11 +631,8 @@ pub fn tick(ctx: &ReducerContext) {
             }),
         )
         .chain(
-            ctx
-                .db
-                .player()
-                .iter()
-                .filter(|p| p.status == "online" && crate::combat::is_alive(p, now))
+            crate::player::online_players(ctx)
+        .filter(|p| crate::combat::is_alive(p, now))
                 .map(|p| (p.hex_q, p.hex_r)),
         )
         .collect();

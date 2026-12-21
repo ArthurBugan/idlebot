@@ -23,6 +23,11 @@ impl Plugin for DevShotPlugin {
                 "D" => Some(KeyCode::KeyD),
                 "7" => Some(KeyCode::Digit7),
                 "P" => Some(KeyCode::KeyP),
+                "Q" => Some(KeyCode::KeyQ),
+                "Space" => Some(KeyCode::Space),
+                "T" => Some(KeyCode::KeyT),
+                "H" => Some(KeyCode::KeyH),
+                "R" => Some(KeyCode::KeyR),
                 _ => None,
             })
             .collect();

@@ -1,11 +1,13 @@
 use bevy::prelude::*;
 use idlecore_core::crafting::Recipe;
 use idlecore_core::professions::{self as pf, Prof};
+use idlecore_core::stamina as st;
 use spacetimedb_sdk::Table;
 
 use crate::net::gen::ProfessionXpTableAccess;
 use crate::net::plugin::{Net, NetEvent};
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
+use crate::ui::theme;
 
 pub const REQ_UNMET: Color = Color::srgb(1.0, 0.42, 0.36);
 pub const PRIME_AFTER_SECS: f64 = 6.0;
@@ -158,18 +160,17 @@ fn spawn_professions_tab(mut commands: Commands) {
             Node {
                 width: Val::Px(452.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                padding: UiRect::all(Val::Px(12.0)),
+                row_gap: Val::Px(theme::SPACE_2),
                 display: Display::None,
                 ..default()
             },
         ))
         .with_children(|c| {
-            c.spawn(label(&font, "Ofícios", 15.0, panel::HEAD_TEXT));
-            c.spawn(label(&font, "Pratique um ofício para subir de nível e ganhar bônus.", 12.0, panel::MUTED_TEXT));
+            c.spawn((label(&font, "Ofícios", theme::FONT_TITLE, panel::HEAD_TEXT), theme::shadow()));
+            c.spawn((label(&font, "Pratique um ofício para subir de nível e ganhar bônus.", theme::FONT_LABEL, panel::MUTED_TEXT), theme::shadow()));
             c.spawn((
                 ProfList,
-                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), max_height: Val::Px(420.0), overflow: Overflow::scroll_y(), ..default() },
+                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 2.0), margin: UiRect::top(Val::Px(theme::SPACE_2)), max_height: Val::Vh(50.0), overflow: Overflow::scroll_y(), ..default() },
                 ScrollPosition::default(),
             ));
         });
@@ -183,55 +184,94 @@ fn rebuild_professions(
     mut commands: Commands,
     panel_state: Res<CommandPanel>,
     levels: Res<ProfLevels>,
+    stamina: Option<Res<crate::stamina_hud::StaminaPrediction>>,
     list: Query<Entity, With<ProfList>>,
-    mut shown: Local<Option<[u64; 6]>>,
+    mut shown: Local<Option<([u64; 6], u64)>>,
 ) {
     if !panel_state.is_open(Tab::Professions) {
         *shown = None;
         return;
     }
-    if *shown == Some(levels.xp) {
+    let vigor_xp = stamina.map(|s| s.vigor_xp).unwrap_or(0);
+    if *shown == Some((levels.xp, vigor_xp)) {
         return;
     }
     let Ok(list) = list.single() else { return };
-    *shown = Some(levels.xp);
+    *shown = Some((levels.xp, vigor_xp));
     commands.entity(list).despawn_children();
     let font = panel::ui_font();
     commands.entity(list).with_children(|col| {
+        spawn_vigor_row(col, &font, vigor_xp);
         for prof in pf::ALL {
             let xp = levels.xp_of(prof);
             let lvl = pf::level_for(xp);
-            col.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(3.0),
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                    border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.25)),
-            ))
+            col.spawn((Node { row_gap: Val::Px(theme::SPACE_2 + 1.0), ..theme::card_node() }, theme::card_paint()))
             .with_children(|r| {
                 r.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|h| {
-                    h.spawn(label(&font, prof.label(), 14.0, panel::BODY_TEXT));
-                    h.spawn(label(&font, level_text(lvl), 13.0, panel::GOLD_TEXT));
-                });
-                r.spawn((
-                    Node { height: Val::Px(8.0), border_radius: BorderRadius::all(Val::Px(4.0)), overflow: Overflow::clip(), ..default() },
-                    BackgroundColor(panel::KEY_BG),
-                ))
-                .with_children(|b| {
-                    b.spawn((
-                        Node { width: Val::Percent(100.0 * bar_fraction(xp)), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(4.0)), ..default() },
-                        BackgroundColor(Color::srgb(0.55, 0.80, 0.35)),
+                    h.spawn((label(&font, prof.label(), theme::FONT_HEADING, panel::HEAD_TEXT), theme::shadow()));
+                    h.spawn((
+                        Node {
+                            height: Val::Px(18.0),
+                            padding: UiRect::horizontal(Val::Px(theme::SPACE_3)),
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(9.0)),
+                            ..default()
+                        },
+                        theme::vgrad(Color::srgb(0.36, 0.27, 0.12), Color::srgb(0.20, 0.14, 0.06)),
+                        BorderColor::all(theme::GOLD.with_alpha(0.8)),
+                        children![(label(&font, level_text(lvl), theme::FONT_LABEL, theme::GOLD_BRIGHT), theme::shadow())],
                     ));
                 });
+                r.spawn(theme::bar_track(8.0)).with_child(theme::bar_fill(Color::srgb(0.70, 0.95, 0.40), Color::srgb(0.30, 0.62, 0.16), bar_fraction(xp)));
                 r.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|f| {
-                    f.spawn(label(&font, perk_line(prof, lvl), 12.0, panel::GOOD));
-                    f.spawn(label(&font, xp_caption(xp), 11.0, panel::MUTED_TEXT));
+                    f.spawn((label(&font, perk_line(prof, lvl), theme::FONT_LABEL, panel::GOOD), theme::shadow()));
+                    f.spawn(label(&font, xp_caption(xp), theme::FONT_CAPTION, panel::MUTED_TEXT));
                 });
             });
         }
+    });
+}
+
+pub fn vigor_caption(xp: u64) -> String {
+    let level = st::level_for(xp);
+    if level >= st::MAX_LEVEL {
+        "Vigor completo".to_string()
+    } else {
+        format!("{}/{} xp", xp - st::xp_for_level(level), st::xp_for_level(level + 1) - st::xp_for_level(level))
+    }
+}
+
+fn spawn_vigor_row(col: &mut ChildSpawnerCommands, font: &Handle<Font>, xp: u64) {
+    let lvl = st::level_for(xp);
+    col.spawn((
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(3.0),
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+            border: UiRect::left(Val::Px(3.0)),
+            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.12, 0.16, 0.04, 0.35)),
+        BorderColor::all(crate::stamina_hud::VIGOR_COLOR),
+    ))
+    .with_children(|r| {
+        r.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|h| {
+            h.spawn(label(font, crate::stamina_hud::vigor_row_title(lvl), 14.0, panel::BODY_TEXT));
+            h.spawn(label(font, vigor_caption(xp), 11.0, panel::MUTED_TEXT));
+        });
+        r.spawn((
+            Node { height: Val::Px(8.0), border_radius: BorderRadius::all(Val::Px(4.0)), overflow: Overflow::clip(), ..default() },
+            BackgroundColor(theme::WELL_TOP),
+        ))
+        .with_children(|b| {
+            b.spawn((
+                Node { width: Val::Percent(100.0 * st::progress(xp)), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(4.0)), ..default() },
+                BackgroundColor(crate::stamina_hud::VIGOR_COLOR),
+            ));
+        });
+        r.spawn(label(font, st::bonus_line(lvl), 12.0, panel::GOOD));
     });
 }
 
@@ -244,6 +284,13 @@ mod tests {
         let mut l = ProfLevels::default();
         l.xp[prof as usize] = xp;
         l
+    }
+
+    #[test]
+    fn vigor_caption_shows_progress_and_caps() {
+        assert_eq!(vigor_caption(0), "0/200 xp");
+        assert_eq!(vigor_caption(300), "100/600 xp");
+        assert_eq!(vigor_caption(u64::MAX), "Vigor completo");
     }
 
     #[test]

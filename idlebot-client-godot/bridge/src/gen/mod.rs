@@ -40,6 +40,7 @@ pub mod eco_transaction_table;
 pub mod eco_transaction_type;
 pub mod equip_cosmetic_reducer;
 pub mod equip_gear_reducer;
+pub mod equip_skill_reducer;
 pub mod equip_vehicle_reducer;
 pub mod equip_weapon_reducer;
 pub mod fish_cast_reducer;
@@ -87,6 +88,7 @@ pub mod party_invite_type;
 pub mod party_leave_reducer;
 pub mod party_member_table;
 pub mod party_member_type;
+pub mod ping_reducer;
 pub mod place_capital_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
@@ -99,6 +101,8 @@ pub mod player_dash_reducer;
 pub mod player_item_table;
 pub mod player_item_type;
 pub mod player_special_reducer;
+pub mod player_stamina_table;
+pub mod player_stamina_type;
 pub mod player_strike_reducer;
 pub mod player_table;
 pub mod player_type;
@@ -143,6 +147,8 @@ pub mod scheduled_voice_cleanup_table;
 pub mod scheduled_voice_cleanup_type;
 pub mod scroll_listing_table;
 pub mod scroll_listing_type;
+pub mod skill_loadout_table;
+pub mod skill_loadout_type;
 pub mod spawn_bots_reducer;
 pub mod teleport_player_reducer;
 pub mod territory_table;
@@ -155,6 +161,7 @@ pub mod unequip_gear_reducer;
 pub mod update_profile_reducer;
 pub mod upgrade_gear_reducer;
 pub mod use_item_reducer;
+pub mod use_skill_reducer;
 pub mod vehicle_owned_type;
 pub mod voice_channel_table;
 pub mod voice_channel_type;
@@ -203,6 +210,7 @@ pub use eco_transaction_table::*;
 pub use eco_transaction_type::EcoTransaction;
 pub use equip_cosmetic_reducer::equip_cosmetic;
 pub use equip_gear_reducer::equip_gear;
+pub use equip_skill_reducer::equip_skill;
 pub use equip_vehicle_reducer::equip_vehicle;
 pub use equip_weapon_reducer::equip_weapon;
 pub use fish_cast_reducer::fish_cast;
@@ -250,6 +258,7 @@ pub use party_invite_type::PartyInvite;
 pub use party_leave_reducer::party_leave;
 pub use party_member_table::*;
 pub use party_member_type::PartyMember;
+pub use ping_reducer::ping;
 pub use place_capital_reducer::place_capital;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
@@ -262,6 +271,8 @@ pub use player_dash_reducer::player_dash;
 pub use player_item_table::*;
 pub use player_item_type::PlayerItem;
 pub use player_special_reducer::player_special;
+pub use player_stamina_table::*;
+pub use player_stamina_type::PlayerStamina;
 pub use player_strike_reducer::player_strike;
 pub use player_table::*;
 pub use player_type::Player;
@@ -306,6 +317,8 @@ pub use scheduled_voice_cleanup_table::*;
 pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
 pub use scroll_listing_table::*;
 pub use scroll_listing_type::ScrollListing;
+pub use skill_loadout_table::*;
+pub use skill_loadout_type::SkillLoadout;
 pub use spawn_bots_reducer::spawn_bots;
 pub use teleport_player_reducer::teleport_player;
 pub use territory_table::*;
@@ -318,6 +331,7 @@ pub use unequip_gear_reducer::unequip_gear;
 pub use update_profile_reducer::update_profile;
 pub use upgrade_gear_reducer::upgrade_gear;
 pub use use_item_reducer::use_item;
+pub use use_skill_reducer::use_skill;
 pub use vehicle_owned_type::VehicleOwned;
 pub use voice_channel_table::*;
 pub use voice_channel_type::VoiceChannel;
@@ -395,6 +409,10 @@ pub enum Reducer {
     EquipGear {
         gear_id: u64,
     },
+    EquipSkill {
+        slot: u8,
+        skill_id: String,
+    },
     EquipVehicle {
         vehicle_type: String,
     },
@@ -455,6 +473,7 @@ pub enum Reducer {
         target: String,
     },
     PartyLeave,
+    Ping,
     PlaceCapital {
         hex_id: u64,
     },
@@ -551,6 +570,11 @@ pub enum Reducer {
     UseItem {
         item: String,
     },
+    UseSkill {
+        slot: u8,
+        dir_x: f32,
+        dir_y: f32,
+    },
     VoiceJoin {
         hex_id: u64,
     },
@@ -591,6 +615,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::DisputeListing { .. } => "dispute_listing",
             Reducer::EquipCosmetic { .. } => "equip_cosmetic",
             Reducer::EquipGear { .. } => "equip_gear",
+            Reducer::EquipSkill { .. } => "equip_skill",
             Reducer::EquipVehicle { .. } => "equip_vehicle",
             Reducer::EquipWeapon { .. } => "equip_weapon",
             Reducer::FishCast { .. } => "fish_cast",
@@ -610,6 +635,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::PartyDecline { .. } => "party_decline",
             Reducer::PartyInvite { .. } => "party_invite",
             Reducer::PartyLeave => "party_leave",
+            Reducer::Ping => "ping",
             Reducer::PlaceCapital { .. } => "place_capital",
             Reducer::PlaceStation { .. } => "place_station",
             Reducer::Plant { .. } => "plant",
@@ -636,6 +662,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::UpdateProfile { .. } => "update_profile",
             Reducer::UpgradeGear { .. } => "upgrade_gear",
             Reducer::UseItem { .. } => "use_item",
+            Reducer::UseSkill { .. } => "use_skill",
             Reducer::VoiceJoin { .. } => "voice_join",
             Reducer::VoiceLeave { .. } => "voice_leave",
             Reducer::WaterPlot { .. } => "water_plot",
@@ -740,6 +767,12 @@ impl __sdk::Reducer for Reducer {
                     gear_id: gear_id.clone(),
                 })
             }
+            Reducer::EquipSkill { slot, skill_id } => {
+                __sats::bsatn::to_vec(&equip_skill_reducer::EquipSkillArgs {
+                    slot: slot.clone(),
+                    skill_id: skill_id.clone(),
+                })
+            }
             Reducer::EquipVehicle { vehicle_type } => {
                 __sats::bsatn::to_vec(&equip_vehicle_reducer::EquipVehicleArgs {
                     vehicle_type: vehicle_type.clone(),
@@ -829,6 +862,7 @@ impl __sdk::Reducer for Reducer {
                 })
             }
             Reducer::PartyLeave => __sats::bsatn::to_vec(&party_leave_reducer::PartyLeaveArgs {}),
+            Reducer::Ping => __sats::bsatn::to_vec(&ping_reducer::PingArgs {}),
             Reducer::PlaceCapital { hex_id } => {
                 __sats::bsatn::to_vec(&place_capital_reducer::PlaceCapitalArgs {
                     hex_id: hex_id.clone(),
@@ -989,6 +1023,13 @@ impl __sdk::Reducer for Reducer {
             Reducer::UseItem { item } => {
                 __sats::bsatn::to_vec(&use_item_reducer::UseItemArgs { item: item.clone() })
             }
+            Reducer::UseSkill { slot, dir_x, dir_y } => {
+                __sats::bsatn::to_vec(&use_skill_reducer::UseSkillArgs {
+                    slot: slot.clone(),
+                    dir_x: dir_x.clone(),
+                    dir_y: dir_y.clone(),
+                })
+            }
             Reducer::VoiceJoin { hex_id } => {
                 __sats::bsatn::to_vec(&voice_join_reducer::VoiceJoinArgs {
                     hex_id: hex_id.clone(),
@@ -1046,6 +1087,7 @@ pub struct DbUpdate {
     player: __sdk::TableUpdate<Player>,
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_item: __sdk::TableUpdate<PlayerItem>,
+    player_stamina: __sdk::TableUpdate<PlayerStamina>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     profession_xp: __sdk::TableUpdate<ProfessionXp>,
     raid_wave: __sdk::TableUpdate<RaidWave>,
@@ -1063,6 +1105,7 @@ pub struct DbUpdate {
     scheduled_raid_tick: __sdk::TableUpdate<ScheduledRaidTick>,
     scheduled_voice_cleanup: __sdk::TableUpdate<ScheduledVoiceCleanup>,
     scroll_listing: __sdk::TableUpdate<ScrollListing>,
+    skill_loadout: __sdk::TableUpdate<SkillLoadout>,
     territory: __sdk::TableUpdate<Territory>,
     transaction: __sdk::TableUpdate<Transaction>,
     voice_channel: __sdk::TableUpdate<VoiceChannel>,
@@ -1149,6 +1192,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "player_item" => db_update
                     .player_item
                     .append(player_item_table::parse_table_update(table_update)?),
+                "player_stamina" => db_update
+                    .player_stamina
+                    .append(player_stamina_table::parse_table_update(table_update)?),
                 "player_vehicle" => db_update
                     .player_vehicle
                     .append(player_vehicle_table::parse_table_update(table_update)?),
@@ -1200,6 +1246,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(scroll_listing_table::parse_table_update(table_update)?),
+                "skill_loadout" => db_update
+                    .skill_loadout
+                    .append(skill_loadout_table::parse_table_update(table_update)?),
                 "territory" => db_update
                     .territory
                     .append(territory_table::parse_table_update(table_update)?),
@@ -1316,6 +1365,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.player_item = cache
             .apply_diff_to_table::<PlayerItem>("player_item", &self.player_item)
             .with_updates_by_pk(|row| &row.key);
+        diff.player_stamina = cache
+            .apply_diff_to_table::<PlayerStamina>("player_stamina", &self.player_stamina)
+            .with_updates_by_pk(|row| &row.player);
         diff.player_vehicle = cache
             .apply_diff_to_table::<VehicleOwned>("player_vehicle", &self.player_vehicle)
             .with_updates_by_pk(|row| &row.vehicle_id);
@@ -1391,6 +1443,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.scroll_listing = cache
             .apply_diff_to_table::<ScrollListing>("scroll_listing", &self.scroll_listing)
             .with_updates_by_pk(|row| &row.listing_id);
+        diff.skill_loadout = cache
+            .apply_diff_to_table::<SkillLoadout>("skill_loadout", &self.skill_loadout)
+            .with_updates_by_pk(|row| &row.player);
         diff.territory = cache
             .apply_diff_to_table::<Territory>("territory", &self.territory)
             .with_updates_by_pk(|row| &row.hex_id);
@@ -1488,6 +1543,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "player_item" => db_update
                     .player_item
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "player_stamina" => db_update
+                    .player_stamina
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player_vehicle" => db_update
                     .player_vehicle
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1538,6 +1596,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "scroll_listing" => db_update
                     .scroll_listing
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "skill_loadout" => db_update
+                    .skill_loadout
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "territory" => db_update
                     .territory
@@ -1642,6 +1703,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "player_item" => db_update
                     .player_item
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "player_stamina" => db_update
+                    .player_stamina
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player_vehicle" => db_update
                     .player_vehicle
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1692,6 +1756,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "scroll_listing" => db_update
                     .scroll_listing
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "skill_loadout" => db_update
+                    .skill_loadout
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "territory" => db_update
                     .territory
@@ -1750,6 +1817,7 @@ pub struct AppliedDiff<'r> {
     player: __sdk::TableAppliedDiff<'r, Player>,
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
+    player_stamina: __sdk::TableAppliedDiff<'r, PlayerStamina>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     profession_xp: __sdk::TableAppliedDiff<'r, ProfessionXp>,
     raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
@@ -1767,6 +1835,7 @@ pub struct AppliedDiff<'r> {
     scheduled_raid_tick: __sdk::TableAppliedDiff<'r, ScheduledRaidTick>,
     scheduled_voice_cleanup: __sdk::TableAppliedDiff<'r, ScheduledVoiceCleanup>,
     scroll_listing: __sdk::TableAppliedDiff<'r, ScrollListing>,
+    skill_loadout: __sdk::TableAppliedDiff<'r, SkillLoadout>,
     territory: __sdk::TableAppliedDiff<'r, Territory>,
     transaction: __sdk::TableAppliedDiff<'r, Transaction>,
     voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
@@ -1850,6 +1919,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<PlayerItem>("player_item", &self.player_item, event);
+        callbacks.invoke_table_row_callbacks::<PlayerStamina>(
+            "player_stamina",
+            &self.player_stamina,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<VehicleOwned>(
             "player_vehicle",
             &self.player_vehicle,
@@ -1929,6 +2003,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<ScrollListing>(
             "scroll_listing",
             &self.scroll_listing,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<SkillLoadout>(
+            "skill_loadout",
+            &self.skill_loadout,
             event,
         );
         callbacks.invoke_table_row_callbacks::<Territory>("territory", &self.territory, event);
@@ -2701,6 +2780,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_table::register_table(client_cache);
         player_cosmetic_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
+        player_stamina_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
         profession_xp_table::register_table(client_cache);
         raid_wave_table::register_table(client_cache);
@@ -2718,6 +2798,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         scheduled_raid_tick_table::register_table(client_cache);
         scheduled_voice_cleanup_table::register_table(client_cache);
         scroll_listing_table::register_table(client_cache);
+        skill_loadout_table::register_table(client_cache);
         territory_table::register_table(client_cache);
         transaction_table::register_table(client_cache);
         voice_channel_table::register_table(client_cache);
@@ -2750,6 +2831,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player",
         "player_cosmetic",
         "player_item",
+        "player_stamina",
         "player_vehicle",
         "profession_xp",
         "raid_wave",
@@ -2767,6 +2849,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "scheduled_raid_tick",
         "scheduled_voice_cleanup",
         "scroll_listing",
+        "skill_loadout",
         "territory",
         "transaction",
         "voice_channel",

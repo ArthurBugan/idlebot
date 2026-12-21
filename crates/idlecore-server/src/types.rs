@@ -14,7 +14,9 @@ pub fn now_ms(ctx: &ReducerContext) -> u64 {
 pub struct Player {
     #[primary_key]
     pub address: String,
+    #[index(btree)]
     pub identity: String,
+    #[index(btree)]
     pub status: String,
     pub display_name: Option<String>,
     pub avatar: String,
@@ -1179,4 +1181,29 @@ pub struct WeaponMastery {
     pub player: String,
     pub weapon_type: u8,
     pub xp: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = player_stamina, public)]
+pub struct PlayerStamina {
+    #[primary_key]
+    pub player: String,
+    pub stamina: f32,
+    pub updated_ms: u64,
+    pub exhausted: bool,
+    pub vigor_xp: u64,
+    pub moved_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = skill_loadout, public)]
+pub struct SkillLoadout {
+    #[primary_key]
+    pub player: String,
+    pub q: String,
+    pub e: String,
+    pub r: String,
+    pub q_ready_ms: u64,
+    pub e_ready_ms: u64,
+    pub r_ready_ms: u64,
 }

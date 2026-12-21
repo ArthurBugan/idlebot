@@ -85,6 +85,13 @@ pub fn login(
     let existing = ctx.db.player().address().find(lower.clone());
     let mut outcome = resolve_login(existing.as_ref(), &lower, sender_identity, now)?;
     outcome.player.last_seen = now;
+    if let Some(prev) = existing.as_ref() {
+        let p = &mut outcome.player;
+        if p.player_hp > 0 && crate::combat::is_alive(p, now) {
+            let offline = now.saturating_sub(prev.last_seen);
+            p.player_hp = crate::combat::offline_regen(p.player_hp, crate::combat::max_hp_of(p), offline);
+        }
+    }
     if outcome.rebound {
         tracing::warn!(
             "REBIND {lower}: stored identity was stale (server re-key?) -> {}",
@@ -247,7 +254,7 @@ pub fn update_hex(ctx: &ReducerContext, address: &str, q: i32, r: i32, x: f64, y
     let Some(mut p) = ctx.db.player().address().find(address.to_lowercase()) else {
         return;
     };
-    let hex_changed = p.hex_q != q || p.hex_r != r;
+    let hex_changed = hex_changed((p.hex_q, p.hex_r), (q, r));
     p.hex_q = q;
     p.hex_r = r;
     p.hex_id = tile_id_of(q, r);
@@ -255,26 +262,30 @@ pub fn update_hex(ctx: &ReducerContext, address: &str, q: i32, r: i32, x: f64, y
     p.position_y = y;
     p.last_seen = now;
     ctx.db.player().address().update(p);
-    crate::world::ensure_tiles_around(ctx, q, r);
     if hex_changed {
+        crate::world::ensure_tiles_around(ctx, q, r);
         crate::world::ensure_deco_around(ctx, q, r);
     }
 }
 
-pub fn players_in_hex(ctx: &ReducerContext, hex_id: u64) -> usize {
-    ctx.db
-        .player()
-        .iter()
-        .filter(|p| p.hex_id == hex_id && p.status == "online")
-        .count()
+pub fn hex_changed(old: (i32, i32), new: (i32, i32)) -> bool {
+    old != new
 }
+
+pub fn online_players(ctx: &ReducerContext) -> impl Iterator<Item = Player> + '_ {
+    ctx.db.player().status().filter("online")
+}
+
+pub fn players_in_hex(ctx: &ReducerContext, hex_id: u64) -> usize {
+    online_players(ctx).filter(|p| p.hex_id == hex_id).count()
+}
+
 pub fn address_of_identity(ctx: &ReducerContext, identity: &str) -> Option<String> {
-    ctx.db
-        .player()
-        .iter()
-        .filter(|p| p.identity == identity)
-        .max_by_key(|p| p.last_seen)
-        .map(|p| p.address.clone())
+    newest_address(ctx.db.player().identity().filter(identity))
+}
+
+pub fn newest_address(rows: impl Iterator<Item = Player>) -> Option<String> {
+    rows.max_by_key(|p| p.last_seen).map(|p| p.address)
 }
 
 pub fn log_outcome(_ctx: &ReducerContext, address: &str, action: &str, outcome: crate::interactions::Outcome) {
@@ -328,6 +339,25 @@ mod login_tests {
         let outcome = resolve_login(Some(&existing), "0xa", "id-9", 1_000_000).unwrap();
         assert!(!outcome.created);
         assert_eq!(outcome.player.identity, "id-9");
+    }
+
+    #[test]
+    fn hex_changed_only_when_tile_differs() {
+        assert!(!hex_changed((3, -2), (3, -2)));
+        assert!(hex_changed((3, -2), (4, -2)));
+        assert!(hex_changed((3, -2), (3, -1)));
+    }
+
+    #[test]
+    fn newest_address_picks_most_recent_binding() {
+        let mut a = sample("0xa", "id-1", 0, 0);
+        a.last_seen = 10;
+        let mut b = sample("0xb", "id-1", 0, 0);
+        b.last_seen = 50;
+        let mut c = sample("0xc", "id-1", 0, 0);
+        c.last_seen = 20;
+        assert_eq!(newest_address(vec![a, b, c].into_iter()), Some("0xb".to_string()));
+        assert_eq!(newest_address(Vec::<Player>::new().into_iter()), None);
     }
 
     #[test]

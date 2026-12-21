@@ -111,14 +111,13 @@ fn spawn_party_hud(mut commands: Commands) {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(8.0),
-                padding: UiRect::all(Val::Px(12.0)),
-                border: UiRect::all(Val::Px(2.0)),
+                padding: UiRect::axes(Val::Px(crate::ui::theme::SPACE_5), Val::Px(crate::ui::theme::SPACE_4 + 2.0)),
+                border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(panel::FRAME_BG),
-            BorderColor::all(panel::FRAME_BORDER),
+            crate::ui::theme::surface(),
             GlobalZIndex(30),
         ))
         .with_children(|c| {
@@ -268,14 +267,20 @@ fn update_party_frame(
                 Node {
                     width: Val::Px(190.0),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    row_gap: Val::Px(crate::ui::theme::SPACE_2 + 1.0),
+                    padding: UiRect::new(Val::Px(10.0), Val::Px(10.0), Val::Px(7.0), Val::Px(8.0)),
+                    border: UiRect::new(Val::Px(3.0), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(crate::ui::theme::RADIUS_MD)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.09, 0.06, 0.05, 0.85)),
-                BorderColor::all(if m.down { Color::srgb(0.85, 0.3, 0.25) } else { Color::srgba(0.62, 0.45, 0.27, 0.6) }),
+                crate::ui::theme::vgrad(Color::srgba(0.14, 0.10, 0.075, 0.9), Color::srgba(0.07, 0.05, 0.04, 0.9)),
+                BorderColor {
+                    left: if m.down { crate::ui::theme::BAD } else { crate::ui::theme::GOLD },
+                    top: crate::ui::theme::GOLD.with_alpha(0.3),
+                    right: crate::ui::theme::GOLD.with_alpha(0.3),
+                    bottom: crate::ui::theme::GOLD.with_alpha(0.3),
+                },
+                BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.4), Val::Px(0.0), Val::Px(3.0), Val::Px(0.0), Val::Px(8.0)),
             ))
             .with_children(|card| {
                 card.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|r| {
@@ -283,6 +288,7 @@ fn update_party_frame(
                         Text::new(m.name.clone()),
                         TextFont { font: font.clone().into(), font_size: 14.0.into(), ..default() },
                         TextColor(panel::HEAD_TEXT),
+                        panel::text_shadow(),
                     ));
                     r.spawn((
                         Text::new(format!("Nv {}", m.level)),
@@ -298,14 +304,8 @@ fn update_party_frame(
                     ));
                 } else {
                     let ratio = if m.max == 0 { 0.0 } else { m.hp as f32 / m.max as f32 };
-                    card.spawn((
-                        Node { height: Val::Px(6.0), width: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-                    ))
-                    .with_child((
-                        Node { height: Val::Percent(100.0), width: Val::Percent(ratio * 100.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
-                        BackgroundColor(Color::srgb(0.85, 0.22, 0.25)),
-                    ));
+                    card.spawn(crate::ui::theme::bar_track(7.0))
+                        .with_child(crate::ui::theme::bar_fill(Color::srgb(1.0, 0.42, 0.42), Color::srgb(0.66, 0.12, 0.16), ratio));
                 }
             });
         }

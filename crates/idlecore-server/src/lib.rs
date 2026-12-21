@@ -28,7 +28,9 @@ pub mod world_boss;
 pub mod scroll_market;
 pub mod mastery;
 pub mod upgrade;
+pub mod stamina;
 pub mod professions;
+pub mod skills;
 
 use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
 use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance, scheduled_mob_tick, scheduled_raid_tick, scheduled_combat_cleanup, scheduled_combat_tick };
@@ -121,6 +123,7 @@ pub fn login(ctx: &ReducerContext, wallet_address: String) {
         Ok(_) => {
             tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
             crate::loot::migrate_legacy(ctx, &address);
+            crate::skills::ensure_row(ctx, &address);
             if let Some(p) = crate::economy::find_player(ctx, &address) {
                 let count = crate::world::ensure_tiles_around(ctx, p.hex_q, p.hex_r);
                 crate::world::ensure_deco_around(ctx, p.hex_q, p.hex_r);
@@ -180,6 +183,9 @@ pub fn move_player(
 }
 
 #[reducer]
+pub fn ping(_ctx: &ReducerContext) {}
+
+#[reducer]
 pub fn heartbeat(ctx: &ReducerContext) {
     let Some(address) = address_of(ctx) else { return };
     let _ = crate::movement::heartbeat(ctx, &address);
@@ -220,7 +226,16 @@ pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String>
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::objects::gather_object(ctx, &address, object_id)
+    let effort = crate::objects::gather_effort(ctx, object_id);
+    crate::objects::gather_object(ctx, &address, object_id)?;
+    spend_for(ctx, &address, effort)
+}
+
+fn spend_for(ctx: &ReducerContext, address: &str, effort: Option<idlecore_core::stamina::Use>) -> Result<(), String> {
+    match effort {
+        Some(kind) => crate::stamina::try_spend(ctx, &address.to_lowercase(), kind, crate::types::now_ms(ctx)),
+        None => Ok(()),
+    }
 }
 
 #[reducer]
@@ -286,7 +301,8 @@ pub fn gather_deco(ctx: &ReducerContext, deco_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::crafting::gather_deco(ctx, &address, deco_id)
+    crate::crafting::gather_deco(ctx, &address, deco_id)?;
+    spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Forage))
 }
 
 #[reducer]
@@ -294,7 +310,8 @@ pub fn chop_scenery(ctx: &ReducerContext, slot_x: i32, slot_y: i32) -> Result<()
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::crafting::chop_scenery(ctx, &address, slot_x, slot_y).map(|_| ())
+    crate::crafting::chop_scenery(ctx, &address, slot_x, slot_y)?;
+    spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Chop))
 }
 
 #[reducer]
@@ -302,7 +319,8 @@ pub fn fish_cast(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
-    crate::fishing::cast(ctx, &address, x, y)
+    crate::fishing::cast(ctx, &address, x, y)?;
+    spend_for(ctx, &address, Some(idlecore_core::stamina::Use::FishCast))
 }
 
 #[reducer]
@@ -367,7 +385,8 @@ pub fn till(
     };
     let result = crate::interactions::till(ctx, &address, hex_id, slot_x, slot_y);
     crate::player::log_outcome(ctx, &address, "till", result.clone());
-    result.into_result()
+    result.into_result()?;
+    spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Till))
 }
 
 #[reducer]
@@ -383,7 +402,8 @@ pub fn plant_plot(
     };
     let result = crate::interactions::plant_plot(ctx, &address, hex_id, slot_x, slot_y, kind);
     crate::player::log_outcome(ctx, &address, "plant", result.clone());
-    result.into_result()
+    result.into_result()?;
+    spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Plant))
 }
 
 #[reducer]
@@ -484,6 +504,22 @@ pub fn player_special(ctx: &ReducerContext, angle: f32) -> Result<(), String> {
         return Err("Not logged in — connect first".to_string());
     };
     crate::combat::player_special(ctx, &address, angle)
+}
+
+#[reducer]
+pub fn equip_skill(ctx: &ReducerContext, slot: u8, skill_id: String) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::skills::equip_skill(ctx, &address, slot, skill_id)
+}
+
+#[reducer]
+pub fn use_skill(ctx: &ReducerContext, slot: u8, dir_x: f32, dir_y: f32) -> Result<(), String> {
+    let Some(address) = address_of(ctx) else {
+        return Err("Not logged in — connect first".to_string());
+    };
+    crate::skills::use_skill(ctx, &address, slot, dir_x, dir_y)
 }
 
 #[reducer]

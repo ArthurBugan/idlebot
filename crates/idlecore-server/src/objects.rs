@@ -283,6 +283,20 @@ fn touch(ctx: &ReducerContext, address: &str, now: u64) {
     }
 }
 
+pub fn effort_of(kind: &str) -> Option<idlecore_core::stamina::Use> {
+    use idlecore_core::stamina::Use;
+    match kind {
+        OBJ_GRASS | OBJ_LOG => Some(Use::Gather),
+        OBJ_ROCK => Some(Use::Mine),
+        OBJ_TREE => Some(Use::Chop),
+        _ => None,
+    }
+}
+
+pub fn gather_effort(ctx: &ReducerContext, object_id: u64) -> Option<idlecore_core::stamina::Use> {
+    ctx.db.world_object().object_id().find(object_id).and_then(|o| effort_of(&o.kind))
+}
+
 pub fn gather_object(
     ctx: &ReducerContext,
     address: &str,
@@ -666,6 +680,17 @@ use crate::types::WorldObject as WorldObjectRow;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_physical_gathers_cost_stamina() {
+        use idlecore_core::stamina::Use;
+        assert_eq!(effort_of(OBJ_GRASS), Some(Use::Gather));
+        assert_eq!(effort_of(OBJ_LOG), Some(Use::Gather));
+        assert_eq!(effort_of(OBJ_ROCK), Some(Use::Mine));
+        assert_eq!(effort_of(OBJ_TREE), Some(Use::Chop));
+        assert_eq!(effort_of("Campfire"), None);
+        assert_eq!(effort_of("Furnace"), None);
+    }
 
     #[test]
     fn natural_spawns_never_include_trees_and_respect_biomes() {

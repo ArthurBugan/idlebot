@@ -16,8 +16,11 @@ mod party_hud;
 mod market_ui;
 mod upgrade_ui;
 mod professions_ui;
+mod skills_ui;
 mod boss_hud;
 mod mastery_hud;
+mod stamina_hud;
+mod ping;
 mod onboarding;
 mod zone_hud;
 mod ground_art;
@@ -102,8 +105,11 @@ fn main() {
         .add_plugins(market_ui::MarketUiPlugin)
         .add_plugins(upgrade_ui::UpgradeUiPlugin)
         .add_plugins(professions_ui::ProfessionsUiPlugin)
+        .add_plugins(skills_ui::SkillsUiPlugin)
         .add_plugins(boss_hud::BossHudPlugin)
         .add_plugins(mastery_hud::MasteryHudPlugin)
+        .add_plugins(stamina_hud::StaminaHudPlugin)
+        .add_plugins(ping::PingPlugin)
         .add_plugins(plugins::player::PlayerPlugin)
         .add_plugins(plugins::camera::CameraPlugin)
         .add_plugins(plugins::world::WorldPlugin)

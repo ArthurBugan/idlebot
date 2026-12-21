@@ -14,7 +14,17 @@ use crate::types::{
 };
 
 const DT: f64 = idlecore_core::combat_clock::COMBAT_TICK_MS as f64 / 1000.0;
-const GLOBAL_ROAMER_CAP: usize = 600;
+const ROAMER_CAP_FLOOR: usize = 600;
+const ROAMER_CAP_PER_PLAYER: usize = 12;
+const ROAMER_CAP_CEILING: usize = 2400;
+
+pub fn roamer_cap(online: usize) -> usize {
+    online.saturating_mul(ROAMER_CAP_PER_PLAYER).clamp(ROAMER_CAP_FLOOR, ROAMER_CAP_CEILING)
+}
+
+pub fn crowd_full(me: (f64, f64), roamers: &[(f64, f64)]) -> bool {
+    roamers.iter().filter(|r| dist(me, **r) <= ac::ROAM_COUNT_RADIUS).count() >= ac::ROAM_DENSITY
+}
 const SEPARATION: f64 = 2.6;
 const WANDER_RADIUS: f64 = 10.0;
 const PACK_CALL_RADIUS: f64 = 24.0;
@@ -122,11 +132,8 @@ fn attack_of(m: &Mob, kind: &cfg::MobKind) -> ac::MobAttack {
 
 pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
     let now_s = now_ms / 1000;
-    let targets: Vec<Target> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online" && is_alive(p, now_s))
+    let targets: Vec<Target> = crate::player::online_players(ctx)
+        .filter(|p| is_alive(p, now_s))
         .map(|p| Target {
             address: p.address.clone(),
             x: p.position_x,
@@ -156,11 +163,7 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
         }
     }
 
-    let present: Vec<(f64, f64)> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online")
+    let present: Vec<(f64, f64)> = crate::player::online_players(ctx)
         .map(|p| (p.position_x, p.position_y))
         .collect();
     for m in roamers {
@@ -566,23 +569,21 @@ pub(crate) fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), l
 }
 
 pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
-    let players: Vec<Player> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online" && is_alive(p, now_s))
+    let players: Vec<Player> = crate::player::online_players(ctx)
+        .filter(|p| is_alive(p, now_s))
         .collect();
     if players.is_empty() {
         return;
     }
-    let roamers: Vec<(f64, f64)> = ctx
+    let mut roamers: Vec<(f64, f64)> = ctx
         .db
         .mob()
         .iter()
         .filter(|m| m.capital_id == 0)
         .map(|m| (m.position_x, m.position_y))
         .collect();
-    if roamers.len() >= GLOBAL_ROAMER_CAP {
+    let cap = roamer_cap(players.len());
+    if roamers.len() >= cap {
         return;
     }
     let capitals: Vec<(i32, i32)> = ctx
@@ -595,8 +596,7 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
 
     for p in &players {
         let me = (p.position_x, p.position_y);
-        let near = roamers.iter().filter(|r| dist(me, **r) <= ac::ROAM_COUNT_RADIUS).count();
-        if near >= ac::ROAM_DENSITY {
+        if roamers.len() >= cap || crowd_full(me, &roamers) {
             continue;
         }
         let mut rng = ctx.rng();
@@ -625,6 +625,7 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
             let roll = rng.gen_range(0..100u64);
             if roll < ac::BOSS_CHANCE_PCT {
                 spawn_one(ctx, "Big Slime", at, (zone + 3).min(idlecore_core::zones::LEVEL_CAP), false, 0, pack, now_s);
+                roamers.push(at);
                 spacetimedb::log::info!("ROAM-SPAWN boss near {} at ({:.0},{:.0})", p.address, at.0, at.1);
                 break;
             }
@@ -644,6 +645,7 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
                 let elite = i == 0 && rng.gen_range(0..100u64) < ac::ELITE_CHANCE_PCT;
                 let affixes = if elite { idlecore_core::affixes::roll(level, |n| rng.gen_range(0..n)) } else { 0 };
                 spawn_one(ctx, kind, off, level, elite, affixes, pack, now_s);
+                roamers.push(off);
             }
             break;
         }
@@ -652,6 +654,24 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn roamer_cap_scales_with_online_players_within_bounds() {
+        assert_eq!(super::roamer_cap(0), 600);
+        assert_eq!(super::roamer_cap(10), 600);
+        assert_eq!(super::roamer_cap(100), 1200);
+        assert_eq!(super::roamer_cap(150), 1800);
+        assert_eq!(super::roamer_cap(10_000), 2400);
+    }
+
+    #[test]
+    fn crowd_full_counts_only_nearby_roamers() {
+        let near = (10.0, 0.0);
+        let far = (500.0, 0.0);
+        assert!(!super::crowd_full((0.0, 0.0), &[near, near, near, far, far]));
+        assert!(super::crowd_full((0.0, 0.0), &[near, near, near, near]));
+        assert!(!super::crowd_full((0.0, 0.0), &[]));
+    }
+
     #[test]
     fn mobs_stay_while_any_online_player_is_near_even_if_downed() {
         assert!(!super::should_despawn((0.0, 0.0), &[(10.0, 0.0)]));

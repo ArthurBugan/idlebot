@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
-use bevy::ui_widgets::Button;
 use idlecore_core::blueprints as bp;
 use idlecore_core::scroll_market as sm;
 use spacetimedb_sdk::Table;
@@ -12,6 +11,7 @@ use crate::net::gen::market_list_scroll_reducer::market_list_scroll;
 use crate::net::gen::ScrollListingTableAccess;
 use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
+use crate::ui::theme;
 
 #[derive(Component)]
 struct MarketList;
@@ -65,7 +65,6 @@ pub fn scroll_subtitle(item: &str) -> String {
 }
 
 fn spawn_market_tab(mut commands: Commands) {
-    let font = panel::ui_font();
     commands
         .spawn((
             Name::new("market_tab"),
@@ -73,29 +72,20 @@ fn spawn_market_tab(mut commands: Commands) {
             Node {
                 width: Val::Px(452.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                padding: UiRect::all(Val::Px(12.0)),
+                row_gap: Val::Px(theme::SPACE_2),
                 display: Display::None,
                 ..default()
             },
         ))
         .with_children(|c| {
-            c.spawn((
-                Text::new("Mercado de pergaminhos"),
-                TextFont { font: font.clone().into(), font_size: 15.0.into(), ..default() },
-                TextColor(panel::HEAD_TEXT),
-            ));
-            c.spawn((
-                Text::new(format!("Os jogadores definem o preço. Taxa de {}% sobre a venda.", sm::FEE_PCT)),
-                TextFont { font: font.clone().into(), font_size: 12.0.into(), ..default() },
-                TextColor(panel::MUTED_TEXT),
-            ));
+            c.spawn(theme::text("Mercado de pergaminhos", theme::FONT_TITLE, panel::HEAD_TEXT));
+            c.spawn(theme::text(format!("Os jogadores definem o preço. Taxa de {}% sobre a venda.", sm::FEE_PCT), theme::FONT_LABEL, panel::MUTED_TEXT));
             c.spawn((
                 MarketList,
                 Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
-                    max_height: Val::Px(420.0),
+                    row_gap: Val::Px(theme::SPACE_2 + 1.0),
+                    max_height: Val::Vh(50.0),
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
@@ -123,38 +113,64 @@ fn offers(net: &Net) -> Vec<Offer> {
     out
 }
 
+fn empty_note(font: &Handle<Font>, s: &str) -> impl Bundle {
+    (
+        Node { padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_3)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), justify_content: JustifyContent::Center, ..default() },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.18)),
+        BorderColor::all(theme::GOLD.with_alpha(0.12)),
+        children![(label(font, s.to_string(), theme::FONT_LABEL, panel::MUTED_TEXT), TextLayout::justify(Justify::Center))],
+    )
+}
+
 fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
 }
 
-fn button(font: &Handle<Font>, text: &str, btn: MarketBtn, accent: bool) -> impl Bundle {
+fn button_with(node: Node, text: &str, btn: MarketBtn, kind: theme::ButtonKind) -> impl Bundle {
     (
-        Button,
         Interaction::default(),
         btn,
+        node,
+        theme::button_paint(kind, true),
+        children![theme::button_label(text.to_string(), kind, true)],
+    )
+}
+
+fn button(text: &str, btn: MarketBtn, kind: theme::ButtonKind) -> impl Bundle {
+    button_with(theme::button_node(), text, btn, kind)
+}
+
+fn step_button(text: &str, btn: MarketBtn) -> impl Bundle {
+    button_with(Node { width: Val::Px(24.0), padding: UiRect::ZERO, ..theme::button_node() }, text, btn, theme::ButtonKind::Secondary)
+}
+
+fn price_pill(font: &Handle<Font>, price: u64) -> impl Bundle {
+    (
         Node {
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
-            border: UiRect::all(Val::Px(1.0)),
-            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
+            min_width: Val::Px(58.0),
+            height: Val::Px(22.0),
+            padding: UiRect::horizontal(Val::Px(theme::SPACE_3)),
             justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(11.0)),
             ..default()
         },
-        BackgroundColor(if accent { Color::srgb(0.30, 0.50, 0.20) } else { panel::CHIP_BG }),
-        BorderColor::all(if accent { Color::srgb(0.55, 0.80, 0.35) } else { panel::FRAME_BORDER }),
-        children![label(font, text.to_string(), 13.0, Color::srgb(0.97, 0.95, 0.9))],
+        theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.5), Color::srgba(0.12, 0.09, 0.05, 0.5)),
+        BorderColor::all(theme::GOLD.with_alpha(0.35)),
+        children![(label(font, format!("{price} ouro"), theme::FONT_BODY, panel::GOLD_TEXT), theme::shadow())],
     )
 }
 
 fn row_node() -> impl Bundle {
     (
         Node {
+            flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
-            column_gap: Val::Px(8.0),
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
-            ..default()
+            column_gap: Val::Px(theme::SPACE_3),
+            ..theme::card_node()
         },
-        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.25)),
+        theme::card_paint(),
     )
 }
 
@@ -197,38 +213,38 @@ fn rebuild_market(
     commands.entity(list).despawn_children();
     let font = panel::ui_font();
     commands.entity(list).with_children(|col| {
-        col.spawn(label(&font, "À venda", 14.0, panel::HEAD_TEXT));
+        col.spawn(theme::section_header("À venda"));
         if offers.is_empty() {
-            col.spawn(label(&font, "Nenhum pergaminho à venda agora.", 12.0, panel::MUTED_TEXT));
+            col.spawn(empty_note(&font, "Nenhum pergaminho à venda agora."));
         }
         for o in &offers {
             col.spawn(row_node()).with_children(|r| {
                 r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
-                    t.spawn(label(&font, crate::net::forge::display_label(&o.item), 13.0, panel::BODY_TEXT));
+                    t.spawn(label(&font, crate::net::forge::display_label(&o.item), theme::FONT_BODY, panel::HEAD_TEXT));
                     t.spawn(label(&font, format!("{} · por {}", scroll_subtitle(&o.item), o.seller), 11.0, panel::MUTED_TEXT));
                 });
-                r.spawn(label(&font, format!("{} ouro", o.price), 13.0, panel::GOLD_TEXT));
+                r.spawn(price_pill(&font, o.price));
                 if o.seller == me {
-                    r.spawn(button(&font, "Cancelar", MarketBtn::Cancel(o.id), false));
+                    r.spawn(button("Cancelar", MarketBtn::Cancel(o.id), theme::ButtonKind::Danger));
                 } else {
-                    r.spawn(button(&font, "Comprar", MarketBtn::Buy(o.id), true));
+                    r.spawn(button("Comprar", MarketBtn::Buy(o.id), theme::ButtonKind::Primary));
                 }
             });
         }
-        col.spawn((label(&font, "Seus pergaminhos", 14.0, panel::HEAD_TEXT), Node { margin: UiRect::top(Val::Px(8.0)), ..default() }));
+        col.spawn(theme::section_header_in(Node { margin: UiRect::top(Val::Px(theme::SPACE_3)), ..theme::section_header_node() }, "Seus pergaminhos"));
         if mine.is_empty() {
-            col.spawn(label(&font, "Você não tem pergaminhos. Eles caem de monstros, elites e chefes de mundo.", 12.0, panel::MUTED_TEXT));
+            col.spawn(empty_note(&font, "Você não tem pergaminhos. Eles caem de monstros, elites e chefes de mundo."));
         }
         for (item, n, price) in &mine {
             col.spawn(row_node()).with_children(|r| {
                 r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
-                    t.spawn(label(&font, format!("{} ×{n}", crate::net::forge::display_label(item)), 13.0, panel::BODY_TEXT));
+                    t.spawn(label(&font, format!("{} ×{n}", crate::net::forge::display_label(item)), theme::FONT_BODY, panel::HEAD_TEXT));
                     t.spawn(label(&font, format!("{} · você recebe {}", scroll_subtitle(item), sm::seller_gets(*price)), 11.0, panel::MUTED_TEXT));
                 });
-                r.spawn(button(&font, "-", MarketBtn::Price(item.clone(), false), false));
-                r.spawn(label(&font, format!("{price}"), 13.0, panel::GOLD_TEXT));
-                r.spawn(button(&font, "+", MarketBtn::Price(item.clone(), true), false));
-                r.spawn(button(&font, "Anunciar", MarketBtn::List(item.clone()), true));
+                r.spawn(step_button("-", MarketBtn::Price(item.clone(), false)));
+                r.spawn(price_pill(&font, *price));
+                r.spawn(step_button("+", MarketBtn::Price(item.clone(), true)));
+                r.spawn(button("Anunciar", MarketBtn::List(item.clone()), theme::ButtonKind::Primary));
             });
         }
     });

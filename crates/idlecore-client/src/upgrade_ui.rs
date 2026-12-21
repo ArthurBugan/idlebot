@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
-use bevy::ui_widgets::Button;
 use idlecore_core::action_combat as ac;
 use idlecore_core::upgrade as up;
 
@@ -11,6 +10,7 @@ use crate::net::gen::upgrade_gear_reducer::upgrade_gear;
 use crate::net::plugin::{Net, NetEvent};
 use crate::player::ClientPlayer;
 use crate::ui::panel;
+use crate::ui::theme;
 
 #[derive(Component)]
 pub struct UpgradeBox;
@@ -114,14 +114,12 @@ pub fn spawn_box(parent: &mut ChildSpawnerCommands) {
         Name::new("upgrade-box"),
         UpgradeBox,
         Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(3.0),
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-            margin: UiRect::bottom(Val::Px(6.0)),
-            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
-            ..default()
+            border: UiRect::new(Val::Px(3.0), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
+            row_gap: Val::Px(theme::SPACE_2),
+            ..theme::card_node()
         },
-        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.25)),
+        theme::vgrad(Color::srgba(0.20, 0.13, 0.24, 0.45), Color::srgba(0.10, 0.07, 0.12, 0.45)),
+        BorderColor { left: theme::ARCANE, top: theme::ARCANE.with_alpha(0.22), right: theme::ARCANE.with_alpha(0.22), bottom: theme::ARCANE.with_alpha(0.22) },
     ));
 }
 
@@ -137,21 +135,11 @@ fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> 
     (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
 }
 
-fn button(font: &Handle<Font>, text: String, btn: UpgradeBtn, enabled: bool) -> impl Bundle {
+fn button(text: String, btn: UpgradeBtn, enabled: bool) -> impl Bundle {
     (
-        Button,
         Interaction::default(),
         btn,
-        Node {
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
-            border: UiRect::all(Val::Px(1.0)),
-            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
-        BackgroundColor(if enabled { Color::srgb(0.36, 0.22, 0.52) } else { panel::CHIP_BG }),
-        BorderColor::all(if enabled { Color::srgb(0.72, 0.52, 1.0) } else { panel::FRAME_BORDER }),
-        children![label(font, text, 13.0, Color::srgb(0.97, 0.95, 0.9))],
+        theme::button(text, theme::ButtonKind::Arcane, enabled),
     )
 }
 
@@ -177,7 +165,14 @@ fn rebuild_box(
     commands.entity(root).despawn_children();
     let font = panel::ui_font();
     commands.entity(root).with_children(|c| {
-        c.spawn(label(&font, format!("Aprimoramento · {}", ac::slot_name(sel.slot)), 13.0, panel::HEAD_TEXT));
+        c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
+            h.spawn((
+                Node { width: Val::Px(6.0), height: Val::Px(6.0), ..default() },
+                BackgroundColor(theme::ARCANE),
+                UiTransform::from_rotation(Rot2::degrees(45.0)),
+            ));
+            h.spawn((label(&font, format!("Aprimoramento · {}", ac::slot_name(sel.slot)), theme::FONT_HEADING, panel::HEAD_TEXT), theme::shadow()));
+        });
         let (Some(g), Some(p)) = (worn, p) else {
             c.spawn(label(&font, "Clique num espaço equipado para escolher o item.", 12.0, panel::MUTED_TEXT));
             return;
@@ -187,33 +182,20 @@ fn rebuild_box(
             let [r, gr, b] = p.grade.tint();
             c.spawn(label(&font, format!("{} · você tem {}", p.grade.label(), p.owned), 12.0, Color::srgb(r, gr, b)));
             c.spawn(label(&font, format!("Custo {} ouro · chance {}%", p.cost, p.pct), 12.0, panel::GOLD_TEXT));
-            c.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(6.0),
-                    border_radius: BorderRadius::all(Val::Px(3.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-            ))
-            .with_child((
-                Node {
-                    width: Val::Percent(p.progress.min(up::FULL_PROGRESS) as f32),
-                    height: Val::Percent(100.0),
-                    border_radius: BorderRadius::all(Val::Px(3.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgb(0.72, 0.52, 1.0)),
+            c.spawn(theme::bar_track(7.0)).with_child(theme::bar_fill(
+                Color::srgb(0.86, 0.70, 1.0),
+                Color::srgb(0.46, 0.26, 0.78),
+                p.progress.min(up::FULL_PROGRESS) as f32 / 100.0,
             ));
             c.spawn(label(&font, format!("Progresso arcano {}% · 100% garante o sucesso", p.progress), 11.0, panel::MUTED_TEXT));
         }
-        c.spawn(Node { column_gap: Val::Px(6.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
-            row.spawn(button(&font, button_text(p.level), UpgradeBtn::Attempt(g.id), p.blocker.is_none()));
+        c.spawn(Node { column_gap: Val::Px(theme::SPACE_3), align_items: AlignItems::Center, margin: UiRect::top(Val::Px(theme::SPACE_1)), ..default() }).with_children(|row| {
+            row.spawn(button(button_text(p.level), UpgradeBtn::Attempt(g.id), p.blocker.is_none()));
             if let Some(from) = p.fuse_from {
-                row.spawn(button(&font, format!("Fundir {} {} → 1 {}", up::COMBINE_COST, from.adjective(), p.grade.adjective()), UpgradeBtn::Combine(from.item()), true));
+                row.spawn(button(format!("Fundir {} {} → 1 {}", up::COMBINE_COST, from.adjective(), p.grade.adjective()), UpgradeBtn::Combine(from.item()), true));
             }
             if let Some(b) = &p.blocker {
-                row.spawn(label(&font, b.clone(), 11.0, panel::MUTED_TEXT));
+                row.spawn(label(&font, b.clone(), theme::FONT_LABEL, theme::BAD));
             }
         });
     });

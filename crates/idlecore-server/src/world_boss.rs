@@ -2,7 +2,7 @@ use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::world_boss as wb;
 
-use crate::types::{boss_clock, boss_hit, mob, player, world_boss, BossClock, BossHit, Mob, Player, WorldBoss};
+use crate::types::{boss_clock, boss_hit, mob, world_boss, BossClock, BossHit, Mob, Player, WorldBoss};
 
 pub fn is_boss(ctx: &ReducerContext, mob_id: u64) -> bool {
     ctx.db.world_boss().mob_id().find(mob_id).is_some()
@@ -75,11 +75,8 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
     if now < clock.next_at {
         return;
     }
-    let online: Vec<Player> = ctx
-        .db
-        .player()
-        .iter()
-        .filter(|p| p.status == "online" && crate::combat::is_alive(p, now) && !p.address.starts_with("bot-"))
+    let online: Vec<Player> = crate::player::online_players(ctx)
+        .filter(|p| crate::combat::is_alive(p, now) && !p.address.starts_with("bot-"))
         .collect();
     if online.is_empty() {
         set_next(ctx, now + 60);
