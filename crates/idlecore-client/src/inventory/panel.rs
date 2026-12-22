@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: Handle<Font> = crate::ui::panel::ui_font();
+    let mut storage = None;
     let panel_id = commands
         .spawn((
             Name::new("inventory-tab"),
@@ -65,32 +66,42 @@ pub(super) fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<As
                         });
                 });
             crate::upgrade_ui::spawn_box(panel);
-            for row in 0..4 {
-                if row == 0 || row == 3 {
-                    panel.spawn(theme::section_header_in(
-                        Node { margin: UiRect::new(Val::ZERO, Val::ZERO, Val::Px(if row == 3 { 6.0 } else { 2.0 }), Val::Px(2.0)), ..theme::section_header_node() },
-                        if row == 0 { "Mochila" } else { "Barra rápida  [1–9]" },
-                    ));
-                }
-                panel
-                    .spawn((Node {
-                        display: Display::Flex,
-                        justify_content: JustifyContent::Center,
-                        column_gap: Val::Px(0.0),
-                        ..default()
-                    },))
-                    .with_children(|row_node| {
-                        for col in 0..9 {
-                            let idx = row * 9 + col;
-                            row_node
-                                .spawn(slot_bundle(InvSlot(idx), CELL_SIZE))
-                                .with_children(|cell| spawn_texts(cell, &font, idx));
+            let mut body = panel.spawn(Node { column_gap: Val::Px(theme::SPACE_4), align_items: AlignItems::FlexStart, ..default() });
+            storage = Some(body.id());
+            body.with_children(|body| {
+                body.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), flex_grow: 1.0, ..default() }).with_children(|panel| {
+                    for row in 0..4 {
+                        if row == 0 {
+                            spawn_bag_header(panel);
                         }
-                    });
-            }
+                        if row == 3 {
+                            panel.spawn(theme::section_header_in(
+                                Node { margin: UiRect::new(Val::ZERO, Val::ZERO, Val::Px(6.0), Val::Px(2.0)), ..theme::section_header_node() },
+                                "Barra rápida  [1–9]",
+                            ));
+                        }
+                        panel
+                            .spawn((Node {
+                                display: Display::Flex,
+                                justify_content: JustifyContent::Center,
+                                column_gap: Val::Px(0.0),
+                                ..default()
+                            },))
+                            .with_children(|row_node| {
+                                for col in 0..9 {
+                                    let idx = row * 9 + col;
+                                    row_node
+                                        .spawn(slot_bundle(InvSlot(idx), CELL_SIZE))
+                                        .with_children(|cell| spawn_texts(cell, &font, idx));
+                                }
+                            });
+                    }
+                });
+            });
             panel.spawn(theme::divider());
             panel.spawn((
-                Text::new("Clique em dois espaços para trocar · Botão direito equipa · [T] usa"),
+                BagHint,
+                Text::new(crate::settings::hint(&hint_text(false, 0))),
                 TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_CAPTION.into(), ..default() },
                 TextColor(theme::TEXT_MUTED),
                 Node { align_self: AlignSelf::Center, ..default() },
@@ -104,53 +115,51 @@ pub(super) fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<As
             ChestTabRoot,
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(3.0),
-                margin: UiRect::top(Val::Px(6.0)),
-                border: UiRect::top(Val::Px(1.0)),
+                row_gap: Val::Px(theme::SPACE_2),
+                width: Val::Px(336.0),
+                flex_shrink: 0.0,
                 display: Display::None,
                 ..default()
             },
         ))
         .with_children(|tab| {
-            tab.spawn((
-                Text::new("Baú"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-                TextColor(Color::srgb(0.85, 0.66, 0.28)),
-            ));
-            tab.spawn((
-                Button,
-                Interaction::default(),
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(22.0),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(5.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgb(0.16, 0.32, 0.2)),
-                BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.6)),
-                ChestDepositBtn,
-            ))
-            .with_child((
-                Text::new("Guardar tudo do item ativo"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-                TextColor(TEXT_COLOR),
-            ));
+            tab.spawn(theme::section_header("Baú"));
+            tab.spawn(Node { column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|row| {
+                for (action, label) in [
+                    (ChestDepositBtn::Matching, "Guardar repetidos"),
+                    (ChestDepositBtn::Materials, "Guardar materiais"),
+                    (ChestDepositBtn::Active, "Guardar item ativo"),
+                ] {
+                    let kind = if action == ChestDepositBtn::Active { theme::ButtonKind::Secondary } else { theme::ButtonKind::Primary };
+                    row.spawn((
+                        action,
+                        Interaction::default(),
+                        Node { flex_grow: 1.0, padding: UiRect::horizontal(Val::Px(theme::SPACE_2)), ..theme::button_node() },
+                        theme::button_paint(kind, true),
+                        children![theme::button_label(label, kind, true)],
+                    ));
+                }
+            });
             tab.spawn((
                 Name::new("chest-rows"),
+                crate::plugins::camera::WheelBlocker,
+                Interaction::default(),
                 Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(2.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    align_content: AlignContent::FlexStart,
+                    column_gap: Val::Px(theme::SPACE_2),
+                    row_gap: Val::Px(theme::SPACE_1),
                     width: Val::Percent(100.0),
+                    height: Val::Px(172.0),
+                    overflow: Overflow::scroll_y(),
                     ..default()
                 },
+                ScrollPosition::default(),
                 ChestRowList,
             ));
         })
         .id();
-    commands.entity(panel_id).add_child(chest_id);
+    commands.entity(storage.unwrap_or(panel_id)).add_child(chest_id);
 
     let tip_id = commands
         .spawn((

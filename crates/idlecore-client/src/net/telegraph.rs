@@ -130,6 +130,49 @@ fn soft_shadow_image() -> Image {
     )
 }
 
+fn mask_image(inside: impl Fn(f32, f32) -> f32) -> Image {
+    let mut px = vec![0u8; (TEX * TEX * 4) as usize];
+    let c = TEX as f32 / 2.0;
+    for y in 0..TEX {
+        for x in 0..TEX {
+            let rim = inside((x as f32 + 0.5 - c) / c, (c - (y as f32 + 0.5)) / c) * c;
+            if rim <= 0.0 {
+                continue;
+            }
+            let i = ((y * TEX + x) * 4) as usize;
+            px[i..i + 4].copy_from_slice(&[255, 255, 255, if rim < 2.5 { 255 } else { 128 }]);
+        }
+    }
+    Image::new(
+        Extent3d { width: TEX, height: TEX, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        px,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+pub fn donut_depth(x: f32, y: f32, hole: f32) -> f32 {
+    let r = x.hypot(y);
+    (1.0 - r).min(r - hole)
+}
+
+pub fn cross_depth(x: f32, y: f32, half: f32) -> f32 {
+    let (long, short) = (x.abs().max(y.abs()), x.abs().min(y.abs()));
+    (1.0 - long).min(half - short)
+}
+
+fn masked(state: &mut TelegraphState, images: &mut Assets<Image>, shape: Shape, ratio: f32) -> Handle<Image> {
+    let pct = (ratio * 100.0).round().clamp(2.0, 96.0) as u32;
+    let k = pct as f32 / 100.0;
+    let cross = shape == Shape::Cross;
+    state
+        .sectors
+        .entry(pct + if cross { 2000 } else { 1000 })
+        .or_insert_with(|| images.add(if cross { mask_image(|x, y| cross_depth(x, y, k)) } else { mask_image(|x, y| donut_depth(x, y, k)) }))
+        .clone()
+}
+
 fn sector(state: &mut TelegraphState, images: &mut Assets<Image>, half_deg: f32) -> Handle<Image> {
     let key = half_deg.round().clamp(1.0, 179.0) as u32;
     state
@@ -162,6 +205,12 @@ fn shape_sprite(
             custom_size: Some(Vec2::splat(size * 2.0)),
             ..default()
         },
+        Shape::Donut | Shape::Cross => Sprite {
+            image: masked(state, images, shape, if shape == Shape::Donut { width / size } else { width * 0.5 / size }),
+            color,
+            custom_size: Some(Vec2::splat(size * 2.0)),
+            ..default()
+        },
         _ => Sprite {
             image: state.disc.clone(),
             color,
@@ -176,8 +225,8 @@ fn shape_placement(shape: Shape, origin: Vec2, aim: Vec2, size: f32) -> (Vec2, f
     let angle = if d.length() > 1e-4 { d.y.atan2(d.x) } else { 0.0 };
     match shape {
         Shape::Circle => (aim, 0.0),
-        Shape::Ring => (origin, 0.0),
-        Shape::Cone => (origin, angle),
+        Shape::Ring | Shape::Donut => (origin, 0.0),
+        Shape::Cone | Shape::Cross => (origin, angle),
         Shape::Line => (origin + Vec2::from_angle(angle) * (size / 2.0), angle),
         Shape::None => (origin, 0.0),
     }
@@ -267,6 +316,12 @@ fn update_telegraphs(
                 let c = t.origin + dir * (len / 2.0);
                 xf.translation = Vec3::new(c.x, c.y, TELEGRAPH_Z + 1.0);
                 xf.scale = Vec3::ONE;
+            } else if shape == Shape::Donut {
+                xf.translation = Vec3::new(center.x, center.y, TELEGRAPH_Z + 1.0);
+                xf.scale = Vec3::ONE;
+                if !urgent {
+                    sprite.color = DANGER_FILL.with_alpha(0.55 * progress);
+                }
             } else {
                 xf.translation = Vec3::new(center.x, center.y, TELEGRAPH_Z + 1.0);
                 xf.scale = Vec3::new(progress.max(0.02), progress.max(0.02), 1.0);
@@ -436,7 +491,7 @@ fn mob_cues(
     let dt = time.delta_secs();
     let pos: HashMap<u64, (Vec3, f32)> = markers
         .iter()
-        .map(|(a, xf)| (a.mob_id, (xf.translation, crate::net::td::mob_body_scale(&a.kind, a.elite))))
+        .map(|(a, xf)| (a.mob_id, (xf.translation, crate::net::td::mob_body_scale(&a.kind, a.elite, a.boss))))
         .collect();
 
     let gone: Vec<u64> = state.shadows.keys().copied().filter(|id| !pos.contains_key(id)).collect();
@@ -473,14 +528,14 @@ fn mob_cues(
     let states = crate::net::td::roamer_states();
     for (id, ai) in &states {
         let before = state.last_ai.insert(*id, *ai);
-        if *ai == idlecore_core::action_combat::AI_NOTICE && before != Some(*ai) {
+        if let Some((mark, tint)) = crate::net::mob_feel::mark_for(*ai).filter(|_| before != Some(*ai)) {
             if let Some((p, scale)) = pos.get(id) {
                 commands.spawn((
                     Name::new("mob-alert"),
                     AlertFx { mob_id: *id, left: ALERT_SECS },
-                    Text2d::new("!"),
+                    Text2d::new(mark),
                     TextFont { font_size: FontSize::Px(26.0), ..default() },
-                    TextColor(Color::srgb(1.0, 0.85, 0.2)),
+                    TextColor(tint),
                     TextShadow { color: Color::BLACK, offset: Vec2::new(1.5, -1.5) },
                     Transform::from_xyz(p.x, p.y + 5.5 * scale, TELEGRAPH_Z + 10.0).with_scale(Vec3::splat(0.12)),
                 ));
@@ -576,7 +631,7 @@ fn hit_indicators(
             continue;
         }
         let mob = markers.iter().find(|(a, _)| a.mob_id == mob_id).map(|(a, xf)| {
-            (xf.translation.truncate(), crate::net::td::mob_body_scale(&a.kind, a.elite))
+            (xf.translation.truncate(), crate::net::td::mob_body_scale(&a.kind, a.elite, a.boss))
         });
         let dmg = detail_damage(&detail);
         let Some(dmg) = dmg else { continue };

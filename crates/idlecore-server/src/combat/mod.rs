@@ -1,18 +1,12 @@
 use idlecore_core::combat_event::STATUS_ONLINE;
 use spacetimedb::{ReducerContext, Table};
-use std::collections::HashMap;
 
-use idlecore_core::grid::TileCoord;
 use idlecore_core::player_combat as combat;
-use idlecore_core::defense_config as cfg;
+use idlecore_core::mob_config as cfg;
 
-use crate::objects::add_item;
 use crate::types::{
-    combat_event, mob_blast,
-    capital as cap_table, defense_structure, hex_coords_of, hex_tile, mob, now_ms,
-    now_secs,
-    player, tile_center, tile_distance, tile_id_of, Capital, Mob, Player, CE_MOB_WIND,
-    CE_PLAYER_DODGE, CE_PLAYER_HURT, CE_PLAYER_HIT,
+    combat_event, hex_tile, mob, mob_blast, now_ms, now_secs, player, tile_center, tile_distance, tile_id_of, Mob,
+    Player, CE_PLAYER_HIT,
 };
 use idlecore_core::combat_clock as clock;
 use idlecore_core::action_combat as ac;
@@ -21,36 +15,13 @@ use crate::types::gear;
 
 mod attack;
 mod tick;
-mod strikes;
 mod vitals;
 pub use attack::*;
 pub use tick::*;
-use strikes::*;
 pub use vitals::*;
 
 pub fn boss_enraged(hp: u32, full_hp: u32) -> bool {
     u64::from(hp) * 10 <= u64::from(full_hp) * 3
-}
-
-pub fn boss_slam_mult(enraged: bool) -> u32 {
-    if enraged { 4 } else { 3 }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BeatPhase {
-    Quiet,
-    Wind,
-    Strike,
-}
-
-pub fn beat_phase(now: u64, next_strike_at: u64) -> BeatPhase {
-    if next_strike_at == 0 || now + 1 < next_strike_at {
-        BeatPhase::Quiet
-    } else if now + 1 == next_strike_at {
-        BeatPhase::Wind
-    } else {
-        BeatPhase::Strike
-    }
 }
 
 pub fn hp_of(p: &Player) -> u32 {
@@ -119,14 +90,9 @@ pub(crate) fn kill_or_wound(
     ctx: &ReducerContext,
     mob_row: &Mob,
     damage: u32,
-    capitals: &HashMap<u64, Capital>,
     credit_fallback: Option<&str>,
 ) {
-    let damage = if mob_row.capital_id == 0 {
-        idlecore_core::affixes::taken_damage(mob_row.affixes, mob_row.hp, mob_row.max_hp.max(1), damage)
-    } else {
-        damage
-    };
+    let damage = idlecore_core::affixes::taken_damage(mob_row.affixes, mob_row.hp, mob_row.max_hp.max(1), damage);
     if let Some(who) = credit_fallback {
         crate::world_boss::record_hit(ctx, mob_row.mob_id, who, damage.min(mob_row.hp));
     }
@@ -146,6 +112,9 @@ pub(crate) fn kill_or_wound(
         now_secs(ctx),
     );
     ctx.db.mob().mob_id().delete(mob_row.mob_id);
+    if crate::hunt::on_death(ctx, mob_row.mob_id) {
+        return;
+    }
     let Some(kind) = cfg::mob_kind(&mob_row.kind) else { return };
     let now = now_secs(ctx);
     if idlecore_core::affixes::has(mob_row.affixes, idlecore_core::affixes::VOLATILE) {
@@ -159,22 +128,15 @@ pub(crate) fn kill_or_wound(
             mob_level: mob_row.mob_level,
             kind: mob_row.kind.clone(),
             detonate_at_ms: clock_now(ctx) + idlecore_core::affixes::BLAST_DELAY_MS,
+            delay_ms: idlecore_core::affixes::BLAST_DELAY_MS as u32,
+            owner_mob: 0,
         });
     }
 
-    if mob_row.capital_id == 0 {
-        if let Some(credit) = credit_fallback {
-            crate::loot::on_roamer_kill(ctx, mob_row, kind, credit, now);
-        }
-        tracing::info!("ROAMER-KILL kind={} drops={}", kind.name, kind.drop_item);
-        return;
+    if let Some(credit) = credit_fallback {
+        crate::loot::on_roamer_kill(ctx, mob_row, kind, credit, now);
     }
-
-    let Some(capital) = capitals.get(&mob_row.capital_id) else { return };
-    if (u64::from(mob_row.mob_id) % 100) < u64::from(kind.drop_chance_pct) {
-        add_item(ctx, &capital.owner, kind.drop_item, u64::from(kind.drop_qty));
-    }
-    crate::capital::capital_add_xp(ctx, capital, cfg::CAPITAL_XP_PER_MOB, now);
+    tracing::info!("ROAMER-KILL kind={}", kind.name);
 }
 
 #[cfg(test)]

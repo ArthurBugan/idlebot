@@ -153,6 +153,74 @@ pub struct FishingCast {
 }
 
 #[derive(Clone, Debug)]
+#[spacetimedb::table(
+    accessor = house_block,
+    public,
+    index(accessor = house_block_by_owner, btree(columns = [owner])),
+    index(accessor = house_block_by_hex, btree(columns = [hex_q, hex_r]))
+)]
+pub struct HouseBlock {
+    #[primary_key]
+    pub key: u64,
+    pub slot_x: i32,
+    pub slot_y: i32,
+    pub layer: u8,
+    pub kind: String,
+    pub owner: String,
+    pub hex_q: i32,
+    pub hex_r: i32,
+    pub placed_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = site_state, public)]
+pub struct SiteState {
+    #[primary_key]
+    pub key: u64,
+    pub cleared_until: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = site_boss, public)]
+pub struct SiteBoss {
+    #[primary_key]
+    pub mob_id: u64,
+    pub name: String,
+    pub level: u32,
+    pub x: f64,
+    pub y: f64,
+    pub hex_q: i32,
+    pub hex_r: i32,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = site_visit, public, index(accessor = visits_by_player, btree(columns = [player])))]
+pub struct SiteVisit {
+    #[primary_key]
+    pub key: String,
+    pub player: String,
+    pub cell_x: i32,
+    pub cell_y: i32,
+    pub kind: String,
+    pub found_at: u64,
+    pub opened_at: u64,
+    #[default(0)]
+    pub cleared_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = player_home, public)]
+pub struct PlayerHome {
+    #[primary_key]
+    pub player: String,
+    pub slot_x: i32,
+    pub slot_y: i32,
+    pub tier: u8,
+    pub rested_until: u64,
+    pub bound: bool,
+}
+
+#[derive(Clone, Debug)]
 #[spacetimedb::table(accessor = scenery_stump, public)]
 pub struct SceneryStump {
     #[primary_key]

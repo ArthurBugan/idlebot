@@ -65,7 +65,7 @@ impl Plugin for GameAudioPlugin {
                     hud_sfx,
                     play_scheduled,
                     zone_music,
-                    toggle_music,
+                    silence_sfx,
                 )
                     .chain(),
             );
@@ -193,6 +193,15 @@ impl Cue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_volume_follows_the_setting() {
+        for t in [Track::Campos, Track::Floresta, Track::Neve, Track::Ermos] {
+            assert!((t.volume(1.0).0 - linear_to_db(MUSIC_VOLUME).0 - t.gain_db()).abs() < 1e-4);
+            assert!(t.volume(0.5).0 < t.volume(1.0).0);
+            assert_eq!(t.volume(0.0), Decibels::SILENCE);
+        }
+    }
 
     fn assets_root() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")

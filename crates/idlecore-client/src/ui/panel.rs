@@ -14,7 +14,6 @@ pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.93, 0.66);
 pub const HEAD_TEXT: Color = theme::TEXT_TITLE;
 pub const BODY_TEXT: Color = theme::TEXT_BODY;
 pub const GOOD: Color = theme::GOOD;
-pub const ROW_BG: Color = Color::srgba(0.20, 0.145, 0.105, 0.70);
 pub const FRAME_RADIUS: f32 = theme::RADIUS_LG;
 pub const ROW_RADIUS: f32 = theme::RADIUS_MD;
 
@@ -47,6 +46,7 @@ pub fn key_badge(font: &Handle<Font>, key: &str) -> impl Bundle {
         theme::vgrad(Color::srgba(0.24, 0.18, 0.13, 0.95), Color::srgba(0.10, 0.07, 0.055, 0.95)),
         BorderColor { top: theme::GOLD.with_alpha(0.55), left: theme::GOLD.with_alpha(0.4), right: theme::GOLD.with_alpha(0.4), bottom: Color::srgba(0.0, 0.0, 0.0, 0.8) },
         children![(
+            crate::settings::KeyHint::named(key),
             Text::new(key.to_string()),
             TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_CAPTION.into(), ..default() },
             TextColor(theme::TEXT_TITLE),
@@ -74,6 +74,8 @@ pub enum Tab {
     Market,
     Professions,
     Skills,
+    Journal,
+    Collection,
 }
 
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +157,7 @@ impl Plugin for PanelPlugin {
                     panel_button_clicks,
                     update_panel_gold,
                     animate_panel,
+                    wheel_scroll,
                 )
                     .chain(),
             )
@@ -219,13 +222,15 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
 
-    let per_tab: [(Tab, &str, &str); 6] = [
+    let per_tab: [(Tab, &str, &str); 8] = [
         (Tab::Inventory, "Mochila", "Tab"),
         (Tab::Forge, "Receitas", "G"),
         (Tab::Build, "Construir", "B"),
         (Tab::Market, "Mercado", "K"),
         (Tab::Professions, "Ofícios", "J"),
         (Tab::Skills, "Habilidades", "H"),
+        (Tab::Journal, "Diário", "N"),
+        (Tab::Collection, "Coleção", "L"),
     ];
     let mut chips = Vec::new();
     for (tab, label, key) in per_tab {
@@ -301,7 +306,10 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         .spawn((
             Name::new("command-panel-body"),
             PanelBody,
+            scroll_area(),
             Node {
+                overflow: Overflow::scroll_y(),
+                min_height: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 row_gap: Val::Px(theme::SPACE_2),
@@ -393,6 +401,34 @@ fn animate_panel(
     }
 }
 
+#[derive(Component)]
+pub struct WheelScroll;
+
+pub fn scroll_area() -> impl Bundle {
+    (WheelScroll, crate::plugins::camera::WheelBlocker, Interaction::default(), ScrollPosition::default())
+}
+
+pub fn scrolled(at: f32, step: f32, hidden: f32) -> f32 {
+    (at - step).clamp(0.0, hidden.max(0.0))
+}
+
+fn wheel_scroll(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    touches: Res<Touches>,
+    mut areas: Query<(&Interaction, &mut ScrollPosition, &ComputedNode), With<WheelScroll>>,
+) {
+    let line = |e: &bevy::input::mouse::MouseWheel| if e.unit == bevy::input::mouse::MouseScrollUnit::Line { e.y * 34.0 } else { e.y };
+    let step = wheel.read().map(line).sum::<f32>() + touches.iter().map(|t| t.delta().y).sum::<f32>() / crate::settings::ui_scale();
+    if step == 0.0 {
+        return;
+    }
+    for (hover, mut pos, node) in &mut areas {
+        if *hover != Interaction::None {
+            pos.y = scrolled(pos.y, step, (node.content_size().y - node.size().y) * node.inverse_scale_factor);
+        }
+    }
+}
+
 fn command_panel_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut touch: ResMut<TouchControls>,
@@ -407,9 +443,6 @@ fn command_panel_keys(
     }
     if keys.just_pressed(KeyCode::KeyG) {
         on_key(&mut panel, Tab::Forge);
-    }
-    if keys.just_pressed(KeyCode::KeyB) {
-        on_key(&mut panel, Tab::Build);
     }
     if keys.just_pressed(KeyCode::Escape) {
         panel.close();
@@ -541,6 +574,13 @@ mod tests {
 
     fn p(open: bool, tab: Tab) -> CommandPanel {
         CommandPanel { open, tab }
+    }
+
+    #[test]
+    fn scrolling_stops_at_both_ends() {
+        assert_eq!(scrolled(0.0, 34.0, 50.0), 0.0);
+        assert_eq!(scrolled(30.0, -34.0, 50.0), 50.0);
+        assert_eq!(scrolled(0.0, -34.0, -10.0), 0.0);
     }
 
     #[test]

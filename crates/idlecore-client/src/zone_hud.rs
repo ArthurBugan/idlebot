@@ -29,7 +29,8 @@ struct ZoneOrnament(u8);
 
 #[derive(Default)]
 struct ZoneMemory {
-    name: Option<&'static str>,
+    name: Option<String>,
+    zone: Option<&'static str>,
     toast_left: f32,
 }
 
@@ -143,21 +144,34 @@ fn update_zone_hud(
     let name = biome.map(zones::zone_name).unwrap_or("Ermos");
     let color = danger_color(level, player_level);
     if let Ok((mut t, mut c, mut f)) = header.single_mut() {
-        let line = zone_line(name, level, player_level);
+        let line = idlecore_core::villages::here(me.position_x, me.position_y).map_or_else(|| zone_line(name, level, player_level), |v| v.name.to_string());
         if t.0 != line {
             f.font_size = header_font_size(&line).into();
             t.0 = line;
         }
         c.set_if_neq(TextColor(color));
     }
-    if memory.name != Some(name) {
-        memory.name = Some(name);
+    let slot = idlecore_core::housing::slot_at_global(me.position_x, me.position_y);
+    let site = idlecore_core::landmarks::site_at(slot.0, slot.1, 1);
+    let village = idlecore_core::villages::here(me.position_x, me.position_y);
+    let place = site.map(|s| s.title()).or(village.map(|v| v.name.to_string())).unwrap_or_else(|| name.to_string());
+    if memory.name.as_ref() != Some(&place) {
+        let left_site = site.is_none() && village.is_none() && memory.zone == Some(name);
+        memory.name = Some(place.clone());
+        memory.zone = Some(name);
+        if left_site {
+            return;
+        }
         let (lo, hi) = biome.map(zones::band).unwrap_or((1, 1));
         if let Ok((mut t, _)) = title.single_mut() {
-            t.0 = name.to_string();
+            t.0 = place;
         }
         if let Ok((mut t, _)) = sub.single_mut() {
-            t.0 = format!("Nível {lo}–{hi} · {}", danger_word(level, player_level));
+            t.0 = match site {
+                None if village.is_some() => "Vila segura · monstros não entram".to_string(),
+                Some(s) => format!("Nível {} · {}", s.level, danger_word(s.level, player_level)),
+                None => format!("Nível {lo}–{hi} · {}", danger_word(level, player_level)),
+            };
         }
         memory.toast_left = BANNER_SECS;
     }

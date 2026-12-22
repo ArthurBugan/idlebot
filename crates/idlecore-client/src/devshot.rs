@@ -1,3 +1,6 @@
+use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
+use bevy::input::touch::{TouchInput, TouchPhase};
+use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 
@@ -29,12 +32,21 @@ impl Plugin for DevShotPlugin {
                 "H" => Some(KeyCode::KeyH),
                 "R" => Some(KeyCode::KeyR),
                 "F9" => Some(KeyCode::F9),
+                "X" => Some(KeyCode::KeyX),
+                "W" => Some(KeyCode::KeyW),
+                "S" => Some(KeyCode::KeyS),
+                "O" => Some(KeyCode::KeyO),
+                "Comma" => Some(KeyCode::Comma),
+                "N" => Some(KeyCode::KeyN),
+                "L" => Some(KeyCode::KeyL),
+                "Enter" => Some(KeyCode::Enter),
                 "Minus" => Some(KeyCode::Minus),
                 _ => None,
             })
             .collect();
         app.insert_resource(DevShot { path, delay, taken: None, keys, pressed: None })
-            .add_systems(PreUpdate, press_keys.after(bevy::input::InputSystems))
+            .add_systems(PreUpdate, tap_screen.before(bevy::input::InputSystems))
+            .add_systems(PreUpdate, press_keys.before(bevy::input::InputSystems))
             .add_systems(Update, take_shot);
     }
 }
@@ -48,23 +60,27 @@ struct DevShot {
     pressed: Option<usize>,
 }
 
-fn press_keys(time: Res<Time>, mut shot: ResMut<DevShot>, mut input: ResMut<ButtonInput<KeyCode>>) {
+fn press_keys(time: Res<Time>, mut shot: ResMut<DevShot>, mut input: MessageWriter<KeyboardInput>, window: Query<Entity, With<Window>>) {
     let start = shot.delay - 3.0;
     let t = time.elapsed_secs();
     if t < start {
         return;
     }
+    let Ok(window) = window.single() else { return };
+    let mut send = |key_code, state| {
+        input.write(KeyboardInput { key_code, logical_key: Key::Unidentified(NativeKey::Unidentified), state, text: None, repeat: false, window });
+    };
     let idx = ((t - start) / 0.5) as usize;
     if let Some(prev) = shot.pressed {
         if let Some(k) = shot.keys.get(prev).copied() {
-            input.release(k);
+            send(k, ButtonState::Released);
         }
         if prev >= idx {
             return;
         }
     }
     if let Some(k) = shot.keys.get(idx).copied() {
-        input.press(k);
+        send(k, ButtonState::Pressed);
         shot.pressed = Some(idx);
     }
 }
@@ -83,3 +99,25 @@ fn take_shot(mut commands: Commands, time: Res<Time>, mut shot: ResMut<DevShot>,
     }
 }
 
+
+fn tap_screen(time: Res<Time>, mut out: MessageWriter<TouchInput>, window: Query<Entity, With<Window>>, mut taps: Local<Option<Vec<(f32, Vec2, bool)>>>) {
+    let Ok(window) = window.single() else { return };
+    let taps = taps.get_or_insert_with(|| {
+        let list = std::env::var("IDLEBOT_SHOT_TAPS").unwrap_or_default();
+        let mut all = Vec::new();
+        for tap in list.split(',') {
+            let n: Vec<f32> = tap.split(':').filter_map(|v| v.parse().ok()).collect();
+            if let [at, x, y] = n[..] {
+                all.push((at, Vec2::new(x, y), true));
+                all.push((at + 0.15, Vec2::new(x, y), false));
+            }
+        }
+        all
+    });
+    let now = time.elapsed_secs();
+    while taps.first().is_some_and(|t| t.0 <= now) {
+        let (_, position, down) = taps.remove(0);
+        let phase = if down { TouchPhase::Started } else { TouchPhase::Ended };
+        out.write(TouchInput { phase, position, window, force: None, id: 1 });
+    }
+}

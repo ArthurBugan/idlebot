@@ -124,7 +124,7 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
 
     use idlecore_core::slots::{slot_at_tile_offset, slot_offset_in_tile, tile_slots};
     let (hq, hr) = crate::types::hex_coords_of(hex_id);
-    let cells: Vec<(i32, i32)> = tile_slots(hq, hr).collect();
+    let cells: Vec<(i32, i32)> = tile_slots(hq, hr).filter(|c| !idlecore_core::landmarks::covers(c.0, c.1)).collect();
     let existing: Vec<(f32, f32)> = ctx
         .db
         .world_object()

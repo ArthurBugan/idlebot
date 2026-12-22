@@ -34,7 +34,6 @@ pub fn load_item_icons(
     by_item.insert(cr::HOE.to_string(), props.icon_hoe.clone());
     by_item.insert(cr::WATERING_CAN.to_string(), props.icon_watering_can.clone());
     by_item.insert(cr::WORKBENCH.to_string(), props.bench.clone());
-    by_item.insert(cr::CAPITAL_CORE.to_string(), td.icon_core.clone());
     by_item.insert(cr::METAL_PART.to_string(), td.icon_part.clone());
     by_item.insert("Bone".to_string(), td.icon_bone.clone());
     by_item.insert("SlimeGel".to_string(), td.icon_gel.clone());
@@ -50,9 +49,6 @@ pub fn load_item_icons(
         }
     }
     by_item.insert("Charm".to_string(), td.icon_part.clone());
-    by_item.insert("BoneBarricade".to_string(), td.icon_barricade.clone());
-    by_item.insert("ArrowTower".to_string(), td.icon_arrow.clone());
-    by_item.insert("Ballista".to_string(), td.icon_ballista.clone());
     by_item.insert("Horse".to_string(), props.icon_horse.clone());
     for v in ["Bicycle", "Car", "Scooter", "Motorcycle", "Boat", "Airplane"] {
         by_item.insert(v.to_string(), props.icon_car.clone());
@@ -83,6 +79,10 @@ pub fn load_item_icons(
     for (item, key) in extra {
         let Some(h) = sliced.items.get(key) else { return };
         by_item.insert(item.to_string(), h.clone());
+    }
+    for r in &idlecore_core::landmarks::REGIONS {
+        let Some(h) = sliced.items.get(r.relic) else { return };
+        by_item.insert(r.relic.to_string(), h.clone());
     }
     for item in crate::food_art::icon_items() {
         let Some(h) = sliced.items.get(&crate::food_art::item_key(&item)) else { return };

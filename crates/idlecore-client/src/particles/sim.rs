@@ -204,6 +204,7 @@ impl ParticlePool {
     }
 
     pub fn emit(&mut self, spec: &EmitterSpec, at: Vec2, n: u32, dir: Option<f32>, anchor: Option<u64>) -> usize {
+        let n = crate::settings::thin(n, crate::settings::live().calm_fx, || self.rng.unit());
         let take = (n as usize).min(self.room());
         self.dropped += (n as usize - take) as u64;
         let base = if spec.aim { dir.unwrap_or(spec.angle) + spec.angle } else { spec.angle };

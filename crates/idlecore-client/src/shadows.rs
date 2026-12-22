@@ -100,6 +100,12 @@ pub fn sun_shadow_transform(base_y: f32, parent_z: f32, cast: ShadowCast) -> Tra
         .with_scale(Vec3::new(1.0, -(cast.length * SQUASH), 1.0))
 }
 
+fn add_shadow_child(world: &mut World, parent: Entity, shadow: impl Bundle) {
+    if let Ok(mut parent) = world.get_entity_mut(parent) {
+        parent.with_child(shadow);
+    }
+}
+
 fn attach_sun_shadows(
     mut commands: Commands,
     clock: Res<crate::lighting::DayClock>,
@@ -109,8 +115,7 @@ fn attach_sun_shadows(
     for (e, sprite, anchor, xf) in &casters {
         let height = sprite.custom_size.map_or(1.0, |s| s.y);
         let base_y = base_offset(anchor.map_or(Vec2::ZERO, |a| a.as_vec()), height);
-        let shadow = commands
-            .spawn((
+        let shadow = (
                 Name::new("sun-shadow"),
                 SunShadow { base_y },
                 Sprite {
@@ -123,9 +128,8 @@ fn attach_sun_shadows(
                 Anchor::BOTTOM_CENTER,
                 sun_shadow_transform(base_y, xf.translation.z, cast),
                 if cast.alpha > 0.01 { Visibility::Inherited } else { Visibility::Hidden },
-            ))
-            .id();
-        commands.entity(e).add_child(shadow);
+            );
+        commands.queue(move |world: &mut World| add_shadow_child(world, e, shadow));
     }
 }
 
@@ -167,6 +171,17 @@ fn update_sun_shadows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shadows_skip_props_that_are_already_gone() {
+        let mut world = World::new();
+        let (kept, gone) = (world.spawn_empty().id(), world.spawn_empty().id());
+        world.despawn(gone);
+        add_shadow_child(&mut world, kept, Name::new("shadow"));
+        add_shadow_child(&mut world, gone, Name::new("shadow"));
+        assert_eq!(world.get::<Children>(kept).map(|c| c.len()), Some(1));
+        assert_eq!(world.query::<&Name>().iter(&world).count(), 1);
+    }
 
     #[test]
     fn blob_is_opaque_in_the_middle_and_clear_past_the_rim() {

@@ -126,11 +126,11 @@ pub fn mob_tick_body(ctx: &ReducerContext) {
             });
         audit(ctx, "combat_tick_bootstrap", "250 ms fine clock armed");
     }
-    crate::mobs::tick(ctx);
+    crate::combat::tick(ctx);
 }
 
 pub fn raid_tick_body(ctx: &ReducerContext) {
-    crate::mobs::raid_tick(ctx);
+    crate::retire::run(ctx);
 }
 
 pub fn combat_tick_body(ctx: &ReducerContext) {

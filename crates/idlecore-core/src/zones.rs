@@ -65,7 +65,7 @@ pub fn zone_level(q: i32, r: i32) -> u32 {
 }
 
 pub fn is_starter_tile(q: i32, r: i32) -> bool {
-    crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= STARTER_MAX_LEVEL
+    crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= STARTER_MAX_LEVEL && !crate::slots::tile_slots(q, r).any(|(x, y)| crate::landmarks::covers(x, y))
 }
 
 pub fn random_starter_tile(mut next_u64: impl FnMut() -> u64, attempts: u32) -> (i32, i32) {

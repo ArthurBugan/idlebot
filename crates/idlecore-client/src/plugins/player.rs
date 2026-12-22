@@ -62,6 +62,7 @@ fn player_movement(
     touch: Res<crate::touch::TouchControls>,
     trunk_q: Query<(&Transform, &Visibility), (With<crate::world_floor::SceneryTrunk>, Without<PhysicsBody>)>,
     mut stamina: Option<ResMut<crate::stamina_hud::StaminaPrediction>>,
+    house: Res<crate::housing::HouseMap>,
 ) {
     let ui_focus = net.as_ref().map(|n| n.address.is_none()).unwrap_or(false)
         || name_edit.as_ref().map(|e| e.editing).unwrap_or(false);
@@ -181,7 +182,7 @@ fn player_movement(
         .map(|(t, _)| crate::world_floor::trunk_base(t))
         .filter(|c| c.distance_squared(here) < 36.0)
         .collect();
-    let free = |x: f32, y: f32| walkable_at(world, x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
+    let free = |x: f32, y: f32| walkable_at(world, x, y) && house.open_for_player(x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
     if free(next_x, next_y) || !free(here.x, here.y) {
         transform.translation.x = next_x;
         transform.translation.y = next_y;

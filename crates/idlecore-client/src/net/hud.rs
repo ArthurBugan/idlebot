@@ -21,7 +21,6 @@ enum HudAction {
     Teleport,
     EditName,
     AvatarNext,
-    ForceWave,
 }
 
 #[derive(Resource, Default)]
@@ -172,7 +171,6 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             ("Teleport (hex)", HudAction::Teleport),
             ("Edit Name", HudAction::EditName),
             ("Avatar -> Next", HudAction::AvatarNext),
-            ("Force Raid Wave", HudAction::ForceWave),
         ] {
             parent
                 .spawn((
@@ -632,12 +630,6 @@ fn hud_buttons(
                             .unwrap_or(false);
                         let target = if equipped { "None" } else { "Horse" };
                         send_reducer(&mut net, |r| r.equip_vehicle_then(target.to_string(), reducer_report("equip_vehicle", tx.clone(), 0)));
-                    }
-                    HudAction::ForceWave => {
-                        send_reducer(&mut net, |r| {
-                            r.debug_force_wave_then(reducer_report("debug_force_wave", tx.clone(), 0))
-                        });
-                        net.mark_td_dirty();
                     }
                     HudAction::Teleport => {
                         crate::net::hud::try_send_teleport(&mut net, &mut minimap_state, &mut latency);

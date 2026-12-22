@@ -18,6 +18,7 @@ pub struct TouchControls {
     pub inventory: bool,
     pub zoom_in: bool,
     pub zoom_out: bool,
+    pub menu: bool,
 }
 
 #[derive(Component)]
@@ -39,6 +40,7 @@ enum ButtonAction {
     Inventory,
     ZoomIn,
     ZoomOut,
+    Menu,
 }
 
 pub struct TouchPlugin;
@@ -143,11 +145,12 @@ fn spawn_touch_controls(
     commands
         .entity(root)
         .with_children(|parent| {
-            let btn_specs: [(ButtonAction, &str); 4] = [
+            let btn_specs: [(ButtonAction, &str); 5] = [
                 (ButtonAction::Interact, "Act"),
                 (ButtonAction::Inventory, "Bag"),
                 (ButtonAction::ZoomIn, "+"),
                 (ButtonAction::ZoomOut, "−"),
+                (ButtonAction::Menu, "Menu"),
             ];
             for (i, (kind, label)) in btn_specs.iter().enumerate() {
                 let col = i % 2;
@@ -190,7 +193,12 @@ fn spawn_touch_controls(
 fn joystick_input(
     mut reader: MessageReader<VirtualJoystickMessage<JoystickId>>,
     mut touch: ResMut<TouchControls>,
+    menu: Res<crate::settings::SettingsMenu>,
 ) {
+    if menu.open {
+        reader.clear();
+        return;
+    }
     for msg in reader.read() {
         if matches!(msg.get_type(), VirtualJoystickMessageType::Drag) {
             let axis = msg.axis();
@@ -218,6 +226,7 @@ fn touch_buttons(
             ButtonAction::Inventory => touch.inventory = true,
             ButtonAction::ZoomIn => touch.zoom_in = true,
             ButtonAction::ZoomOut => touch.zoom_out = true,
+            ButtonAction::Menu => touch.menu = true,
         }
     }
 }
@@ -225,9 +234,10 @@ fn touch_buttons(
 fn touch_visibility(
     net: Res<crate::net::plugin::Net>,
     inv: Res<crate::inventory::Inventory>,
+    menu: Res<crate::settings::SettingsMenu>,
     mut root_q: Query<&mut Node, With<TouchRoot>>,
 ) {
-    let visible = is_touch_device() && net.address.is_some() && !inv.open;
+    let visible = is_touch_device() && net.address.is_some() && !inv.open && !menu.open;
     if let Ok(mut node) = root_q.single_mut() {
         let want = if visible { Display::Flex } else { Display::None };
         if node.display != want {

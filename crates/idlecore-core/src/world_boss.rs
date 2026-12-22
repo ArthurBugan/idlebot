@@ -3,7 +3,7 @@ use crate::earth::Biome;
 pub const FIRST_DELAY_SECS: u64 = 300;
 pub const INTERVAL_SECS: u64 = 1800;
 pub const LIFETIME_SECS: u64 = 1200;
-pub const HP_MULT: u32 = 18;
+pub const HP_MULT: u32 = 9;
 pub const LEVEL_BONUS: u32 = 3;
 pub const SPAWN_MIN_DIST: f64 = 55.0;
 pub const SPAWN_MAX_DIST: f64 = 75.0;
@@ -59,7 +59,7 @@ mod tests {
     fn boss_is_tougher_than_its_zone() {
         assert_eq!(boss_level(10), 13);
         assert_eq!(boss_level(59), crate::zones::LEVEL_CAP);
-        assert_eq!(boss_hp(100), 1800);
+        assert_eq!(boss_hp(100), 900);
     }
 
     #[test]

@@ -1,6 +1,4 @@
-use crate::defense_config::{
-    ITEM_ARROW, ITEM_BONE, ITEM_GRASS, ITEM_METAL_PART, ITEM_SLIME_GEL, ITEM_STONE, ITEM_WOOD,
-};
+use crate::crafting::{ARROW, BONE, GRASS, METAL_PART, SLIME_GEL, STONE, WOOD};
 
 use std::sync::OnceLock;
 
@@ -18,7 +16,6 @@ pub const ROAMER_PACK_MAX: u32 = 4;
 pub const ROAMER_PACK_CAP: u32 = 6;
 pub const ROAMER_LIFETIME_SECS: u64 = 300;
 pub const ROAMER_SPAWN_PERIOD_SECS: u64 = 60;
-pub const ROAMER_MIN_CAPITAL_DIST: i32 = 3;
 pub const ROAMER_MAX_PLAYER_DIST: i32 = 20;
 pub const ROAMER_WANDER_CADENCE: u32 = 4;
 pub const ROAMER_CONTACT_DIST: i32 = 1;
@@ -69,13 +66,13 @@ pub struct WeaponKindDef {
 }
 
 pub const WEA_KINDS: [WeaponKindDef; 7] = [
-    WeaponKindDef { name: "Sword", anim: WeaponAnim::Sword, dmg_base: 8, dmg_step: 2, cd_secs: 1, range_hexes: 1, primary: ITEM_BONE },
-    WeaponKindDef { name: crate::crafting::AXE, anim: WeaponAnim::Axe, dmg_base: 12, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_WOOD },
-    WeaponKindDef { name: crate::crafting::PICKAXE, anim: WeaponAnim::Pickaxe, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_STONE },
-    WeaponKindDef { name: crate::crafting::HOE, anim: WeaponAnim::Hoe, dmg_base: 7, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: ITEM_WOOD },
-    WeaponKindDef { name: crate::crafting::SHOVEL, anim: WeaponAnim::Shovel, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: ITEM_STONE },
-    WeaponKindDef { name: "Sickle", anim: WeaponAnim::Sickle, dmg_base: 8, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: ITEM_GRASS },
-    WeaponKindDef { name: "Bow", anim: WeaponAnim::Bow, dmg_base: 6, dmg_step: 2, cd_secs: 2, range_hexes: 3, primary: ITEM_WOOD },
+    WeaponKindDef { name: "Sword", anim: WeaponAnim::Sword, dmg_base: 8, dmg_step: 2, cd_secs: 1, range_hexes: 1, primary: BONE },
+    WeaponKindDef { name: crate::crafting::AXE, anim: WeaponAnim::Axe, dmg_base: 12, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: WOOD },
+    WeaponKindDef { name: crate::crafting::PICKAXE, anim: WeaponAnim::Pickaxe, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: STONE },
+    WeaponKindDef { name: crate::crafting::HOE, anim: WeaponAnim::Hoe, dmg_base: 7, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: WOOD },
+    WeaponKindDef { name: crate::crafting::SHOVEL, anim: WeaponAnim::Shovel, dmg_base: 9, dmg_step: 2, cd_secs: 2, range_hexes: 1, primary: STONE },
+    WeaponKindDef { name: "Sickle", anim: WeaponAnim::Sickle, dmg_base: 8, dmg_step: 2, cd_secs: 1, range_hexes: 2, primary: GRASS },
+    WeaponKindDef { name: "Bow", anim: WeaponAnim::Bow, dmg_base: 6, dmg_step: 2, cd_secs: 2, range_hexes: 3, primary: WOOD },
 ];
 
 pub const WEA_MATERIALS: [(&str, &str); 10] = [
@@ -94,7 +91,7 @@ pub const WEA_MATERIALS: [(&str, &str); 10] = [
 pub const ARMOR_PIECES: [(&str, u32); 4] =
     [("Helmet", 1), ("Chestplate", 2), ("Leggings", 1), ("Boots", 1)];
 
-pub const ARROW_COST: &[(&str, u32)] = &[(ITEM_WOOD, 2), (ITEM_STONE, 1)];
+pub const ARROW_COST: &[(&str, u32)] = &[(WOOD, 2), (STONE, 1)];
 pub const ARROW_BATCH_CAP: u32 = 32;
 
 fn build_weapons() -> Vec<Weapon> {
@@ -113,20 +110,20 @@ fn build_weapons() -> Vec<Weapon> {
             let mut cost: Vec<(&'static str, u32)> = if mat_i == 0 {
                 vec![
                     (kind.primary, 2),
-                    (ITEM_METAL_PART, 1),
+                    (METAL_PART, 1),
                 ]
             } else {
                 let t = mat_i as u32;
                 vec![
-                    (ITEM_METAL_PART, t + 1),
-                    (ITEM_BONE, t),
-                    (ITEM_SLIME_GEL, 2 * t),
+                    (METAL_PART, t + 1),
+                    (BONE, t),
+                    (SLIME_GEL, 2 * t),
                 ]
             };
             let mut ammo = None;
             if kind.anim == WeaponAnim::Bow {
-                ammo = Some(ITEM_ARROW);
-                cost.push((ITEM_GRASS, mat_i as u32 + 1));
+                ammo = Some(ARROW);
+                cost.push((GRASS, mat_i as u32 + 1));
             }
             out.push(Weapon {
                 id: (kind_i * 10 + mat_i + 1) as u8,
@@ -167,8 +164,8 @@ fn build_armors() -> Vec<ArmorDef> {
                 id: (mat_i * 4 + piece_i) as u8,
                 name: format!("{mat_name} {piece}"),
                 cost: vec![
-                    (ITEM_BONE, 2 * (mat_i as u32 + 1)),
-                    (ITEM_STONE, weight * (mat_i as u32 + 1)),
+                    (BONE, 2 * (mat_i as u32 + 1)),
+                    (STONE, weight * (mat_i as u32 + 1)),
                 ],
                 def: weight * (mat_i as u32 + 1),
             });
@@ -268,9 +265,9 @@ mod tests {
         assert_eq!(bow.range_hexes, 3);
         assert_eq!(
             bow.cost,
-            vec![(ITEM_WOOD, 2), (ITEM_METAL_PART, 1), (ITEM_GRASS, 1)]
+            vec![(WOOD, 2), (METAL_PART, 1), (GRASS, 1)]
         );
-        assert_eq!(bow.ammo, Some(ITEM_ARROW));
+        assert_eq!(bow.ammo, Some(ARROW));
         for w in weapons() {
             assert!(w.cd_secs >= 1);
             assert!(w.range_hexes >= 1);
@@ -310,7 +307,7 @@ mod tests {
 
     #[test]
     fn arrow_recipes_and_batches_are_bounded() {
-        assert_eq!(ARROW_COST, &[(ITEM_WOOD, 2), (ITEM_STONE, 1)]);
+        assert_eq!(ARROW_COST, &[(WOOD, 2), (STONE, 1)]);
         assert!(ARROW_BATCH_CAP >= 10, "the UI crafts ×10 per press");
         let (worst_wood, worst_stone) = (
             ARROW_COST[0].1 * ARROW_BATCH_CAP,

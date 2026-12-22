@@ -105,9 +105,8 @@ pub fn sync_scenery_stumps(
         let key = idlecore_core::scenery::stump_key(trunk.0, trunk.1);
         let (hits, regrow) = rows.get(&key).copied().unwrap_or((0, 0));
         let felled = regrow > now;
-        if *vis != Visibility::Visible {
-            vis.set_if_neq(Visibility::Visible);
-        }
+        let built_over = idlecore_core::scenery::built_over(regrow, now);
+        vis.set_if_neq(if built_over { Visibility::Hidden } else { Visibility::Visible });
         let prev = seen.insert(key, if felled { u8::MAX } else { hits });
         let was_felled = prev == Some(u8::MAX);
         if felled && !was_felled {

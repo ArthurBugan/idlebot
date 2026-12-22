@@ -83,6 +83,10 @@ pub struct MobBlast {
     pub mob_level: u32,
     pub kind: String,
     pub detonate_at_ms: u64,
+    #[default(1500)]
+    pub delay_ms: u32,
+    #[default(0)]
+    pub owner_mob: u64,
 }
 
 #[derive(Clone, Debug)]

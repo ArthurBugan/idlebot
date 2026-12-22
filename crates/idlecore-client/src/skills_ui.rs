@@ -103,7 +103,7 @@ pub struct ChipView {
 
 pub fn chip_view(l: &Loadout, slot: Slot, weapon_type: u8, levels: &Levels, now_ms: u64) -> ChipView {
     let Some(skill) = l.skill(slot) else {
-        return ChipView { name: "Vazio".to_string(), sub: format!("Equipe em [{TAB_KEY}]"), tone: Tone::Empty, veil: 0.0 };
+        return ChipView { name: "Vazio".to_string(), sub: crate::settings::hint(&format!("Equipe em [{TAB_KEY}]")), tone: Tone::Empty, veil: 0.0 };
     };
     let name = skill.name.to_string();
     match sk::check_use(l, slot, weapon_type, levels, now_ms) {
@@ -274,7 +274,7 @@ pub fn fire_skill(
     let class = ac::weapon_class(w.anim);
     if let Some(ammo) = w.ammo.filter(|_| sk::needs_ammo(skill, class == ac::WeaponClass::Ranged)) {
         if crate::inventory::ammo_count(ammo) == 0 {
-            net.push(NetEvent::ServerMessage(format!("Sem {ammo}s! Crie na forja (G) ou troque de arma na hotbar.")));
+            net.push(NetEvent::ServerMessage(format!("Sem {ammo}s! Crie na forja [G] ou troque de arma na hotbar.")));
             return;
         }
     }
@@ -435,8 +435,9 @@ fn key_square(font: &Handle<Font>, slot: Slot, size: f32) -> impl Bundle {
     let tint = accent(slot.kind());
     (
         Node {
-            width: Val::Px(size),
+            min_width: Val::Px(size),
             height: Val::Px(size),
+            padding: UiRect::horizontal(Val::Px(3.0)),
             flex_shrink: 0.0,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -447,7 +448,7 @@ fn key_square(font: &Handle<Font>, slot: Slot, size: f32) -> impl Bundle {
         theme::vgrad(Color::srgba(0.24, 0.18, 0.13, 0.95), Color::srgba(0.08, 0.06, 0.045, 0.95)),
         BorderColor { top: tint.with_alpha(0.8), left: tint.with_alpha(0.55), right: tint.with_alpha(0.55), bottom: Color::srgba(0.0, 0.0, 0.0, 0.85) },
         Pickable::IGNORE,
-        children![(label(font, slot.key(), theme::FONT_BODY, theme::TEXT_TITLE), theme::shadow())],
+        children![(crate::settings::KeyHint::named(slot.key()), label(font, slot.key(), theme::FONT_BODY, theme::TEXT_TITLE), theme::shadow())],
     )
 }
 

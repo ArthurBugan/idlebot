@@ -18,9 +18,6 @@ pub const REGION_RADIUS: i32 = 14;
 pub const RESUBSCRIBE_AFTER: i32 = 5;
 
 pub const GLOBAL_QUERIES: &[&str] = &[
-    "SELECT * FROM capital",
-    "SELECT * FROM territory",
-    "SELECT * FROM raid_wave",
     "SELECT * FROM combat_event",
     "SELECT * FROM chest_item",
     "SELECT * FROM voice_channel",
@@ -28,6 +25,7 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM party_invitation",
     "SELECT * FROM world_boss",
     "SELECT * FROM boss_hit",
+    "SELECT * FROM site_state",
     "SELECT * FROM scroll_listing",
 ];
 
@@ -58,6 +56,8 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         hex("world_object"),
         hex("ground_deco"),
         hex("defense_structure"),
+        hex("house_block"),
+        hex("site_boss"),
         hex("hex_tile"),
         format!(
             "SELECT * FROM scenery_stump WHERE slot_x >= {} AND slot_x <= {} AND slot_y >= {} AND slot_y <= {}",
@@ -81,6 +81,7 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
             cy + reach
         ),
         format!("SELECT * FROM player_item WHERE player = '{addr}'"),
+        format!("SELECT * FROM item_lock WHERE player = '{addr}'"),
         format!("SELECT * FROM gear WHERE owner = '{addr}'"),
         format!("SELECT * FROM gear_upgrade WHERE owner = '{addr}'"),
         format!("SELECT gear.* FROM gear JOIN player ON gear.owner = player.address WHERE {} AND gear.equipped = true", near("player")),
@@ -89,12 +90,25 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM recipe_known WHERE player = '{addr}'"),
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
         format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
+        format!("SELECT * FROM site_visit WHERE player = '{addr}'"),
+        format!("SELECT * FROM quest_line WHERE player = '{addr}'"),
+        format!("SELECT * FROM quest_daily WHERE player = '{addr}'"),
+        format!("SELECT * FROM collection_tally WHERE player = '{addr}'"),
+        format!("SELECT * FROM collection_perk WHERE player = '{addr}'"),
+        format!("SELECT * FROM player_home WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
         format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
         format!("SELECT * FROM weapon_mastery WHERE player = '{addr}'"),
         format!("SELECT * FROM profession_xp WHERE player = '{addr}'"),
         format!("SELECT * FROM player_stamina WHERE player = '{addr}'"),
         format!("SELECT * FROM skill_loadout WHERE player = '{addr}'"),
+        format!(
+            "SELECT * FROM mob_hazard WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
+            cx - reach,
+            cx + reach,
+            cy - reach,
+            cy + reach
+        ),
         format!(
             "SELECT * FROM mob_blast WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
             cx - reach,
@@ -237,7 +251,10 @@ mod tests {
         all.extend(super::region_queries("someone", 0, 0));
         for table in [
             "player", "mob", "world_object", "ground_item", "player_item", "gear", "gear_upgrade", "recipe_known",
-            "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast", "weapon_mastery", "profession_xp", "player_stamina", "skill_loadout",
+            "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast", "mob_hazard", "weapon_mastery", "profession_xp", "player_stamina", "skill_loadout",
+            "house_block", "site_boss", "site_state", "site_visit", "item_lock", "chest_item", "defense_structure",
+            "quest_line", "quest_daily", "collection_tally", "collection_perk",
+            "player_home",
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }

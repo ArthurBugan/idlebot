@@ -6,11 +6,17 @@ mod world_tables;
 mod economy_tables;
 mod social_tables;
 mod capital_tables;
+mod storage_tables;
+mod quest_tables;
+mod hunt_tables;
 pub use player_tables::*;
 pub use world_tables::*;
 pub use economy_tables::*;
 pub use social_tables::*;
 pub use capital_tables::*;
+pub use storage_tables::*;
+pub use quest_tables::*;
+pub use hunt_tables::*;
 
 pub fn now_secs(ctx: &ReducerContext) -> u64 {
     ctx.timestamp.to_micros_since_unix_epoch() as u64 / 1_000_000
@@ -110,10 +116,8 @@ pub struct ScheduledRaidTick {
     pub payload: u64,
 }
 
-pub const MAX_PLAYERS_PER_HEX: usize = 8;
 pub const RESPAWN_MIN_SECS: u64 = 10 * 60;
 pub const RESPAWN_MAX_SECS: u64 = 60 * 60;
-pub const HEX_LOCK_TIMEOUT_SECS: u64 = 2;
 pub const HARVEST_CONFLICT_COOLDOWN: u64 = 3;
 pub const ACTION_COOLDOWN_SECS: u64 = 1;
 pub const VEHICLE_MAINTENANCE_PER_HOUR: u64 = 5;
@@ -164,10 +168,7 @@ pub const CRAFT_XP: u64 = 3;
 pub const GATHER_XP: u64 = 2;
 pub const HARVEST_TREE_XP: u64 = 5;
 
-pub use idlecore_core::defense_config::{
-    ITEM_ARROW_TOWER, ITEM_BALLISTA, ITEM_BONE, ITEM_BONE_BARRICADE, ITEM_CAPITAL_CORE,
-    ITEM_METAL_PART,
-};
+pub use idlecore_core::crafting::{BONE as ITEM_BONE, METAL_PART as ITEM_METAL_PART};
 
 pub fn tile_id_of(q: i32, r: i32) -> u64 {
     idlecore_core::grid::TileCoord::new(q, r).to_id()

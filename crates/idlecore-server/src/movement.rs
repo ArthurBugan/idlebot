@@ -74,33 +74,6 @@ pub fn move_player(
 
     let (q, r) = tile_at(x, y);
     let corrected = (q, r) != (p.hex_q, p.hex_r);
-    if corrected {
-        let (cx, cy) = crate::types::tile_center(q, r);
-        let my_d2 = (x - cx).powi(2) + (y - cy).powi(2);
-        let mut occupant: Option<(f64, u64)> = None;
-        for other in crate::player::online_players(ctx) {
-            if other.address == p.address {
-                continue;
-            }
-            if is_stale(now, other.last_seen) {
-                continue;
-            }
-            if other.hex_q == q && other.hex_r == r {
-                let d2 = (other.position_x - cx).powi(2) + (other.position_y - cy).powi(2);
-                let entry = (d2, other.last_login);
-                occupant = Some(match occupant {
-                    Some(best) if best <= entry => best,
-                    _ => entry,
-                });
-            }
-        }
-        if let Some((their_d2, their_login)) = occupant {
-            if !occupancy_resolution(my_d2, their_d2, p.last_login, their_login) {
-                tracing::info!("OCCUPANCY: {} denied hex ({q},{r})", p.address);
-                return Err("Hex occupied — closer player wins".to_string());
-            }
-        }
-    }
     update_hex(ctx, &p.address, q, r, x, y, now);
 
     Ok((x, y, tile_id_of(q, r), corrected))
@@ -112,21 +85,6 @@ pub fn is_stale(now: u64, last_seen: u64) -> bool {
 
 pub fn sprint_cap(walk: f32, sprinting: bool) -> f32 {
     if sprinting { walk * idlecore_core::stamina::SPRINT_MULT } else { walk }
-}
-
-fn occupancy_resolution(
-    my_dist_to_center: f64,
-    their_dist_to_center: f64,
-    my_connected_at: u64,
-    their_connected_at: u64,
-) -> bool {
-    if their_dist_to_center < my_dist_to_center {
-        return false;
-    }
-    if my_dist_to_center == their_dist_to_center {
-        return my_connected_at <= their_connected_at;
-    }
-    true
 }
 
 pub fn tile_at(x: f64, y: f64) -> (i32, i32) {
@@ -155,18 +113,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closer_player_wins() {
-        assert!(occupancy_resolution(0.0, 5.0, 100, 100));
-        assert!(!occupancy_resolution(5.0, 0.0, 100, 100));
-    }
-
-    #[test]
-    fn equal_distance_earlier_connection_wins() {
-        assert!(occupancy_resolution(2.0, 2.0, 100, 200));
-        assert!(!occupancy_resolution(2.0, 2.0, 200, 100));
-    }
-
-    #[test]
     fn sprint_cap_doubles_only_with_stamina() {
         assert_eq!(sprint_cap(BASE_SPEED, false), BASE_SPEED);
         assert_eq!(sprint_cap(BASE_SPEED, true), BASE_SPEED * 2.0);
@@ -179,11 +125,6 @@ mod tests {
         assert!(!is_stale(1_000, 1_000 - ONLINE_WINDOW_SECS));
         assert!(is_stale(1_000, 1_000 - ONLINE_WINDOW_SECS - 1));
         assert!(!is_stale(5, 10));
-    }
-
-    #[test]
-    fn identical_claim_returns_true() {
-        assert!(occupancy_resolution(1.5, 1.5, 100, 100));
     }
 }
 

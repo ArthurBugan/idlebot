@@ -1,59 +1,24 @@
 use crate::earth::Biome;
 use crate::crafting::{self as cr, Recipe, Station, RECIPES};
-use crate::defense_config as cfg;
 
 pub const SCROLL_PREFIX: &str = "Scroll:";
-pub const BUILD_PREFIX: &str = "build:";
 pub const SCROLL_COST: &[(&str, u32)] = &[(cr::FIBER, 3), (cr::STICK, 1)];
 pub const MOB_SCROLL_PCT: u64 = 3;
 pub const ELITE_SCROLL_PCT: u64 = 25;
 
 #[derive(Clone, Copy, Debug)]
-pub enum Kind {
-    Craft(&'static Recipe),
-    Build(&'static cfg::DefenseKind),
-}
-
-#[derive(Clone, Copy, Debug)]
 pub struct Blueprint {
     pub id: &'static str,
     pub label: &'static str,
-    pub kind: Kind,
+    pub recipe: &'static Recipe,
 }
 
-pub const BUILDS: [(&str, &str, &str); 12] = [
-    ("build:BoneBarricade", cfg::ITEM_BONE_BARRICADE, "Barricada de ossos"),
-    ("build:ArrowTower", cfg::ITEM_ARROW_TOWER, "Torre de flechas"),
-    ("build:Ballista", cfg::ITEM_BALLISTA, "Balista"),
-    ("build:StorageChest", cfg::ITEM_STORAGE_CHEST, "Baú"),
-    ("build:WoodWall", cfg::ITEM_WOOD_WALL, "Muro de madeira"),
-    ("build:IronWall", cfg::ITEM_IRON_WALL, "Muro de ferro"),
-    ("build:LanternTower", cfg::ITEM_LANTERN_TOWER, "Torre lanterna"),
-    ("build:CoconutTower", cfg::ITEM_COCONUT_TOWER, "Torre de cocos"),
-    ("build:FrostTower", cfg::ITEM_FROST_TOWER, "Torre de gelo"),
-    ("build:SpikeTrap", cfg::ITEM_SPIKE_TRAP, "Armadilha de espinhos"),
-    ("build:WebTrap", cfg::ITEM_WEB_TRAP, "Armadilha de teia"),
-    ("build:FireTrap", cfg::ITEM_FIRE_TRAP, "Armadilha de fogo"),
-];
-
 pub fn all() -> impl Iterator<Item = Blueprint> {
-    let crafts = RECIPES.iter().map(|r| Blueprint { id: r.id, label: r.label, kind: Kind::Craft(r) });
-    let builds = BUILDS.iter().filter_map(|(id, kind, label)| {
-        cfg::defense_kind(kind).map(|d| Blueprint { id, label, kind: Kind::Build(d) })
-    });
-    crafts.chain(builds)
+    RECIPES.iter().map(|r| Blueprint { id: r.id, label: r.label, recipe: r })
 }
 
 pub fn get(id: &str) -> Option<Blueprint> {
     all().find(|b| b.id == id)
-}
-
-pub fn build_id(kind: &str) -> Option<&'static str> {
-    BUILDS.iter().find(|(_, k, _)| *k == kind).map(|(id, _, _)| *id)
-}
-
-pub fn build_label(kind: &str) -> Option<&'static str> {
-    BUILDS.iter().find(|(_, k, _)| *k == kind).map(|(_, _, l)| *l)
 }
 
 pub fn scroll_item(id: &str) -> String {
@@ -66,52 +31,23 @@ pub fn scroll_of(item: &str) -> Option<Blueprint> {
 
 impl Blueprint {
     pub fn inputs(&self) -> &'static [(&'static str, u32)] {
-        match self.kind {
-            Kind::Craft(r) => r.inputs,
-            Kind::Build(d) => build_inputs(d.name),
-        }
+        self.recipe.inputs
     }
 
     pub fn level(&self) -> u32 {
-        match self.kind {
-            Kind::Craft(r) => cr::required_level(r),
-            Kind::Build(d) => match d.name {
-                cfg::ITEM_BONE_BARRICADE | cfg::ITEM_WOOD_WALL | cfg::ITEM_STORAGE_CHEST | cfg::ITEM_SPIKE_TRAP => 2,
-                cfg::ITEM_ARROW_TOWER | cfg::ITEM_WEB_TRAP | cfg::ITEM_COCONUT_TOWER => 6,
-                cfg::ITEM_LANTERN_TOWER | cfg::ITEM_FIRE_TRAP | cfg::ITEM_IRON_WALL => 12,
-                _ => 18,
-            },
-        }
+        cr::required_level(self.recipe)
     }
 
     pub fn inspiration_pct(&self) -> u64 {
-        let base: u64 = match self.kind {
-            Kind::Craft(r) => match r.station {
-                Station::Hand => 30,
-                Station::Workbench => 16,
-                Station::Kitchen | Station::Campfire => 14,
-                Station::Furnace => 10,
-                Station::Anvil => 6,
-            },
-            Kind::Build(_) => 8,
+        let base: u64 = match self.recipe.station {
+            Station::Hand => 30,
+            Station::Workbench => 16,
+            Station::Kitchen | Station::Campfire => 14,
+            Station::Furnace => 10,
+            Station::Anvil => 6,
         };
         (base * 10 / (10 + self.level() as u64)).max(2)
     }
-}
-
-fn build_inputs(name: &str) -> &'static [(&'static str, u32)] {
-    use std::sync::OnceLock;
-    static TABLE: OnceLock<Vec<(&'static str, &'static [(&'static str, u32)])>> = OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        cfg::DEFENSE_KINDS
-            .iter()
-            .map(|d| {
-                let v: Vec<(&'static str, u32)> = d.cost.iter().map(|(i, q)| (*i, *q as u32)).collect();
-                (d.name, &*Box::leak(v.into_boxed_slice()))
-            })
-            .collect()
-    });
-    table.iter().find(|(n, _)| *n == name).map(|(_, v)| *v).unwrap_or(&[])
 }
 
 pub fn inspiration(
@@ -145,7 +81,6 @@ const METAL_FOREST: &[Biome] = &[Biome::Forest, Biome::Taiga, Biome::Grass, Biom
 const METAL_DRY: &[Biome] = &[Biome::Desert, Biome::City, Biome::Mountain];
 const FOOD_LANDS: &[Biome] = &[Biome::Grass, Biome::Grassland, Biome::Rainforest, Biome::Forest];
 const ALCHEMY_LANDS: &[Biome] = &[Biome::Rainforest, Biome::Forest];
-const SIEGE_LANDS: &[Biome] = &[Biome::City, Biome::Desert, Biome::Taiga];
 
 pub fn uses(b: &Blueprint, item: &str) -> bool {
     b.inputs().iter().any(|(i, _)| *i == item)
@@ -159,13 +94,16 @@ pub fn home_biomes(b: &Blueprint) -> Option<&'static [Biome]> {
     if b.level() <= 6 {
         return None;
     }
-    match b.kind {
-        Kind::Build(_) => Some(SIEGE_LANDS),
-        Kind::Craft(r) if r.station.is_cooking() => Some(FOOD_LANDS),
-        Kind::Craft(_) if uses(b, cr::IRON_INGOT) => Some(METAL_DRY),
-        Kind::Craft(_) if uses(b, cr::COPPER_INGOT) => Some(METAL_FOREST),
-        Kind::Craft(_) if uses(b, cr::SPORE) || uses(b, cr::MUSHROOM) => Some(ALCHEMY_LANDS),
-        Kind::Craft(_) => None,
+    if b.recipe.station.is_cooking() {
+        Some(FOOD_LANDS)
+    } else if uses(b, cr::IRON_INGOT) {
+        Some(METAL_DRY)
+    } else if uses(b, cr::COPPER_INGOT) {
+        Some(METAL_FOREST)
+    } else if uses(b, cr::SPORE) || uses(b, cr::MUSHROOM) {
+        Some(ALCHEMY_LANDS)
+    } else {
+        None
     }
 }
 
@@ -222,7 +160,7 @@ mod tests {
         let ids: Vec<&str> = all().map(|b| b.id).collect();
         let set: std::collections::HashSet<&str> = ids.iter().copied().collect();
         assert_eq!(ids.len(), set.len());
-        assert_eq!(ids.len(), RECIPES.len() + BUILDS.len());
+        assert_eq!(ids.len(), RECIPES.len());
         for id in ids {
             assert_eq!(scroll_of(&scroll_item(id)).map(|b| b.id), Some(id));
         }
@@ -284,11 +222,8 @@ mod tests {
     }
 
     #[test]
-    fn builds_have_costs() {
-        for b in all().filter(|b| matches!(b.kind, Kind::Build(_))) {
-            assert!(!b.inputs().is_empty(), "{}", b.id);
-            assert!(build_id(match b.kind { Kind::Build(d) => d.name, _ => unreachable!() }).is_some());
-        }
+    fn every_recipe_has_a_cost() {
+        assert!(all().all(|b| !b.inputs().is_empty()));
     }
 
     #[test]

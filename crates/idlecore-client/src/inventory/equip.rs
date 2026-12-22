@@ -284,7 +284,9 @@ pub(super) fn gear_right_click(
     let Some(g) = key.and_then(|k| inv.gear.get(&k)) else { return };
     let (id, tx) = (g.id, net.sender());
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    if shift {
+    if shift && inv.locked.contains(&gear_key(id)) {
+        net.push(crate::net::plugin::NetEvent::ServerMessage("Item travado: destrave antes de desmontar".to_string()));
+    } else if shift {
         send_reducer(&mut net, |r| r.salvage_gear_then(id, reducer_report("salvage", tx, 0)));
     } else if g.equipped {
         send_reducer(&mut net, |r| r.unequip_gear_then(id, reducer_report("unequip", tx, 0)));

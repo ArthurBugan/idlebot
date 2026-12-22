@@ -19,6 +19,12 @@ pub struct Onboarding {
     progress: usize,
 }
 
+impl Onboarding {
+    pub fn done(&self) -> bool {
+        self.progress >= STEPS.len()
+    }
+}
+
 #[derive(Component)]
 struct HintText;
 
@@ -47,7 +53,7 @@ impl Have {
 }
 
 pub const STEPS: &[&str] = &[
-    "Colete 3 fibras: chegue perto do capim e aperte [T]",
+    "Colete 3 fibras: ache capim fora da vila e aperte [T] perto dele",
     "Coletar materiais faz você descobrir receitas. Descubra a Corda e faça uma [G]",
     "Pegue gravetos sacudindo árvores com [T]; descubra e faça um Porrete [G]",
     "Junte gravetos e pedrinhas (pedras com [T]) até descobrir a Bancada [G]",
@@ -150,6 +156,7 @@ fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
 fn update_hint(
     panel: Res<crate::ui::panel::CommandPanel>,
     inv: Res<Inventory>,
+    log: Res<crate::quests::QuestLog>,
     net: Option<Res<crate::net::plugin::Net>>,
     mut state: ResMut<Onboarding>,
     mut card: Query<&mut Visibility, With<HintCard>>,
@@ -162,11 +169,12 @@ fn update_hint(
         return;
     }
     let h = Have::from_inventory(&inv);
-    state.progress = advance(state.progress, &h);
+    state.progress = if log.past_tips() { STEPS.len() } else { advance(state.progress, &h) };
     match STEPS.get(state.progress) {
         Some(step) => {
-            if text.0 != *step {
-                text.0 = step.to_string();
+            let step = crate::settings::hint(step);
+            if text.0 != step {
+                text.0 = step;
             }
             let label = format!("Dica {}/{}", state.progress + 1, STEPS.len());
             if step_text.0 != label {

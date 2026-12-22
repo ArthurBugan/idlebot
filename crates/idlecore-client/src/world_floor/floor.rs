@@ -13,14 +13,6 @@ pub(super) fn slot_hash(sx: i32, sy: i32, salt: u32) -> u32 {
 #[derive(Resource, Default)]
 pub struct SolidFloorTextures {
     pub by_terrain: HashMap<TerrainType, Vec<(Handle<Image>, [f32; 3])>>,
-    pub path_variants: Vec<(Handle<Image>, [f32; 3])>,
-}
-
-#[derive(Resource, Default)]
-pub struct RaidPathSlots {
-    pub lane: std::collections::HashSet<(i32, i32)>,
-    pub pad: std::collections::HashSet<(i32, i32)>,
-    pub dirty: bool,
 }
 
 pub fn init_solid_floor_textures(
@@ -36,7 +28,6 @@ pub fn init_solid_floor_textures(
             .map(|v| (images.add(crate::ground_art::ground_image(pal, salt * 31 + v + 1)), [1.0, 1.0, 1.0]))
             .collect()
     };
-    solid.path_variants = make(crate::ground_art::path_palette(), 97);
     for (i, terrain) in terrains_iter().enumerate() {
         if terrain == TerrainType::City {
             continue;
@@ -120,7 +111,6 @@ pub fn update_world_floor(
     extent: Res<crate::plugins::camera::ViewExtent>,
     zoom: Res<crate::plugins::camera::CameraZoom>,
     mut tiles: ResMut<FloorTiles>,
-    mut paths: ResMut<RaidPathSlots>,
     water: Res<WaterTextures>,
     solid: Res<SolidFloorTextures>,
     city: Option<Res<CityTextures>>,
@@ -129,24 +119,6 @@ pub fn update_world_floor(
 ) {
     if solid.by_terrain.is_empty() {
         return;
-    }
-    if paths.dirty {
-        paths.dirty = false;
-        tiles.last_player_slot = None;
-        let repaint: Vec<(i32, i32)> = tiles
-            .live
-            .keys()
-            .filter(|s| paths.lane.contains(s) || paths.pad.contains(s))
-            .copied()
-            .collect();
-        for (sx, sy) in repaint {
-            if let Some(entity) = tiles.live.remove(&(sx, sy)) {
-                commands.entity(entity).despawn();
-                if let Some(be) = tiles.standing.remove(&(sx, sy)) {
-                    commands.entity(be).despawn();
-                }
-            }
-        }
     }
     let px = player_transform.translation.x;
     let py = player_transform.translation.y;
@@ -267,29 +239,18 @@ pub fn update_world_floor(
                 }
             }
         } else {
-            let on_path = paths.lane.contains(&(*sx, *sy))
-                || paths.pad.contains(&(*sx, *sy));
             let Some(variants) = solid.by_terrain.get(&terrain) else { continue };
-            let variants: &[(
-                Handle<Image>,
-                [f32; 3],
-            )] = if on_path && !solid.path_variants.is_empty() {
-                &solid.path_variants
-            } else {
-                variants
-            };
             if variants.is_empty() {
                 continue;
             }
             let d = { let (gx, gy) = idlecore_core::grid::local_to_global(cx, cy); floor_detail(gx, gy, *terrain, variants.len()) };
             let pick = slot_hash(*sx, *sy, 0x6A09_E667) as usize % variants.len();
             let (handle, base_tint) = variants[pick].clone();
-            let dark = if paths.pad.contains(&(*sx, *sy)) { 0.62 } else { 1.0 };
             let soft = soften_tint(d.tint, 0.35);
             let tint = [
-                base_tint[0] * soft[0] * dark,
-                base_tint[1] * soft[1] * dark,
-                base_tint[2] * soft[2] * dark,
+                base_tint[0] * soft[0],
+                base_tint[1] * soft[1],
+                base_tint[2] * soft[2],
             ];
             (handle, tint)
         };
@@ -310,8 +271,7 @@ pub fn update_world_floor(
         tiles.live.insert((*sx, *sy), entity);
         spawned += 1;
 
-        let on_path = paths.lane.contains(&(*sx, *sy)) || paths.pad.contains(&(*sx, *sy));
-        if !on_path && !tiles.standing.contains_key(&(*sx, *sy)) {
+        if !tiles.standing.contains_key(&(*sx, *sy)) {
             if let Some(tree) = crate::nature_art::scenery_tree(*sx, *sy, *terrain) {
                 if let Some(image) = sliced.items.get(crate::nature_art::tree_key(tree.style, tree.salt)).cloned() {
                     let size = crate::nature_art::TREE_SIZE;

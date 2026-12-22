@@ -261,7 +261,9 @@ pub fn cursor_on_minimap(windows: &Query<&Window>, state: &MinimapState) -> bool
 
 pub fn cursor_over_rect(w: &Window, c: Vec2, state: &MinimapState) -> bool {
     let size = state.mm_size();
-    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() - MINIMAP_PADDING - size };
+    let ui = crate::settings::ui_scale();
+    let c = c / ui;
+    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() / ui - MINIMAP_PADDING - size };
     c.x >= MINIMAP_PADDING && c.x < MINIMAP_PADDING + size && c.y >= top && c.y < top + size
 }
 
@@ -398,7 +400,7 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32) {
                     if seen.insert((sx, sy)) {
                         slots.push((sx, sy, t));
                     }
-                    let base = terrain_rgb(t, w);
+                    let base = crate::places::ground_rgb(sx, sy).unwrap_or_else(|| terrain_rgb(t, w));
                     let k = slot_noise(sx, sy);
                     [base[0] * k, base[1] * k, base[2] * k]
                 }
@@ -472,6 +474,9 @@ pub fn redraw_minimap(
     state: Res<MinimapState>,
     world: Res<StreamingWorldResource>,
     net: Res<crate::net::plugin::Net>,
+    houses: Res<crate::housing::HouseMap>,
+    sites: Res<crate::housing::sites::SiteLog>,
+    places: Res<crate::places::Places>,
     mut data: ResMut<MinimapCanvasData>,
     mut images: ResMut<Assets<Image>>,
     mut canvas: Query<&mut ImageNode, With<MinimapCanvas>>,
@@ -507,30 +512,35 @@ pub fn redraw_minimap(
         let p = crate::floating_origin::server_to_local(x, y);
         (((p.x - center.x) / upp + half).floor() as i64, (half - (p.y - center.y) / upp).floor() as i64)
     };
+    let clock = crate::time_ext::now_unix_secs();
+    let mut hidden: Option<(f64, i64, i64)> = None;
+    for s in &houses.sites {
+        let (wx, wy) = s.center();
+        let (x, y) = to_img(wx, wy);
+        let seen = sites.of(s);
+        if !seen.found {
+            dot(&mut buf, n, x, y, 2, crate::housing::sites::marker(s, seen, clock));
+        }
+        let far = crate::floating_origin::server_to_local(wx, wy).distance(center) as f64;
+        if !seen.found && hidden.is_none_or(|h| far < h.0) {
+            hidden = Some((far, x, y));
+        }
+    }
+    if let Some((_, x, y)) = hidden {
+        let (x, y) = clamp_to_edge(x, y, n as i64);
+        dot(&mut buf, n, x, y, 2, [245, 245, 245, 255]);
+    }
+    for (x, y, c) in crate::places::minimap_pixels(&places, to_img, n as i64) {
+        put(&mut buf, n, x, y, c);
+    }
     if let Some(conn) = &*net.conn.lock().unwrap() {
-        use crate::net::gen::{CapitalTableAccess, GroundItemTableAccess, MobTableAccess, PlayerTableAccess, RespawnPointTableAccess, WorldObjectTableAccess};
+        use crate::net::gen::{GroundItemTableAccess, MobTableAccess, PlayerTableAccess};
         use spacetimedb_sdk::Table;
         let me = net.address.clone();
         let my_level = me.as_ref().and_then(|a| conn.db.player().address().find(a)).map(|p| p.level).unwrap_or(1);
         for g in conn.db.ground_item().iter() {
             let (x, y) = to_img(g.position_x, g.position_y);
             put(&mut buf, n, x, y, [250, 214, 80, 255]);
-        }
-        if let Some(me) = me.as_ref() {
-            for c in conn.db.capital().iter().filter(|c| &c.owner == me && !c.destroyed) {
-                let t = TileCoord::from_id(c.hex_id);
-                let (wx, wy) = idlecore_core::grid::tile_center_global(t.x, t.y);
-                let (x, y) = to_img(wx, wy);
-                dot(&mut buf, n, x, y, 2, [255, 205, 60, 255]);
-            }
-        }
-        if let Some(rp) = me.as_ref().and_then(|a| conn.db.respawn_point().player().find(a)).filter(|r| r.campfire_id != 0) {
-            if let Some(o) = conn.db.world_object().object_id().find(&rp.campfire_id) {
-                let t = TileCoord::from_id(o.hex_id);
-                let (wx, wy) = idlecore_core::grid::tile_center_global(t.x, t.y);
-                let (x, y) = to_img(wx + o.offset_x as f64, wy + o.offset_y as f64);
-                dot(&mut buf, n, x, y, 1, [255, 150, 40, 255]);
-            }
         }
         for m in conn.db.mob().iter().filter(|m| m.hp > 0) {
             let (x, y) = to_img(m.position_x, m.position_y);

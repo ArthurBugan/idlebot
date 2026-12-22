@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn every_roster_kind_has_an_animation_set() {
         let kinds: Vec<&str> = specs().iter().flat_map(|s| s.kinds.iter().copied()).collect();
-        for k in idlecore_core::defense_config::MOB_KINDS.iter() {
+        for k in idlecore_core::mob_config::MOB_KINDS.iter() {
             assert!(kinds.contains(&k.name), "{} has no sheets", k.name);
         }
     }

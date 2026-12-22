@@ -36,13 +36,13 @@ pub(super) fn update_slot_tooltip(
                 return (format!("{} — vazio", ac::slot_name(slot)), None);
             }
             if let Some(g) = inv.gear.get(&item) {
-                return (gear_tooltip(g), Some(g.rarity));
+                return (with_lock_note(gear_tooltip(g), inv.locked.contains(&item)), Some(g.rarity));
             }
             let count = inv.counts.get(item.as_str()).copied().unwrap_or(0);
             let name = normalize_item_name(&item);
             let mut label = format!("{} ×{}", crate::net::forge::display_label(name), count);
             if idlecore_core::blueprints::scroll_of(name).is_some() {
-                label.push_str("\nSegure e aperte [T] para aprender a receita.\nPode ser vendido ou trocado.");
+                label.push_str(&crate::settings::hint("\nSegure e aperte [T] para aprender a receita.\nPode ser vendido ou trocado."));
             }
             let uses: Vec<&str> = idlecore_core::crafting::used_in(name)
                 .filter(|r| view.recipes.contains(r.id))
@@ -53,11 +53,11 @@ pub(super) fn update_slot_tooltip(
                 let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
                 label.push_str(&format!("\nUsado em: {shown}{more}"));
             }
-            (label, None)
+            (with_lock_note(label, inv.locked.contains(&item)), None)
         });
     let window = windows.single().ok();
-    let cursor = window.and_then(|w| w.cursor_position());
-    let screen = window.map(|w| Vec2::new(w.width(), w.height())).unwrap_or(Vec2::splat(f32::MAX));
+    let cursor = window.and_then(|w| w.cursor_position()).map(|c| c / crate::settings::ui_scale());
+    let screen = window.map(|w| Vec2::new(w.width(), w.height()) / crate::settings::ui_scale()).unwrap_or(Vec2::splat(f32::MAX));
     let size = computed.size() * computed.inverse_scale_factor();
     match (show, cursor) {
         (Some((label, rarity)), Some(cursor)) => {
@@ -90,6 +90,13 @@ pub(super) fn update_slot_tooltip(
             }
         }
     }
+}
+
+pub fn with_lock_note(mut label: String, locked: bool) -> String {
+    if locked {
+        label.push_str("\nTravado: não desmonta, não vai junto para o baú e não pode ser anunciado.");
+    }
+    label
 }
 
 pub fn tooltip_anchor(cursor: Vec2, size: Vec2, screen: Vec2) -> Vec2 {

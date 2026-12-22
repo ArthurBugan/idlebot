@@ -41,12 +41,14 @@ pub(super) fn register_net_callbacks(
             });
         }};
     }
-    td_bump!(capital);
-    td_bump!(territory);
-    td_bump!(defense_structure);
     td_bump!(mob);
-    td_bump!(raid_wave);
     td_bump!(combat_event);
+
+    conn.db.site_visit().on_insert(|_ctx, _row| crate::housing::mark_changed());
+    conn.db.site_visit().on_update(|_ctx, _old, _new| crate::housing::mark_changed());
+    conn.db.house_block().on_insert(|_ctx, _row| crate::housing::mark_changed());
+    conn.db.house_block().on_update(|_ctx, _old, _new| crate::housing::mark_changed());
+    conn.db.house_block().on_delete(|_ctx, _row| crate::housing::mark_changed());
 
     conn.subscription_builder()
         .on_error({

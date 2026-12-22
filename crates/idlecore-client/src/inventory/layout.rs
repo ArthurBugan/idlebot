@@ -1,4 +1,5 @@
 use super::*;
+use crate::net::gen::item_lock_table::ItemLockTableAccess;
 
 pub(super) fn layout_key(address: &str) -> String {
     let safe: String = address.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect();
@@ -44,6 +45,52 @@ pub(super) fn load_layout(address: &str) -> Option<String> {
 pub(super) fn store_layout(address: &str, text: &str) {
     if let Some(Ok(Some(storage))) = web_sys::window().map(|w| w.local_storage()) {
         let _ = storage.set_item(&layout_key(address), text);
+    }
+}
+
+pub fn settle_slots(
+    slots: &mut [Option<String>; TOTAL_SLOTS],
+    counts: &std::collections::HashMap<String, u64>,
+    gear: &std::collections::HashMap<String, GearInfo>,
+) {
+    let mut placed: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut vacated: Vec<usize> = Vec::new();
+    for (i, slot) in slots.iter_mut().enumerate() {
+        match slot {
+            Some(name) if counts.contains_key(name) => {
+                placed.insert(name.clone());
+            }
+            Some(_) => {
+                vacated.push(i);
+                *slot = None;
+            }
+            None => {}
+        }
+    }
+
+    let mut names: Vec<&String> = counts.keys().collect();
+    names.sort();
+    for name in names {
+        if placed.contains(name) {
+            continue;
+        }
+        let piece = gear.get(name).cloned();
+        if piece.is_some() {
+            if let Some(pos) = vacated.iter().position(|i| slots[*i].is_none()) {
+                let i = vacated.remove(pos);
+                slots[i] = Some(name.clone());
+                continue;
+            }
+        }
+        let bag_first = piece.is_some();
+        let target = if bag_first {
+            (0..HOTBAR_BASE).chain(HOTBAR_BASE..TOTAL_SLOTS).find(|i| slots[*i].is_none())
+        } else {
+            (HOTBAR_BASE..TOTAL_SLOTS).chain(0..HOTBAR_BASE).find(|i| slots[*i].is_none())
+        };
+        if let Some(i) = target {
+            slots[i] = Some(name.clone());
+        }
     }
 }
 
@@ -111,57 +158,30 @@ pub(super) fn sync_inventory(
     if inv.gear != gear {
         inv.gear = gear;
     }
+    let locked: std::collections::HashSet<String> = conn.db.item_lock().iter().filter(|l| l.player == mine).map(|l| l.item).collect();
+    if inv.locked != locked {
+        inv.locked = locked;
+    }
 
     let mut counts = inv.counts.clone();
     counts.retain(|name, _| !inv.gear.get(name).is_some_and(|g| g.equipped));
+    if counts.is_empty() {
+        inv.slots = std::array::from_fn(|_| None);
+        layout.restored_for = None;
+        return;
+    }
     let restored = layout.restored_for.as_deref() == Some(mine.as_str());
-    if !restored && !counts.is_empty() {
+    if !restored {
         if let Some(saved) = load_layout(&mine).as_deref().and_then(decode_layout) {
             inv.slots = saved;
         }
         layout.last_saved = encode_layout(&inv.slots);
         layout.restored_for = Some(mine.clone());
     }
-    let mut placed: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut vacated: Vec<usize> = Vec::new();
-    for (i, slot) in inv.slots.iter_mut().enumerate() {
-        match slot {
-            Some(name) if counts.contains_key(name) => {
-                placed.insert(name.clone());
-            }
-            Some(_) => {
-                vacated.push(i);
-                *slot = None;
-            }
-            None => {}
-        }
-    }
-
-    let mut names: Vec<&String> = counts.keys().collect();
-    names.sort();
-    for name in names {
-        if placed.contains(name) {
-            continue;
-        }
-        let piece = inv.gear.get(name).cloned();
-        if piece.is_some() {
-            if let Some(pos) = vacated.iter().position(|i| inv.slots[*i].is_none()) {
-                let i = vacated.remove(pos);
-                inv.slots[i] = Some(name.clone());
-                continue;
-            }
-        }
-        let bag_first = piece.is_some();
-        let target = if bag_first {
-            (0..HOTBAR_BASE).chain(HOTBAR_BASE..TOTAL_SLOTS).find(|i| inv.slots[*i].is_none())
-        } else {
-            (HOTBAR_BASE..TOTAL_SLOTS).chain(0..HOTBAR_BASE).find(|i| inv.slots[*i].is_none())
-        };
-        if let Some(i) = target {
-            inv.slots[i] = Some(name.clone());
-        }
-    }
-    if layout.restored_for.as_deref() == Some(mine.as_str()) && inv.picked.is_none() && inv.held.is_none() {
+    let mut slots = std::mem::replace(&mut inv.slots, std::array::from_fn(|_| None));
+    settle_slots(&mut slots, &counts, &inv.gear);
+    inv.slots = slots;
+    if layout.restored_for.as_deref() == Some(mine.as_str()) && inv.picked.is_none() {
         let text = encode_layout(&inv.slots);
         if text != layout.last_saved {
             store_layout(&mine, &text);

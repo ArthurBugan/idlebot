@@ -27,6 +27,13 @@ impl Track {
         }
     }
 
+    pub fn volume(self, gain: f32) -> Decibels {
+        if gain <= 0.001 {
+            return Decibels::SILENCE;
+        }
+        Decibels(linear_to_db(MUSIC_VOLUME * gain).0 + self.gain_db())
+    }
+
     pub fn for_biome(biome: Option<Biome>) -> Track {
         match biome {
             Some(Biome::Forest | Biome::Rainforest) => Track::Floresta,
@@ -40,13 +47,15 @@ impl Track {
 pub(super) fn zone_music(
     time: Res<Time>,
     net: Res<Net>,
-    watch: Res<AudioWatch>,
+    settings: Res<crate::settings::Settings>,
     assets: Res<AssetServer>,
     music: Res<AudioChannel<MusicChannel>>,
     mut state: ResMut<MusicState>,
 ) {
-    if watch.muted {
-        return;
+    if settings.is_changed() {
+        if let Some(track) = state.playing {
+            music.set_volume(track.volume(settings.music_gain())).linear_fade_in(Duration::from_millis(120));
+        }
     }
     let dt = time.delta_secs();
     state.poll -= dt;
@@ -75,24 +84,6 @@ pub(super) fn zone_music(
         music.stop().linear_fade_out(fade);
     }
     let handle = state.tracks.entry(wanted).or_insert_with(|| assets.load(wanted.path())).clone();
-    let volume = Decibels(linear_to_db(MUSIC_VOLUME).0 + wanted.gain_db());
-    music.play(handle).looped().with_volume(volume).linear_fade_in(fade);
+    music.play(handle).looped().with_volume(wanted.volume(settings.music_gain())).linear_fade_in(fade);
     state.playing = Some(wanted);
-}
-
-pub(super) fn toggle_music(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut watch: ResMut<AudioWatch>,
-    mut state: ResMut<MusicState>,
-    music: Res<AudioChannel<MusicChannel>>,
-) {
-    if !keys.just_pressed(KeyCode::KeyO) {
-        return;
-    }
-    watch.muted = !watch.muted;
-    if watch.muted {
-        music.stop().linear_fade_out(Duration::from_millis(400));
-        state.playing = None;
-        state.candidate = None;
-    }
 }

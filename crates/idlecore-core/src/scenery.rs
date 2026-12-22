@@ -49,6 +49,9 @@ pub fn tree_spot(sx: i32, sy: i32, terrain: TerrainType) -> Option<TreeSpot> {
     if roll as f32 >= density as f32 * scale {
         return None;
     }
+    if crate::landmarks::covers(sx, sy) {
+        return None;
+    }
     let salt = slot_noise(sx, sy, 0x3C6E_F372) as u64;
     let jx = (slot_noise(sx, sy, 0x1F83_D9AB) % 1000) as f32 / 1000.0 - 0.5;
     let jy = (slot_noise(sx, sy, 0x5BE0_CD19) % 1000) as f32 / 1000.0 - 0.5;
@@ -59,6 +62,12 @@ pub fn tree_spot(sx: i32, sy: i32, terrain: TerrainType) -> Option<TreeSpot> {
 pub fn tree_at_slot(sx: i32, sy: i32) -> Option<TreeSpot> {
     let (q, r) = crate::slots::slot_tile(sx, sy);
     tree_spot(sx, sy, crate::earth::terrain_at_tile(q, r)?)
+}
+
+pub const BUILT_OVER_SECS: u64 = 5 * 365 * 24 * 3600;
+
+pub fn built_over(regrow_at: u64, now: u64) -> bool {
+    regrow_at > now + BUILT_OVER_SECS
 }
 
 pub fn stump_key(sx: i32, sy: i32) -> u64 {

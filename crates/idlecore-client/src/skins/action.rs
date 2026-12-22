@@ -10,17 +10,17 @@ pub fn queue_action(anim: AttackAnim) {
 
 pub fn queue_action_for(label: &str) {
     let anim = match label {
-        "mine" | "build_defense" | "remove_defense" | "salvage" => AttackAnim::Pickaxe,
+        "mine" | "salvage" => AttackAnim::Pickaxe,
         "chop" => AttackAnim::Axe,
-        "gather" | "claim_land" => AttackAnim::Shovel,
+        "gather" => AttackAnim::Shovel,
         "till" | "clean" => AttackAnim::Hoe,
         "harvest" => AttackAnim::Sickle,
         "water" => AttackAnim::Watering,
         "use" => AttackAnim::Heal,
         "read_scroll" => AttackAnim::Learn,
         "cast" => AttackAnim::Cast,
-        "forage" | "harvest_tree" | "plant" | "plant_tree" | "plant_grass" | "craft" | "scroll" | "place_station"
-        | "pickup_bench" | "place_capital" | "chest_deposit" | "chest_withdraw" => AttackAnim::PickUp,
+        "forage" | "harvest_tree" | "plant" | "plant_tree" | "plant_grass" | "craft" | "scroll" | "place_station" | "place_block" | "remove_block"
+        | "pickup_bench" | "chest_deposit" | "chest_withdraw" | "site_chest" => AttackAnim::PickUp,
         _ => return,
     };
     queue_action(anim);

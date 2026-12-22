@@ -193,7 +193,7 @@ fn combat_events(
         let mob = (row.mob > 0)
             .then(|| mobs.iter().find(|(a, _)| a.mob_id == row.mob))
             .flatten()
-            .map(|(a, t)| (t.translation.truncate(), crate::net::td::mob_body_scale(&a.kind, a.elite), a.kind.clone()));
+            .map(|(a, t)| (t.translation.truncate(), crate::net::td::mob_body_scale(&a.kind, a.elite, a.boss), a.kind.clone()));
         let ichor = mob.as_ref().map(|m| effects::ichor_for_mob(&m.2)).unwrap_or([0.8, 0.8, 0.8]);
         for cue in effects::cues_for_event(&row.kind, &row.detail) {
             let at = match effects::cue_target(cue) {

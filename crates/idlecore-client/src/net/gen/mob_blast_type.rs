@@ -15,6 +15,8 @@ pub struct MobBlast {
     pub mob_level: u32,
     pub kind: String,
     pub detonate_at_ms: u64,
+    pub delay_ms: u32,
+    pub owner_mob: u64,
 }
 
 impl __sdk::InModule for MobBlast {
@@ -33,6 +35,8 @@ pub struct MobBlastCols {
     pub mob_level: __sdk::__query_builder::Col<MobBlast, u32>,
     pub kind: __sdk::__query_builder::Col<MobBlast, String>,
     pub detonate_at_ms: __sdk::__query_builder::Col<MobBlast, u64>,
+    pub delay_ms: __sdk::__query_builder::Col<MobBlast, u32>,
+    pub owner_mob: __sdk::__query_builder::Col<MobBlast, u64>,
 }
 
 impl __sdk::__query_builder::HasCols for MobBlast {
@@ -47,6 +51,8 @@ impl __sdk::__query_builder::HasCols for MobBlast {
             mob_level: __sdk::__query_builder::Col::new(table_name, "mob_level"),
             kind: __sdk::__query_builder::Col::new(table_name, "kind"),
             detonate_at_ms: __sdk::__query_builder::Col::new(table_name, "detonate_at_ms"),
+            delay_ms: __sdk::__query_builder::Col::new(table_name, "delay_ms"),
+            owner_mob: __sdk::__query_builder::Col::new(table_name, "owner_mob"),
         }
     }
 }

@@ -9,6 +9,9 @@ use crate::types::{now_secs, scroll_listing, ScrollListing};
 pub fn list(ctx: &ReducerContext, seller: &str, item: &str, price: u64) -> Result<(), String> {
     let active = ctx.db.scroll_listing().listings_by_seller().filter(seller).count();
     sm::validate(item, price, active).map_err(|e| e.to_string())?;
+    if crate::storage::is_locked(ctx, seller, item) {
+        return Err("Pergaminho travado: destrave antes de anunciar".into());
+    }
     if count_item(ctx, seller, item) == 0 || !remove_item(ctx, seller, item, 1) {
         return Err("Você não tem esse pergaminho".into());
     }

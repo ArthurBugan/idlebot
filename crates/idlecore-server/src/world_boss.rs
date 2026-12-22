@@ -8,8 +8,15 @@ pub fn is_boss(ctx: &ReducerContext, mob_id: u64) -> bool {
     ctx.db.world_boss().mob_id().find(mob_id).is_some()
 }
 
+pub fn clear_hits(ctx: &ReducerContext, mob_id: u64) {
+    let keys: Vec<String> = ctx.db.boss_hit().hits_by_boss().filter(mob_id).map(|h| h.key).collect();
+    for k in keys {
+        ctx.db.boss_hit().key().delete(k);
+    }
+}
+
 pub fn record_hit(ctx: &ReducerContext, mob_id: u64, player: &str, dmg: u32) {
-    if !is_boss(ctx, mob_id) || dmg == 0 {
+    if dmg == 0 || !is_boss(ctx, mob_id) && !crate::sites::is_boss(ctx, mob_id) {
         return;
     }
     let key = format!("{mob_id}|{player}");
@@ -32,10 +39,7 @@ pub fn contributors(ctx: &ReducerContext, mob_id: u64) -> Vec<String> {
 
 fn clear(ctx: &ReducerContext, mob_id: u64, killed: bool, now: u64) {
     ctx.db.world_boss().mob_id().delete(mob_id);
-    let keys: Vec<String> = ctx.db.boss_hit().hits_by_boss().filter(mob_id).map(|h| h.key).collect();
-    for k in keys {
-        ctx.db.boss_hit().key().delete(k);
-    }
+    clear_hits(ctx, mob_id);
     set_next(ctx, wb::next_spawn_at(now, killed));
 }
 

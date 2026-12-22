@@ -46,7 +46,7 @@ fn server_wire_strings_come_from_core() {
     use idlecore_core::combat_event::{CombatEventKind as K, PlayerStatus};
     use idlecore_core::world_object::ObjectKind;
     let server_kinds = [
-        CE_SHOT, CE_MELEE, CE_BOMB, CE_SPLASH, CE_STRUCT_FELL, CE_CAPITAL_HIT, CE_TRAP, CE_PLAYER_HIT, CE_PLAYER_HURT,
+        CE_SHOT, CE_MELEE, CE_BOMB, CE_SPLASH, CE_PLAYER_HIT, CE_PLAYER_HURT,
         CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PICKUP,
     ];
     for (s, k) in server_kinds.iter().zip(K::ALL) {

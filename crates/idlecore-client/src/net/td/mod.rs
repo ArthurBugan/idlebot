@@ -1,10 +1,10 @@
 use bevy::prelude::*;
 use std::collections::{HashMap, HashSet};
 
-use idlecore_core::defense_config as cfg;
+use idlecore_core::mob_config as cfg;
 use idlecore_core::combat_event::{
-    CE_BOMB, CE_CAPITAL_HIT, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PLAYER_HIT, CE_PLAYER_HURT,
-    CE_SHOT, CE_SPLASH, CE_STRUCT_FELL, CE_TRAP,
+    CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PLAYER_HIT, CE_PLAYER_HURT,
+    CE_SHOT, CE_SPLASH,
 };
 use idlecore_core::grid::TileCoord;
 use idlecore_core::grid::WorldGrid;
@@ -12,72 +12,38 @@ use idlecore_core::world_gen::WorldGenConfig;
 
 use super::gen::*;
 use spacetimedb_sdk::__codegen::TableLike;
-use super::plugin::{Net, NetEvent};
-use bevy::ui_widgets::Button;
+use super::plugin::Net;
 use crate::player::PlayerTransform;
-use crate::player::ClientPlayer;
-use crate::ui::panel::{CommandPanel, Tab, TabContent};
 use crate::world_floor::{atlas, prop_depth};
 use super::hud::{reducer_report, send_reducer};
-use bevy::asset::RenderAssetUsages;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-mod build;
 mod combat_hud;
 mod fx;
-mod select;
 
-pub use build::*;
 pub use combat_hud::*;
 pub use fx::*;
-use select::*;
 
 mod textures;
 mod snapshot;
 mod entities;
-mod hud_layout;
-mod hud;
 use textures::*;
 pub(crate) use snapshot::*;
 use entities::*;
-pub use hud_layout::*;
-use hud::*;
 
-const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
-
-const VIEW_RADIUS: f32 = 90.0;
-const MAX_CULL_RADIUS: f32 = 340.0;
-const TERRITORY_RADIUS: f32 = 120.0;
-
-fn cull_radii(extent: &crate::plugins::camera::ViewExtent) -> (f32, f32) {
-    let view = VIEW_RADIUS.max((extent.half_diagonal * 1.1).min(MAX_CULL_RADIUS));
-    let terr = TERRITORY_RADIUS.max((extent.half_diagonal * 1.15).min(MAX_CULL_RADIUS));
-    (view * view, terr * terr)
-}
 
 pub struct TdPlugin;
 
 impl Plugin for TdPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<TdTerritory>()
-            .init_resource::<TdTextures>()
-            .init_resource::<TdView>()
+        app.init_resource::<TdTextures>()
             .init_resource::<TdTracker>()
             .init_resource::<TdFx>()
-            .init_resource::<TdBuildMode>()
-            .init_resource::<TdSelect>()
-            .init_resource::<TdStructRows>()
-            .init_resource::<TdHexTex>()
-            .add_systems(Startup, spawn_td_hud)
-            .add_systems(Startup, load_td_mob_anims)
-            .add_systems(Startup, spawn_td_wellness)
+            .add_systems(Startup, (load_td_mob_anims, spawn_td_wellness))
             .add_systems(
                 Update,
                 (
                     init_td_textures,
-                    init_td_hex_tex,
                     sync_td_entities,
-                    sync_struct_rows,
                     td_combat_input,
                     update_combat_hud,
                     glide_td_markers,
@@ -86,94 +52,19 @@ impl Plugin for TdPlugin {
                     mob_fade_tick,
                     combat_fx_tick,
                     load_dmg_font,
-                    td_pulse,
-                    td_place_hints,
-                    td_structure_pick,
-                    td_selection_fx,
-                ),
-            )
-            .add_systems(
-                Update,
-                (
                     mob_beat_telegraph,
-                    wind_ring_pass,
-                    update_select_panel,
-                    update_select_refund,
-                    td_select_buttons,
-                    td_build_keys,
-                ),
-            )
-            .add_systems(
-                Update,
-                (
-                    td_upgrade_keys,
-                    td_build_row_clicks,
-                    td_build_row_tint,
-                    td_build_row_known,
-                    td_build_icons,
-                    update_td_hud,
                 ),
             );
     }
 }
 
 #[derive(Resource, Default)]
-pub struct TdTerritory {
-    pub owners: HashMap<u64, String>,
-    pub capitals: Vec<u64>,
-    pub wave_targets: HashSet<u64>,
-}
-
-#[derive(Resource, Default)]
-pub struct TdView {
-    pub capital: Option<TdCapitalSnapshot>,
-    pub incoming: Option<u32>,
-    pub next_wave_in: Option<u64>,
-    pub next_wave_total: u64,
-    pub next_wave_sync_utc: u64,
-    pub wave_banner: Option<(u64, &'static str)>,
-}
-
-#[derive(Clone)]
-pub struct TdCapitalSnapshot {
-    #[allow(dead_code)]
-    pub capital_id: u64,
-    pub hex_id: u64,
-    pub hp: u32,
-    pub level: u32,
-}
-
-#[derive(Resource, Default)]
 pub struct TdTextures {
     pub ready: bool,
     pub anims: crate::net::mob_anim::MobAnimLib,
-    pub capital: (Handle<Image>, f32),
-    pub barricade: (Handle<Image>, f32),
-    pub arrow_tower: (Handle<Image>, f32),
-    pub ballista: (Handle<Image>, f32),
-    pub wood_wall: (Handle<Image>, f32),
-    pub iron_wall: (Handle<Image>, f32),
-    pub lantern: (Handle<Image>, f32),
-    pub coconut: (Handle<Image>, f32),
-    pub snowman: (Handle<Image>, f32),
-    pub spike: (Handle<Image>, f32),
-    pub web: (Handle<Image>, f32),
-    pub fire: (Handle<Image>, f32),
-    pub icon_core: Handle<Image>,
     pub icon_part: Handle<Image>,
     pub icon_bone: Handle<Image>,
     pub icon_gel: Handle<Image>,
-    pub icon_barricade: Handle<Image>,
-    pub icon_arrow: Handle<Image>,
-    pub icon_ballista: Handle<Image>,
-    pub icon_wood_wall: Handle<Image>,
-    pub icon_iron_wall: Handle<Image>,
-    pub icon_lantern: Handle<Image>,
-    pub icon_coconut: Handle<Image>,
-    pub icon_snowman: Handle<Image>,
-    pub icon_spike: Handle<Image>,
-    pub icon_web: Handle<Image>,
-    pub icon_fire: Handle<Image>,
 }
 
 #[derive(Resource, Default)]
@@ -191,14 +82,11 @@ pub struct TdFx {
     pub last_event_id: u64,
     pub posing: HashMap<u64, f32>,
     pub winding: HashMap<u64, f32>,
-    pub capital_hit: HashMap<u64, f32>,
-    pub toasted_waves: HashSet<u64>,
     pub player_swing: f32,
     pub hitstop_left: f32,
     pub dmg_salt: u32,
     pub font_dmg: Option<Handle<Font>>,
     pub hurt_flash: f32,
-    pub wind_rings: HashMap<u64, Entity>,
 }
 
 impl Default for TdFx {
@@ -207,14 +95,11 @@ impl Default for TdFx {
             last_event_id: 0,
             posing: HashMap::default(),
             winding: HashMap::default(),
-            capital_hit: HashMap::default(),
-            toasted_waves: HashSet::default(),
             player_swing: 0.0,
             hitstop_left: 0.0,
             dmg_salt: 0,
             font_dmg: None,
             hurt_flash: 0.0,
-            wind_rings: HashMap::default(),
         }
     }
 }
@@ -254,11 +139,6 @@ pub struct TdImpact {
     pub size: f32,
 }
 
-#[derive(Component)]
-pub struct TdWorldToast {
-    pub t: f32,
-}
-
 fn fx_plan(kind: &str) -> Option<FxBirth> {
     match kind {
         CE_SHOT => Some(FxBirth::Bolt([0.95, 0.95, 1.0])),
@@ -266,9 +146,6 @@ fn fx_plan(kind: &str) -> Option<FxBirth> {
         CE_BOMB => Some(FxBirth::Bolt([1.0, 0.55, 0.1])),
         "spore" => Some(FxBirth::Bolt([0.75, 0.5, 0.95])),
         CE_SPLASH => Some(FxBirth::Impact([1.0, 0.55, 0.1])),
-        CE_STRUCT_FELL => Some(FxBirth::Impact([0.7, 0.7, 0.7])),
-        CE_CAPITAL_HIT => Some(FxBirth::CapitalHit),
-        CE_TRAP => Some(FxBirth::Impact([1.0, 0.4, 0.3])),
         CE_PLAYER_HIT => Some(FxBirth::PlayerHit),
         CE_PLAYER_HURT => Some(FxBirth::PlayerHurt),
         CE_MOB_FELL => Some(FxBirth::MobFall),
@@ -281,7 +158,6 @@ fn fx_plan(kind: &str) -> Option<FxBirth> {
 enum FxBirth {
     Bolt([f32; 3]),
     Impact([f32; 3]),
-    CapitalHit,
     PlayerHit,
     PlayerHurt,
     MobFall,
@@ -297,6 +173,7 @@ pub struct TdMobAnim {
     pub mob_id: u64,
     pub kind: String,
     pub elite: bool,
+    pub boss: bool,
     pub row: usize,
     pub t: f32,
     pub strike_left: f32,
@@ -304,10 +181,12 @@ pub struct TdMobAnim {
     pub walk_hold: f32,
 }
 
-pub(crate) fn mob_body_scale(kind: &str, elite: bool) -> f32 {
+pub(crate) fn mob_body_scale(kind: &str, elite: bool, boss: bool) -> f32 {
     let base = if kind.ends_with("Sprout Slime") { 0.8 } else { 1.0 };
     if kind == "Big Slime" {
         1.6
+    } else if boss {
+        2.0 * base
     } else if elite {
         1.3 * base
     } else {
@@ -315,18 +194,9 @@ pub(crate) fn mob_body_scale(kind: &str, elite: bool) -> f32 {
     }
 }
 
-#[derive(Component)]
-pub struct TdStructureMarker;
-
-#[derive(Component)]
-pub struct TdCapitalMarker(pub u64);
-
-#[derive(Component)]
-pub struct TdOverlay;
-
 #[derive(Component, Clone)]
 pub(crate) struct TdMove {
-    target: Vec2,
+    pub target: Vec2,
     speed: f32,
 }
 
@@ -344,23 +214,6 @@ struct TdMobFade {
 
 
 #[cfg(test)]
-mod tests_cull_radii {
-    use super::*;
-
-    #[test]
-    fn cull_radii_cover_the_zoomed_out_viewport() {
-        let (v, t) = cull_radii(&crate::plugins::camera::ViewExtent { half_diagonal: 40.0 });
-        assert_eq!(v, VIEW_RADIUS * VIEW_RADIUS);
-        assert_eq!(t, TERRITORY_RADIUS * TERRITORY_RADIUS);
-        let (v, t) = cull_radii(&crate::plugins::camera::ViewExtent { half_diagonal: 133.0 });
-        assert!(v >= 133.0 * 133.0, "view must cover the viewport: {v}");
-        assert!(t >= 133.0 * 133.0, "territory must cover the viewport: {t}");
-        let (_, t) = cull_radii(&crate::plugins::camera::ViewExtent { half_diagonal: 10_000.0 });
-        assert_eq!(t, MAX_CULL_RADIUS * MAX_CULL_RADIUS, "hard cap");
-    }
-}
-
-#[cfg(test)]
 mod tests_fx {
     use super::*;
 
@@ -372,9 +225,6 @@ mod tests_fx {
             "bomb",
             "spore",
             "splash",
-            "struct_fell",
-            "capital_hit",
-            "trap",
             "player_hit",
             "player_hurt",
             "mob_fell",
@@ -393,7 +243,6 @@ mod tests_fx {
                 assert!(fx_plan(kind.as_str()).is_some(), "core kind {kind:?} must map to an fx plan");
             }
         }
-        assert!(matches!(fx_plan("capital_hit"), Some(FxBirth::CapitalHit)));
         assert!(
             matches!(fx_plan("player_hurt"), Some(FxBirth::PlayerHurt)),
             "REV: player_hurt pops a red damage number"
@@ -401,7 +250,7 @@ mod tests_fx {
         for kind in ["shot", "bomb", "spore"] {
             assert!(matches!(fx_plan(kind), Some(FxBirth::Bolt(_))));
         }
-        for kind in ["melee", "splash", "struct_fell"] {
+        for kind in ["melee", "splash"] {
             assert!(matches!(fx_plan(kind), Some(FxBirth::Impact(_))));
         }
         assert!(matches!(fx_plan("player_hit"), Some(FxBirth::PlayerHit)));
@@ -436,15 +285,6 @@ mod tests_fx {
         assert_eq!(event_actor("Slime|7|@arthur"), Some("arthur"));
         assert_eq!(event_actor("Slime|7"), None);
         assert_eq!(strike_damage(""), None);
-    }
-
-    #[test]
-    fn tower_and_fire_ticks_carry_damage() {
-        use idlecore_core::combat_event::detail_damage as strike_damage;
-        assert_eq!(strike_damage("tower|12"), Some(12));
-        assert_eq!(strike_damage("fire|5"), Some(5));
-        assert_eq!(strike_damage("tower"), None);
-        assert_eq!(strike_damage("fire"), None);
     }
 
     #[test]
@@ -498,30 +338,5 @@ mod tests_fx {
         assert_eq!(next_owned_tier(1, 0b1_0010), 4, "wraps to the top owned");
         assert_eq!(next_owned_tier(4, 0b1_0010), 0, "top > lowest owned (fists)");
         assert_eq!(next_owned_tier(1, 0), 0, "no owned tiers > fists");
-    }
-
-    #[test]
-    fn wave_banner_names_follow_the_server_cadence() {
-        for level in 1..=5u32 {
-            for idx in 0..24u64 {
-                let client = if cfg::boss_wave(idx, level) {
-                    "Big Slime Boss"
-                } else {
-                    cfg::wave_pattern(idx, 1, level)
-                        .map(|(name, _)| name)
-                        .unwrap_or("Scout Line")
-                };
-                let server = match cfg::wave_pattern(idx, 5, level) {
-                    Some((name, _)) => name,
-                    None => "Scout Line",
-                };
-                let expected = if cfg::boss_wave(idx, level) {
-                    "Big Slime Boss"
-                } else {
-                    server
-                };
-                assert_eq!(client, expected, "banner cadence diverged: L{level} idx{idx}");
-            }
-        }
     }
 }
