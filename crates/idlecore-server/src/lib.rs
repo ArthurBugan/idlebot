@@ -1,20 +1,20 @@
 pub mod types;
-pub mod capital;
-pub mod defense;
+pub mod retire;
 pub mod buildings;
+pub mod storage;
 pub mod world;
 pub mod economy;
 pub mod player;
 pub mod movement;
 pub mod combat;
 pub mod roam;
+pub mod hunt;
 pub mod loot;
 pub mod interactions;
 pub mod objects;
 pub mod crafting;
 pub mod fishing;
 pub mod bots;
-pub mod mobs;
 pub mod teleport;
 pub mod vehicles;
 pub mod cosmetics;
@@ -31,10 +31,15 @@ pub mod upgrade;
 pub mod stamina;
 pub mod professions;
 pub mod skills;
+pub mod housing;
+pub mod sites;
+pub mod quests;
+pub mod villages;
+pub mod shrines;
 mod reducers;
 
 use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
-use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance, scheduled_mob_tick, scheduled_raid_tick, scheduled_combat_cleanup, scheduled_combat_tick };
+use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance, scheduled_mob_tick, scheduled_combat_cleanup, scheduled_combat_tick };
 use std::time::Duration;
 
 fn address_of(ctx: &ReducerContext) -> Option<String> {
@@ -91,13 +96,6 @@ pub fn init(ctx: &ReducerContext) {
             payload: 0,
         });
     }
-    if ctx.db.scheduled_raid_tick().iter().next().is_none() {
-        ctx.db.scheduled_raid_tick().insert(crate::types::ScheduledRaidTick {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(30))),
-            payload: 0,
-        });
-    }
     if ctx.db.scheduled_combat_cleanup().iter().next().is_none() {
         ctx.db.scheduled_combat_cleanup().insert(crate::types::ScheduledCombatCleanup {
             scheduled_id: 0,
@@ -125,6 +123,7 @@ pub fn login(ctx: &ReducerContext, wallet_address: String) {
             tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
             crate::loot::migrate_legacy(ctx, &address);
             crate::skills::ensure_row(ctx, &address);
+            let _ = crate::quests::sync(ctx, &address);
             if let Some(p) = crate::economy::find_player(ctx, &address) {
                 let count = crate::world::ensure_tiles_around(ctx, p.hex_q, p.hex_r);
                 crate::world::ensure_deco_around(ctx, p.hex_q, p.hex_r);

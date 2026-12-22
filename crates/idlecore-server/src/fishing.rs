@@ -51,6 +51,7 @@ pub fn reel(ctx: &ReducerContext, address: &str) -> Result<String, String> {
             }
             add_item(ctx, &address, fish.name, 1);
             add_xp(ctx, &mut p, fish.xp, "fish");
+            crate::quests::record(ctx, &address, idlecore_core::quests::Event::Fished { fish: fish.name });
             Ok(format!("Pescou {}!", fish.label))
         }
     }

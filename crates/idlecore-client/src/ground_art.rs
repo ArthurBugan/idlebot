@@ -50,10 +50,6 @@ pub fn palette(terrain: TerrainType) -> GroundPalette {
     }
 }
 
-pub fn path_palette() -> GroundPalette {
-    GroundPalette { dark: [136, 100, 66], mid: [158, 120, 80], light: [176, 140, 96], accent: [120, 88, 58], detail: Detail::Pebbles }
-}
-
 struct Rng(u32);
 
 impl Rng {

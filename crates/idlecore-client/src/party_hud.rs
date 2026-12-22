@@ -129,7 +129,7 @@ fn spawn_party_hud(mut commands: Commands) {
                 TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
             ));
             c.spawn(Node { column_gap: Val::Px(14.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
-                for (key, label) in [("Y", "Aceitar"), ("N", "Recusar")] {
+                for (key, label) in [("Y", "Aceitar"), ("Shift+Y", "Recusar")] {
                     row.spawn(Node { column_gap: Val::Px(5.0), align_items: AlignItems::Center, ..default() }).with_children(|b| {
                         b.spawn(panel::key_badge(&font, key));
                         b.spawn((
@@ -182,25 +182,26 @@ fn party_keys(
         return;
     }
     let tx = net.sender();
-    if keys.just_pressed(KeyCode::KeyP) {
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if keys.just_pressed(KeyCode::KeyP) && !shift {
         let Ok(me) = player.single() else { return };
         match nearest_stranger(&net, me.position.truncate()) {
             Some(name) => {
                 net.push(NetEvent::ServerMessage(format!("Convite enviado para {name}")));
                 crate::net::hud::send_reducer(&mut net, |r| r.party_invite_then(name, crate::net::hud::reducer_report("party_invite", tx.clone(), 0)));
             }
-            None => net.push(NetEvent::ServerMessage("Chegue perto de outro jogador e aperte P para convidar".into())),
+            None => net.push(NetEvent::ServerMessage("Chegue perto de outro jogador e aperte [P] para convidar".into())),
         }
     }
     if let Some(from) = pending_invite(&net) {
-        if keys.just_pressed(KeyCode::KeyY) {
+        if keys.just_pressed(KeyCode::KeyY) && !shift {
             net.push(NetEvent::ServerMessage(format!("Você entrou no grupo de {from}")));
             crate::net::hud::send_reducer(&mut net, |r| r.party_accept_then(from, crate::net::hud::reducer_report("party_accept", tx.clone(), 0)));
-        } else if keys.just_pressed(KeyCode::KeyN) {
+        } else if keys.just_pressed(KeyCode::KeyY) {
             crate::net::hud::send_reducer(&mut net, |r| r.party_decline_then(from, crate::net::hud::reducer_report("party_decline", tx.clone(), 0)));
         }
     }
-    if keys.just_pressed(KeyCode::KeyL) && !party_names(&net).is_empty() {
+    if shift && keys.just_pressed(KeyCode::KeyP) && !party_names(&net).is_empty() {
         net.push(NetEvent::ServerMessage("Você saiu do grupo".into()));
         crate::net::hud::send_reducer(&mut net, |r| r.party_leave_then(crate::net::hud::reducer_report("party_leave", tx.clone(), 0)));
     }
@@ -298,7 +299,8 @@ fn update_party_frame(
                 });
                 if m.down {
                     card.spawn((
-                        Text::new("Caído · chegue perto e aperte E"),
+                        crate::settings::HintText("Caído · chegue perto e aperte [T]"),
+            Text::new("Caído · chegue perto e aperte [T]"),
                         TextFont { font: font.clone().into(), font_size: 12.0.into(), ..default() },
                         TextColor(Color::srgb(1.0, 0.55, 0.5)),
                     ));
@@ -310,7 +312,8 @@ fn update_party_frame(
             });
         }
         col.spawn((
-            Text::new("[P] convidar · [L] sair do grupo"),
+            crate::settings::HintText("[P] convidar · [Shift]+[P] sair"),
+            Text::new("[P] convidar · [Shift]+[P] sair"),
             TextFont { font: font.clone().into(), font_size: 11.0.into(), ..default() },
             TextColor(panel::MUTED_TEXT),
             panel::text_shadow(),

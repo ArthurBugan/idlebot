@@ -107,29 +107,29 @@ pub(super) fn td_combat_input(
     windows: Query<&Window>,
     cameras: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
     widgets: Query<&Interaction>,
-    mut mode_panel: ParamSet<(Res<TdBuildMode>, Res<CommandPanel>, Res<crate::plugins::camera::CameraZoom>)>,
+    (panel, zoom): (Res<crate::ui::panel::CommandPanel>, Res<crate::plugins::camera::CameraZoom>),
     mobs: Query<(&TdMobAnim, &Transform), With<TdMobMarker>>,
     mut net: ResMut<Net>,
     player_xf: Res<PlayerTransform>,
     mut orientation: ResMut<crate::player::PlayerOrientation>,
     mut p: Query<&mut crate::player::ClientPlayer>,
-    (rows, td_tex): (Res<TdStructRows>, Res<TdTextures>),
     (mut skins, mut stamina, mut skills): (ResMut<crate::skins::PlayerSkins>, Option<ResMut<crate::stamina_hud::StaminaPrediction>>, ResMut<crate::skills_ui::SkillState>),
     minimap_state: Res<crate::minimap::MinimapState>,
     _fx: ResMut<TdFx>,
+    house: Res<crate::housing::HouseBuild>,
 ) {
     if net.address.is_none() {
         return;
     }
-    let armed_build = mode_panel.p0().kind.is_some();
-    let panel_open = mode_panel.p1().open || mode_panel.p1().is_open(Tab::Build);
+    let armed_build = house.active;
+    let panel_open = panel.open;
     let Ok(mut player) = p.single_mut() else { return };
     let now = crate::time_ext::now_unix_secs();
     if player.death_until_utc > now {
         return;
     }
 
-    let ground_zoom = mode_panel.p2().scale >= crate::world_map::SHOW_BELOW_ZOOM;
+    let ground_zoom = zoom.scale >= crate::world_map::SHOW_BELOW_ZOOM;
     let now_ms = unix_ms();
     let swing_busy = now_ms < player.attack_cd_until_ms;
     if let Some((angle, queued_at)) = skins.buffered_attack {
@@ -213,16 +213,6 @@ pub(super) fn td_combat_input(
     let Ok(world) = camera.viewport_to_world_2d(cam_xf, cursor) else { return };
     let world = Vec2::new(world.x, world.y);
     let me = Vec2::new(player_xf.translation.x, player_xf.translation.y);
-    let structure_hit = rows.rows.iter().any(|row| {
-        cfg::defense_kind(&row.kind).is_some()
-            && {
-                let (_, aspect, _, height) = structure_sprite(&td_tex, &row.kind);
-                structure_cursor_hit(world, row.x, row.y, aspect, height)
-            }
-    });
-    if structure_hit {
-        return;
-    }
     let reach =
         (player.weapon_def().range_hexes.max(1) as f32) * WorldGenConfig::TILE_SIZE * 1.6;
     let target = mobs
@@ -302,7 +292,7 @@ pub(super) fn out_of_ammo(net: &mut Net, player: &crate::player::ClientPlayer) -
     if now.saturating_sub(LAST.load(std::sync::atomic::Ordering::Relaxed)) > 1500 {
         LAST.store(now, std::sync::atomic::Ordering::Relaxed);
         net.push(crate::net::plugin::NetEvent::ServerMessage(format!(
-            "Sem {ammo}s! Crie na forja (G) ou troque de arma na hotbar."
+            "Sem {ammo}s! Crie na forja [G] ou troque de arma na hotbar."
         )));
     }
     true

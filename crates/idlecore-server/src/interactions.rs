@@ -3,10 +3,9 @@ use crate::economy::{add_eco_points, add_gold, add_xp, record_eco_tx, spend_gold
 use crate::types::{player, hex_tile,
     now_secs, Plant, PlotState, HexTile, ACTION_COOLDOWN_SECS, CLEAN_COST, CLEAN_GOLD_REWARD,
     CLEAN_XP_REWARD, ECO_FOR_CLEAN, ECO_FOR_HARVEST_TREE, ECO_FOR_PLANT_TREE,
-    HARVEST_GOLD_REWARD, HARVEST_XP_REWARD, HEX_LOCK_TIMEOUT_SECS, MAX_PLAYERS_PER_HEX,
+    HARVEST_GOLD_REWARD, HARVEST_XP_REWARD,
     RATING_FOR_CLEAN, RATING_FOR_HARVEST, RATING_FOR_PLANT, ITEM_SEED,
 };
-use crate::player::players_in_hex;
 
 #[derive(Clone)]
 pub enum Outcome {
@@ -33,20 +32,12 @@ fn interaction_checks(
     dist_to_hex: i32,
     now: u64,
     last_action_at: u64,
-    hex_last_interaction: u64,
-    occupants: usize,
 ) -> Result<(), String> {
     if dist_to_hex > 1 {
         return Err("Hex is out of interaction range (1 hex)".to_string());
     }
     if now.saturating_sub(last_action_at) < ACTION_COOLDOWN_SECS {
         return Err(format!("Action cooldown ({}s)", ACTION_COOLDOWN_SECS));
-    }
-    if now.saturating_sub(hex_last_interaction) < HEX_LOCK_TIMEOUT_SECS && hex_last_interaction != 0 {
-        return Err("Hex busy — another player is acting on it".to_string());
-    }
-    if occupants >= MAX_PLAYERS_PER_HEX {
-        return Err("Hex full (max 8 players)".to_string());
     }
     Ok(())
 }
@@ -69,13 +60,7 @@ fn preflight(
         .hex_id()
         .find(hex_id)
         .ok_or_else(|| "Hex not found".to_string())?;
-    interaction_checks(
-        dist,
-        now,
-        p.last_action_at,
-        hex.last_interaction,
-        players_in_hex(ctx, hex_id),
-    )?;
+    interaction_checks(dist, now, p.last_action_at)?;
 
     p.last_action_at = now;
     Ok((p, hex))
@@ -168,6 +153,9 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
     }
     if !tillable_terrain().contains(&hex.terrain.as_str()) {
         return Outcome::err(format!("Cannot till {} terrain", hex.terrain));
+    }
+    if crate::housing::built_at(ctx, slot_x, slot_y) || idlecore_core::landmarks::covers(slot_x, slot_y) {
+        return Outcome::err("Já existe uma construção aqui");
     }
     let mut plots = load_plot_map(&hex);
     let key = PlotState::key(slot_x, slot_y);
@@ -345,6 +333,7 @@ pub fn harvest_plot(
         let (qty, seed_back) = idlecore_core::farming::harvest_yield(crop, ctx.random::<u64>());
         let qty = if crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Farming) { qty * 2 } else { qty };
         crate::objects::add_item(ctx, &p.address, crop.name, qty as u64);
+        crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Harvested { crop: crop.name });
         produce = format!(" +{qty} {}", crop.label);
         if seed_back {
             crate::objects::add_item(ctx, &p.address, crop.seed, 1 + qty as u64 / 2);
@@ -457,31 +446,19 @@ mod tests {
 
     #[test]
     fn mock_adjacent_hex_passes() {
-        assert!(interaction_checks(1, 1000, 990, 900, 1).is_ok());
+        assert!(interaction_checks(1, 1000, 990).is_ok());
     }
 
     #[test]
     fn mock_non_adjacent_hex_rejected() {
-        let err = interaction_checks(2, 1000, 990, 900, 0).unwrap_err();
+        let err = interaction_checks(2, 1000, 990).unwrap_err();
         assert!(err.contains("out of interaction range"));
     }
 
     #[test]
     fn mock_action_cooldown_rejected() {
-        let err = interaction_checks(1, 1000, 1000, 900, 0).unwrap_err();
+        let err = interaction_checks(1, 1000, 1000).unwrap_err();
         assert!(err.contains("cooldown"));
-    }
-
-    #[test]
-    fn mock_hex_lock_rejected() {
-        let err = interaction_checks(1, 1000, 990, 999, 0).unwrap_err();
-        assert!(err.contains("busy"));
-    }
-
-    #[test]
-    fn mock_full_hex_rejected() {
-        let err = interaction_checks(1, 1000, 990, 900, 8).unwrap_err();
-        assert!(err.contains("full"));
     }
 
     #[test]
@@ -504,8 +481,7 @@ mod perf_tests {
         for i in 0..10_000u32 {
             let now = 100_000 + i as u64;
             let dist = (i % 3) as i32;
-            let occupants = (i % 10) as usize;
-            if interaction_checks(dist, now, now - 6, now - 3, occupants).is_ok() {
+            if interaction_checks(dist, now, now - 6).is_ok() {
                 ok += 1;
             }
         }

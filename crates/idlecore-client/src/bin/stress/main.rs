@@ -23,9 +23,6 @@ mod cli;
 use cli::*;
 
 const GLOBAL_QUERIES: &[&str] = &[
-    "SELECT * FROM capital",
-    "SELECT * FROM territory",
-    "SELECT * FROM raid_wave",
     "SELECT * FROM combat_event",
     "SELECT * FROM chest_item",
     "SELECT * FROM voice_channel",

@@ -13,15 +13,18 @@ mod player;
 mod inventory;
 mod status_hud;
 mod party_hud;
+mod places;
 mod market_ui;
 mod upgrade_ui;
 mod professions_ui;
 mod skills_ui;
+mod housing;
 mod boss_hud;
 mod mastery_hud;
 mod stamina_hud;
 mod ping;
 mod onboarding;
+mod quests;
 mod zone_hud;
 mod ground_art;
 mod nature_art;
@@ -30,6 +33,7 @@ mod village;
 #[cfg(not(target_arch = "wasm32"))]
 mod devshot;
 mod audio;
+mod settings;
 mod minimap;
 mod time_ext;
 mod ui;
@@ -97,7 +101,6 @@ fn main() {
         .insert_resource(world_floor::FloorTiles::default())
         .insert_resource(world_floor::WaterTextures::default())
         .insert_resource(world_floor::SolidFloorTextures::default())
-        .insert_resource(world_floor::RaidPathSlots::default())
         .insert_resource(world_floor::CityTextures::default())
         .insert_resource(world_floor::PropTextures::default())
         .insert_resource(world_floor::GroundDecoState::default())
@@ -105,11 +108,14 @@ fn main() {
         .init_resource::<slice::SlicedAtlas>()
         .add_plugins(floating_origin::FloatingOriginPlugin)
         .add_plugins(world_map::WorldMapPlugin)
+        .add_plugins(settings::SettingsPlugin)
         .add_plugins(party_hud::PartyHudPlugin)
         .add_plugins(market_ui::MarketUiPlugin)
         .add_plugins(upgrade_ui::UpgradeUiPlugin)
         .add_plugins(professions_ui::ProfessionsUiPlugin)
         .add_plugins(skills_ui::SkillsUiPlugin)
+        .add_plugins(housing::HousingPlugin)
+        .add_plugins(places::PlacesPlugin)
         .add_plugins(boss_hud::BossHudPlugin)
         .add_plugins(mastery_hud::MasteryHudPlugin)
         .add_plugins(stamina_hud::StaminaHudPlugin)
@@ -125,10 +131,12 @@ fn main() {
         .add_plugins(net::hud::NetHudPlugin)
         .add_plugins(net::forge::ForgePlugin)
         .add_plugins(net::telegraph::TelegraphPlugin)
+        .add_plugins(net::mob_feel::MobFeelPlugin)
         .add_plugins(net::loot::LootPlugin)
         .add_plugins(ui::panel::PanelPlugin)
         .add_plugins(inventory::InventoryPlugin)
         .add_plugins(onboarding::OnboardingPlugin)
+        .add_plugins(quests::QuestsPlugin)
         .add_plugins(zone_hud::ZoneHudPlugin)
         .add_plugins(audio::GameAudioPlugin)
         .add_plugins(lighting::LightingPlugin)
@@ -144,7 +152,7 @@ fn main() {
         .add_systems(Startup, (
             setup,
             assets::load_all_assets,
-            minimap::spawn_minimap_ui,
+            minimap::spawn_minimap_ui.before(places::MapUiSet),
             world_floor::spawn_action_box,
             world_floor::init_city_textures,
         ))

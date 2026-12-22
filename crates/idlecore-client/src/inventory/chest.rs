@@ -1,4 +1,6 @@
 use super::*;
+use crate::net::gen::chest_quick_stack_reducer::chest_quick_stack;
+use crate::net::gen::chest_store_materials_reducer::chest_store_materials;
 
 pub(super) fn update_chest_near(
     net: Res<crate::net::plugin::Net>,
@@ -11,14 +13,19 @@ pub(super) fn update_chest_near(
             let token = (cur.x, cur.y);
             let guard = net.conn.lock().unwrap();
             if let Some(conn) = guard.as_ref() {
+                use crate::net::gen::player_table::PlayerTableAccess;
+                let me = conn.db.player().address().find(addr).map_or((0.0, 0.0), |p| (p.position_x, p.position_y));
+                let mut nearest = f64::INFINITY;
                 for s in conn.db.defense_structure().iter() {
-                    if s.kind != "StorageChest" || s.owner != **addr {
+                    if s.kind != idlecore_core::housing::CHEST || s.owner != **addr {
                         continue;
                     }
                     let c = idlecore_core::grid::TileCoord::from_id(s.hex_id);
-                    if (c.x, c.y) == token {
+                    let at = chest_center(s.hex_id, (s.offset_x, s.offset_y));
+                    let gap = (me.0 - at.0).hypot(me.1 - at.1);
+                    if (c.x, c.y) == token && gap < nearest {
+                        nearest = gap;
                         next = Some(s.structure_id);
-                        break;
                     }
                 }
             }
@@ -57,7 +64,7 @@ pub(super) fn update_chest_tab(
     let Some(chest_id) = chest.0 else { return };
     let guard = net.conn.lock().unwrap();
     let Some(conn) = guard.as_ref() else { return };
-    let rows: Vec<(String, u64)> = conn
+    let mut rows: Vec<(String, u64)> = conn
         .db
         .chest_item()
         .iter()
@@ -65,6 +72,7 @@ pub(super) fn update_chest_tab(
         .map(|i| (i.item.clone(), i.count))
         .collect();
     drop(guard);
+    rows.sort();
     let Ok(list) = lists.single() else { return };
     for (item, count) in rows {
         let row_entity = commands
@@ -72,8 +80,8 @@ pub(super) fn update_chest_tab(
                 Button,
                 Interaction::default(),
                 Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(20.0),
+                    width: Val::Px(164.0),
+                    height: Val::Px(22.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     padding: UiRect::horizontal(Val::Px(6.0)),
@@ -91,14 +99,16 @@ pub(super) fn update_chest_tab(
             ))
             .with_children(|row| {
                 row.spawn((
-                    Text::new(format!("{item} ×{count}")),
-                    TextFont { font_size: 13.0.into(), ..default() },
+                    Text::new(crate::net::forge::display_label(&item)),
+                    TextFont { font_size: theme::FONT_LABEL.into(), ..default() },
                     TextColor(TEXT_COLOR),
+                    TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
+                    Node { flex_shrink: 1.0, overflow: Overflow::clip(), ..default() },
                 ));
                 row.spawn((
-                    Text::new("TAKE >"),
-                    TextFont { font_size: 12.0.into(), ..default() },
-                    TextColor(Color::srgb(1.0, 0.85, 0.4)),
+                    Text::new(count.to_string()),
+                    TextFont { font_size: theme::FONT_LABEL.into(), ..default() },
+                    TextColor(theme::TEXT_GOLD),
                 ));
             })
             .id();
@@ -135,13 +145,23 @@ pub(super) fn chest_deposit_click(
     chest: Res<ChestNear>,
     buttons: Query<(&Interaction, &ChestDepositBtn), Changed<Interaction>>,
 ) {
-    for (interaction, _) in &buttons {
-        if *interaction != Interaction::Pressed || chest.0.is_none() {
-            continue;
+    for (interaction, action) in &buttons {
+        let Some(chest_id) = chest.0.filter(|_| *interaction == Interaction::Pressed) else { continue };
+        let tx = net.sender();
+        match action {
+            ChestDepositBtn::Matching => {
+                send_reducer(&mut net, |r| r.chest_quick_stack_then(chest_id, reducer_report("chest_deposit", tx, 0)));
+                continue;
+            }
+            ChestDepositBtn::Materials => {
+                send_reducer(&mut net, |r| r.chest_store_materials_then(chest_id, reducer_report("chest_deposit", tx, 0)));
+                continue;
+            }
+            ChestDepositBtn::Active => {}
         }
         let Some(item) = inv.active_item().cloned() else {
             let _ = net.sender().send(crate::net::plugin::NetEvent::ServerMessage(
-                "Chest: select an item in the hotbar first".to_string(),
+                "Escolha um item na barra rápida primeiro".to_string(),
             ));
             continue;
         };
@@ -149,8 +169,6 @@ pub(super) fn chest_deposit_click(
         if count == 0 {
             continue;
         }
-        let chest_id = chest.0.unwrap();
-        let tx = net.sender();
         send_reducer(&mut net, |r| {
             r.chest_deposit_then(
                 chest_id,
@@ -159,5 +177,21 @@ pub(super) fn chest_deposit_click(
                 reducer_report("chest_deposit", tx.clone(), 0),
             )
         });
+    }
+}
+
+pub(super) fn chest_scroll(
+    chest: Res<ChestNear>,
+    inv: Res<Inventory>,
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut list: Query<&mut ScrollPosition, With<ChestRowList>>,
+) {
+    if !inv.open || chest.0.is_none() {
+        wheel.clear();
+        return;
+    }
+    let Ok(mut pos) = list.single_mut() else { return };
+    for ev in wheel.read() {
+        pos.y = (pos.y - ev.y * 24.0).max(0.0);
     }
 }

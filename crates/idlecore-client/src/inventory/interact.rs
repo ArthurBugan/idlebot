@@ -9,6 +9,8 @@ pub(super) fn handle_slot_clicks(
     mut commands: Commands,
     hotbar_q: Query<(&Interaction, &HotbarSlot), Changed<Interaction>>,
     inv_q: Query<(&Interaction, &InvSlot), Changed<Interaction>>,
+    lock_mode: Res<LockMode>,
+    keys: Res<ButtonInput<KeyCode>>,
 ) {
     for (interaction, slot) in &hotbar_q {
         if *interaction == Interaction::Pressed {
@@ -23,7 +25,7 @@ pub(super) fn handle_slot_clicks(
         return;
     }
     for (interaction, slot) in &inv_q {
-        if *interaction != Interaction::Pressed {
+        if *interaction != Interaction::Pressed || lock_mode.0 || alt_held(&keys) {
             continue;
         }
         let idx = slot.0;
@@ -107,7 +109,7 @@ pub(super) fn update_drag_ghost(
         return;
     };
     if let Ok(window) = windows.single() {
-        if let Some(cursor) = window.cursor_position() {
+        if let Some(cursor) = window.cursor_position().map(|c| c / crate::settings::ui_scale()) {
             if let Some(g) = drag.ghost {
                 if let Ok((mut node, mut image, mut vis)) = ghost_q.get_mut(g) {
                     if node.left != Val::Px(cursor.x - CELL_SIZE / 2.0) {

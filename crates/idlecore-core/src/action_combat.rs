@@ -8,6 +8,8 @@ pub enum Shape {
     Cone = 2,
     Line = 3,
     Ring = 4,
+    Donut = 5,
+    Cross = 6,
 }
 
 impl Shape {
@@ -17,6 +19,8 @@ impl Shape {
             2 => Shape::Cone,
             3 => Shape::Line,
             4 => Shape::Ring,
+            5 => Shape::Donut,
+            6 => Shape::Cross,
             _ => Shape::None,
         }
     }
@@ -50,6 +54,14 @@ pub fn shape_hits(
             let cos = dir.0 * to.0 + dir.1 * to.1;
             let half = (width as f64).to_radians() + (pad / d).atan();
             cos >= half.min(std::f64::consts::PI).cos()
+        }
+        Shape::Donut => (width as f64 + pad..=size + pad).contains(&dist(origin, p)),
+        Shape::Cross => {
+            let dir = unit(origin, aim);
+            let rel = (p.0 - origin.0, p.1 - origin.1);
+            let along = (rel.0 * dir.0 + rel.1 * dir.1).abs();
+            let across = (rel.0 * -dir.1 + rel.1 * dir.0).abs();
+            along.max(across) <= size + pad && along.min(across) <= width as f64 / 2.0 + pad
         }
         Shape::Line => {
             let dir = unit(origin, aim);
@@ -248,7 +260,7 @@ pub fn mob_profile(kind: &str) -> MobProfile {
                 recover_ms: 800,
                 dmg_mult: 1.3,
                 trigger_range: 7.0,
-                lunge: false,
+                lunge: true,
                 at_target: true,
             },
             ..base
@@ -691,6 +703,16 @@ mod tests {
         assert!(!shape_hits(Shape::Line, o, east, 10.0, 2.0, (8.0, 1.5), 0.0));
         assert!(!shape_hits(Shape::Line, o, east, 10.0, 2.0, (12.0, 0.0), 0.0));
         assert!(shape_hits(Shape::Line, o, east, 10.0, 2.0, (8.0, 1.5), 0.6));
+        assert!(!shape_hits(Shape::Donut, o, east, 10.0, 4.0, (0.0, 4.2), 0.5));
+        assert!(shape_hits(Shape::Donut, o, east, 10.0, 4.0, (0.0, 7.0), 0.5));
+        assert!(!shape_hits(Shape::Donut, o, east, 10.0, 4.0, (0.0, 11.0), 0.5));
+        for arm in [(8.0, 0.5), (-8.0, 0.5), (0.5, 8.0), (0.5, -8.0)] {
+            assert!(shape_hits(Shape::Cross, o, east, 10.0, 2.0, arm, 0.0), "{arm:?}");
+        }
+        assert!(!shape_hits(Shape::Cross, o, east, 10.0, 2.0, (5.0, 5.0), 0.5));
+        for v in 0..=6 {
+            assert_eq!(Shape::from_u8(v) as u8, v);
+        }
     }
 
     #[test]
@@ -709,7 +731,7 @@ mod tests {
         use crate::earth::Biome::*;
         for b in [Forest, Taiga, Rainforest, Desert, Tundra, Mountain, City, Grassland, Grass] {
             for k in biome_roster(b) {
-                assert!(crate::defense_config::mob_kind(k).is_some(), "{k}");
+                assert!(crate::mob_config::mob_kind(k).is_some(), "{k}");
             }
         }
     }
@@ -742,7 +764,7 @@ mod tests {
 
     #[test]
     fn profiles_have_sane_windows() {
-        for k in crate::defense_config::MOB_KINDS.iter() {
+        for k in crate::mob_config::MOB_KINDS.iter() {
             let p = mob_profile(k.name);
             assert!(p.attack.windup_ms >= 1000, "{} must be dodgeable", k.name);
             assert!(p.attack.trigger_range > 0.0);

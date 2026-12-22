@@ -95,6 +95,7 @@ pub fn gather_object(
                 add_item(ctx, &p.address, ITEM_SEED, 1);
             }
             add_xp(ctx, &mut p, GATHER_XP, "gather");
+            crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Foraged);
             tracing::info!("GATHER {address}: grass @hex {}", obj.hex_id);
         }
         OBJ_ROCK => {
@@ -112,6 +113,7 @@ pub fn gather_object(
                 ctx.db.world_object().object_id().delete(object_id);
                 consume_slot(ctx, obj.hex_id, obj.slot);
                 add_xp(ctx, &mut p, GATHER_XP + 1, "mine");
+                crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Mined);
             } else {
                 let mut chipped = obj.clone();
                 chipped.hits += 1;
@@ -148,6 +150,7 @@ pub fn gather_object(
                 add_item(ctx, &p.address, idlecore_core::crafting::STICK, 2);
                 add_item(ctx, &p.address, ITEM_SEED, 1 + object_id % 2);
                 add_xp(ctx, &mut p, HARVEST_TREE_XP, "harvest_tree");
+                crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Chopped);
             }
         }
         "Campfire" => {

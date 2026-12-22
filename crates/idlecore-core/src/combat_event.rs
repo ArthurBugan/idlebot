@@ -4,9 +4,6 @@ pub enum CombatEventKind {
     Melee,
     Bomb,
     Splash,
-    StructFell,
-    CapitalHit,
-    Trap,
     PlayerHit,
     PlayerHurt,
     MobFell,
@@ -16,14 +13,11 @@ pub enum CombatEventKind {
 }
 
 impl CombatEventKind {
-    pub const ALL: [CombatEventKind; 13] = [
+    pub const ALL: [CombatEventKind; 10] = [
         CombatEventKind::Shot,
         CombatEventKind::Melee,
         CombatEventKind::Bomb,
         CombatEventKind::Splash,
-        CombatEventKind::StructFell,
-        CombatEventKind::CapitalHit,
-        CombatEventKind::Trap,
         CombatEventKind::PlayerHit,
         CombatEventKind::PlayerHurt,
         CombatEventKind::MobFell,
@@ -38,9 +32,6 @@ impl CombatEventKind {
             CombatEventKind::Melee => "melee",
             CombatEventKind::Bomb => "bomb",
             CombatEventKind::Splash => "splash",
-            CombatEventKind::StructFell => "struct_fell",
-            CombatEventKind::CapitalHit => "capital_hit",
-            CombatEventKind::Trap => "trap",
             CombatEventKind::PlayerHit => "player_hit",
             CombatEventKind::PlayerHurt => "player_hurt",
             CombatEventKind::MobFell => "mob_fell",
@@ -59,9 +50,6 @@ pub const CE_SHOT: &str = CombatEventKind::Shot.as_str();
 pub const CE_MELEE: &str = CombatEventKind::Melee.as_str();
 pub const CE_BOMB: &str = CombatEventKind::Bomb.as_str();
 pub const CE_SPLASH: &str = CombatEventKind::Splash.as_str();
-pub const CE_STRUCT_FELL: &str = CombatEventKind::StructFell.as_str();
-pub const CE_CAPITAL_HIT: &str = CombatEventKind::CapitalHit.as_str();
-pub const CE_TRAP: &str = CombatEventKind::Trap.as_str();
 pub const CE_PLAYER_HIT: &str = CombatEventKind::PlayerHit.as_str();
 pub const CE_PLAYER_HURT: &str = CombatEventKind::PlayerHurt.as_str();
 pub const CE_MOB_FELL: &str = CombatEventKind::MobFell.as_str();
@@ -184,14 +172,11 @@ mod tests {
         assert_eq!(CE_PLAYER_DODGE, "player_dodge");
         assert_eq!(CE_MOB_FELL, "mob_fell");
         assert_eq!(CE_MOB_WIND, "mob_wind");
-        assert_eq!(CE_STRUCT_FELL, "struct_fell");
-        assert_eq!(CE_CAPITAL_HIT, "capital_hit");
         assert_eq!(CE_PICKUP, "pickup");
         assert_eq!(CE_SHOT, "shot");
         assert_eq!(CE_MELEE, "melee");
         assert_eq!(CE_BOMB, "bomb");
         assert_eq!(CE_SPLASH, "splash");
-        assert_eq!(CE_TRAP, "trap");
     }
 
     #[test]

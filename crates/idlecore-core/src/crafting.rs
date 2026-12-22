@@ -34,7 +34,6 @@ pub const POTION: &str = "Healing Potion";
 pub const WORKBENCH: &str = "Workbench";
 pub const FURNACE: &str = "Furnace";
 pub const ANVIL: &str = "Anvil";
-pub const CAPITAL_CORE: &str = "CapitalCore";
 pub const WATERING_CAN: &str = "WateringCan";
 pub const COOKING_POT: &str = "Cooking Pot";
 pub const CAMPFIRE: &str = "Campfire";
@@ -153,6 +152,7 @@ pub const RECIPES: &[Recipe] = &[
     weapon("wood_shovel", "Wood Shovel", "Pá de madeira", Workbench, &[(STICK, 3), (PEBBLE, 2)], 41),
     weapon("wood_bow", "Wood Bow", "Arco de madeira", Workbench, &[(STICK, 4), (ROPE, 2)], 61),
     item("arrows", "Flechas ×6", Workbench, &[(STICK, 3), (PEBBLE, 1), (FEATHER, 1)], ARROW, 6),
+    item("bone_arrows", "Flechas de osso ×8", Workbench, &[(STICK, 3), (BONE, 1), (FEATHER, 1)], ARROW, 8),
     item("watering_can", "Regador", Workbench, &[(WOOD, 4), (SLIME_GEL, 2)], WATERING_CAN, 1),
     armor("leather_helmet", "Leather Helmet", "Capuz de couro", Workbench, &[(LEATHER, 3), (ROPE, 1)], SLOT_HELMET, 1),
     armor("leather_chest", "Leather Chestplate", "Colete de couro", Workbench, &[(LEATHER, 6), (ROPE, 2)], SLOT_ARMOR, 3),
@@ -175,7 +175,6 @@ pub const RECIPES: &[Recipe] = &[
     item("strawberry_tart", "Torta de morango", Kitchen, &[("Strawberry", 3), ("Wheat", 2)], "Tarte aux fraises", 1),
     item("blueberry_tart", "Torta de mirtilo", Kitchen, &[("Blueberry", 3), ("Wheat", 2)], "Tarte aux myrtilles", 1),
     item("furnace", "Fornalha", Workbench, &[(STONE, 12), (WOOD, 2)], FURNACE, 1),
-    item("capital_core", "Núcleo da capital", Workbench, &[(STONE, 10), (WOOD, 6), (BONE, 4), (SLIME_GEL, 2)], CAPITAL_CORE, 1),
     item("coal", "Carvão", Furnace, &[(WOOD, 2)], COAL, 1),
     item("copper_ingot", "Barra de cobre", Furnace, &[(COPPER_ORE, 2), (COAL, 1)], COPPER_INGOT, 1),
     item("iron_ingot", "Barra de ferro", Furnace, &[(IRON_ORE, 2), (COAL, 1)], IRON_INGOT, 1),

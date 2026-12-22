@@ -67,6 +67,9 @@ impl Default for CameraShake {
 
 impl CameraShake {
     pub fn shake(&mut self, amount: f32) {
+        if !crate::settings::live().shake {
+            return;
+        }
         self.trauma = (self.trauma + amount).min(1.0);
     }
 }
@@ -250,7 +253,7 @@ fn follow_camera(
             camera_transform.translation.y = next.y;
         }
         if let Projection::Orthographic(ortho) = projection.as_mut() {
-            ortho.scale = 1.0 / zoom.scale.max(1e-4);
+            ortho.scale = 1.0 / zoom.scale.max(1e-6);
         }
         return;
     }
@@ -273,7 +276,7 @@ fn follow_camera(
     camera_transform.translation.x = next.x + jx * amp;
     camera_transform.translation.y = next.y + jy * amp;
     if let Projection::Orthographic(ortho) = projection.as_mut() {
-        ortho.scale = 1.0 / zoom.scale.max(1e-4);
+        ortho.scale = 1.0 / zoom.scale.max(1e-6);
     }
 }
 

@@ -1,5 +1,5 @@
 use super::*;
-use idlecore_core::combat_event::{detail_damage, CE_MOB_WIND, CE_PLAYER_HIT, CE_PLAYER_HURT, CE_STRUCT_FELL};
+use idlecore_core::combat_event::{detail_damage, CE_MOB_WIND, CE_PLAYER_HIT, CE_PLAYER_HURT};
 
 pub(super) fn glide_td_markers(time: Res<Time>, mut markers: Query<(&mut Transform, &mut TdMove)>) {
     let dt = time.delta_secs();
@@ -26,105 +26,10 @@ pub fn mob_beat_telegraph(mut fx: ResMut<TdFx>) {
         Err(_) => return,
     };
     let Some(snap) = guard.as_ref() else { return };
-    let now_ms = snap.now_ms;
-    let windup = idlecore_core::combat_clock::WINDUP_MS;
-    for m in &snap.mobs {
-        if m.roamer {
-            if m.ai_state == idlecore_core::action_combat::AI_WINDUP {
-                let left = m.state_until_ms.saturating_sub(crate::time_ext::now_unix_ms());
-                if left > 0 {
-                    fx.winding.insert(m.mob_id, left as f32 / 1000.0);
-                }
-            }
-            continue;
-        }
-        if m.next_strike_ms == 0 {
-            continue;
-        }
-        let remaining_ms = m.next_strike_ms.saturating_sub(now_ms);
-        if remaining_ms > 0 && remaining_ms <= windup {
-            fx.winding.insert(
-                m.mob_id,
-                remaining_ms as f32 / 1000.0,
-            );
-        }
-    }
-}
-
-#[derive(Component)]
-pub struct TdWindRing {
-    pub mob_id: u64,
-}
-
-pub fn wind_ring_pass(
-    mut commands: Commands,
-    mut fx: ResMut<TdFx>,
-    time: Res<Time>,
-    markers: Query<(&TdMobAnim, &Transform), With<TdMobMarker>>,
-    mut rings: Query<(&TdWindRing, &mut Transform, &mut Sprite), Without<TdMobMarker>>,
-    rings_all: Query<(Entity, &TdWindRing)>,
-) {
-    let roamers: std::collections::HashSet<u64> = TD_SNAPSHOT
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|s| s.mobs.iter().filter(|m| m.roamer).map(|m| m.mob_id).collect()))
-        .unwrap_or_default();
-    let winding_ids: std::collections::HashSet<u64> = fx
-        .winding
-        .keys()
-        .copied()
-        .filter(|id| !roamers.contains(id))
-        .collect();
-    for id in winding_ids.iter().copied() {
-        if fx.wind_rings.contains_key(&id) {
-            continue;
-        }
-        let Some((_, xf)) = markers.iter().find(|(a, _)| a.mob_id == id) else {
-            continue;
-        };
-        let (x, y) = (xf.translation.x, xf.translation.y);
-        let ring = commands
-            .spawn((
-                TdWindRing { mob_id: id },
-                Sprite {
-                    color: Color::srgba(1.0, 0.45, 0.12, 0.0),
-                    custom_size: Some(Vec2::new(1.5, 0.55)),
-                    ..default()
-                },
-                Transform::from_xyz(x, y + 0.34, prop_depth(y) + 38.0),
-            ))
-            .id();
-        fx.wind_rings.insert(id, ring);
-    }
-    fx.wind_rings.retain(|id, ent| {
-        let keep = winding_ids.contains(id);
-        if !keep {
-            commands.entity(*ent).try_despawn();
-        }
-        keep
-    });
-    let tracked: std::collections::HashSet<Entity> = fx.wind_rings.values().copied().collect();
-    for (ent, _ring) in rings_all.iter() {
-        if !tracked.contains(&ent) {
-            commands.entity(ent).try_despawn();
-        }
-    }
-    for (ring, mut xf, mut sprite) in rings.iter_mut() {
-        let Some((_, mxf)) = markers.iter().find(|(a, _)| a.mob_id == ring.mob_id) else {
-            continue;
-        };
-        let y = mxf.translation.y;
-        xf.translation.x = mxf.translation.x;
-        xf.translation.y = y + 0.34;
-        if let Some(left) = fx.winding.get(&ring.mob_id) {
-            let closeness = 1.0 - (left / 0.9).clamp(0.0, 1.0);
-            let blink = (time.elapsed_secs() * (2.0 + closeness * 8.0)).sin();
-            let a = 0.32 + closeness * 0.38 + 0.08 * blink;
-            sprite
-                .color
-                .set_alpha(a.clamp(0.25, 0.82));
-            let s = 1.0 - closeness * 0.3;
-            sprite.custom_size = Some(Vec2::new(1.5 * s, 0.55 * s));
+    for m in snap.mobs.iter().filter(|m| m.ai_state == idlecore_core::action_combat::AI_WINDUP) {
+        let left = m.state_until_ms.saturating_sub(crate::time_ext::now_unix_ms());
+        if left > 0 {
+            fx.winding.insert(m.mob_id, left as f32 / 1000.0);
         }
     }
 }
@@ -190,6 +95,7 @@ pub(super) fn animate_mobs(
     });
     let aims: HashMap<u64, Vec2> = roamer_telegraphs().into_iter().map(|t| (t.mob_id, t.aim)).collect();
     let states = roamer_states();
+    let faces = roamer_faces();
     let wall = time.elapsed_secs();
     for (mut anim, mv, mut sprite, mut xf) in &mut mobs {
         let Some(set) = td_tex.anims.get(&anim.kind) else { continue };
@@ -209,6 +115,8 @@ pub(super) fn animate_mobs(
             if d.length() > 0.05 {
                 anim.row = crate::net::mob_anim::facing_row(d);
             }
+        } else if let Some(at) = faces.get(&anim.mob_id) {
+            anim.row = crate::net::mob_anim::facing_row(*at - here);
         } else if to_target.length() > 0.12 {
             anim.row = crate::net::mob_anim::facing_row(to_target);
         }
@@ -394,8 +302,7 @@ pub(super) fn process_combat_events(
                 }
             }
             FxBirth::Impact(color) => {
-                let size = if row.kind == CE_STRUCT_FELL { 1.6 } else { 1.0 };
-                impact_sprite(commands, color, tx, ty, size);
+                impact_sprite(commands, color, tx, ty, 1.0);
                 if let Some(dmg) = detail_damage(&row.detail) {
                     let jitter = dmg_jitter(fx.dmg_salt);
                     fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
@@ -422,21 +329,6 @@ pub(super) fn process_combat_events(
                         player_xf.translation.y,
                     ));
                     info!("HURT-CLIENT {} screen_srv=({sx:.2},{sy:.2}) event={}", row.detail, row.event_id);
-                }
-            }
-            FxBirth::CapitalHit => {                fx.capital_hit.insert(row.capital_id, 0.5);
-                if row.wave_id != 0 && fx.toasted_waves.insert(row.wave_id) {
-                    commands.spawn((
-                        TdWorldToast { t: 0.0 },
-                        Text2d::new("Capital under attack!"),
-                        TextFont { font_size: 22.0.into(), ..default() },
-                        TextColor(Color::srgb(1.0, 0.35, 0.3)),
-                        TextShadow {
-                            color: Color::BLACK,
-                            offset: Vec2::new(1.0, 1.0),
-                        },
-                        Transform::from_xyz(tx, ty + 2.0, prop_depth(ty) + 60.0),
-                    ));
                 }
             }
             FxBirth::PlayerHit => {
@@ -625,13 +517,11 @@ pub(super) fn combat_fx_tick(
     mut fx: ResMut<TdFx>,
     mut commands: Commands,
     mut bolts: Query<(Entity, &mut TdBolt, &mut Transform), (Without<TdMobMarker>, Without<TdFloatText>)>,
-    mut impacts: Query<(Entity, &mut TdImpact, &mut Sprite), (Without<TdMobMarker>, Without<TdCapitalMarker>)>,
-    mut toasts: Query<(Entity, &mut TdWorldToast, &mut TextColor), Without<TdFloatText>>,
+    mut impacts: Query<(Entity, &mut TdImpact, &mut Sprite), Without<TdMobMarker>>,
     mut floats: Query<
         (Entity, &mut TdFloatText, &mut Transform, &mut TextColor),
-        (Without<TdMobMarker>, Without<TdWorldToast>, Without<TdBolt>),
+        (Without<TdMobMarker>, Without<TdBolt>),
     >,
-    mut capitals: Query<(Entity, &TdCapitalMarker, &mut Sprite), (Without<TdMobMarker>, Without<TdImpact>)>,
 ) {
     if fx.hitstop_left > 0.0 {
         fx.hitstop_left -= ftime.delta_secs();
@@ -649,10 +539,6 @@ pub(super) fn combat_fx_tick(
         *left > 0.0
     });
     fx.hurt_flash = (fx.hurt_flash - dt).max(0.0);
-    fx.capital_hit.retain(|_, left| {
-        *left -= dt;
-        *left > 0.0
-    });
 
     for (entity, mut bolt, mut transform) in bolts.iter_mut() {
         bolt.t += dt;
@@ -683,15 +569,6 @@ pub(super) fn combat_fx_tick(
         let _ = base;
     }
 
-    for (entity, mut toast, mut text_color) in toasts.iter_mut() {
-        toast.t += dt;
-        if toast.t >= 2.0 {
-            commands.entity(entity).despawn();
-            continue;
-        }
-        text_color.0.set_alpha((1.0 - toast.t / 2.0).max(0.0));
-    }
-
     for (entity, mut float, mut transform, mut text_color) in floats.iter_mut() {
         float.t += dt;
         const T_POP: f32 = 0.14;
@@ -713,35 +590,5 @@ pub(super) fn combat_fx_tick(
         transform.scale = Vec3::splat(scale);
         let fade_k = ((k - 0.65) / 0.35).clamp(0.0, 1.0);
         text_color.0.set_alpha(1.0 - fade_k);
-    }
-
-    for (_entity, marker, mut sprite) in capitals.iter_mut() {
-        let flash = fx.capital_hit.get(&marker.0).copied().unwrap_or(0.0);
-        let color = if flash > 0.0 && (flash * 18.0) as usize % 2 == 0 {
-            Color::srgb(1.0, 0.25, 0.2)
-        } else if flash > 0.0 {
-            Color::srgb(1.0, 0.65, 0.4)
-        } else {
-            Color::srgb(1.0, 0.9, 0.6)
-        };
-        if sprite.color != color {
-            sprite.color = color;
-        }
-    }
-}
-
-pub(super) fn td_pulse(
-    time: Res<Time>,
-    tdview: Res<TdView>,
-    mut overlays: Query<&mut Sprite, With<TdOverlay>>,
-) {
-    if tdview.incoming.is_none() {
-        return;
-    }
-    let alpha = 0.10 + 0.10 * (time.elapsed_secs() * 2.5).sin().abs();
-    for mut sprite in &mut overlays {
-        if sprite.color.alpha() > 0.05 {
-            sprite.color.set_alpha(alpha);
-        }
     }
 }

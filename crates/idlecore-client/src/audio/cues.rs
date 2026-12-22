@@ -81,13 +81,13 @@ pub fn sent_shots(label: &str) -> Vec<Shot> {
         "chop" => vec![now(Cue::SwingHeavy, 0.32), later(Cue::Chop, 0.75, 0.18)],
         "mine" => vec![now(Cue::SwingHeavy, 0.32), later(Cue::Mine, 0.7, 0.2)],
         "gather" | "till" | "clean" => vec![now(Cue::SwingHeavy, 0.25), later(Cue::Dig, 0.65, 0.2)],
-        "claim_land" => vec![later(Cue::Dig, 0.6, 0.15)],
         "harvest" => vec![now(Cue::SwingBlade, 0.3), later(Cue::Harvest, 0.6, 0.12)],
         "harvest_tree" | "forage" => vec![now(Cue::Forage, 0.55)],
         "gather_log" | "pickup_bench" => vec![now(Cue::Pickup, 0.5)],
         "water" => vec![later(Cue::Water, 0.5, 0.15)],
         "plant" | "plant_tree" | "plant_grass" => vec![later(Cue::Plant, 0.6, 0.1)],
-        "place_station" | "place_capital" | "build_defense" | "remove_defense" => vec![later(Cue::Place, 0.6, 0.1)],
+        "place_station" | "place_block" => vec![later(Cue::Place, 0.6, 0.1)],
+        "remove_block" => vec![now(Cue::Salvage, 0.45)],
         "salvage" => vec![now(Cue::SwingHeavy, 0.2), later(Cue::Salvage, 0.55, 0.15)],
         "cast" => vec![now(Cue::SwingLight, 0.4), later(Cue::FishPlop, 0.5, 0.55)],
         "fish" => vec![now(Cue::FishReel, 0.45)],
@@ -106,7 +106,7 @@ pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
     if !ok {
         return match label {
             "craft" | "equip" | "equip_weapon" | "unequip" | "upgrade_gear" | "combine_arcane" | "salvage" | "market_buy"
-            | "use" | "read_scroll" | "scroll" | "place_station" | "chest_deposit" | "chest_withdraw" | "equip_skill"
+            | "lock" | "use" | "read_scroll" | "scroll" | "place_station" | "place_block" | "remove_block" | "chest_deposit" | "chest_withdraw" | "site_chest" | "equip_skill"
             | "party_invite" | "party_accept" => vec![now(Cue::UiError, 0.35)],
             _ => Vec::new(),
         };
@@ -116,8 +116,8 @@ pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
         "equip" => vec![now(Cue::Equip, 0.5)],
         "equip_weapon" => vec![now(Cue::EquipWeapon, 0.5)],
         "unequip" => vec![now(Cue::Unequip, 0.5)],
-        "combine_arcane" | "equip_skill" | "party_accept" | "party_invite" => vec![now(Cue::UiConfirm, 0.35)],
-        "market_buy" => vec![now(Cue::Coins, 0.5)],
+        "lock" | "combine_arcane" | "equip_skill" | "party_accept" | "party_invite" => vec![now(Cue::UiConfirm, 0.35)],
+        "market_buy" | "site_chest" => vec![now(Cue::Coins, 0.5)],
         "skill" => vec![now(Cue::Skill, 0.55)],
         "use" => vec![now(Cue::Eat, 0.55)],
         _ => Vec::new(),
@@ -128,8 +128,8 @@ pub fn quiets_inventory(label: &str) -> bool {
     matches!(
         label,
         "craft" | "equip" | "equip_weapon" | "unequip" | "salvage" | "market_buy" | "use" | "read_scroll" | "scroll"
-            | "place_station" | "pickup_bench" | "chest_deposit" | "chest_withdraw" | "combine_arcane" | "upgrade_gear"
-            | "plant" | "plant_tree" | "plant_grass" | "place_capital" | "build_defense"
+            | "place_station" | "place_block" | "remove_block" | "pickup_bench" | "chest_deposit" | "chest_withdraw" | "combine_arcane" | "upgrade_gear"
+            | "plant" | "plant_tree" | "plant_grass"
     )
 }
 

@@ -24,7 +24,6 @@ pub(super) struct AudioWatch {
     pub(super) items: u64,
     pub(super) gear: usize,
     pub(super) primed: bool,
-    pub(super) muted: bool,
     pub(super) walk_frame: usize,
     pub(super) run_frame: usize,
     pub(super) last_event: Option<u64>,
@@ -100,6 +99,12 @@ pub fn anim_started(prev: Option<AttackAnim>, prev_time: f32, next: Option<Attac
     (prev != Some(a) || next_time < prev_time).then_some(a)
 }
 
+pub(super) fn silence_sfx(settings: Res<crate::settings::Settings>, channel: Res<AudioChannel<SfxChannel>>) {
+    if settings.is_changed() && settings.effects_gain() <= 0.0 {
+        channel.stop();
+    }
+}
+
 pub(super) fn load_sounds(mut sfx: ResMut<Sfx>, assets: Res<AssetServer>) {
     for cue in ALL_CUES {
         let handles = cue.paths().into_iter().map(|p| assets.load(p)).collect();
@@ -114,6 +119,10 @@ impl Sfx {
                 return;
             }
             self.last_swing = self.clock;
+        }
+        let volume = volume * crate::settings::live().effects_gain();
+        if volume <= 0.001 {
+            return;
         }
         let Some(variants) = self.cues.get(&cue) else { return };
         let i = self.rng.pick(variants.len(), self.last.get(&cue).copied());

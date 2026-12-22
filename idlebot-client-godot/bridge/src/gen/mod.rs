@@ -12,7 +12,6 @@ pub mod boss_hit_table;
 pub mod boss_hit_type;
 pub mod bot_table;
 pub mod bot_type;
-pub mod build_defense_reducer;
 pub mod buy_cosmetic_reducer;
 pub mod buy_listing_reducer;
 pub mod buy_vehicle_reducer;
@@ -21,17 +20,25 @@ pub mod capital_type;
 pub mod chest_deposit_reducer;
 pub mod chest_item_table;
 pub mod chest_item_type;
+pub mod chest_quick_stack_reducer;
+pub mod chest_store_materials_reducer;
 pub mod chest_withdraw_reducer;
 pub mod chop_scenery_reducer;
+pub mod claim_chapter_reducer;
+pub mod claim_collection_reducer;
+pub mod claim_daily_reducer;
 pub mod claim_idle_gains_reducer;
-pub mod claim_land_reducer;
 pub mod clean_reducer;
+pub mod collection_perk_table;
+pub mod collection_perk_type;
+pub mod collection_tally_table;
+pub mod collection_tally_type;
 pub mod combat_event_table;
 pub mod combat_event_type;
 pub mod combine_arcane_reducer;
 pub mod cosmetic_owned_type;
+pub mod craft_batch_reducer;
 pub mod craft_recipe_reducer;
-pub mod debug_force_wave_reducer;
 pub mod deco_hex_type;
 pub mod defense_structure_table;
 pub mod defense_structure_type;
@@ -62,10 +69,14 @@ pub mod harvest_reducer;
 pub mod heartbeat_reducer;
 pub mod hex_tile_table;
 pub mod hex_tile_type;
+pub mod house_block_table;
+pub mod house_block_type;
 pub mod idle_gain_table;
 pub mod idle_gain_type;
 pub mod item_known_table;
 pub mod item_known_type;
+pub mod item_lock_table;
+pub mod item_lock_type;
 pub mod login_reducer;
 pub mod logout_reducer;
 pub mod market_buy_scroll_reducer;
@@ -75,11 +86,16 @@ pub mod market_listing_table;
 pub mod market_listing_type;
 pub mod mob_blast_table;
 pub mod mob_blast_type;
+pub mod mob_brain_type;
+pub mod mob_hazard_table;
+pub mod mob_hazard_type;
 pub mod mob_table;
+pub mod mob_threat_type;
 pub mod mob_type;
 pub mod move_player_reducer;
 pub mod object_removed_table;
 pub mod object_removed_type;
+pub mod open_site_chest_reducer;
 pub mod party_accept_reducer;
 pub mod party_decline_reducer;
 pub mod party_invitation_table;
@@ -89,7 +105,7 @@ pub mod party_leave_reducer;
 pub mod party_member_table;
 pub mod party_member_type;
 pub mod ping_reducer;
-pub mod place_capital_reducer;
+pub mod place_block_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
 pub mod plant_plot_reducer;
@@ -98,6 +114,8 @@ pub mod plant_tree_reducer;
 pub mod player_attack_reducer;
 pub mod player_cosmetic_table;
 pub mod player_dash_reducer;
+pub mod player_home_table;
+pub mod player_home_type;
 pub mod player_item_table;
 pub mod player_item_type;
 pub mod player_special_reducer;
@@ -110,17 +128,24 @@ pub mod player_vehicle_table;
 pub mod profession_xp_table;
 pub mod profession_xp_type;
 pub mod publish_listing_reducer;
+pub mod quest_daily_table;
+pub mod quest_daily_type;
+pub mod quest_line_table;
+pub mod quest_line_type;
 pub mod raid_wave_table;
 pub mod raid_wave_type;
 pub mod read_scroll_reducer;
 pub mod recipe_known_table;
 pub mod recipe_known_type;
+pub mod refresh_quests_reducer;
 pub mod release_escrow_reducer;
+pub mod remove_block_reducer;
 pub mod remove_bots_reducer;
-pub mod remove_defense_reducer;
 pub mod renew_listing_reducer;
+pub mod reroll_daily_reducer;
 pub mod respawn_point_table;
 pub mod respawn_point_type;
+pub mod rest_in_bed_reducer;
 pub mod revive_ally_reducer;
 pub mod salvage_gear_reducer;
 pub mod scenery_stump_table;
@@ -147,6 +172,13 @@ pub mod scheduled_voice_cleanup_table;
 pub mod scheduled_voice_cleanup_type;
 pub mod scroll_listing_table;
 pub mod scroll_listing_type;
+pub mod set_item_lock_reducer;
+pub mod site_boss_table;
+pub mod site_boss_type;
+pub mod site_state_table;
+pub mod site_state_type;
+pub mod site_visit_table;
+pub mod site_visit_type;
 pub mod skill_loadout_table;
 pub mod skill_loadout_type;
 pub mod spawn_bots_reducer;
@@ -156,7 +188,7 @@ pub mod territory_type;
 pub mod till_reducer;
 pub mod transaction_table;
 pub mod transaction_type;
-pub mod transfer_building_xp_reducer;
+pub mod travel_to_shrine_reducer;
 pub mod unequip_gear_reducer;
 pub mod update_profile_reducer;
 pub mod upgrade_gear_reducer;
@@ -182,7 +214,6 @@ pub use boss_hit_table::*;
 pub use boss_hit_type::BossHit;
 pub use bot_table::*;
 pub use bot_type::Bot;
-pub use build_defense_reducer::build_defense;
 pub use buy_cosmetic_reducer::buy_cosmetic;
 pub use buy_listing_reducer::buy_listing;
 pub use buy_vehicle_reducer::buy_vehicle;
@@ -191,17 +222,25 @@ pub use capital_type::Capital;
 pub use chest_deposit_reducer::chest_deposit;
 pub use chest_item_table::*;
 pub use chest_item_type::ChestItem;
+pub use chest_quick_stack_reducer::chest_quick_stack;
+pub use chest_store_materials_reducer::chest_store_materials;
 pub use chest_withdraw_reducer::chest_withdraw;
 pub use chop_scenery_reducer::chop_scenery;
+pub use claim_chapter_reducer::claim_chapter;
+pub use claim_collection_reducer::claim_collection;
+pub use claim_daily_reducer::claim_daily;
 pub use claim_idle_gains_reducer::claim_idle_gains;
-pub use claim_land_reducer::claim_land;
 pub use clean_reducer::clean;
+pub use collection_perk_table::*;
+pub use collection_perk_type::CollectionPerk;
+pub use collection_tally_table::*;
+pub use collection_tally_type::CollectionTally;
 pub use combat_event_table::*;
 pub use combat_event_type::CombatEvent;
 pub use combine_arcane_reducer::combine_arcane;
 pub use cosmetic_owned_type::CosmeticOwned;
+pub use craft_batch_reducer::craft_batch;
 pub use craft_recipe_reducer::craft_recipe;
-pub use debug_force_wave_reducer::debug_force_wave;
 pub use deco_hex_type::DecoHex;
 pub use defense_structure_table::*;
 pub use defense_structure_type::DefenseStructure;
@@ -232,10 +271,14 @@ pub use harvest_reducer::harvest;
 pub use heartbeat_reducer::heartbeat;
 pub use hex_tile_table::*;
 pub use hex_tile_type::HexTile;
+pub use house_block_table::*;
+pub use house_block_type::HouseBlock;
 pub use idle_gain_table::*;
 pub use idle_gain_type::IdleGain;
 pub use item_known_table::*;
 pub use item_known_type::ItemKnown;
+pub use item_lock_table::*;
+pub use item_lock_type::ItemLock;
 pub use login_reducer::login;
 pub use logout_reducer::logout;
 pub use market_buy_scroll_reducer::market_buy_scroll;
@@ -245,11 +288,16 @@ pub use market_listing_table::*;
 pub use market_listing_type::MarketListing;
 pub use mob_blast_table::*;
 pub use mob_blast_type::MobBlast;
+pub use mob_brain_type::MobBrain;
+pub use mob_hazard_table::*;
+pub use mob_hazard_type::MobHazard;
 pub use mob_table::*;
+pub use mob_threat_type::MobThreat;
 pub use mob_type::Mob;
 pub use move_player_reducer::move_player;
 pub use object_removed_table::*;
 pub use object_removed_type::ObjectRemoved;
+pub use open_site_chest_reducer::open_site_chest;
 pub use party_accept_reducer::party_accept;
 pub use party_decline_reducer::party_decline;
 pub use party_invitation_table::*;
@@ -259,7 +307,7 @@ pub use party_leave_reducer::party_leave;
 pub use party_member_table::*;
 pub use party_member_type::PartyMember;
 pub use ping_reducer::ping;
-pub use place_capital_reducer::place_capital;
+pub use place_block_reducer::place_block;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
 pub use plant_plot_reducer::plant_plot;
@@ -268,6 +316,8 @@ pub use plant_tree_reducer::plant_tree;
 pub use player_attack_reducer::player_attack;
 pub use player_cosmetic_table::*;
 pub use player_dash_reducer::player_dash;
+pub use player_home_table::*;
+pub use player_home_type::PlayerHome;
 pub use player_item_table::*;
 pub use player_item_type::PlayerItem;
 pub use player_special_reducer::player_special;
@@ -280,17 +330,24 @@ pub use player_vehicle_table::*;
 pub use profession_xp_table::*;
 pub use profession_xp_type::ProfessionXp;
 pub use publish_listing_reducer::publish_listing;
+pub use quest_daily_table::*;
+pub use quest_daily_type::QuestDaily;
+pub use quest_line_table::*;
+pub use quest_line_type::QuestLine;
 pub use raid_wave_table::*;
 pub use raid_wave_type::RaidWave;
 pub use read_scroll_reducer::read_scroll;
 pub use recipe_known_table::*;
 pub use recipe_known_type::RecipeKnown;
+pub use refresh_quests_reducer::refresh_quests;
 pub use release_escrow_reducer::release_escrow;
+pub use remove_block_reducer::remove_block;
 pub use remove_bots_reducer::remove_bots;
-pub use remove_defense_reducer::remove_defense;
 pub use renew_listing_reducer::renew_listing;
+pub use reroll_daily_reducer::reroll_daily;
 pub use respawn_point_table::*;
 pub use respawn_point_type::RespawnPoint;
+pub use rest_in_bed_reducer::rest_in_bed;
 pub use revive_ally_reducer::revive_ally;
 pub use salvage_gear_reducer::salvage_gear;
 pub use scenery_stump_table::*;
@@ -317,6 +374,13 @@ pub use scheduled_voice_cleanup_table::*;
 pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
 pub use scroll_listing_table::*;
 pub use scroll_listing_type::ScrollListing;
+pub use set_item_lock_reducer::set_item_lock;
+pub use site_boss_table::*;
+pub use site_boss_type::SiteBoss;
+pub use site_state_table::*;
+pub use site_state_type::SiteState;
+pub use site_visit_table::*;
+pub use site_visit_type::SiteVisit;
 pub use skill_loadout_table::*;
 pub use skill_loadout_type::SkillLoadout;
 pub use spawn_bots_reducer::spawn_bots;
@@ -326,7 +390,7 @@ pub use territory_type::Territory;
 pub use till_reducer::till;
 pub use transaction_table::*;
 pub use transaction_type::Transaction;
-pub use transfer_building_xp_reducer::transfer_building_xp;
+pub use travel_to_shrine_reducer::travel_to_shrine;
 pub use unequip_gear_reducer::unequip_gear;
 pub use update_profile_reducer::update_profile;
 pub use upgrade_gear_reducer::upgrade_gear;
@@ -355,12 +419,6 @@ pub use write_scroll_reducer::write_scroll;
 
 pub enum Reducer {
     BackfillHexCoords,
-    BuildDefense {
-        hex_id: u64,
-        slot_x: i32,
-        slot_y: i32,
-        kind: String,
-    },
     BuyCosmetic {
         category: String,
         tier: String,
@@ -376,6 +434,12 @@ pub enum Reducer {
         item: String,
         count: u64,
     },
+    ChestQuickStack {
+        chest_id: u64,
+    },
+    ChestStoreMaterials {
+        chest_id: u64,
+    },
     ChestWithdraw {
         chest_id: u64,
         item: String,
@@ -385,21 +449,30 @@ pub enum Reducer {
         slot_x: i32,
         slot_y: i32,
     },
-    ClaimIdleGains,
-    ClaimLand {
-        hex_id: u64,
+    ClaimChapter {
+        chapter: u8,
     },
+    ClaimCollection {
+        set_id: String,
+    },
+    ClaimDaily {
+        slot: u8,
+    },
+    ClaimIdleGains,
     Clean {
         hex_id: u64,
     },
     CombineArcane {
         item: String,
     },
+    CraftBatch {
+        recipe_id: String,
+        times: u32,
+    },
     CraftRecipe {
         recipe_id: String,
         times: u32,
     },
-    DebugForceWave,
     DisputeListing {
         listing_id: u64,
     },
@@ -463,6 +536,7 @@ pub enum Reducer {
         to_x: f64,
         to_y: f64,
     },
+    OpenSiteChest,
     PartyAccept {
         from: String,
     },
@@ -474,8 +548,10 @@ pub enum Reducer {
     },
     PartyLeave,
     Ping,
-    PlaceCapital {
-        hex_id: u64,
+    PlaceBlock {
+        slot_x: i32,
+        slot_y: i32,
+        kind: String,
     },
     PlaceStation {
         hex_id: u64,
@@ -525,21 +601,35 @@ pub enum Reducer {
     ReadScroll {
         item: String,
     },
+    RefreshQuests,
     ReleaseEscrow {
         listing_id: u64,
     },
-    RemoveBots,
-    RemoveDefense {
-        structure_id: u64,
+    RemoveBlock {
+        slot_x: i32,
+        slot_y: i32,
+        layer: u8,
     },
+    RemoveBots,
     RenewListing {
         listing_id: u64,
+    },
+    RerollDaily {
+        slot: u8,
+    },
+    RestInBed {
+        slot_x: i32,
+        slot_y: i32,
     },
     ReviveAlly {
         target: String,
     },
     SalvageGear {
         gear_id: u64,
+    },
+    SetItemLock {
+        item: String,
+        locked: bool,
     },
     SpawnBots {
         count: u32,
@@ -553,8 +643,8 @@ pub enum Reducer {
         slot_x: i32,
         slot_y: i32,
     },
-    TransferBuildingXp {
-        structure_id: u64,
+    TravelToShrine {
+        shrine: u64,
     },
     UnequipGear {
         gear_id: u64,
@@ -599,19 +689,22 @@ impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
             Reducer::BackfillHexCoords => "backfill_hex_coords",
-            Reducer::BuildDefense { .. } => "build_defense",
             Reducer::BuyCosmetic { .. } => "buy_cosmetic",
             Reducer::BuyListing { .. } => "buy_listing",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
             Reducer::ChestDeposit { .. } => "chest_deposit",
+            Reducer::ChestQuickStack { .. } => "chest_quick_stack",
+            Reducer::ChestStoreMaterials { .. } => "chest_store_materials",
             Reducer::ChestWithdraw { .. } => "chest_withdraw",
             Reducer::ChopScenery { .. } => "chop_scenery",
+            Reducer::ClaimChapter { .. } => "claim_chapter",
+            Reducer::ClaimCollection { .. } => "claim_collection",
+            Reducer::ClaimDaily { .. } => "claim_daily",
             Reducer::ClaimIdleGains => "claim_idle_gains",
-            Reducer::ClaimLand { .. } => "claim_land",
             Reducer::Clean { .. } => "clean",
             Reducer::CombineArcane { .. } => "combine_arcane",
+            Reducer::CraftBatch { .. } => "craft_batch",
             Reducer::CraftRecipe { .. } => "craft_recipe",
-            Reducer::DebugForceWave => "debug_force_wave",
             Reducer::DisputeListing { .. } => "dispute_listing",
             Reducer::EquipCosmetic { .. } => "equip_cosmetic",
             Reducer::EquipGear { .. } => "equip_gear",
@@ -631,12 +724,13 @@ impl __sdk::Reducer for Reducer {
             Reducer::MarketCancelScroll { .. } => "market_cancel_scroll",
             Reducer::MarketListScroll { .. } => "market_list_scroll",
             Reducer::MovePlayer { .. } => "move_player",
+            Reducer::OpenSiteChest => "open_site_chest",
             Reducer::PartyAccept { .. } => "party_accept",
             Reducer::PartyDecline { .. } => "party_decline",
             Reducer::PartyInvite { .. } => "party_invite",
             Reducer::PartyLeave => "party_leave",
             Reducer::Ping => "ping",
-            Reducer::PlaceCapital { .. } => "place_capital",
+            Reducer::PlaceBlock { .. } => "place_block",
             Reducer::PlaceStation { .. } => "place_station",
             Reducer::Plant { .. } => "plant",
             Reducer::PlantGrass { .. } => "plant_grass",
@@ -648,16 +742,20 @@ impl __sdk::Reducer for Reducer {
             Reducer::PlayerStrike { .. } => "player_strike",
             Reducer::PublishListing { .. } => "publish_listing",
             Reducer::ReadScroll { .. } => "read_scroll",
+            Reducer::RefreshQuests => "refresh_quests",
             Reducer::ReleaseEscrow { .. } => "release_escrow",
+            Reducer::RemoveBlock { .. } => "remove_block",
             Reducer::RemoveBots => "remove_bots",
-            Reducer::RemoveDefense { .. } => "remove_defense",
             Reducer::RenewListing { .. } => "renew_listing",
+            Reducer::RerollDaily { .. } => "reroll_daily",
+            Reducer::RestInBed { .. } => "rest_in_bed",
             Reducer::ReviveAlly { .. } => "revive_ally",
             Reducer::SalvageGear { .. } => "salvage_gear",
+            Reducer::SetItemLock { .. } => "set_item_lock",
             Reducer::SpawnBots { .. } => "spawn_bots",
             Reducer::TeleportPlayer { .. } => "teleport_player",
             Reducer::Till { .. } => "till",
-            Reducer::TransferBuildingXp { .. } => "transfer_building_xp",
+            Reducer::TravelToShrine { .. } => "travel_to_shrine",
             Reducer::UnequipGear { .. } => "unequip_gear",
             Reducer::UpdateProfile { .. } => "update_profile",
             Reducer::UpgradeGear { .. } => "upgrade_gear",
@@ -676,17 +774,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::BackfillHexCoords => {
                 __sats::bsatn::to_vec(&backfill_hex_coords_reducer::BackfillHexCoordsArgs {})
             }
-            Reducer::BuildDefense {
-                hex_id,
-                slot_x,
-                slot_y,
-                kind,
-            } => __sats::bsatn::to_vec(&build_defense_reducer::BuildDefenseArgs {
-                hex_id: hex_id.clone(),
-                slot_x: slot_x.clone(),
-                slot_y: slot_y.clone(),
-                kind: kind.clone(),
-            }),
             Reducer::BuyCosmetic { category, tier } => {
                 __sats::bsatn::to_vec(&buy_cosmetic_reducer::BuyCosmeticArgs {
                     category: category.clone(),
@@ -712,6 +799,16 @@ impl __sdk::Reducer for Reducer {
                 item: item.clone(),
                 count: count.clone(),
             }),
+            Reducer::ChestQuickStack { chest_id } => {
+                __sats::bsatn::to_vec(&chest_quick_stack_reducer::ChestQuickStackArgs {
+                    chest_id: chest_id.clone(),
+                })
+            }
+            Reducer::ChestStoreMaterials { chest_id } => {
+                __sats::bsatn::to_vec(&chest_store_materials_reducer::ChestStoreMaterialsArgs {
+                    chest_id: chest_id.clone(),
+                })
+            }
             Reducer::ChestWithdraw {
                 chest_id,
                 item,
@@ -727,13 +824,21 @@ impl __sdk::Reducer for Reducer {
                     slot_y: slot_y.clone(),
                 })
             }
+            Reducer::ClaimChapter { chapter } => {
+                __sats::bsatn::to_vec(&claim_chapter_reducer::ClaimChapterArgs {
+                    chapter: chapter.clone(),
+                })
+            }
+            Reducer::ClaimCollection { set_id } => {
+                __sats::bsatn::to_vec(&claim_collection_reducer::ClaimCollectionArgs {
+                    set_id: set_id.clone(),
+                })
+            }
+            Reducer::ClaimDaily { slot } => {
+                __sats::bsatn::to_vec(&claim_daily_reducer::ClaimDailyArgs { slot: slot.clone() })
+            }
             Reducer::ClaimIdleGains => {
                 __sats::bsatn::to_vec(&claim_idle_gains_reducer::ClaimIdleGainsArgs {})
-            }
-            Reducer::ClaimLand { hex_id } => {
-                __sats::bsatn::to_vec(&claim_land_reducer::ClaimLandArgs {
-                    hex_id: hex_id.clone(),
-                })
             }
             Reducer::Clean { hex_id } => __sats::bsatn::to_vec(&clean_reducer::CleanArgs {
                 hex_id: hex_id.clone(),
@@ -743,14 +848,17 @@ impl __sdk::Reducer for Reducer {
                     item: item.clone(),
                 })
             }
+            Reducer::CraftBatch { recipe_id, times } => {
+                __sats::bsatn::to_vec(&craft_batch_reducer::CraftBatchArgs {
+                    recipe_id: recipe_id.clone(),
+                    times: times.clone(),
+                })
+            }
             Reducer::CraftRecipe { recipe_id, times } => {
                 __sats::bsatn::to_vec(&craft_recipe_reducer::CraftRecipeArgs {
                     recipe_id: recipe_id.clone(),
                     times: times.clone(),
                 })
-            }
-            Reducer::DebugForceWave => {
-                __sats::bsatn::to_vec(&debug_force_wave_reducer::DebugForceWaveArgs {})
             }
             Reducer::DisputeListing { listing_id } => {
                 __sats::bsatn::to_vec(&dispute_listing_reducer::DisputeListingArgs {
@@ -848,6 +956,9 @@ impl __sdk::Reducer for Reducer {
                 to_x: to_x.clone(),
                 to_y: to_y.clone(),
             }),
+            Reducer::OpenSiteChest => {
+                __sats::bsatn::to_vec(&open_site_chest_reducer::OpenSiteChestArgs {})
+            }
             Reducer::PartyAccept { from } => {
                 __sats::bsatn::to_vec(&party_accept_reducer::PartyAcceptArgs { from: from.clone() })
             }
@@ -863,11 +974,15 @@ impl __sdk::Reducer for Reducer {
             }
             Reducer::PartyLeave => __sats::bsatn::to_vec(&party_leave_reducer::PartyLeaveArgs {}),
             Reducer::Ping => __sats::bsatn::to_vec(&ping_reducer::PingArgs {}),
-            Reducer::PlaceCapital { hex_id } => {
-                __sats::bsatn::to_vec(&place_capital_reducer::PlaceCapitalArgs {
-                    hex_id: hex_id.clone(),
-                })
-            }
+            Reducer::PlaceBlock {
+                slot_x,
+                slot_y,
+                kind,
+            } => __sats::bsatn::to_vec(&place_block_reducer::PlaceBlockArgs {
+                slot_x: slot_x.clone(),
+                slot_y: slot_y.clone(),
+                kind: kind.clone(),
+            }),
             Reducer::PlaceStation {
                 hex_id,
                 slot_x,
@@ -950,20 +1065,36 @@ impl __sdk::Reducer for Reducer {
             Reducer::ReadScroll { item } => {
                 __sats::bsatn::to_vec(&read_scroll_reducer::ReadScrollArgs { item: item.clone() })
             }
+            Reducer::RefreshQuests => {
+                __sats::bsatn::to_vec(&refresh_quests_reducer::RefreshQuestsArgs {})
+            }
             Reducer::ReleaseEscrow { listing_id } => {
                 __sats::bsatn::to_vec(&release_escrow_reducer::ReleaseEscrowArgs {
                     listing_id: listing_id.clone(),
                 })
             }
+            Reducer::RemoveBlock {
+                slot_x,
+                slot_y,
+                layer,
+            } => __sats::bsatn::to_vec(&remove_block_reducer::RemoveBlockArgs {
+                slot_x: slot_x.clone(),
+                slot_y: slot_y.clone(),
+                layer: layer.clone(),
+            }),
             Reducer::RemoveBots => __sats::bsatn::to_vec(&remove_bots_reducer::RemoveBotsArgs {}),
-            Reducer::RemoveDefense { structure_id } => {
-                __sats::bsatn::to_vec(&remove_defense_reducer::RemoveDefenseArgs {
-                    structure_id: structure_id.clone(),
-                })
-            }
             Reducer::RenewListing { listing_id } => {
                 __sats::bsatn::to_vec(&renew_listing_reducer::RenewListingArgs {
                     listing_id: listing_id.clone(),
+                })
+            }
+            Reducer::RerollDaily { slot } => {
+                __sats::bsatn::to_vec(&reroll_daily_reducer::RerollDailyArgs { slot: slot.clone() })
+            }
+            Reducer::RestInBed { slot_x, slot_y } => {
+                __sats::bsatn::to_vec(&rest_in_bed_reducer::RestInBedArgs {
+                    slot_x: slot_x.clone(),
+                    slot_y: slot_y.clone(),
                 })
             }
             Reducer::ReviveAlly { target } => {
@@ -974,6 +1105,12 @@ impl __sdk::Reducer for Reducer {
             Reducer::SalvageGear { gear_id } => {
                 __sats::bsatn::to_vec(&salvage_gear_reducer::SalvageGearArgs {
                     gear_id: gear_id.clone(),
+                })
+            }
+            Reducer::SetItemLock { item, locked } => {
+                __sats::bsatn::to_vec(&set_item_lock_reducer::SetItemLockArgs {
+                    item: item.clone(),
+                    locked: locked.clone(),
                 })
             }
             Reducer::SpawnBots { count } => {
@@ -996,9 +1133,9 @@ impl __sdk::Reducer for Reducer {
                 slot_x: slot_x.clone(),
                 slot_y: slot_y.clone(),
             }),
-            Reducer::TransferBuildingXp { structure_id } => {
-                __sats::bsatn::to_vec(&transfer_building_xp_reducer::TransferBuildingXpArgs {
-                    structure_id: structure_id.clone(),
+            Reducer::TravelToShrine { shrine } => {
+                __sats::bsatn::to_vec(&travel_to_shrine_reducer::TravelToShrineArgs {
+                    shrine: shrine.clone(),
                 })
             }
             Reducer::UnequipGear { gear_id } => {
@@ -1067,6 +1204,8 @@ pub struct DbUpdate {
     bot: __sdk::TableUpdate<Bot>,
     capital: __sdk::TableUpdate<Capital>,
     chest_item: __sdk::TableUpdate<ChestItem>,
+    collection_perk: __sdk::TableUpdate<CollectionPerk>,
+    collection_tally: __sdk::TableUpdate<CollectionTally>,
     combat_event: __sdk::TableUpdate<CombatEvent>,
     defense_structure: __sdk::TableUpdate<DefenseStructure>,
     eco_transaction: __sdk::TableUpdate<EcoTransaction>,
@@ -1076,20 +1215,26 @@ pub struct DbUpdate {
     ground_deco: __sdk::TableUpdate<GroundDeco>,
     ground_item: __sdk::TableUpdate<GroundItem>,
     hex_tile: __sdk::TableUpdate<HexTile>,
+    house_block: __sdk::TableUpdate<HouseBlock>,
     idle_gain: __sdk::TableUpdate<IdleGain>,
     item_known: __sdk::TableUpdate<ItemKnown>,
+    item_lock: __sdk::TableUpdate<ItemLock>,
     market_listing: __sdk::TableUpdate<MarketListing>,
     mob: __sdk::TableUpdate<Mob>,
     mob_blast: __sdk::TableUpdate<MobBlast>,
+    mob_hazard: __sdk::TableUpdate<MobHazard>,
     object_removed: __sdk::TableUpdate<ObjectRemoved>,
     party_invitation: __sdk::TableUpdate<PartyInvite>,
     party_member: __sdk::TableUpdate<PartyMember>,
     player: __sdk::TableUpdate<Player>,
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
+    player_home: __sdk::TableUpdate<PlayerHome>,
     player_item: __sdk::TableUpdate<PlayerItem>,
     player_stamina: __sdk::TableUpdate<PlayerStamina>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     profession_xp: __sdk::TableUpdate<ProfessionXp>,
+    quest_daily: __sdk::TableUpdate<QuestDaily>,
+    quest_line: __sdk::TableUpdate<QuestLine>,
     raid_wave: __sdk::TableUpdate<RaidWave>,
     recipe_known: __sdk::TableUpdate<RecipeKnown>,
     respawn_point: __sdk::TableUpdate<RespawnPoint>,
@@ -1105,6 +1250,9 @@ pub struct DbUpdate {
     scheduled_raid_tick: __sdk::TableUpdate<ScheduledRaidTick>,
     scheduled_voice_cleanup: __sdk::TableUpdate<ScheduledVoiceCleanup>,
     scroll_listing: __sdk::TableUpdate<ScrollListing>,
+    site_boss: __sdk::TableUpdate<SiteBoss>,
+    site_state: __sdk::TableUpdate<SiteState>,
+    site_visit: __sdk::TableUpdate<SiteVisit>,
     skill_loadout: __sdk::TableUpdate<SkillLoadout>,
     territory: __sdk::TableUpdate<Territory>,
     transaction: __sdk::TableUpdate<Transaction>,
@@ -1132,6 +1280,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "chest_item" => db_update
                     .chest_item
                     .append(chest_item_table::parse_table_update(table_update)?),
+                "collection_perk" => db_update
+                    .collection_perk
+                    .append(collection_perk_table::parse_table_update(table_update)?),
+                "collection_tally" => db_update
+                    .collection_tally
+                    .append(collection_tally_table::parse_table_update(table_update)?),
                 "combat_event" => db_update
                     .combat_event
                     .append(combat_event_table::parse_table_update(table_update)?),
@@ -1159,12 +1313,18 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "hex_tile" => db_update
                     .hex_tile
                     .append(hex_tile_table::parse_table_update(table_update)?),
+                "house_block" => db_update
+                    .house_block
+                    .append(house_block_table::parse_table_update(table_update)?),
                 "idle_gain" => db_update
                     .idle_gain
                     .append(idle_gain_table::parse_table_update(table_update)?),
                 "item_known" => db_update
                     .item_known
                     .append(item_known_table::parse_table_update(table_update)?),
+                "item_lock" => db_update
+                    .item_lock
+                    .append(item_lock_table::parse_table_update(table_update)?),
                 "market_listing" => db_update
                     .market_listing
                     .append(market_listing_table::parse_table_update(table_update)?),
@@ -1174,6 +1334,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "mob_blast" => db_update
                     .mob_blast
                     .append(mob_blast_table::parse_table_update(table_update)?),
+                "mob_hazard" => db_update
+                    .mob_hazard
+                    .append(mob_hazard_table::parse_table_update(table_update)?),
                 "object_removed" => db_update
                     .object_removed
                     .append(object_removed_table::parse_table_update(table_update)?),
@@ -1189,6 +1352,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "player_cosmetic" => db_update
                     .player_cosmetic
                     .append(player_cosmetic_table::parse_table_update(table_update)?),
+                "player_home" => db_update
+                    .player_home
+                    .append(player_home_table::parse_table_update(table_update)?),
                 "player_item" => db_update
                     .player_item
                     .append(player_item_table::parse_table_update(table_update)?),
@@ -1201,6 +1367,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(profession_xp_table::parse_table_update(table_update)?),
+                "quest_daily" => db_update
+                    .quest_daily
+                    .append(quest_daily_table::parse_table_update(table_update)?),
+                "quest_line" => db_update
+                    .quest_line
+                    .append(quest_line_table::parse_table_update(table_update)?),
                 "raid_wave" => db_update
                     .raid_wave
                     .append(raid_wave_table::parse_table_update(table_update)?),
@@ -1246,6 +1418,15 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(scroll_listing_table::parse_table_update(table_update)?),
+                "site_boss" => db_update
+                    .site_boss
+                    .append(site_boss_table::parse_table_update(table_update)?),
+                "site_state" => db_update
+                    .site_state
+                    .append(site_state_table::parse_table_update(table_update)?),
+                "site_visit" => db_update
+                    .site_visit
+                    .append(site_visit_table::parse_table_update(table_update)?),
                 "skill_loadout" => db_update
                     .skill_loadout
                     .append(skill_loadout_table::parse_table_update(table_update)?),
@@ -1305,6 +1486,12 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.chest_item = cache
             .apply_diff_to_table::<ChestItem>("chest_item", &self.chest_item)
             .with_updates_by_pk(|row| &row.key);
+        diff.collection_perk = cache
+            .apply_diff_to_table::<CollectionPerk>("collection_perk", &self.collection_perk)
+            .with_updates_by_pk(|row| &row.key);
+        diff.collection_tally = cache
+            .apply_diff_to_table::<CollectionTally>("collection_tally", &self.collection_tally)
+            .with_updates_by_pk(|row| &row.key);
         diff.combat_event = cache
             .apply_diff_to_table::<CombatEvent>("combat_event", &self.combat_event)
             .with_updates_by_pk(|row| &row.event_id);
@@ -1332,11 +1519,17 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.hex_tile = cache
             .apply_diff_to_table::<HexTile>("hex_tile", &self.hex_tile)
             .with_updates_by_pk(|row| &row.hex_id);
+        diff.house_block = cache
+            .apply_diff_to_table::<HouseBlock>("house_block", &self.house_block)
+            .with_updates_by_pk(|row| &row.key);
         diff.idle_gain = cache
             .apply_diff_to_table::<IdleGain>("idle_gain", &self.idle_gain)
             .with_updates_by_pk(|row| &row.player);
         diff.item_known = cache
             .apply_diff_to_table::<ItemKnown>("item_known", &self.item_known)
+            .with_updates_by_pk(|row| &row.key);
+        diff.item_lock = cache
+            .apply_diff_to_table::<ItemLock>("item_lock", &self.item_lock)
             .with_updates_by_pk(|row| &row.key);
         diff.market_listing = cache
             .apply_diff_to_table::<MarketListing>("market_listing", &self.market_listing)
@@ -1347,6 +1540,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.mob_blast = cache
             .apply_diff_to_table::<MobBlast>("mob_blast", &self.mob_blast)
             .with_updates_by_pk(|row| &row.blast_id);
+        diff.mob_hazard = cache
+            .apply_diff_to_table::<MobHazard>("mob_hazard", &self.mob_hazard)
+            .with_updates_by_pk(|row| &row.hazard_id);
         diff.object_removed = cache
             .apply_diff_to_table::<ObjectRemoved>("object_removed", &self.object_removed)
             .with_updates_by_pk(|row| &row.key);
@@ -1362,6 +1558,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.player_cosmetic = cache
             .apply_diff_to_table::<CosmeticOwned>("player_cosmetic", &self.player_cosmetic)
             .with_updates_by_pk(|row| &row.cosmetic_id);
+        diff.player_home = cache
+            .apply_diff_to_table::<PlayerHome>("player_home", &self.player_home)
+            .with_updates_by_pk(|row| &row.player);
         diff.player_item = cache
             .apply_diff_to_table::<PlayerItem>("player_item", &self.player_item)
             .with_updates_by_pk(|row| &row.key);
@@ -1374,6 +1573,12 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.profession_xp = cache
             .apply_diff_to_table::<ProfessionXp>("profession_xp", &self.profession_xp)
             .with_updates_by_pk(|row| &row.key);
+        diff.quest_daily = cache
+            .apply_diff_to_table::<QuestDaily>("quest_daily", &self.quest_daily)
+            .with_updates_by_pk(|row| &row.player);
+        diff.quest_line = cache
+            .apply_diff_to_table::<QuestLine>("quest_line", &self.quest_line)
+            .with_updates_by_pk(|row| &row.player);
         diff.raid_wave = cache
             .apply_diff_to_table::<RaidWave>("raid_wave", &self.raid_wave)
             .with_updates_by_pk(|row| &row.wave_id);
@@ -1443,6 +1648,15 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.scroll_listing = cache
             .apply_diff_to_table::<ScrollListing>("scroll_listing", &self.scroll_listing)
             .with_updates_by_pk(|row| &row.listing_id);
+        diff.site_boss = cache
+            .apply_diff_to_table::<SiteBoss>("site_boss", &self.site_boss)
+            .with_updates_by_pk(|row| &row.mob_id);
+        diff.site_state = cache
+            .apply_diff_to_table::<SiteState>("site_state", &self.site_state)
+            .with_updates_by_pk(|row| &row.key);
+        diff.site_visit = cache
+            .apply_diff_to_table::<SiteVisit>("site_visit", &self.site_visit)
+            .with_updates_by_pk(|row| &row.key);
         diff.skill_loadout = cache
             .apply_diff_to_table::<SkillLoadout>("skill_loadout", &self.skill_loadout)
             .with_updates_by_pk(|row| &row.player);
@@ -1483,6 +1697,12 @@ impl __sdk::DbUpdate for DbUpdate {
                 "chest_item" => db_update
                     .chest_item
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "collection_perk" => db_update
+                    .collection_perk
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "collection_tally" => db_update
+                    .collection_tally
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "combat_event" => db_update
                     .combat_event
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1510,11 +1730,17 @@ impl __sdk::DbUpdate for DbUpdate {
                 "hex_tile" => db_update
                     .hex_tile
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "house_block" => db_update
+                    .house_block
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "idle_gain" => db_update
                     .idle_gain
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "item_known" => db_update
                     .item_known
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "item_lock" => db_update
+                    .item_lock
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "market_listing" => db_update
                     .market_listing
@@ -1524,6 +1750,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "mob_blast" => db_update
                     .mob_blast
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "mob_hazard" => db_update
+                    .mob_hazard
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
@@ -1540,6 +1769,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "player_cosmetic" => db_update
                     .player_cosmetic
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "player_home" => db_update
+                    .player_home
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player_item" => db_update
                     .player_item
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1551,6 +1783,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "profession_xp" => db_update
                     .profession_xp
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "quest_daily" => db_update
+                    .quest_daily
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "quest_line" => db_update
+                    .quest_line
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "raid_wave" => db_update
                     .raid_wave
@@ -1596,6 +1834,15 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "scroll_listing" => db_update
                     .scroll_listing
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "site_boss" => db_update
+                    .site_boss
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "site_state" => db_update
+                    .site_state
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "site_visit" => db_update
+                    .site_visit
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "skill_loadout" => db_update
                     .skill_loadout
@@ -1643,6 +1890,12 @@ impl __sdk::DbUpdate for DbUpdate {
                 "chest_item" => db_update
                     .chest_item
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "collection_perk" => db_update
+                    .collection_perk
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "collection_tally" => db_update
+                    .collection_tally
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "combat_event" => db_update
                     .combat_event
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1670,11 +1923,17 @@ impl __sdk::DbUpdate for DbUpdate {
                 "hex_tile" => db_update
                     .hex_tile
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "house_block" => db_update
+                    .house_block
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "idle_gain" => db_update
                     .idle_gain
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "item_known" => db_update
                     .item_known
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "item_lock" => db_update
+                    .item_lock
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "market_listing" => db_update
                     .market_listing
@@ -1684,6 +1943,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "mob_blast" => db_update
                     .mob_blast
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "mob_hazard" => db_update
+                    .mob_hazard
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
@@ -1700,6 +1962,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "player_cosmetic" => db_update
                     .player_cosmetic
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "player_home" => db_update
+                    .player_home
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player_item" => db_update
                     .player_item
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1711,6 +1976,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "profession_xp" => db_update
                     .profession_xp
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "quest_daily" => db_update
+                    .quest_daily
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "quest_line" => db_update
+                    .quest_line
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "raid_wave" => db_update
                     .raid_wave
@@ -1757,6 +2028,15 @@ impl __sdk::DbUpdate for DbUpdate {
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "site_boss" => db_update
+                    .site_boss
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "site_state" => db_update
+                    .site_state
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "site_visit" => db_update
+                    .site_visit
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "skill_loadout" => db_update
                     .skill_loadout
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1797,6 +2077,8 @@ pub struct AppliedDiff<'r> {
     bot: __sdk::TableAppliedDiff<'r, Bot>,
     capital: __sdk::TableAppliedDiff<'r, Capital>,
     chest_item: __sdk::TableAppliedDiff<'r, ChestItem>,
+    collection_perk: __sdk::TableAppliedDiff<'r, CollectionPerk>,
+    collection_tally: __sdk::TableAppliedDiff<'r, CollectionTally>,
     combat_event: __sdk::TableAppliedDiff<'r, CombatEvent>,
     defense_structure: __sdk::TableAppliedDiff<'r, DefenseStructure>,
     eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
@@ -1806,20 +2088,26 @@ pub struct AppliedDiff<'r> {
     ground_deco: __sdk::TableAppliedDiff<'r, GroundDeco>,
     ground_item: __sdk::TableAppliedDiff<'r, GroundItem>,
     hex_tile: __sdk::TableAppliedDiff<'r, HexTile>,
+    house_block: __sdk::TableAppliedDiff<'r, HouseBlock>,
     idle_gain: __sdk::TableAppliedDiff<'r, IdleGain>,
     item_known: __sdk::TableAppliedDiff<'r, ItemKnown>,
+    item_lock: __sdk::TableAppliedDiff<'r, ItemLock>,
     market_listing: __sdk::TableAppliedDiff<'r, MarketListing>,
     mob: __sdk::TableAppliedDiff<'r, Mob>,
     mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
+    mob_hazard: __sdk::TableAppliedDiff<'r, MobHazard>,
     object_removed: __sdk::TableAppliedDiff<'r, ObjectRemoved>,
     party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
     party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
     player: __sdk::TableAppliedDiff<'r, Player>,
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
+    player_home: __sdk::TableAppliedDiff<'r, PlayerHome>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
     player_stamina: __sdk::TableAppliedDiff<'r, PlayerStamina>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     profession_xp: __sdk::TableAppliedDiff<'r, ProfessionXp>,
+    quest_daily: __sdk::TableAppliedDiff<'r, QuestDaily>,
+    quest_line: __sdk::TableAppliedDiff<'r, QuestLine>,
     raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
     recipe_known: __sdk::TableAppliedDiff<'r, RecipeKnown>,
     respawn_point: __sdk::TableAppliedDiff<'r, RespawnPoint>,
@@ -1835,6 +2123,9 @@ pub struct AppliedDiff<'r> {
     scheduled_raid_tick: __sdk::TableAppliedDiff<'r, ScheduledRaidTick>,
     scheduled_voice_cleanup: __sdk::TableAppliedDiff<'r, ScheduledVoiceCleanup>,
     scroll_listing: __sdk::TableAppliedDiff<'r, ScrollListing>,
+    site_boss: __sdk::TableAppliedDiff<'r, SiteBoss>,
+    site_state: __sdk::TableAppliedDiff<'r, SiteState>,
+    site_visit: __sdk::TableAppliedDiff<'r, SiteVisit>,
     skill_loadout: __sdk::TableAppliedDiff<'r, SkillLoadout>,
     territory: __sdk::TableAppliedDiff<'r, Territory>,
     transaction: __sdk::TableAppliedDiff<'r, Transaction>,
@@ -1859,6 +2150,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<Bot>("bot", &self.bot, event);
         callbacks.invoke_table_row_callbacks::<Capital>("capital", &self.capital, event);
         callbacks.invoke_table_row_callbacks::<ChestItem>("chest_item", &self.chest_item, event);
+        callbacks.invoke_table_row_callbacks::<CollectionPerk>(
+            "collection_perk",
+            &self.collection_perk,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<CollectionTally>(
+            "collection_tally",
+            &self.collection_tally,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<CombatEvent>(
             "combat_event",
             &self.combat_event,
@@ -1888,8 +2189,10 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<GroundDeco>("ground_deco", &self.ground_deco, event);
         callbacks.invoke_table_row_callbacks::<GroundItem>("ground_item", &self.ground_item, event);
         callbacks.invoke_table_row_callbacks::<HexTile>("hex_tile", &self.hex_tile, event);
+        callbacks.invoke_table_row_callbacks::<HouseBlock>("house_block", &self.house_block, event);
         callbacks.invoke_table_row_callbacks::<IdleGain>("idle_gain", &self.idle_gain, event);
         callbacks.invoke_table_row_callbacks::<ItemKnown>("item_known", &self.item_known, event);
+        callbacks.invoke_table_row_callbacks::<ItemLock>("item_lock", &self.item_lock, event);
         callbacks.invoke_table_row_callbacks::<MarketListing>(
             "market_listing",
             &self.market_listing,
@@ -1897,6 +2200,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
         callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
+        callbacks.invoke_table_row_callbacks::<MobHazard>("mob_hazard", &self.mob_hazard, event);
         callbacks.invoke_table_row_callbacks::<ObjectRemoved>(
             "object_removed",
             &self.object_removed,
@@ -1918,6 +2222,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.player_cosmetic,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<PlayerHome>("player_home", &self.player_home, event);
         callbacks.invoke_table_row_callbacks::<PlayerItem>("player_item", &self.player_item, event);
         callbacks.invoke_table_row_callbacks::<PlayerStamina>(
             "player_stamina",
@@ -1934,6 +2239,8 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.profession_xp,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<QuestDaily>("quest_daily", &self.quest_daily, event);
+        callbacks.invoke_table_row_callbacks::<QuestLine>("quest_line", &self.quest_line, event);
         callbacks.invoke_table_row_callbacks::<RaidWave>("raid_wave", &self.raid_wave, event);
         callbacks.invoke_table_row_callbacks::<RecipeKnown>(
             "recipe_known",
@@ -2005,6 +2312,9 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.scroll_listing,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<SiteBoss>("site_boss", &self.site_boss, event);
+        callbacks.invoke_table_row_callbacks::<SiteState>("site_state", &self.site_state, event);
+        callbacks.invoke_table_row_callbacks::<SiteVisit>("site_visit", &self.site_visit, event);
         callbacks.invoke_table_row_callbacks::<SkillLoadout>(
             "skill_loadout",
             &self.skill_loadout,
@@ -2760,6 +3070,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         bot_table::register_table(client_cache);
         capital_table::register_table(client_cache);
         chest_item_table::register_table(client_cache);
+        collection_perk_table::register_table(client_cache);
+        collection_tally_table::register_table(client_cache);
         combat_event_table::register_table(client_cache);
         defense_structure_table::register_table(client_cache);
         eco_transaction_table::register_table(client_cache);
@@ -2769,20 +3081,26 @@ impl __sdk::SpacetimeModule for RemoteModule {
         ground_deco_table::register_table(client_cache);
         ground_item_table::register_table(client_cache);
         hex_tile_table::register_table(client_cache);
+        house_block_table::register_table(client_cache);
         idle_gain_table::register_table(client_cache);
         item_known_table::register_table(client_cache);
+        item_lock_table::register_table(client_cache);
         market_listing_table::register_table(client_cache);
         mob_table::register_table(client_cache);
         mob_blast_table::register_table(client_cache);
+        mob_hazard_table::register_table(client_cache);
         object_removed_table::register_table(client_cache);
         party_invitation_table::register_table(client_cache);
         party_member_table::register_table(client_cache);
         player_table::register_table(client_cache);
         player_cosmetic_table::register_table(client_cache);
+        player_home_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
         player_stamina_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
         profession_xp_table::register_table(client_cache);
+        quest_daily_table::register_table(client_cache);
+        quest_line_table::register_table(client_cache);
         raid_wave_table::register_table(client_cache);
         recipe_known_table::register_table(client_cache);
         respawn_point_table::register_table(client_cache);
@@ -2798,6 +3116,9 @@ impl __sdk::SpacetimeModule for RemoteModule {
         scheduled_raid_tick_table::register_table(client_cache);
         scheduled_voice_cleanup_table::register_table(client_cache);
         scroll_listing_table::register_table(client_cache);
+        site_boss_table::register_table(client_cache);
+        site_state_table::register_table(client_cache);
+        site_visit_table::register_table(client_cache);
         skill_loadout_table::register_table(client_cache);
         territory_table::register_table(client_cache);
         transaction_table::register_table(client_cache);
@@ -2811,6 +3132,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "bot",
         "capital",
         "chest_item",
+        "collection_perk",
+        "collection_tally",
         "combat_event",
         "defense_structure",
         "eco_transaction",
@@ -2820,20 +3143,26 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "ground_deco",
         "ground_item",
         "hex_tile",
+        "house_block",
         "idle_gain",
         "item_known",
+        "item_lock",
         "market_listing",
         "mob",
         "mob_blast",
+        "mob_hazard",
         "object_removed",
         "party_invitation",
         "party_member",
         "player",
         "player_cosmetic",
+        "player_home",
         "player_item",
         "player_stamina",
         "player_vehicle",
         "profession_xp",
+        "quest_daily",
+        "quest_line",
         "raid_wave",
         "recipe_known",
         "respawn_point",
@@ -2849,6 +3178,9 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "scheduled_raid_tick",
         "scheduled_voice_cleanup",
         "scroll_listing",
+        "site_boss",
+        "site_state",
+        "site_visit",
         "skill_loadout",
         "territory",
         "transaction",

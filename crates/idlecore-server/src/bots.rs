@@ -372,6 +372,7 @@ fn step_toward(ctx: &ReducerContext, b: &Bot, now_s: u64) {
         let step = (SPEED * STEP_S).min(d - stop);
         (p.position_x + dx / d * step, p.position_y + dy / d * step)
     };
+    let (x, y) = crate::housing::bot_step(ctx, (p.position_x, p.position_y), (x, y));
     let (q, r) = crate::movement::tile_at(x, y);
     crate::player::update_hex(ctx, &b.address, q, r, x, y, now_s);
 }

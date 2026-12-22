@@ -1,7 +1,7 @@
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
-use idlecore_core::defense_config as cfg;
+use idlecore_core::mob_config as cfg;
 use idlecore_core::player_combat as combat;
 
 use crate::combat::{emit_player_event, is_alive};
@@ -119,8 +119,8 @@ fn biome_of(m: &Mob) -> Option<idlecore_core::earth::Biome> {
     idlecore_core::earth::biome_at_tile(m.hex_q, m.hex_r)
 }
 
-fn world_boss_rewards(ctx: &ReducerContext, m: &Mob, now_s: u64) {
-    let winners = crate::world_boss::on_killed(ctx, m, now_s);
+fn boss_rewards(ctx: &ReducerContext, m: &Mob, winners: Vec<String>, xp_mult: u64, now_s: u64) {
+    let relic = idlecore_core::landmarks::site_of_pack(m.pack_id).map(|s| s.region.relic);
     let mut r = ac::Roller::new(ctx.random::<u64>());
     for w in winners {
         let Some(mut p) = crate::economy::find_player(ctx, &w) else { continue };
@@ -128,23 +128,35 @@ fn world_boss_rewards(ctx: &ReducerContext, m: &Mob, now_s: u64) {
             let g = ac::roll_gear(&mut r, m.mob_level.max(1), 2);
             put_gear(ctx, m, &g, &w, now_s);
         }
+        if let Some(relic) = relic {
+            put_material(ctx, m, relic, 1, &w, now_s);
+        }
         for (grade, qty) in idlecore_core::upgrade::boss_drops(m.mob_level.max(1)) {
             put_material(ctx, m, &grade.item(), qty, &w, now_s);
         }
         if let Some(b) = idlecore_core::blueprints::boss_scroll(m.mob_level, biome_of(m), || r.below(1_000_000)) {
             put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, &w, now_s);
         }
-        let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), idlecore_core::world_boss::XP_MULT);
-        crate::economy::add_gold(ctx, &mut p, idlecore_core::zones::kill_gold(m.mob_level, idlecore_core::world_boss::XP_MULT), "world_boss");
+        let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), xp_mult);
+        crate::economy::add_gold(ctx, &mut p, idlecore_core::zones::kill_gold(m.mob_level, xp_mult), "world_boss");
         if xp > 0 {
             crate::economy::add_xp(ctx, &mut p, xp, "world_boss");
         }
+        crate::quests::record_boss(ctx, &w, m);
     }
 }
 
 pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer: &str, now_s: u64) {
     if crate::world_boss::is_boss(ctx, m.mob_id) {
-        world_boss_rewards(ctx, m, now_s);
+        let winners = crate::world_boss::on_killed(ctx, m, now_s);
+        boss_rewards(ctx, m, winners, idlecore_core::world_boss::XP_MULT, now_s);
+        return;
+    }
+    crate::sites::on_guard_down(ctx, m, now_s);
+    if crate::sites::is_boss(ctx, m.mob_id) {
+        let winners = crate::world_boss::contributors(ctx, m.mob_id);
+        crate::sites::forget_boss(ctx, m.mob_id);
+        boss_rewards(ctx, m, winners, idlecore_core::landmarks::BOSS_XP_MULT, now_s);
         return;
     }
     let boss = kind.name == "Big Slime";
@@ -186,6 +198,7 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
             if xp > 0 {
                 crate::economy::add_xp(ctx, &mut p, xp, if n > 1 { "party_kill" } else { "roamer_kill" });
             }
+            crate::quests::record_kill(ctx, &p.address, m);
         }
     }
 }
@@ -416,10 +429,11 @@ pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
             weapon = Some(g.weapon_id);
         }
     }
-    p.gear_dmg = dmg;
-    p.gear_def = def;
-    p.gear_hp = hp;
-    p.gear_crit = crit.min(60);
+    let perk = crate::quests::perk(ctx, owner);
+    p.gear_dmg = dmg + perk.dmg;
+    p.gear_def = def + perk.def;
+    p.gear_hp = hp + perk.hp;
+    p.gear_crit = (crit + perk.crit).min(60);
     p.armor_look = look;
     p.weapon = weapon.filter(|w| combat::weapon(*w).is_some()).unwrap_or(0);
     ctx.db.player().address().update(p);
@@ -474,13 +488,16 @@ pub fn salvage(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
     if g.owner != owner {
         return Err("Not your item".to_string());
     }
+    if crate::storage::gear_locked(ctx, owner, gear_id) {
+        return Err("Item travado: destrave antes de desmontar".to_string());
+    }
     let was_weapon = g.equipped && g.slot == ac::SLOT_WEAPON;
     ctx.db.gear().gear_id().delete(gear_id);
     crate::upgrade::forget(ctx, gear_id);
     let n = 1 + u64::from(g.rarity) * 2 + u64::from(g.item_level / 4);
-    add_item(ctx, owner, cfg::ITEM_BONE, n);
+    add_item(ctx, owner, crate::types::ITEM_BONE, n);
     if g.rarity >= ac::RARITY_RARE {
-        add_item(ctx, owner, cfg::ITEM_METAL_PART, u64::from(g.rarity));
+        add_item(ctx, owner, crate::types::ITEM_METAL_PART, u64::from(g.rarity));
     }
     if was_weapon {
         if let Some(mut p) = ctx.db.player().address().find(owner.to_string()) {

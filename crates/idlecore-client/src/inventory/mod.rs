@@ -36,6 +36,8 @@ mod chest;
 mod tooltip;
 mod equip;
 mod layout;
+mod near_chests;
+mod organize;
 mod interact;
 mod toast;
 pub use icons::*;
@@ -45,6 +47,8 @@ use chest::*;
 pub use tooltip::*;
 pub use equip::*;
 pub use layout::*;
+pub use near_chests::*;
+pub use organize::*;
 use interact::*;
 pub use toast::*;
 
@@ -70,6 +74,7 @@ pub struct Inventory {
     pub held: Option<String>,
     pub counts: std::collections::HashMap<String, u64>,
     pub gear: std::collections::HashMap<String, GearInfo>,
+    pub locked: std::collections::HashSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,6 +135,7 @@ impl Default for Inventory {
             held: None,
             counts: std::collections::HashMap::new(),
             gear: std::collections::HashMap::new(),
+            locked: std::collections::HashSet::new(),
         }
     }
 }
@@ -176,8 +182,12 @@ struct ChestRow {
     count: u64,
 }
 
-#[derive(Component)]
-struct ChestDepositBtn;
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum ChestDepositBtn {
+    Active,
+    Matching,
+    Materials,
+}
 
 #[derive(Component)]
 struct ActiveItemLabel;
@@ -205,6 +215,8 @@ impl Plugin for InventoryPlugin {
             .init_resource::<TooltipRoot>()
             .init_resource::<ChestNear>()
             .init_resource::<DragState>()
+            .init_resource::<NearChests>()
+            .init_resource::<LockMode>()
             .add_systems(Startup, (spawn_hotbar, spawn_inventory_panel))
             .add_systems(Update, crate::status_hud::announce_rest)
             .add_systems(
@@ -232,7 +244,8 @@ impl Plugin for InventoryPlugin {
                     crate::status_hud::hide_hud_until_login,
                 ),
             )
-            .add_systems(Update, (update_equip_slots, gear_right_click, update_gear_stats));
+            .add_systems(Update, (update_equip_slots, gear_right_click, update_gear_stats))
+            .add_systems(Update, (update_near_chests, bag_buttons, chest_scroll, lock_gesture, update_lock_marks, update_bag_hint));
     }
 }
 

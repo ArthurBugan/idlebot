@@ -16,7 +16,7 @@ pub fn ensure_deco(ctx: &ReducerContext, hex_id: u64, q: i32, r: i32, terrain: T
     let cell = idlecore_core::slots::SLOT_SIZE;
     for d in idlecore_core::world_deco::roll_tile(q, r, terrain) {
         let (ox, oy) = idlecore_core::slots::slot_offset_in_tile(d.slot_x, d.slot_y);
-        if cell_taken(&taken, ox, oy) {
+        if cell_taken(&taken, ox, oy) || idlecore_core::landmarks::covers(d.slot_x, d.slot_y) {
             continue;
         }
         ctx.db.ground_deco().insert(GroundDeco {
@@ -58,6 +58,12 @@ pub(super) fn require_empty_cell(
 ) -> Result<(f32, f32), String> {
     if idlecore_core::slots::slot_tile(slot_x, slot_y) != (hq, hr) {
         return Err("Slot is outside the selected hex".to_string());
+    }
+    if idlecore_core::landmarks::covers(slot_x, slot_y) {
+        return Err("Não dá para construir num lugar antigo".to_string());
+    }
+    if crate::housing::solid_at(ctx, slot_x, slot_y).is_some() {
+        return Err("Já existe uma construção aqui".to_string());
     }
     let offset = idlecore_core::slots::slot_offset_in_tile(slot_x, slot_y);
     let existing: Vec<(f32, f32)> = ctx
@@ -115,6 +121,9 @@ pub fn plant_tree(
     );
     if !plantable {
         return Err(format!("Cannot grow trees on {} here", tile.terrain));
+    }
+    if crate::housing::built_at(ctx, slot_x, slot_y) {
+        return Err("Já existe uma construção aqui".to_string());
     }
     let (offset_x, offset_y) = require_empty_cell(ctx, hex_id, hq, hr, slot_x, slot_y)?;
     let Some(slot) = free_slot(ctx, hex_id) else {

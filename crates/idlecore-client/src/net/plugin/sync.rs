@@ -85,7 +85,7 @@ pub(super) fn sync_player_position(
     if net.conn.lock().unwrap().is_none() || net.address.is_none() {
         return;
     }
-    if !player.position_restored {
+    if !player.position_restored || crate::places::travel::movement_held() {
         return;
     }
     let elapsed = state.last_send.elapsed().as_secs_f32();

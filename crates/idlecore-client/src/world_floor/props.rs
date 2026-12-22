@@ -109,6 +109,9 @@ pub fn enqueue_model_slices(
     r(atlas::ICON_IRON_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 32, 0, 16, 16);
     r(atlas::ICON_GOLD_INGOT, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 0, 16, 16, 16);
     r(atlas::ICON_GOLD_ORE, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 16, 16, 16, 16);
+    for (relic, col, _) in crate::housing::sites::RELIC_COLUMN {
+        r(relic, "models/Objects/Exterior/Mine_and_Dungeon/stone_with_minerals.png", col as u32 * 16, 48, 16, 16);
+    }
     r(atlas::ICON_BANDAGE, "models/Icons/RPG_icons/Extras/Cloth.png", 16, 32, 16, 16);
     r(atlas::ICON_POTION, "models/Icons/RPG_icons/Extras/Potions.png", 32, 32, 16, 16);
     r(atlas::FURNACE, "models/Objects/Work_Benches/Furnace.png", 32, 0, 32, 32);
@@ -170,17 +173,9 @@ pub fn enqueue_model_slices(
     r(atlas::TD_SPIKE, "models/Enemy/Spike/idle.png", 0, 0, 32, 32);
     r(atlas::TD_SPIKE_W0, "models/Enemy/Spike/idle.png", 0, 0, 32, 32);
     r(atlas::TD_SPIKE_W1, "models/Enemy/Spike/idle.png", 32, 0, 32, 32);
-    r(atlas::TD_CAPITAL, "models/Objects/Exterior/Houses/1.png", 0, 0, 128, 112);
-    r(atlas::TD_BARRICADE, "models/Objects/Exterior/Fence_and_Bridge/Fence_Stone.png", 8, 20, 32, 18);
-    r(atlas::TD_ARROW_TOWER, "models/Objects/Exterior/Scarescrow.png", 4, 0, 24, 32);
-    r(atlas::TD_BALLISTA, "models/Objects/Exterior/Hay_Bales.png", 0, 0, 16, 16);
-    r(atlas::ICON_CAPITAL_CORE, "models/Objects/Exterior/Houses/1.png", 0, 0, 128, 112);
     r(atlas::ICON_METAL_PART, "models/Icons/RPG_icons/Extras/Bars_and_ores.png", 16, 0, 16, 16);
     r(atlas::ICON_BONE, "models/Icons/RPG_icons/Extras/Bones.png", 0, 0, 16, 16);
     r(atlas::ICON_SLIME_GEL, "models/Icons/RPG_icons/Extras/Potions.png", 16, 16, 16, 16);
-    r(atlas::ICON_BONE_BARRICADE, "models/Objects/Exterior/Fence_and_Bridge/Fence_Stone.png", 8, 20, 32, 18);
-    r(atlas::ICON_ARROW_TOWER, "models/Objects/Exterior/Scarescrow.png", 4, 0, 24, 32);
-    r(atlas::ICON_BALLISTA, "models/Objects/Exterior/Hay_Bales.png", 0, 0, 16, 16);
     r(atlas::ICON_ARROW_ITEM, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Arrow.png", 0, 0, 16, 16);
     {
         use idlecore_core::player_combat::{WEA_KINDS, WEA_MATERIALS};
@@ -216,22 +211,6 @@ pub fn enqueue_model_slices(
             }
         }
     }
-    r(atlas::TD_WOOD_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Wood.png", 48, 0, 32, 32);
-    r(atlas::TD_IRON_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Iron.png", 0, 0, 16, 32);
-    r(atlas::TD_LANTERN, "models/Objects/Exterior/Street_Lamp.png", 32, 0, 32, 48);
-    r(atlas::TD_COCONUT, "models/Objects/Exterior/Beach/Coconut_Tree.png", 0, 0, 48, 48);
-    r(atlas::TD_SNOWMAN, "models/Objects/Exterior/Snowman.png", 0, 8, 16, 24);
-    r(atlas::TD_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/Trap.png", 32, 0, 16, 32);
-    r(atlas::TD_WEB, "models/Objects/Exterior/Mine_and_Dungeon/web_spider.png", 0, 0, 16, 16);
-    r(atlas::TD_FIRE, "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png", 16, 0, 16, 32);
-    r(atlas::ICON_WOOD_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Wood.png", 48, 0, 32, 32);
-    r(atlas::ICON_IRON_WALL, "models/Objects/Exterior/Fence_and_Bridge/Fence_Iron.png", 0, 0, 16, 32);
-    r(atlas::ICON_LANTERN, "models/Objects/Exterior/Street_Lamp.png", 32, 0, 32, 48);
-    r(atlas::ICON_COCONUT, "models/Objects/Exterior/Beach/Coconut_Tree.png", 0, 0, 48, 48);
-    r(atlas::ICON_SNOWMAN, "models/Objects/Exterior/Snowman.png", 0, 8, 16, 24);
-    r(atlas::ICON_SPIKE_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/Trap.png", 32, 0, 16, 32);
-    r(atlas::ICON_WEB_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/web_spider.png", 0, 0, 16, 16);
-    r(atlas::ICON_FIRE_TRAP, "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png", 16, 0, 16, 32);
 
     r(atlas::FLOOR_GRASS, "models/Tileset/Tileset_Grass_Summer.png", 144, 32, 16, 16);
     r(atlas::FLOOR_SAND, "models/Tileset/Tileset_Grass_Summer.png", 144, 224, 16, 16);

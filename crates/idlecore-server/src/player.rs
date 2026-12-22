@@ -100,13 +100,9 @@ pub fn login(
         );
     }
     if outcome.created {
-        let (sq, sr) = idlecore_core::zones::random_starter_tile(|| ctx.random::<u64>(), 512);
-        let (sx, sy) = tile_center(sq, sr);
-        outcome.player.hex_q = sq;
-        outcome.player.hex_r = sr;
-        outcome.player.hex_id = tile_id_of(sq, sr);
-        outcome.player.position_x = sx;
-        outcome.player.position_y = sy;
+        let at = crate::villages::first_spot(ctx, &lower);
+        crate::villages::put(&mut outcome.player, at);
+        let (sq, sr) = (outcome.player.hex_q, outcome.player.hex_r);
         let (lon, lat) = idlecore_core::earth::tile_lonlat(sq, sr);
         tracing::info!("SPAWN {lower}: tile ({sq},{sr}) lon {lon:.3} lat {lat:.3}");
         ctx.db.player().insert(outcome.player.clone());
@@ -275,10 +271,6 @@ pub fn hex_changed(old: (i32, i32), new: (i32, i32)) -> bool {
 
 pub fn online_players(ctx: &ReducerContext) -> impl Iterator<Item = Player> + '_ {
     ctx.db.player().status().filter(STATUS_ONLINE)
-}
-
-pub fn players_in_hex(ctx: &ReducerContext, hex_id: u64) -> usize {
-    online_players(ctx).filter(|p| p.hex_id == hex_id).count()
 }
 
 pub fn address_of_identity(ctx: &ReducerContext, identity: &str) -> Option<String> {

@@ -76,6 +76,7 @@ pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>
         },
         Pickable::IGNORE,
     ));
+    spawn_lock_mark(parent);
 }
 
 pub(super) fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: usize) {
@@ -263,6 +264,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer
                                     spawn_texts(cell, &font, i);
                                     spawn_cooldown(cell, &font, i);
                                     cell.spawn((
+                                        crate::settings::KeyHint::named(&(i + 1).to_string()),
                                         Text::new((i + 1).to_string()),
                                         TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
                                         TextColor(Color::srgba(1.0, 0.92, 0.75, 0.7)),

@@ -60,6 +60,7 @@ pub fn upgrade(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
         }
     }
     spacetimedb::log::info!("UPGRADE {owner} gear {gear_id} -> +{level} progress {progress} roll {roll}");
+    crate::quests::record(ctx, owner, idlecore_core::quests::Event::Upgraded { level });
     if g.equipped {
         crate::loot::refresh_stats(ctx, owner);
     }

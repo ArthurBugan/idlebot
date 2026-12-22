@@ -3,52 +3,17 @@ use super::*;
 pub(super) static TD_SNAPSHOT: std::sync::Mutex<Option<TdSnapshot>> = std::sync::Mutex::new(None);
 
 #[derive(Clone)]
-pub(super) struct CapRow {
-    pub(super) capital_id: u64,
-    pub(super) owner: String,
-    pub(super) hex_id: u64,
-    pub(super) hp: u32,
-    pub(super) level: u32,
-    pub(super) grace_until: u64,
-    pub(super) last_raid: u64,
-    pub(super) placed_at: u64,
-    pub(super) destroyed: bool,
-    pub(super) path_hexes: Vec<u64>,
-}
-
-#[derive(Clone)]
-pub(super) struct WaveRow {
-    pub(super) wave_id: u64,
-    pub(super) capital_id: u64,
-    pub(super) open: bool,
-}
-
-#[derive(Clone, PartialEq)]
-pub(crate) struct StructRow {
-    pub(super) structure_id: u64,
-    pub(super) x: f32,
-    pub(super) y: f32,
-    pub(super) kind: String,
-    pub(super) hp: u32,
-    pub(super) level: u8,
-    pub(super) owner: String,
-    pub(super) total_xp: u64,
-}
-
-#[derive(Clone)]
 pub(super) struct MobRow {
     pub(super) mob_id: u64,
-    pub(super) wave_id: u64,
     pub(super) spawn_at: u64,
     pub(super) x: f32,
     pub(super) y: f32,
     pub(super) kind: String,
     pub(super) hp: u32,
-    pub(super) next_strike_ms: u64,
-    pub(super) roamer: bool,
     pub(super) ai_state: u8,
     pub(super) state_until_ms: u64,
     pub(super) elite: bool,
+    pub(super) boss: bool,
     pub(super) max_hp: u32,
     pub(super) level: u32,
     pub(super) affixes: u8,
@@ -57,6 +22,7 @@ pub(super) struct MobRow {
     pub(super) attack_size: f32,
     pub(super) attack_width: f32,
     pub(super) windup_ms: u32,
+    pub(super) face: Option<Vec2>,
 }
 
 #[derive(Clone, Debug)]
@@ -80,7 +46,13 @@ pub(crate) fn mob_positions() -> Vec<Vec2> {
 pub(crate) fn roamer_states() -> HashMap<u64, u8> {
     let Ok(guard) = TD_SNAPSHOT.lock() else { return HashMap::new() };
     let Some(snap) = guard.as_ref() else { return HashMap::new() };
-    snap.mobs.iter().filter(|m| m.roamer).map(|m| (m.mob_id, m.ai_state)).collect()
+    snap.mobs.iter().map(|m| (m.mob_id, m.ai_state)).collect()
+}
+
+pub(crate) fn roamer_faces() -> HashMap<u64, Vec2> {
+    let Ok(guard) = TD_SNAPSHOT.lock() else { return HashMap::new() };
+    let Some(snap) = guard.as_ref() else { return HashMap::new() };
+    snap.mobs.iter().filter_map(|m| m.face.map(|f| (m.mob_id, f))).collect()
 }
 
 pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
@@ -88,7 +60,7 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
     let Some(snap) = guard.as_ref() else { return Vec::new() };
     snap.mobs
         .iter()
-        .filter(|m| m.roamer && m.ai_state == idlecore_core::action_combat::AI_WINDUP && m.shape != 0)
+        .filter(|m| m.ai_state == idlecore_core::action_combat::AI_WINDUP && m.shape != 0)
         .map(|m| Telegraph {
             mob_id: m.mob_id,
             shape: m.shape,
@@ -99,7 +71,7 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
             state_until_ms: m.state_until_ms,
             windup_ms: m.windup_ms,
         })
-        .chain(snap.blasts.iter().map(|(id, at, radius, until)| Telegraph {
+        .chain(snap.blasts.iter().map(|(id, at, radius, until, delay)| Telegraph {
             mob_id: u64::MAX - id,
             shape: idlecore_core::action_combat::Shape::Circle as u8,
             origin: *at,
@@ -107,29 +79,22 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
             size: *radius,
             width: 0.0,
             state_until_ms: *until,
-            windup_ms: idlecore_core::affixes::BLAST_DELAY_MS as u32,
+            windup_ms: *delay,
         }))
         .collect()
 }
 
 #[derive(Clone, Default)]
 pub(super) struct TdSnapshot {
-    pub(super) territory: HashMap<u64, String>,
-    pub(super) capitals: Vec<CapRow>,
-    pub(super) waves: Vec<WaveRow>,
-    pub(super) structures: Vec<StructRow>,
     pub(super) mobs: Vec<MobRow>,
     pub(super) events: Vec<FxEventRow>,
-    pub(super) blasts: Vec<(u64, Vec2, f32, u64)>,
+    pub(super) blasts: Vec<(u64, Vec2, f32, u64, u32)>,
     pub(super) now: u64,
-    pub(super) now_ms: u64,
 }
 
 #[derive(Clone)]
 pub(super) struct FxEventRow {
     pub(super) event_id: u64,
-    pub(super) capital_id: u64,
-    pub(super) wave_id: u64,
     pub(super) kind: String,
     pub(super) attacker_mob: u64,
     pub(super) target_hex_id: u64,
@@ -143,10 +108,6 @@ pub(super) fn clamp_ratio(hp: f32, max: f32) -> f32 {
         return 0.0;
     }
     (hp / max).clamp(0.0, 1.0)
-}
-
-pub(super) fn structure_level_label(level: u8) -> Option<String> {
-    (level >= 2).then(|| format!("L{}", level.min(cfg::STRUCTURE_LEVEL_MAX)))
 }
 
 pub(crate) fn mob_level_text(level: u32) -> String {

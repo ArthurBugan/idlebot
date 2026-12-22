@@ -36,6 +36,10 @@ pub use latency::*;
 pub const SERVER_URI: &str = "https://db.nestfeed.app";
 pub const MODULE_NAME: &str = "nestfeed";
 
+pub fn server_uri() -> String {
+    std::env::var("IDLEBOT_SERVER").unwrap_or_else(|_| SERVER_URI.to_string())
+}
+
 #[derive(Debug, Clone)]
 pub enum NetEvent {
     Connected {
@@ -258,7 +262,7 @@ impl Net {
         let tx = self.tx.clone();
 
         let builder = DbConnection::builder()
-            .with_uri(SERVER_URI)
+            .with_uri(server_uri())
             .with_database_name(MODULE_NAME)
             .with_token(saved)
             .on_connect({

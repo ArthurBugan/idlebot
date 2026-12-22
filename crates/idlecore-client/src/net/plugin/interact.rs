@@ -9,9 +9,8 @@ pub(super) fn interact_key_press(
     player: Option<Query<&ClientPlayer>>,
     target: Res<crate::world_floor::ActionTarget>,
     inventory: Res<crate::inventory::Inventory>,
-    td: Res<crate::net::td::TdTerritory>,
-    build_mode: Res<crate::net::td::TdBuildMode>,
     mut touch: ResMut<crate::touch::TouchControls>,
+    mut places: ResMut<crate::places::Places>,
 ) {
     let e_pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY) || touch.interact;
     let touch_used = touch.interact;
@@ -33,6 +32,19 @@ pub(super) fn interact_key_press(
             net.push(NetEvent::ServerMessage(format!("Revivendo {mate}")));
             use crate::net::gen::revive_ally_reducer::revive_ally;
             crate::net::hud::send_reducer(&mut net, |r| r.revive_ally_then(mate, crate::net::hud::reducer_report("revive", tx.clone(), 0)));
+            return;
+        }
+        if crate::housing::sites::chest_near(me.position.truncate()) {
+            use crate::net::gen::open_site_chest_reducer::open_site_chest;
+            crate::net::hud::send_reducer(&mut net, |r| r.open_site_chest_then(crate::net::hud::reducer_report("site_chest", tx.clone(), 0)));
+            return;
+        }
+        if places.interact(me.position.truncate(), &mut panel) {
+            return;
+        }
+        if let Some((sx, sy)) = crate::housing::bed_near(&net, me.position.truncate()) {
+            use crate::net::gen::rest_in_bed_reducer::rest_in_bed;
+            crate::net::hud::send_reducer(&mut net, |r| r.rest_in_bed_then(sx, sy, crate::net::hud::reducer_report("rest", tx.clone(), 0)));
             return;
         }
 
@@ -345,83 +357,7 @@ pub(super) fn interact_key_press(
             return;
         }
         let (slot_x, slot_y) = (target.slot_x, target.slot_y);
-        let building = build_mode.kind.filter(|k| crate::net::td::BUILDABLES.contains(k));
-        let claim_target_coord = idlecore_core::grid::TileCoord::new(target.x, target.y);
-        let claim_adjacent_owned = net.address.as_deref().is_some_and(|address| {
-            td.owners
-                .iter()
-                .any(|(&h, owner)| {
-                    owner == address
-                        && idlecore_core::grid::TileCoord::from_id(h)
-                            .distance(&claim_target_coord)
-                            == 1
-                })
-        });
-        let claim_prepared = inventory
-            .counts
-            .get(idlecore_core::defense_config::ITEM_WOOD)
-            .copied()
-            .unwrap_or(0) >= idlecore_core::defense_config::CLAIM_WOOD_COST
-            && inventory
-                .counts
-                .get(idlecore_core::defense_config::ITEM_STONE)
-                .copied()
-                .unwrap_or(0) >= idlecore_core::defense_config::CLAIM_STONE_COST;
         match held.as_deref() {
-            _ if building.is_some() => {
-                let kind = building.unwrap().to_string();
-                crate::net::hud::send_reducer(&mut net, {
-                    let tx = tx.clone();
-                    move |r| {
-                        r.build_defense_then(
-                            hex_id,
-                            slot_x,
-                            slot_y,
-                            kind.clone(),
-                            crate::net::hud::reducer_report("build_defense", tx, hex_id),
-                        )
-                    }
-                });
-            }
-            None if claim_prepared
-                && claim_adjacent_owned
-                && building.is_none()
-                && td.owners.get(&hex_id).is_none() =>
-            {
-                crate::net::hud::send_reducer(&mut net, {
-                    let tx = tx.clone();
-                    move |r| {
-                        r.claim_land_then(
-                            hex_id,
-                            crate::net::hud::reducer_report("claim_land", tx, hex_id),
-                        )
-                    }
-                });
-            }
-            Some("CapitalCore") => crate::net::hud::send_reducer(&mut net, {
-                let tx = tx.clone();
-                move |r| {
-                    r.place_capital_then(
-                        hex_id,
-                        crate::net::hud::reducer_report("place_capital", tx, hex_id),
-                    )
-                }
-            }),
-            Some("ArrowTower") | Some("Ballista") | Some("BoneBarricade") => {
-                let kind = held.clone().unwrap_or_default();
-                crate::net::hud::send_reducer(&mut net, {
-                    let tx = tx.clone();
-                    move |r| {
-                        r.build_defense_then(
-                            hex_id,
-                            slot_x,
-                            slot_y,
-                            kind.clone(),
-                            crate::net::hud::reducer_report("build_defense", tx, hex_id),
-                        )
-                    }
-                });
-            }
             Some(seed) if seed == idlecore_core::crafting::SEED || idlecore_core::farming::crop_of_seed(seed).is_some() => {
                 let tilled = plots.get(&slot_key).map(|p| p.tilled).unwrap_or(false);
                 let seed = seed.to_string();

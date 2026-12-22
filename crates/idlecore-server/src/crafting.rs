@@ -92,7 +92,7 @@ fn object_world_pos(hex_id: u64, ox: f32, oy: f32) -> (f64, f64) {
 }
 
 pub fn station_near(ctx: &ReducerContext, p: &Player, station: Station) -> bool {
-    if station.object_kind().is_none() {
+    if station.object_kind().is_none() || crate::villages::has_station(p, station) {
         return true;
     }
     for dq in -1..=1 {
@@ -112,6 +112,14 @@ pub fn station_near(ctx: &ReducerContext, p: &Player, station: Station) -> bool 
     false
 }
 
+pub fn grant_output(ctx: &ReducerContext, address: &str, recipe: &cr::Recipe, output: Output) {
+    match output {
+        Output::Item(item, qty) => add_item(ctx, address, item, qty as u64),
+        Output::Weapon(id) => grant_piece(ctx, address, ac::SLOT_WEAPON, id, recipe.name, 0),
+        Output::Armor { slot, def } => grant_piece(ctx, address, slot, 0, recipe.name, def),
+    }
+}
+
 fn grant_piece(ctx: &ReducerContext, address: &str, slot: u8, weapon_id: u8, name: &str, def: u32) {
     let g = crate::loot::grant_common(ctx, address, slot, weapon_id, name, def);
     let slot_free = !ctx
@@ -126,53 +134,28 @@ fn grant_piece(ctx: &ReducerContext, address: &str, slot: u8, weapon_id: u8, nam
     mark_known(ctx, address, name);
 }
 
-pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times: u32) -> Result<String, String> {
-    let address = address.to_lowercase();
-    let recipe = cr::recipe(recipe_id).ok_or("Receita desconhecida")?;
-    let times = times.clamp(1, 20);
-    let mut p = find_player(ctx, &address).ok_or("Player not found")?;
-    if !knows_blueprint(ctx, &address, recipe.id) {
+pub fn check_craft(ctx: &ReducerContext, p: &Player, recipe: &cr::Recipe) -> Result<(), String> {
+    if !knows_blueprint(ctx, &p.address, recipe.id) {
         return Err("Você ainda não descobriu essa receita".to_string());
     }
     let need = cr::required_level(recipe);
     if p.level.max(1) < need {
         return Err(format!("Requer nível {need}"));
     }
-    if !station_near(ctx, &p, recipe.station) {
+    if !station_near(ctx, p, recipe.station) {
         return Err(format!("Precisa estar perto de uma {}", recipe.station.label()));
     }
     if let Some((prof, need)) = idlecore_core::professions::requirement(recipe) {
-        let have = crate::professions::level(ctx, &address, prof);
+        let have = crate::professions::level(ctx, &p.address, prof);
         if have < need {
             return Err(format!("Requer {} nível {need} (você tem {have})", prof.label()));
         }
     }
-    let missing = cr::missing(recipe, |i| count_item(ctx, &address, i), times);
-    if !missing.is_empty() {
-        let list: Vec<String> = missing.iter().map(|(i, n)| format!("{n} {i}")).collect();
-        return Err(format!("Faltam: {}", list.join(", ")));
-    }
-    let saved = idlecore_core::professions::Prof::of_action(idlecore_core::professions::craft_action(recipe.station)) == Some(idlecore_core::professions::Prof::Smithing)
-        && crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Smithing);
-    for (i, n) in recipe.inputs {
-        let need = if saved { *n as u64 * (times as u64 - 1) } else { *n as u64 * times as u64 };
-        for (item, take) in cr::take_plan(i, need, |x| count_item(ctx, &address, x)) {
-            remove_item(ctx, &address, item, take);
-        }
-    }
-    let cooking = recipe.station.is_cooking();
-    for _ in 0..times {
-        match recipe.output {
-            Output::Item(item, qty) => {
-                let bonus = cooking && crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Cooking);
-                add_item(ctx, &address, item, qty as u64 + u64::from(bonus))
-            }
-            Output::Weapon(id) => grant_piece(ctx, &address, ac::SLOT_WEAPON, id, recipe.name, 0),
-            Output::Armor { slot, def } => grant_piece(ctx, &address, slot, 0, recipe.name, def),
-        }
-    }
-    add_xp(ctx, &mut p, crate::types::CRAFT_XP * times as u64, idlecore_core::professions::craft_action(recipe.station));
-    Ok(format!("Craftou {} ×{times}", recipe.label))
+    Ok(())
+}
+
+pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times: u32) -> Result<String, String> {
+    crate::storage::craft_many(ctx, address, recipe_id, times.clamp(1, 20))
 }
 
 pub fn place_station(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32, item: &str) -> Result<(), String> {
@@ -208,7 +191,8 @@ pub fn bound_campfire(ctx: &ReducerContext, address: &str) -> Option<u64> {
 pub fn rest_at_campfire(ctx: &ReducerContext, p: &mut Player, object_id: u64) {
     let now = crate::types::now_secs(ctx);
     bind_campfire(ctx, &p.address, object_id);
-    p.rested_until = now + cr::CAMPFIRE_REST_SECS;
+    crate::housing::unbind_home(ctx, &p.address);
+    p.rested_until = p.rested_until.max(now + cr::CAMPFIRE_REST_SECS);
     if p.hostile_until < now {
         p.player_hp = crate::combat::max_hp_of(p);
     }
@@ -232,6 +216,7 @@ pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<
         add_item(ctx, &address, item, *n as u64);
     }
     add_xp(ctx, &mut p, 1, "forage");
+    crate::quests::record(ctx, &address, idlecore_core::quests::Event::Foraged);
     Ok(())
 }
 
@@ -284,6 +269,7 @@ pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i3
         add_item(ctx, &address, cr::SEED, 1);
     }
     add_xp(ctx, &mut p, 2, "chop");
+    crate::quests::record(ctx, &address, idlecore_core::quests::Event::Chopped);
     Ok("felled".to_string())
 }
 

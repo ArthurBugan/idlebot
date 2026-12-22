@@ -15,12 +15,6 @@ use gen::update_profile;
 use spacetimedb_sdk::__codegen::TableLike;
 use spacetimedb_sdk::DbContext;
 
-use gen::capital_table::CapitalTableAccess;
-use gen::player_item_table::PlayerItemTableAccess;
-use gen::place_capital_reducer::place_capital;
-use gen::build_defense_reducer::build_defense;
-use gen::claim_land_reducer::claim_land;
-use gen::territory_table::TerritoryTableAccess;
 
 const URI: &str = "https://db.nestfeed.app";
 const DB: &str = "nestfeed";
@@ -187,121 +181,6 @@ fn main() {
         failures.push("reconnect: no token captured from wallet B connection".to_string());
     }
 
-    println!("[10] waiting for spawn kit: 1× CapitalCore");
-    let kit = wait_until(&conn, TIMEOUT, || {
-        conn.db
-            .player_item()
-            .iter()
-            .any(|it| it.player == wallet_a && it.item == "CapitalCore" && it.count == 1)
-    });
-    if kit {
-        println!("[10] PASS: CapitalCore granted at spawn");
-    } else {
-        failures.push("spawn kit: CapitalCore grant never replicated".to_string());
-    }
-
-    println!("[11] place_capital on a legal land hex near the Earth spawn");
-    let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
-    let player_hex = idlecore_core::grid::TileCoord::new(sq, sr);
-    let mut cap_hex: Option<(i32, i32)> = None;
-    let mut cap_err = String::new();
-    'outer: for ring in 1..=14 {
-        for dq in -ring..=ring {
-            for dr in -ring..=ring {
-                let coord = idlecore_core::grid::TileCoord::new(sq + dq, sr + dr);
-                if player_hex.distance(&coord) != ring {
-                    continue;
-                }
-                let (lx, ly) = idlecore_core::grid::tile_center_global(coord.x, coord.y);
-                if !idlecore_core::earth::is_land_global(lx, ly) {
-                    continue;
-                }
-                if !conn.db.capital().iter().all(|c| {
-                    if c.destroyed {
-                        return true;
-                    }
-                    idlecore_core::grid::TileCoord::from_id(c.hex_id).distance(&coord) >= 8
-                }) {
-                    continue;
-                }
-                let hex_id = coord.to_id();
-                let got: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-                let got2 = got.clone();
-                if let Err(e) = conn.reducers().place_capital_then(hex_id, move |_ctx, res| {
-                    *got2.lock().unwrap() = Some(match res {
-                        Ok(Ok(())) => String::new(),
-                        Ok(Err(e)) => e.clone(),
-                        Err(e) => format!("send error: {e}"),
-                    });
-                }) {
-                    eprintln!("[11] send failed: {e}");
-                    break 'outer;
-                }
-                let deadline = Instant::now() + TIMEOUT;
-                while Instant::now() < deadline {
-                    let _ = conn.frame_tick();
-                    std::thread::sleep(Duration::from_millis(50));
-                    let Some(msg) = got.lock().unwrap().clone() else { continue };
-                    if msg.is_empty()
-                        && wait_until(&conn, Duration::from_secs(10), || {
-                            conn.db
-                                .capital()
-                                .iter()
-                                .any(|c| c.owner == wallet_a && !c.destroyed)
-                        })
-                    {
-                        cap_hex = Some((coord.x, coord.y));
-                    } else {
-                        cap_err = msg;
-                    }
-                    break;
-                }
-                if cap_hex.is_some() {
-                    break 'outer;
-                }
-            }
-        }
-    }
-    if let Some((q, r)) = cap_hex {
-        println!("[11] PASS: capital placed at ({q},{r})");
-        println!("[12] starter square territory appears around the capital");
-        let starter_r = idlecore_core::defense_config::CAPITAL_STARTER_RADIUS;
-        let terr = wait_until(&conn, TIMEOUT, || {
-            conn.db.territory().iter().any(|t| {
-                if t.owner != wallet_a {
-                    return false;
-                }
-                let (tq, tr) = {
-                    let tc = idlecore_core::grid::TileCoord::from_id(t.hex_id);
-                    (tc.x, tc.y)
-                };
-                (tq - q).abs() <= starter_r && (tr - r).abs() <= starter_r
-            })
-        });
-        if terr {
-            println!("[12] PASS: starter square owned");
-        } else {
-            failures.push("territory: starter square never asserted ownership".to_string());
-        }
-    } else {
-        failures.push(format!("place_capital: no legal hex accepted ({cap_err})"));
-    }
-
-    println!("[13] claim_land without 5 Wood + 3 Stone > cost gate");
-    std::thread::sleep(Duration::from_secs(6));
-    match gate_probe(&conn, |r, cb| r.claim_land_then(7, cb)) {
-        Some(msg) => println!("[13] note: gate tripped ({msg})"),
-        None => failures.push("claim_land: free claim succeeded?!".to_string()),
-    }
-
-    println!("[14] build_defense without resources > cost gate");
-    match gate_probe(&conn, |r, cb| {
-        r.build_defense_then(7, 0, 0, "ArrowTower".to_string(), cb)
-    }) {
-        Some(_) => println!("[14] PASS: build rejected by a server gate"),
-        None => failures.push("build_defense: free build succeeded?!".to_string()),
-    }
-
     if failures.is_empty() {
         println!(
             "PASS: integration smoke complete (teleport RTT ~{} ms)",
@@ -338,40 +217,6 @@ fn connect() -> gen::DbConnection {
             std::process::exit(2);
         }
     }
-}
-
-fn gate_probe(
-    conn: &gen::DbConnection,
-    call: impl FnOnce(
-        &gen::RemoteReducers,
-        Box<dyn FnOnce(&gen::ReducerEventContext, Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>) + Send + 'static>,
-    ) -> spacetimedb_sdk::Result<()>,
-) -> Option<String> {
-    let got: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-    let slot = got.clone();
-    let callback = move |_ctx: &gen::ReducerEventContext,
-                         res: Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>| {
-        *slot.lock().unwrap() = Some(match res {
-            Ok(Ok(())) => String::new(),
-            Ok(Err(e)) => e.clone(),
-            Err(e) => format!("send error: {e}"),
-        });
-    };
-    if let Err(e) = call(&conn.reducers, Box::new(callback)) {
-        eprintln!("gate probe: send failed: {e}");
-        return Some(format!("send failed: {e}"));
-    }
-    let deadline = Instant::now() + TIMEOUT;
-    while Instant::now() < deadline {
-        let _ = conn.frame_tick();
-        std::thread::sleep(Duration::from_millis(50));
-        match got.lock().unwrap().take() {
-            Some(msg) if msg.is_empty() => return None,
-            Some(msg) => return Some(msg),
-            None => {}
-        }
-    }
-    None
 }
 
 fn await_active(conn: &gen::DbConnection) -> bool {
