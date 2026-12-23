@@ -163,9 +163,6 @@ pub fn level_gap_factor(mob_level: u32, player_level: u32) -> f32 {
 }
 
 pub fn kill_xp(mob_level: u32, player_level: u32, mult: u64) -> u64 {
-    if player_level >= LEVEL_CAP {
-        return 0;
-    }
     let xp = base_kill_xp(mob_level) as f32 * level_gap_factor(mob_level, player_level);
     ((xp.round() as u64).max(1)) * mult.max(1)
 }
@@ -255,7 +252,7 @@ mod tests {
         assert!(kill_xp(10, 10, 1) > kill_xp(5, 10, 1) * 3);
         assert!(kill_xp(1, 20, 1) <= 1);
         assert!(kill_xp(14, 10, 1) > kill_xp(10, 10, 1));
-        assert_eq!(kill_xp(60, LEVEL_CAP, 1), 0);
+        assert!(kill_xp(60, LEVEL_CAP, 1) > 0 && kill_xp(20, LEVEL_CAP, 1) < 10);
     }
 
     #[test]

@@ -85,8 +85,7 @@ pub fn voice_cleanup_tick_body(ctx: &ReducerContext) {
 }
 
 pub fn market_cleanup_tick_body(ctx: &ReducerContext) {
-    crate::market::cleanup(ctx);
-    audit(ctx, "market_cleanup", "listings swept");
+    audit(ctx, "market_cleanup", "nothing to sweep");
 }
 
 pub fn combat_cleanup_tick_body(ctx: &ReducerContext) {
@@ -106,10 +105,9 @@ pub fn combat_cleanup_tick_body(ctx: &ReducerContext) {
 }
 
 pub fn eco_maintenance_tick_body(ctx: &ReducerContext) {
-    crate::eco::hourly_eco_tick(ctx);
     let epoch_day = (now_secs(ctx) / 86_400) as u32;
     crate::vehicles::charge_daily_maintenance(ctx, epoch_day);
-    audit(ctx, "eco_maintenance", "eco decay + maintenance applied");
+    audit(ctx, "eco_maintenance", "vehicle maintenance applied");
 }
 
 pub fn mob_tick_body(ctx: &ReducerContext) {

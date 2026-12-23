@@ -156,6 +156,8 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, kind: &str, mob_i
         return;
     }
     let dmg = (dmg as f32 * idlecore_core::zones::incoming_gap_mult(mob_level, p.level)).round() as u32;
+    let firm = crate::constellation::bonus(ctx, &p.address, idlecore_core::constellation::RESOLVE);
+    let dmg = idlecore_core::constellation::cut(u64::from(dmg), firm) as u32;
     let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
     emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, mob_id, &idlecore_core::combat_event::strike_detail(kind, false, dmg, Some(&p.address)), now_s);
     let cur = hp_of(p);
@@ -175,7 +177,9 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, kind: &str, mob_i
         s.hostile_until = 0;
         s.combo_step = 0;
         spacetimedb::log::info!("PLAYER-DIED {} to {}", p.address, kind);
-        crate::loot::drop_on_death(ctx, &p.address, p.position_x, p.position_y, now_s);
+        if !idlecore_core::depths::inside(p.position_x, p.position_y) {
+            crate::loot::drop_on_death(ctx, &p.address, p.position_x, p.position_y, now_s);
+        }
     }
     ctx.db.player().address().update(s);
 }
@@ -322,7 +326,7 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
                     let o = (at.0 + oa.cos() * 4.0, at.1 + oa.sin() * 4.0);
                     if earth::is_land_global(o.0, o.1) { o } else { at }
                 };
-                let elite = i == 0 && rng.gen_range(0..100u64) < ac::ELITE_CHANCE_PCT;
+                let elite = i == 0 && rng.gen_range(0..100u64) < ac::ELITE_CHANCE_PCT + idlecore_core::corruption::elite_bonus_pct(crate::corruption::level_at(ctx, q, r));
                 let affixes = if elite { idlecore_core::affixes::roll(level, |n| rng.gen_range(0..n)) } else { 0 };
                 spawn_one(ctx, kind, off, level, elite, affixes, pack, now_s);
                 roamers.push(off);

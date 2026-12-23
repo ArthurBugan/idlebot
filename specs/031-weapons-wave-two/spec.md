@@ -1,81 +1,162 @@
 # Spec 031 — Second weapon wave: Iron Axe + Frost Sickle
 
-> **Objective:** Extend the §4 weapon ladder from 6 to 8 tiers with two new
-> craftable weapons, each carrying its own pre-made attack animation sheet,
-> inventory icon, forge row, hotbar equip flow (already generic from 030),
-> and per-tier damage/reach/cadence vs mobs.
->
-> **Status:** built + published to `nestfeed` 2026-11-02.
+> **Objective:** two weapons that feel different from the sword, a heavy axe
+> and a light sickle, each with its own attack animation and icon.
 
-## 1. Sprite survey (assets/models)
+**Status:** Partially implemented
+**Reviewed against code:** 2026-12-22
 
-The pack's `Pre-made/<name>/` folders ship **four attack sheets per
-character**, all on the 32×32 3-row grid we already slice:
+Both weapons exist and work, but as two entries of the 71-weapon table, not as
+special tiers 6 and 7. The Frost Sickle can only be found as loot, and the
+"longer reach" of the sickle does not exist in real combat. The full weapon
+list belongs to [spec 033](../033-weapons-armor-matrix/spec.md); combat rules
+to [spec 037](../037-combat-rebuild/spec.md).
 
-| Sheet | Size | Frames/view | Used by |
-|---|---|---|---|
-| `Sword.png` | 320×96 | 10 | melee tiers (default strike) |
-| `Bow and Arrow.png` | 224×96 | 7 | Bow |
-| `Axe.png` | 192×96 | 6 | **Iron Axe (new)** |
-| `Sickle.png` | 192×96 | 6 | **Frost Sickle (new)** |
+## Current behaviour
 
-Icons (`Icons/RPG icons/Weapons and Armor/<material>/`, 32×16 two-cell
-sheets — left cell is the plain variant, right the outlined one; same
-convention as the existing weapon icons, left 16×16 cells):
+### The two weapons
 
-- `3. Iron/Axe.png` → **Iron Axe** icon
-- `7. Frost/Sickle.png` → **Frost Sickle** icon
-- Both crops verified via PIL render on the panel row bg before wiring
-  (REV4 rule).
+| | Iron Axe | Frost Sickle |
+|---|---|---|
+| Weapon id | 13 | 57 |
+| Base damage | 16 | 20 |
+| `cd_secs` in the table | 2 (only marks the weapon as heavy) | 1 (light) |
+| `range_hexes` in the table | 1 | 2 (see "Reach") |
+| Ammo | none | none |
+| Weapon mastery | Machado | Foice |
 
-## 2. Design (§4 ladder extension)
+Every material has an axe and a sickle. Damage is `12 + 2 × material` for axes
+and `8 + 2 × material` for sickles, material going from 0 (Wood) to 9
+(Obsidian). At the same material the axe always hits 4 harder; the Frost Sickle
+beats the Iron Axe only because frost is four materials above iron.
 
-| tier | name | dmg | cd | reach | anim | cost |
-|---|---|---|---|---|---|---|
-| 6 | Iron Axe | 26 | 2 s | 1 hex | Axe | 5 Metal Part + 8 Wood |
-| 7 | Frost Sickle | 20 | 1 s | 2 hexes | Sickle | 6 Metal Part + 6 Bone + 10 Grass |
+### How a player gets them
 
-- **Iron Axe** = heavy lumber chop: hardest single hit in the set, paid
-  for with a slow cadence.
-- **Frost Sickle** = fiber-wrapped hook: kite-range (2 hex) sweeps on the
-  fast 1 s cadence, dmg between Bone Spear and Stone Sword.
-- No new ammo tier: the Bow stays the only ammo weapon (saturating check
-  now reads `if w.ammo.is_some() { assert id == 5 }`).
+- **Iron Axe, crafted:** 3 Iron Ingot + 2 Stick at an Anvil. The player must
+  know the recipe, be level 18 and have Smithing level 5. The crafted piece is
+  common, with no bonus damage, and is equipped at once if the weapon slot is
+  empty.
+- **Iron Axe, loot:** can roll as gear of item level 1 to 8.
+- **Frost Sickle, loot only:** no recipe exists for any sickle, of any
+  material. It can roll as gear of item level 6 to 20; from level 21 up, drops
+  are of better materials. Dropped gear also carries bonus damage and may carry
+  critical chance.
+- Equipping needs item level <= player level + 2.
+- Selecting the weapon in the hotbar equips it, as with any weapon.
 
-## 3. Implementation
+### In combat
 
-### 3.1 Core (`idlecore-core/src/player_combat.rs`)
-- `Weapon` gains `anim: WeaponAnim` (new enum: `Sword/Bow/Axe/Sickle`).
-- `WEAPONS` → `[Weapon; 8]`; new tiers 6/7 as tabled above; every existing
-  tier carries an explicit `anim`.
-- Tests updated: caps now at 7; axe/sickle stat assertions.
+- Normal attacks go through the `player_strike` reducer. Both weapons use the
+  same swing: a cone in front of the player, with a three-hit combo whose last
+  hit is larger, stronger and staggers. A swing hits every enemy in the cone.
+- The only difference in swing between them is weight: the axe is heavy, so its
+  recovery and commitment times are 1.35 times those of the sickle.
+- **Reach:** the cone has the same size for both. `range_hexes` is used by the
+  client to choose which enemy the click or gamepad aims at; it does not extend the sickle's hit area.
+- Each has three skills of its own, unlocked by mastery: axe `Machadada`,
+  `Redemoinho`, `Fúria do Lenhador`; sickle `Ceifar`, `Gancho`,
+  `Colheita Sangrenta` (heals 10% of life).
 
-### 3.2 Server (published)
-No schema/reducer changes — `player_attack`, `equip_weapon` and the
-purchase grant flow are fully tier-generic; rebuilding + republishing
-carries the new table. Item rows named `Iron Axe` / `Frost Sickle` are
-granted on first purchase automatically.
+### Outside combat
 
-### 3.3 Client
-- `skins.rs`: loads + slices `Axe.png` / `Sickle.png` per character (7
-  sheets/char now); `AttackAnim` enum mirrors `WeaponAnim`
-  (`AttackAnim::of_weapon`), `PlayerSkins.attack: Option<AttackAnim>`;
-  the one-shot clip plays the matched sheet at the same 0.07 s cadence.
-- `net/td.rs`: both strike sites (click + KeyF) call
-  `AttackAnim::of_weapon(player.weapon_def().anim)`.
-- `world_floor.rs`: `ICON_IRON_AXE` / `ICON_FROST_SICKLE` crops +
-  `PropTextures` fields.
-- `inventory.rs`: hotbar `by_item` mappings; quick-slot equip flow from 030
-  auto-matches the new names (no code change needed there).
-- `net/forge.rs`: rows are data-driven off `WEAPONS` — new tiers appear
-  automatically; icon-name test extended.
+- Owning any axe, equipped or not, makes each chop on a scenery tree count as 2
+  hits instead of 1 (3 are needed).
+- The sickle gives no farming benefit. The harvest action plays the sickle
+  animation whatever the player owns.
 
-## 4. Verification
-- Core 363 tests, server 87 tests, client 84 tests — all green.
-- Server published to `nestfeed` (idle loop unchanged).
-- Live client run: skins sliced (incl. Axe + Sickle sheets), no panics.
+### Art and sound
 
-## 5. Open
-- REMEMBER: uncommitted; `docker/precompress.ts` untouched.
-- Sickle icon is intentionally pale (frost palette); if it reads poorly
-  in-game, swap the crop to `6. Crimson/Sickle.png`.
+- Each of the five characters has `Axe.png` and `Sickle.png` (192×96, 6 frames
+  × 3 views), played once per strike at 0.07 s per frame. Other players see
+  the matching animation too.
+- Icons are the left 16×16 cell of `3._Iron/Axe.png` and `7._Frost/Sickle.png`,
+  loaded by the same loop as every other weapon icon.
+- The axe uses the heavy swing sound, the sickle the blade sound.
+
+## Where it lives
+
+- `crates/idlecore-core/src/player_combat.rs`: `WeaponAnim`, `WEA_KINDS`,
+  `WEA_MATERIALS`, `weapons()`, `weapon()`
+- `crates/idlecore-core/src/crafting.rs`: recipe `iron_axe`, `required_level`;
+  `professions.rs`: `requirement`
+- `crates/idlecore-core/src/action_combat.rs`: `weapon_class`, `combo_swing`,
+  `roll_gear`; `zones.rs`: `gear_level_ok`
+- `crates/idlecore-core/src/skills/catalog.rs`: axe and sickle skills
+- `crates/idlecore-server/src/combat/attack.rs`: `player_strike`,
+  `equip_weapon`; `loot.rs`: drops and `equip`; `crafting.rs`: `check_craft`,
+  `chop_scenery`
+- `crates/idlecore-client/src/skins/`: `sheet_paths`, `AttackAnim::of_weapon`,
+  `start_attack`, `animate_remote_skins`
+- `crates/idlecore-client/src/net/td/combat_hud.rs`: `td_combat_input`,
+  `fire_player_strike`; `pad/mod.rs`: gamepad aim
+- `crates/idlecore-client/src/world_floor/props.rs` and `inventory/icons.rs`:
+  icons; `inventory/equip.rs`: hotbar equip; `net/forge.rs`: recipe window;
+  `audio/cues.rs`: `swing_cue`
+
+## Differences from the original spec
+
+| Original | Today |
+|---|---|
+| Table of 8 weapons, new tiers 6 and 7 | Changed: 71 weapons; ids 13 and 57 |
+| Iron Axe 26 damage, hardest hit in the set | Changed: 16 base damage; many weapons hit harder |
+| Frost Sickle 20 damage | Same value |
+| Cooldown of 2 s and 1 s | Changed: combo timing; the number only marks heavy or light |
+| Sickle reaches 2 hexes, to fight at a distance | Not wired: same hit area as the axe |
+| Iron Axe costs 5 Metal Part + 8 Wood | Changed: 3 Iron Ingot + 2 Stick at an Anvil, with requirements |
+| Frost Sickle costs 6 Metal Part + 6 Bone + 10 Grass | Dropped: no recipe; loot only |
+| First "purchase" grants the item through `equip_weapon` | Changed: `equip_weapon` only equips an owned piece |
+| Forge lists every weapon automatically | Changed: it lists recipes, so no sickle appears |
+| Dedicated `ICON_IRON_AXE` / `ICON_FROST_SICKLE` | Changed: generic icon loop, same art |
+| Bow is the only weapon with ammo | Same rule, now for all bows |
+
+## Acceptance criteria
+
+- [x] Axe and sickle families have their own animation, damage and weight
+  (`weapon_table_matches_the_spec_sheet`)
+- [x] Only bows use ammo (`weapon_table_matches_the_spec_sheet`)
+- [x] The Iron Axe can be crafted, and its recipe gives the right weapon
+  (`weapon_outputs_exist`)
+- [x] The Frost Sickle can be obtained, as loot (`roll_gear`;
+  `gear_rolls_are_valid_and_rarity_scales` covers rolls in general, not this
+  weapon)
+- [ ] The Frost Sickle can be crafted
+- [x] Striking plays the animation of the equipped weapon, for the player and
+  for others (confirmed in code; no dedicated test)
+- [x] Icon files exist for every weapon (test in `world_floor/mod.rs`)
+- [x] Axe and sickle have different swing sounds (test in `audio/mod.rs`)
+- [ ] The sickle hits farther than the axe
+
+## Dúvidas
+
+**D1. A foice deve alcançar mais longe que as outras armas?**
+Hoje a ficha dela diz alcance 2, mas o golpe atinge a mesma área do machado e da
+espada. O número só ajuda a mira a escolher o inimigo.
+- (a) Sim: aumentar a área do golpe da foice, já que essa era a ideia original (recomendado)
+- (b) Não: manter igual e tirar o alcance da ficha, para não enganar
+
+**Resposta:** _(aguardando)_
+
+**D2. O jogador deve poder fabricar foices?**
+Hoje não há receita de foice de nenhum material; ela só aparece como item caído
+de inimigos. Espada, machado, picareta e arco têm receita de madeira a ouro.
+- (a) Sim, de madeira a ouro como as outras; a de gelo continua só como item encontrado (recomendado)
+- (b) Sim, e também uma receita própria para a Foice de Gelo
+- (c) Não: foice é só item encontrado
+
+**Resposta:** _(aguardando)_
+
+**D3. A foice deve ajudar na colheita da fazenda?**
+Hoje ter um machado acelera o corte de árvores, mas ter uma foice não muda nada
+na colheita, embora a animação de colher seja a da foice.
+- (a) Sim: dar um bônus pequeno, como chance de colher uma unidade a mais (recomendado)
+- (b) Não: foice é só arma
+
+**Resposta:** _(aguardando)_
+
+**D4. A Foice de Gelo deve ter efeito de gelo?**
+Hoje "gelo" é só o nome do material, a cor do ícone e o dano maior. Vale o mesmo
+para Carmesim, Sombra e Fada.
+- (a) Sim: cada material especial ganha um efeito próprio, começando por gelo que deixa o inimigo lento (recomendado)
+- (b) Não: material muda só o dano
+
+**Resposta:** _(aguardando)_

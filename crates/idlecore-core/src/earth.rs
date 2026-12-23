@@ -188,7 +188,7 @@ pub fn is_land_at(x: f32, y: f32) -> bool {
 }
 
 pub fn is_land_tile(q: i32, r: i32) -> bool {
-    biome_at_tile(q, r).is_some_and(Biome::is_land)
+    biome_at_tile(q, r).map_or_else(|| crate::depths::inside_tile(q, r), Biome::is_land)
 }
 
 pub fn nearest_land_tile(q: i32, r: i32, max_rings: u32) -> Option<(i32, i32)> {

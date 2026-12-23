@@ -1,43 +1,23 @@
 # Plan 007: Cosmetics System
 
-> **Implementation Plan**
+> Current state and open decisions are in [spec.md](spec.md). This plan only maps what is built and what is missing.
 
-## Architecture
+## Built
 
-### Cosmetic Types
-- Three categories: Hat, Aura, Trail
-- Basic cosmetics: gold only (200-500G)
-- Premium cosmetics: USDT only (1.0-2.5 USDT)
-- Cosmetics are visual only, no gameplay advantage
+- Server: `crates/idlecore-server/src/cosmetics.rs`, reducers in `src/reducers/economy.rs`, `CosmeticOwned` table in `src/types/player_tables.rs`. No client calls the reducers.
+- Client: free character switching in `crates/idlecore-client/src/skins/` and `src/net/hud.rs`; local `F7` preview in `src/assets.rs`.
+- Core: `crates/idlecore-core/src/cosmetic.rs`, used only by its own tests.
 
-### Inventory Management
-- Player has 3 equipped slots: hat, aura, trail
-- Cosmetic inventory persists across sessions
-- Equip/unequip UI with category tabs
+## Missing
 
-## Files to Create/Modify
-
-### Core (idlecore-core)
-- `src/cosmetics.rs` — CosmeticItem struct, CosmeticCategory enum, purchase logic, equip logic
-
-### Server (idlecore-server)
-- `src/types.rs` — CosmeticItem DB table schema
-- `src/main.rs` — Register purchase/equip reducers
-
-### Client (idlecore-client)
-- `src/cosmetics.rs` — Cosmetic inventory UI
-- `src/main.rs` — Wire cosmetic purchase/equip systems
-
-## Testing Strategy
-1. Unit test: Purchase deducts gold/USDT correctly
-2. Unit test: Equip/unequip toggles equipment
-3. Integration test: Purchase → equip → visual display
-4. Edge case: Insufficient balance
+- Screen to buy, equip and unequip
+- Unequip reducer
+- Drawing equipped cosmetics for the player and for others
+- Art for hats, auras and trails
+- A way to obtain USDT, if Premium items keep that price
+- Rarity tiers and gifting
+- Server tests for purchase and equip
 
 ## Dependencies
-- Depends on 010-economy (gold/USDT management)
-- Depends on 013-wallet-auth (player creation for first-time purchase)
 
-## Timeline
-- **Estimate:** 2-3 days
-- **Phase:** MVP Core Loop
+- 010-economy (gold and USDT), 014-player-identity (accounts), 020-eco-points (Basic hat requirement)

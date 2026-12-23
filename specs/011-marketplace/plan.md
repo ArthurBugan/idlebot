@@ -1,44 +1,33 @@
 # Plan 011: Marketplace System
 
-> **Implementation Plan**
+> **Implementation Plan.** Corrected on 2026-12-22 to match the code. Rules and values are in [spec.md](spec.md).
 
 ## Architecture
 
-### Marketplace Listing Model
-- Publish: Create listing with title, description, GitHub URL, USDT price (costs 50G)
-- Browse: View all public listings with search/filter
-- Purchase: Pay USDT via smart contract (platform fee: 5%)
-- Delivery: Listing marked as sold, 30-day expiry
+### Scroll market (in use)
+- Pure rules in core, checked by the server; gold and scrolls move in one reducer call.
+- `scroll_listing` holds active listings only: a sale, cancellation or expiry deletes the row.
+- The client subscribes to the whole table and draws the "Mercado" tab.
 
-### Platform Integration
-- Server records listings (server-authoritative)
-- Smart contract (Solana/Anchor) handles USDT transfers
-- Platform fee: 5% of sale price deducted automatically
+### Template market (server only)
+- `market_listing` table with publish, buy, renew, escrow release and dispute reducers.
+- No client screen. USDT is an internal balance; the smart contracts are not connected.
 
-## Files to Create/Modify
+## Files
 
-### Server (idlecore-server)
-- `src/market.rs` — MarketplaceSystem struct, publish_listing(), buy_listing(), is_expired()
-
-### Smart Contracts (new)
-- `contracts/solana/programs/src/marketplace.rs` — Anchor marketplace program
-- `contracts/solana/programs/src/token_utils.rs` — USDT transfer helpers
-
-### Client (idlecore-client)
-- Modify `src/interaction.rs` — Add publish/buy action handlers
+- `crates/idlecore-core/src/scroll_market.rs`
+- `crates/idlecore-server/src/scroll_market.rs`, `crates/idlecore-server/src/reducers/market.rs`
+- `crates/idlecore-server/src/market.rs`, `crates/idlecore-server/src/reducers/economy.rs`
+- `crates/idlecore-client/src/market_ui.rs`
+- `contracts/solana/programs/src/marketplace.rs`, `contracts/solidity/TemplateMarket.sol` (not connected, see 012)
 
 ## Dependencies
-- Requires 010-economy (USDT currency system)
-- Requires 012-smart-contracts (Anchor marketplace program)
-- Requires 019-database-schema (table definitions)
+- 010-economy (gold), 022-crafting (scrolls), 019-database-schema (tables), 015-scheduler-security (expiry jobs)
+- 012-smart-contracts-anchor, only if the USDT market is resumed
 
-## Testing Strategy
-1. Unit test: Publish listing deducts 50G correctly
-2. Unit test: Buy listing deducts USDT, marks sold
-3. Integration test: Full publish→browse→buy flow
-4. Edge case: Expired listing rejected, already-sold rejected
+## Testing
+- Unit tests exist for the pure rules of both markets and for the window's price and subtitle helpers.
+- There is no test of a full list, buy, cancel or expiry flow against the database.
 
-## Timeline
-- **Estimate:** 3-4 days
-- **Phase:** Phase 2 (Marketplace)
-- **Blocked Until:** 010-economy and 012-smart-contracts must be complete
+## Next steps
+Waiting for the answers in the "Dúvidas" section of spec.md.

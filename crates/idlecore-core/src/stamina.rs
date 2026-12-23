@@ -149,6 +149,7 @@ pub struct Stamina {
     pub value: f32,
     pub updated_ms: u64,
     pub exhausted: bool,
+    pub extra: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -159,11 +160,15 @@ pub enum Strike {
 
 impl Stamina {
     pub fn full(level: u32, now_ms: u64) -> Stamina {
-        Stamina { value: max_stamina(level), updated_ms: now_ms, exhausted: false }
+        Stamina { value: max_stamina(level), updated_ms: now_ms, exhausted: false, extra: 0.0 }
+    }
+
+    pub fn max(&self, level: u32) -> f32 {
+        max_stamina(level) + self.extra
     }
 
     pub fn current(&self, now_ms: u64, level: u32, rested: bool) -> f32 {
-        let max = max_stamina(level);
+        let max = self.max(level);
         let idle = now_ms.saturating_sub(self.updated_ms);
         if idle <= REGEN_DELAY_MS {
             return self.value.clamp(0.0, max);
@@ -173,11 +178,11 @@ impl Stamina {
     }
 
     pub fn exhausted_at(&self, now_ms: u64, level: u32, rested: bool) -> bool {
-        self.exhausted && self.current(now_ms, level, rested) < max_stamina(level) * EXHAUST_RECOVER_FRAC
+        self.exhausted && self.current(now_ms, level, rested) < self.max(level) * EXHAUST_RECOVER_FRAC
     }
 
     pub fn fraction(&self, now_ms: u64, level: u32, rested: bool) -> f32 {
-        self.current(now_ms, level, rested) / max_stamina(level)
+        self.current(now_ms, level, rested) / self.max(level)
     }
 
     pub fn allows(&self, kind: Use, now_ms: u64, level: u32, rested: bool) -> bool {
@@ -192,7 +197,7 @@ impl Stamina {
         let spent = cost.max(0.0).min(cur);
         let value = cur - spent;
         let exhausted = value <= 0.0 || self.exhausted_at(now_ms, level, rested);
-        (Stamina { value, updated_ms: now_ms, exhausted }, spent)
+        (Stamina { value, updated_ms: now_ms, exhausted, extra: self.extra }, spent)
     }
 
     pub fn try_spend(&self, kind: Use, cost: f32, now_ms: u64, level: u32, rested: bool) -> Result<(Stamina, f32), &'static str> {
@@ -210,9 +215,9 @@ impl Stamina {
     }
 
     pub fn restored(&self, amount: f32, now_ms: u64, level: u32, rested: bool) -> Stamina {
-        let max = max_stamina(level);
+        let max = self.max(level);
         let value = (self.current(now_ms, level, rested) + amount.max(0.0)).min(max);
-        Stamina { value, updated_ms: self.updated_ms.min(now_ms.saturating_sub(REGEN_DELAY_MS)), exhausted: self.exhausted && value < max * EXHAUST_RECOVER_FRAC }
+        Stamina { value, updated_ms: self.updated_ms.min(now_ms.saturating_sub(REGEN_DELAY_MS)), exhausted: self.exhausted && value < max * EXHAUST_RECOVER_FRAC, extra: self.extra }
     }
 }
 
@@ -227,7 +232,7 @@ mod tests {
     const T: u64 = 1_000_000;
 
     fn at(value: f32, exhausted: bool) -> Stamina {
-        Stamina { value, updated_ms: T, exhausted }
+        Stamina { value, updated_ms: T, exhausted, extra: 0.0 }
     }
 
     #[test]
@@ -446,5 +451,14 @@ mod tests {
         assert_eq!(bonus_line(0), "−0% gasto de fôlego · +0% recuperação");
         assert_eq!(bonus_line(20), "−20% gasto de fôlego · +40% recuperação");
         assert_eq!(level_up_message(7), "Vigor subiu para nível 7!");
+    }
+
+    #[test]
+    fn stars_stretch_the_bar_without_changing_the_level() {
+        let s = Stamina { extra: 20.0, ..Stamina::full(0, 0) };
+        assert_eq!((s.max(0), s.current(60_000, 0, false)), (120.0, 120.0));
+        let (next, spent) = s.drained(50.0, 60_000, 0, false);
+        assert_eq!((next.value, next.extra, spent), (70.0, 20.0, 50.0));
+        assert_eq!(s.restored(500.0, 60_000, 0, false).value, 120.0);
     }
 }

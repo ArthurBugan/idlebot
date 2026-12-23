@@ -1,328 +1,343 @@
 # Spec 025 — Enemy overhaul
 
-## 1. Problem
+> **Objective:** the world is populated by distinct, animated enemy species
+> that sense, chase, surround, flee and give up, plus lair bosses and a world
+> boss with phased attack patterns.
 
-Raid mobs today (Spec 023) are three stat-sticks — Scavenger / BoneWalker /
-RustHusk — marching one hex-step rule, melee-only, rendered with the wrong
-art (a frog, a crow, an ostrich) tinted purple/white/orange. The art pack
-(`assets/models/Enemy/`) ships real, animated 32×32-frame sheets for slimes
-(7 colors × small/big/sprout), goblins (archer / spear / bomb / merchant),
-Myconid (5 colors) and a rooted Venom Bloom — none of it used. Combat reads
-as: mob walks until adjacent, hits, dies. No variety, no ranged pressure,
-no fear of splash.
+**Status:** Implemented
+**Reviewed against code:** 2026-12-22
 
-## 2. Goals
+The original spec described raiders attacking a player's capital. That raid
+system was removed. The species, their art and their mechanics survived and now
+live in the open world, fighting players directly.
 
-1. Field **real enemy art** with **animated walk** for every raider kind
-   (idle/walk from the shipped frame sheets; damage/dead polish deferred).
-2. Give enemies **distinct mechanics on the 1s server tick**: melee, ranged,
-   splash bomb, wall-priority sapper, rooted turret.
-3. Keep everything **server-authoritative on 1s ticks with integer math**
-   (constitution rule) — no per-frame combat.
-4. Replace the Scavenger/BoneWalker/RustHusk roster entirely; legacy mob
-   rows despawn naturally via the existing "unknown kind → delete" guard.
+This spec owns species, AI and bosses. Exact attack timing, dodge and stamina
+are in [037](../037-combat-rebuild/spec.md); XP in
+[017](../017-level-progression/spec.md); gold in
+[010](../010-economy/spec.md); tables in
+[019](../019-database-schema/spec.md); scheduled jobs in
+[015](../015-scheduler-security/spec.md).
 
-## 3. Roster (server `MOB_KINDS`)
+## Current behaviour
 
-All kinds attack once per tick when in their `range` of a structure or the
-capital; melee kinds require adjacency (distance ≤ 1), ranged kinds reach up
-to their column. March = the existing greedy one-hex step.
+Distances are in world units. A walking player moves at 10 units per second.
 
-| Kind | Lvl | hp | dps | range | step | specials | art |
-|---|---|---|---|---|---|---|---|
-| Slime | 1 | 22 | 3 | 1 | 2 | swarm fodder | `Slimes/Green/Slime` |
-| Blue Slime | 1 | 30 | 4 | 1 | 2 | swarm fodder | `Slimes/Blue/Slime` |
-| Spear Goblin | 2 | 55 | 7 | 1 | 3 | +5 dmg vs walls (sapper) | `Goblins/Spear Goblin` |
-| Archer Goblin | 2 | 40 | 6 | 3 | 2 | ranged volley | `Goblins/Archer Goblin` |
-| Myconid | 3 | 70 | 5 | 2 | 4 | ranged spores, slow tank | `Myconid/Green` |
-| Bomb Goblin | 3 | 45 | 10 | 2 | 2 | splash: half dps to every *other* structure adjacent to the mob | `Goblins/Bomb Goblin` |
-| Venom Bloom | 4 | 90 | 8 | 3 | 0 | rooted — never marches; spawns inside the territory | `Venom Bloom/Purple` |
-| Big Slime (boss) | 4 | 260 | 14 | 1 | 5 | siege breaker, rare | `Slimes/Golden/Big Slime` |
+### Species
 
-Drops (chance %, qty → defender):
+19 kinds. Health and damage are the level 1 base values.
 
-- Slime ×2: `Slime Gel` 35%, 1 · Spear: `Bone` 60%, 1 · Archer: `Arrow x3`? —
-  keep inventory items that exist: `Bone` / `Metal Part` / `Slime Gel` (new
-  item, craft-hooked later) · Myconid: `Mushroom`?? — no: `Slime Gel` stays
-  the only new item; Myconid drops `Bone`? No — Myconid drops nothing new:
-  kept drops: Bone, Metal Part, Slime Gel only.
+| Kind (name shown in the bestiary) | HP | Damage | Speed | Family | Attack area |
+|---|---|---|---|---|---|
+| Slime (Gosma verde) | 22 | 3 | 6 | Hopper | short slam |
+| Blue Slime (Gosma azul) | 30 | 4 | 6 | Hopper | short slam |
+| Pink Slime (Gosma rosa) | 40 | 5 | 6 | Hopper | short slam |
+| Pupple Slime (Gosma roxa) | 70 | 6 | 6 | Hopper | short slam |
+| Black Slime (Gosma negra) | 130 | 10 | 6 | Hopper | short slam |
+| Blue / Pink / Purple Sprout Slime (Broto azul / rosa / roxo) | 34 / 42 / 52 | 4 / 5 / 6 | 7 | Ambusher | leap onto the target |
+| Spear Goblin (Goblin lanceiro) | 55 | 7 | 7.5 | Lancer | charge along a line |
+| Archer Goblin (Goblin arqueiro) | 40 | 6 | 6.5 | Archer | long line, 22 |
+| Bomb Goblin (Goblin bombardeiro) | 45 | 10 | 6 | Bomber | circle of 4.2 at the target |
+| Myconid (Micônide) | 70 | 5 | 5 | Spore | cone |
+| Myconid Blue / Pink / Purple / Red | 90 / 85 / 100 / 150 | 6 / 8 / 8 / 12 | 5 | Spore | cone |
+| Venom Bloom (Flor venenosa) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
+| Spike (Espinheiro) | 70 | 8 | rooted | Turret | line, 16 |
+| Big Slime (Slime Colossal) | 260 | 14 | 4.5 | Brute | circle of 5.5 at the target |
 
-Final drop map (items that already exist in the inventory economy):
+- Health at level L = base × (1 + 0.2 × (L − 1)); damage = base ×
+  (1 + 0.14 × (L − 1)), then the multiplier of the attack.
+- Any number of players inside the attack area are hit, unless a wall is in the
+  way. Being in a village makes a player untouchable.
+- A wild Big Slime (not a world boss) calls a Slime every second attack, up to 2
+  at a time. At 30% health or less its area is 1.3× larger and its wind-up and
+  recovery are 20% shorter.
 
-| Kind | drop | chance% | qty |
-|---|---|---|---|
-| Slime | Slime Gel (NEW) | 35 | 1 |
-| Blue Slime | Slime Gel (NEW) | 55 | 1 |
-| Spear Goblin | Bone | 60 | 1 |
-| Archer Goblin | Bone | 40 | 2 |
-| Myconid | Slime Gel | 45 | 2 |
-| Bomb Goblin | Metal Part | 50 | 1 |
-| Venom Bloom | Slime Gel | 80 | 3 |
-| Big Slime | Slime Gel | 100 | 5 |
+### Where they appear
 
-`Slime Gel` enters `add_item` like Bone/Metal Part (no recipe yet — a
-farming/alchemy spec consumes it later).
+- The spawner runs every second. For each living online player with fewer than
+  4 enemies within 110 units, there is a 1 in 3 chance to place a group 45 to 85
+  units away, on land and away from buildings, villages and sites.
+- World limit: 12 enemies per online player, never below 600 or above 2400.
+- A group has 1 to 3 enemies; rooted plants come alone. The first member has an
+  8% chance to be elite. There is a 2% chance of a lone Big Slime instead, 3
+  levels above the zone.
+- Enemy level = zone level + 0 to 2, capped at 60. Zone levels by biome are
+  `zones::band`.
+- Enemies with no online player within 200 units are removed. The world boss is
+  the exception.
 
-**REV2 — color-variant elite tiers.** Every slime and myconid recolor in the
-art pack joins the roster as a stat-scaled elite (same sprite family, same
-mechanics table, animated idle/walk from the shipped sheets):
-
-| Kind | Lvl | hp | dps | reach | step | drop (chance, qty) |
-|---|---|---|---|---|---|---|
-| Pink Slime | 2 | 40 | 5 | 1 | 1 (sprinter) | Gel 45%, 1 |
-| Pupple Slime | 3 | 70 | 6 | 1 | 2 | Gel 55%, 1 |
-| Black Slime | 4 | 130 | 10 | 1 | 4 | Gel 70%, 2 |
-| Myconid Blue | 4 | 90 | 6 | 2 | 4 | Gel 50%, 2 |
-| Myconid Pink | 5 | 85 | 8 | 2 | 5 | Gel 55%, 2 |
-| Myconid Purple | 5 | 100 | 8 | 3 | 5 | Gel 60%, 3 |
-| Myconid Red | 5 | 150 | 12 | 3 | 6 | Gel 90%, 4 |
-
-Roster = 15 kinds; wave composition cycles the full level-eligible tier set,
-so higher capitals field deeper recolor waves.
-
-## 4. Mechanics (server `mobs.rs`)
-
-- `MobKind` gains `range_hexes: u32` and `splash: bool`.
-- **Engagement**: nearest target within mob `range_hexes` wins (distance
-  ranking, ties → lowest id — same rule as towers today). Structures beat
-  the capital at equal reach... unchanged from Spec 023: any structure in
-  reach is preferred over the capital.
-- **Ranged**: archer/myconid/venom bloom deal their dps without closing;
-  the client keeps the glide so they visibly stand off and shoot.
-- **Splash (Bomb Goblin)**: on its attack tick, every *other* structure
-  within 1 hex of the bomb goblin takes `dps / 2` (min 1) in addition to
-  the main target.
-- **Sapper (Spear Goblin)**: +5 dps when the target structure kind is a
-  wall (Bone Barricade); plain dps vs towers/capital.
-- **Rooted (Venom Bloom)**: `step 0` — spawns at distance ≤ 2 inside the
-  territory (frontier conversion: ring outside-in from the capital), never
-  moves.
-- **Boss spawn**: Big Slime enters every 4th wave (deterministic counter
-  per wave_id parity on spawn order) beyond capital L4.
-- Wave composition: deterministic shuffle over the level-eligible kinds;
-  composition weights stay simple (cycle + inject the boss rule).
-
-## 5. Client (net/td.rs)
-
-- One idle + one walk crop per kind from the sheets (32×32 frames:
-  idle col 0 row 0; walk alternates col 0/col 1 of the walk sheet every
-  0.25 s while the marker glides).
-- Kind → sprite map mimics `mob_texture` but with real art and neutral
-  tints (no more frog/crow/ostrich placeholders).
-- Damage flash: when a mob's HP row drops, tint red for ~0.15 s.
-- HP bars unchanged.
-
-## 6. Tests
-
-- Core: roster integrity (unique names, drops exist, ranges ≥1 except
-  rooted bloom), composition eligibility per capital level, boss cadence.
-- Server: ranged engagement beats out-of-range targets; splash math;
-  sapper wall bonus; rooted mob never steps; legacy kinds self-delete.
-- Client: kind→crop map covers every roster name; walk-flip cadence.
-
-## 7. Non-goals / deferred
-
-- Damage/dead animation frames + on-death poof (after first playtest).
-- Goblin Merchant as an NPC trader (needs a trade UI — later spec).
-- New tower categories to counter ranged mobs (Spec 026 candidate).
-- Wildlife/farm life — next spec (026), as decided.
-
-# REV3 — Sieges you can see (playtest feedback)
-
-## 8. Problem (playtest)
-
-Playtest 2026-11: *"I don't see it attacking the capital, the life just
-starts decreasing."* The server sim is honest, but the client shows none of
-its causes:
-
-1. **Ranged kinds are invisible shooters.** Archer/Myconid/Venom stop 2–3
-   tiles out (`range_hexes`) and deal dps on the tick — no projectile, no
-   muzzle puff, nothing. Damage appears on the capital out of nowhere.
-2. **Melee kinds have no attack pose.** A slime parked on the capital tile
-   renders its idle frame forever; the kill is silent.
-3. **Structures and capital give no hit feedback** beyond the HP number:
-   no flash, no shake, no toast. A wave that walked past the camera reads
-   as "solar decay".
-4. **Walls don't do anything anymore.** Walls are just higher-HP targets —
-   march pathing ignores them, so a wall line neither blocks nor funnels,
-   and the sapper mechanic (its whole reason to exist) rarely fires.
-
-## 9. Goal
-
-Every capital HP point lost must have a visible cause in the same second:
-a mob standing/posing where it hurt you, a projectile, or a boom. Second
-goal: make walls *matter* (funnel + chew), which is what makes enemy
-composition fun — swarm slimes get funneled, sappers are the key, the bomb
-goblin is the threat you must catch.
-
-Keep every constraint: **server-authoritative, 1s ticks, integer math** —
-all new visuals are client-derivative of existing table rows plus the new
-event table (no client-side combat decisions).
-
-## 10. Server: combat events (new table)
-
-`combat_event` — thin, fire-and-forget rows a single tick can hold:
-
-| field | type | note |
-|---|---|---|
-| event_id | u64 identity | monotonic |
-| tick_at | u64 | server now, seconds |
-| wave_id | u64 | ties fx to the wave banner |
-| kind | string | `"shot" \| "melee" \| "bomb" \| "spore" \| "splash" \| "struct_fell" \| "capital_hit"` |
-| attacker_mob | u64 | mob row |
-| target_hex / target_slot | u64 / (i32,i32) | where the fx lands (slots for structures, center for the capital) |
-
-Rules:
-
-- Written inside `tick` **only for visible acts** (an attack or a kill).
-  Marching/tower-fire use the same event kinds (`"shot"` covers tower fire
-  too — the client distinguishes by attacker's presence in the mob table).
-- `struct_fell` replaces the bare `tracing::info!` for the client rubble.
-- Scrub: scheduled every 30 s deletes rows with `tick_at < now - 30`.
-- Size cap: ≥ one event per acting attacker per tick; a 60-mob wave writes
-  ≤ 60 rows/s — fine for the subscription.
-
-## 11. Server: walls block (the funnel)
-
-- `march` gains a passability filter: a step onto a hex with a
-  **standing wall** (`is_wall` structure) is rejected like water.
-- If every greedy step is blocked, the mob attacks the wall: the
-  engagement target becomes that wall (sapper bonus now has real utility).
-- One breach solves the line: once any wall in the path is destroyed the
-  queue moves again (walls rebuild as rubble at half level — unchanged).
-- Determinism: among equal-distance passable steps keep the existing
-  tie-break order; among blocked steps pick the nearest wall by
-  `(distance, structure_id)` — integer math, no randomness.
-
-## 12. Server: encircle (melee crowd legibility)
-
-- A melee mob in range of its target still *melees*, but if it is **on the
-  target's tile** (only the capital/structure center tile is at distance 0)
-  it has one marquee job: stop, pose, hit. Unchanged rule, verified.
-- Crowd ring: when ≥ 3 melee mobs jostle the same target tile, each keeps
-  the deterministic ring spot (sorted by mob id around the tie-break) so a
-  swarm reads as *surrounding* the capital, not stacking into one pixel.
-
-## 13. Client: fx per event kind
-
-All fx are **client-only reactions to `combat_event` rows** (plus existing
-HP-row diffs). 1 fx budget rule: every kind owned by its source file
-`net/td.rs`; new atlas crops are allowed (32×32), no new systems.
-
-| event | fx |
+| Biome | Kinds (repeats are more common) |
 |---|---|
-| `"shot"` | arrow/spore tracer: 0.3 s glide shooter → target hex (color by kind: arrows white, spores violet) |
-| `"melee"` | attacker's 2-frame strike pose (or 0.12 s white-blink fallback until real frames ship) + small impact star at the target |
-| `"bomb"` | 0.5 s lob arc then an orange AoE ring + smoke poof on the target ring |
-| `"spore"` | green/violet puff decal, 0.4 s |
-| `"splash"` | half-alpha echo of the bomb ring on each splash target |
-| `"struct_fell"` | 0.5 s rubble crumble: structure sprite → alpha 0 + dust puff |
-| `"capital_hit"` | capital sprite red flash 0.2 s + 3 px shake; HUD toast **"Capital under attack!"** on the first capital_hit of a wave; minimap ping already exists |
+| Fields | Slime ×2, Blue Slime, Pink Slime, Spear Goblin, Archer Goblin, Pink and Blue Sprout |
+| Forest | Myconid ×2, Myconid Blue, Slime, Venom Bloom, Spear Goblin, Pink Sprout |
+| Taiga | Myconid, Myconid Blue, Blue Sprout, Spike, Venom Bloom, Spear Goblin |
+| Rainforest | Myconid Pink, Purple and Red, Venom Bloom, Pink Slime, Purple and Pink Sprout |
+| Desert | Spike ×2, Bomb Goblin, Archer Goblin, Black Slime, Spear Goblin |
+| Mountain | Spike ×2, Pupple Slime, Blue Sprout, Archer Goblin, Spear Goblin |
+| Tundra and polar ice | Blue Sprout ×2, Pupple Slime, Blue Slime, Archer Goblin, Spike |
+| City ruins | Spear, Archer and Bomb Goblin, Black Slime, Spike |
 
-- **Attack pose wiring** replaces "standing on the top":
-  `TdMarker` gains a 3-state animation cursor — `walk` (gliding), `idle`
-  (no target), `attacking` (mob has a `"melee"`/`"shot"` event *this* tick).
-  Ranged mobs hold the skeleton of a draw-pose while their tracer flies.
-- **HP bar pulse** on `"capital_hit"`: capital HP bar dims gold for 1 s.
+### Elites
 
-## 14. Wave design — hand-tuned patterns, not pure noise
+An elite has 3× health, 1.3× damage, 1.3× sight and 60% of the normal recovery
+time. It cannot be interrupted and is drawn golden and larger (Big Slime keeps its size). It has one
+modifier, or two from level 20:
 
-`wave_composition` keeps cycling the level-eligible roster, but gains
-**named threat patterns** per wave index (deterministic, integer):
+| Modifier | Effect |
+|---|---|
+| Venenoso | a hit poisons for 6 s, 2% of maximum health per second, never lethal |
+| Veloz | 1.35× speed, 60% recovery time |
+| Escudo | takes half damage while above half health |
+| Invocador | every third attack calls a weaker copy, 2 levels lower, up to 2 |
+| Explosivo | on death leaves a blast of radius 3.4 that goes off after 1.5 s |
 
-| pattern | cadence | content | design purpose |
-|---|---|---|---|
-| **Scout Line** | fresh capital's 1st wave of a level tier | 4–6 slimes, one column | teach the target/tower loop |
-| **Swarm** | every 3rd wave | slimes ×8 (dense 2-column) | farm fodder, focus-fire practice |
-| **Sap Team** | every 4th wave ≥ L2 | spear goblins ×3–4 + 2 slurp shields | makes your wall line matter |
-| **Volley** | every 5th wave ≥ L2 | archers ×3 + 2 spore tanks | anti-stationary pressure, tower spread |
-| **Demolition** | every 7th wave ≥ L3 | bomb goblins ×2 + spear shield ×2 | punish passive walls; big AoE risk |
-| **Boss** | unchanged §4 cadence | Big Slime leading a slime squad | siege breaker, first-wave danger block |
+### Senses and decisions
 
-- Patterns escalate *within* a siege: a wave chain rolls
-  `Scout → Swarm → Sap → Volley → …` cycling, capital-level-gated, so a
-  level-3 capital fights a varied ladder every raid.
-- The pattern name is player-visible ("Wave 3: Sap Team") in the raid
-  banner — a preview: what you build against between waves.
+The AI runs every 250 ms on the server.
 
-## 15. Player threat (stretch — needs its own decision)
+- **Noticing.** Base sight is 22 (26 for Archer, Bomber and Big Slime, 18 for
+  Spike, 12 for Venom Bloom). Walls block sight. Most enemies also hear at 35%
+  of their sight, doubled while the player is attacking. Ambushers see only 45%
+  as far and hear nothing; turrets hear nothing. Sight is 1.3× against a player
+  5 or more levels below and 0.4× against one 10 or more levels above.
+- A seen player triggers a "!" and a short pause; a heard one triggers a "?" and
+  a search. An enemy that notices calls pack members within 24 units.
+- **Losing the player.** After 1.5 s without seeing or hearing the target it
+  searches the last known place for up to 7.5 s, then goes home. It also gives
+  up after 8 s without a way through, or when it gets farther from home than its
+  leash (60; 80 for Big Slime, 30 for Spike, 26 for Venom Bloom), or when its
+  target is farther from that home than 1.3× the leash (21 for Myconids). Home is
+  where it stood when it noticed the player. Rooted plants skip the search.
+- **Going home.** It heals 10% of its health per AI step and then stays less
+  alert (half sight, no hearing) for 12 s from the moment it gave up.
+- **Choosing a target.** Every 3 s it weighs distance, share of hits received
+  and its current target, so it can switch to whoever attacks it most.
+- **Taking turns.** Simultaneous wind-ups on one player are limited to 1 for
+  enemies of level 1–4, 2 for 5–14 and 3 from 15. Waiting enemies spread around
+  the player.
+- No normal attack starts from outside the default camera view.
+- Enemies path around walls, never enter water or villages, and cannot open
+  doors. They do not damage buildings.
 
-Mobs adjacent to the **player character** (not structures) deal their dps
-to the player, with an HP meter, grace rules and a capital respawn —
-genuinely makes towers + walls *for* you. Defer to the user decision
-during review; it touches `Player` schema (`player_hp`, respawn rules)
-which is the only place 025 becomes a schema-accrual task.
+| Family | How it fights |
+|---|---|
+| Hopper | moves in hops with pauses |
+| Ambusher | stays still until someone is close, then leaps and rests longer |
+| Lancer | circles at about 7, then charges |
+| Archer / Bomber | stands at about 13 / 11.5 and backs off when approached |
+| Spore | holds its ground; from level 5, or when elite, its attack leaves a cloud of radius 2.6 for 4 s |
+| Turret | never moves |
+| Brute | slow, long hops |
 
-## 16. Tests
+After recovering, an enemy rests before the next attack: 1.5 s at level 1–4, 1 s
+at 5–14, 0.75 s at 15–29 and 0.5 s from 30. An elite rests as one step higher
+(0.25 s from level 30). Ambushers add 1 s, Bombers add 0.75 s and Turrets rest
+half as long. From level 5, non-elite goblins flee once, for 2.5 s, when below
+25% health.
 
-- Core: pattern table integrity (monotone wave gating, every roster kind
-  appears in ≥ 1 pattern, boss cadence unchanged).
-- Server: wall block changes step selection (`march_blocked_by_wall`);
-  breach resumes march; encircle ring picks; combat_event written per
-  hit; event scrub age rule. Integer-only assertions.
-- Client: event-kind fx mapping covers every `kind` string the server
-  writes (exhaustive test on the match); attack-pose cursor transitions;
-  cap toast gating (first capital_hit of wave only).
+### Site guards and lair bosses
 
----
-# REV5 — Natural enemy movement (playtest: "mobs kind of teleport")
+- Caves have 4 guards, ruins 3 (the first is elite) and lairs 2 plus a boss.
+  They appear when a living player is within 80 units. Once all are dead the
+  site stays clear for 20 minutes.
+- A lair boss is an elite, 2 levels above the site, with a further 5× health.
 
-## 17. Problem (playtest)
+| Region | Boss | Species used |
+|---|---|---|
+| Campos | Rei Gosma dos Campos | Pink Slime |
+| Floresta | Ancião dos Cogumelos | Myconid |
+| Deserto | Bombardeiro das Dunas | Bomb Goblin |
+| Taiga | Caçador da Taiga | Spear Goblin |
+| Tundra | Broto Glacial | Blue Sprout Slime |
+| Montanhas | Colosso das Montanhas | Pupple Slime |
+| Selva | Matriarca Rubra | Myconid Red |
+| Gelo Eterno | Arqueiro do Gelo Eterno | Archer Goblin |
 
-Raiders blink hex-to-hex with no visible travel. Root cause, both in
-`net/td.rs`:
+### World boss
 
-1. **`sync_td_entities` despawns + respawns every TD marker on each
-   rebuild** ("rows are few"). A mob that stepped one hex this tick
-   spawns *at its new tile center* — the previous position never
-   existed on screen, so every step is a hard cut.
-2. **`TdMove.speed` is dead weight:** the re-spawn derives a glide speed
-   from `TdTracker.last` (previous replicated position + elapsed), but
-   the entity is re-created *at* the target, so `glide_td_markers`
-   always sits at `dist ≈ 0`. The interpolation pass never moves a
-   single pixel all game.
-3. Server-side the march is fine (one hex per `step_interval`, positions
-   pinned to tile centers) — nothing to fix there; this is a
-   client-presentation bug.
+- "Slime Colossal" plus the region name; an elite Big Slime, 3 levels above the
+  zone, with a further 9× health.
+- The first appears 5 minutes after the clock starts, 55 to 75 units from a
+  random living online player (bots excluded). The next comes 30 minutes after a
+  kill, or 15 minutes after one leaves.
+- It leaves 20 minutes after appearing, even in the middle of a fight, and then
+  gives no reward.
+- Chat announces it and the minimap shows a purple dot.
 
-## 18. Fix (client only — no schema, no reducer, no bindings regen)
+### Boss fights
 
-- **Kill the per-rebuild mass-despawn for mobs.** Mob markers become
-  persistent entities keyed `mob_id` (spawn-if-missing, update
-  otherwise, despawn-only for rows that left the snapshot — wave close,
-  kill). Structures/capitals keep the cheap respawn pattern (they don't
-  move).
-- **On update:** write `TdMove.target` = new server position, inflate a
-  2-slot position history in `TdTracker` so the glide duration matches
-  the *server's* step cadence: `speed = hex_dist / step_interval_secs`
-  (fall back to observed delta when the kind's interval isn't known
-  client-side). Marker continues where it was — the observed hop
-  becomes a smooth 1-hex glide every 2–5 s, matching what the mob
-  actually does server-side.
-- **During glide:** walk frames at 0.25 s cadence (already coded) only
-  fire while actually moving — gate them on `dist > 0.05 wu` instead of
-  unconditionally, and mirror-heading flip the sprite (`flip_x`) by the
-  glide direction sign.
-- **Death/disappearance:** a mob row leaving the snap dies at its last
-  client position (0.15 s red flash + fall/shrink 0.25 s), never pops
-  out mid-glide.
-- **Teleport-lookalikes stay legitimate zaps:** the tracers (bolt fx) and
-  knock effects are intentionally instant; only mobility is smoothed.
-- Interp safety: if the tracker has no prior position (fresh spawn) the
-  marker enters with a 0.3 s spawn-scale pop instead of a glide.
-- Desync guard: if `dist > 2·hex_dist` (snapshot jump from a laggy
-  stream, e.g. after a re-message-delivery), snap instantly instead of
-  gliding across half the map.
+- A boss rolls two modifiers at any level, but Invocador is discarded, so it has
+  one or two.
+- Each of the 9 bosses has its own three phases, with 2 to 4 attacks each, used
+  in order. Phases start at 60% and 30% health (66% and 33% for the world boss).
+  A phase change is a 1.75 s roar.
+- Besides the normal shapes, bosses use safe-centre rings, crosses, chained
+  attacks, falling blasts, damaging pools and summons (up to 4 helpers).
+- A boss stays within 46 units of its lair (62 for the world boss) and ignores
+  players outside it. If nobody alive is inside for 4 s, it returns to full
+  health and forgets all contributions.
+- Maximum health grows by 60% of the solo value for each extra contributor, up
+  to 8 players, and does not shrink during the fight.
+- Every player with at least 2% of the total damage gets their own reward: one
+  piece of gear with better odds, upgrade stones, a scroll, gold and XP (×6 lair,
+  ×8 world). Lair bosses also give one regional relic.
 
-## 19. Tests (025 §6 client section extends)
+### Material drops
 
-- Rebuild diff: same `mob_id` across two snapshots must NOT despawn
-  (persistence test on spawn/update/despawn paths).
-- Glide math: server-side step interval → expected glide speed for every
-  roster kind's `step_interval_secs` (2–5).
-- Walk-frame gate: zero dist = idle frame (no walk flip churn).
-- Desync snap: jump larger than 2 hexes skips glide.
-- No B0001: glide/a vfx queries already disjoint via `With<TdMobMarker>`
-  vs `Without<TdMobMarker>` — keep it documented at both systems.
+Chance, then quantity. Helpers called by another enemy give nothing.
 
----
+| Kind | Drops |
+|---|---|
+| Slime, Blue, Pink and all Sprout Slimes | SlimeGel 65% (1–2) |
+| Pupple Slime | SlimeGel 75% (1–2), Spore 25% (1) |
+| Black Slime | SlimeGel 85% (2–3), Coal 40% (1–2) |
+| Spear Goblin | Leather 75% (1–2), Bone 50% (1) |
+| Archer Goblin | Feather 85% (1–3), Leather 40% (1), Bone 40% (1) |
+| Bomb Goblin | Coal 65% (1–2), Metal Part 35% (1), Leather 30% (1) |
+| Myconids | Spore 70% (1–2), Mushroom 55% (1–2) |
+| Venom Bloom | Spore 85% (1–2), Fiber 70% (2–3) |
+| Spike | Bone 60% (1–2), Pebble 60% (1–3), Spore 30% (1) |
+| Big Slime (wild) | always SlimeGel (4–6), Coal (2–3) and Copper Ore (2–4); Gold Ore 60% (1–2) |
+
+- Gear: 8% from a normal enemy, one piece from an elite, two from a wild Big
+  Slime.
+- Upgrade stones: 5% normal, 35% elite, always from a wild Big Slime.
+- Scrolls: 3% normal, 25% elite or wild Big Slime.
+
+### What the player sees
+
+- Every kind has its own idle, walk, attack, hurt and death animation. Slimes,
+  sprouts and Big Slime reuse the walk sheet for attacks; plants reuse idle for
+  walking.
+- Enemies glide between server positions and snap only when a jump exceeds two
+  tiles. They face their target, flash when hurt, and show level, modifiers and
+  a health bar once damaged.
+- Attacks draw their real area on the ground before landing. Enemy arrows and
+  bombs have no flying projectile; only the area is shown.
+- Bosses have a bar within 90 units showing name, level, health, phase and the
+  player's contribution. The world boss also shows the time left.
+
+## Where it lives
+
+- `crates/idlecore-core/src/mob_config.rs` — `MOB_KINDS`
+- `crates/idlecore-core/src/action_combat.rs` — `mob_profile`, `biome_roster`,
+  `mob_hp_for_level`, `enraged_attack`, `ROAM_*`, `ELITE_*`, `BOSS_CHANCE_PCT`
+- `crates/idlecore-core/src/mob_ai.rs` — `family`, `senses`, `decide`, `spread`
+- `crates/idlecore-core/src/mob_path.rs` — `search`
+- `crates/idlecore-core/src/boss_kit.rs` — `KITS`, `WORLD_KIT`
+- `crates/idlecore-core/src/{world_boss,landmarks,affixes,zones}.rs`
+- `crates/idlecore-core/src/crafting.rs` — `mob_drops`
+- `crates/idlecore-server/src/hunt/` — `tick_ms`, `run_boss`, `hazard`, `Grid`
+- `crates/idlecore-server/src/{roam,sites,world_boss,loot}.rs`
+- `crates/idlecore-server/src/combat/tick.rs` — 1 s and 250 ms passes
+- Tables: `mob`, `mob_brain`, `mob_hazard`, `mob_blast`, `site_boss`,
+  `world_boss`, `boss_clock`, `boss_hit`, `combat_event`
+- `crates/idlecore-client/src/net/{mob_anim,mob_feel,telegraph}.rs`,
+  `net/td/`, `boss_hud.rs`; art in
+  `crates/idlecore-client/assets/models/Enemy/`
+
+## Differences from the original spec
+
+| Original | Today |
+|---|---|
+| Raiders attack a capital and its structures | Removed; enemies fight players in the open world |
+| 15 kinds with a fixed level and reach per kind | 19 kinds (3 sprouts and Spike added); level comes from the zone |
+| 1 s ticks, integer maths, one tile per step | AI every 250 ms, continuous positions, decimal maths |
+| Spear Goblin bonus against walls | Dropped; enemies do not damage buildings |
+| Bomb splash at half damage on other structures | Changed: full damage to every player in the circle |
+| Enemies chew through a wall line | Dropped; they go around or give up |
+| Big Slime every 4th wave | Changed: 2% wild spawn, and the world boss |
+| Named wave patterns and a wave banner | Removed with raids; groups are random picks from the biome |
+| Crowd ring around the target | Kept, by spreading angles around the player |
+| `combat_event` for each hit, 30 s clean-up | Table and clean-up kept. The server never sends `shot`, `melee` or `bomb`; `spore`, `struct_fell` and `capital_hit` do not exist |
+| Visible arrow, spore and bomb in flight | Not wired: the client can draw a bolt, but the server never sends the event |
+| Capital flash, toast and health pulse | Removed with the capital |
+| Smooth movement, spawn pop, snap on long jumps | Built. Glide speed follows the observed distance, not the kind's step interval |
+| Death with red flash and shrink | Changed: plays the death animation and fades |
+| Threat to the player (stretch goal) | Built; it is now the whole system |
+| Slime Gel with no recipe | Dropped by all slimes; recipes are in [022](../022-crafting/spec.md) |
+| Goblin Merchant as a trader | Never built as an NPC; its art is used for village stalls |
+
+`MobKind::step_interval_secs` no longer drives movement; zero only marks rooted
+kinds in one older attack path. `MobProfile::keep_away` is not read.
+
+## Acceptance criteria
+
+Test names were read, not run.
+
+- [x] Every kind has a full animation set and its files exist —
+  `every_roster_kind_has_an_animation_set`, `sheet_files_exist_with_the_declared_grid`
+- [x] Biome lists contain only real kinds — `every_roster_kind_is_a_real_mob`
+- [x] Every kind has a family and reaches its target —
+  `every_roster_enemy_has_a_family_and_reaches_its_target`
+- [x] Ranged enemies keep their distance and need sight —
+  `archers_back_off_and_never_shoot_blind`
+- [x] A hidden or unreachable target is given up —
+  `a_hidden_target_is_searched_for_then_forgotten`,
+  `a_target_that_cannot_be_reached_is_given_up`
+- [x] Packs surround instead of stacking — `packs_surround_instead_of_stacking`
+- [x] Movement glides and only long jumps snap —
+  `snapshot_jump_beyond_two_hexes_snaps_not_glides`
+- [x] Every boss has its own kit and every attack can be walked out of —
+  `every_region_and_the_world_boss_have_their_own_kit`,
+  `every_boss_attack_can_be_walked_out_of`
+- [x] Boss health grows with the group —
+  `health_grows_with_the_group_but_never_against_one_player`
+- [x] Boss rewards go to each player with at least 2% of the damage —
+  `contributors_need_a_real_share`
+- [ ] Enemy arrows and bombs are visible in flight
+- [ ] Enemy groups follow designed patterns
+
+## Dúvidas
+
+**D1. O chefe de mundo deve ir embora no meio da luta?**
+Hoje ele some 20 minutos depois de aparecer, mesmo com gente batendo nele, e
+ninguém ganha nada.
+- a) (recomendado) Não some enquanto houver jogador lutando com ele.
+- b) Some, mas quem participou ganha uma parte do prêmio.
+- c) Deixar como está.
+
+**Resposta:** _(aguardando)_
+
+**D2. Chefes podem aparecer perto de quem está começando?**
+Hoje o chefe de mundo nasce perto de um jogador online sorteado, de qualquer
+nível. O Slime Colossal comum também pode surgir em qualquer região (2% dos
+grupos), sempre 3 níveis acima da área.
+- a) (recomendado) Nenhum dos dois aparece nas áreas iniciais (nível 1 a 4).
+- b) Só o chefe de mundo evita as áreas iniciais.
+- c) Deixar como está: o susto faz parte da exploração.
+
+**Resposta:** _(aguardando)_
+
+**D3. Flechas e bombas dos inimigos devem ser vistas voando?**
+Hoje só aparece a área vermelha no chão; o dano vem sem nenhum projétil.
+- a) (recomendado) Mostrar flecha e bomba voando, sem mudar o dano nem o tempo.
+- b) Deixar só a área no chão.
+
+**Resposta:** _(aguardando)_
+
+**D4. O Slime Colossal comum e o chefe de mundo devem ser diferentes?**
+Hoje os dois usam o mesmo desenho e tamanho; o chefe só é mais dourado. O livro de coleção chama os dois de
+"Chefe de mundo", mas só um tem barra de chefe e ponto roxo no minimapa.
+- a) (recomendado) O comum vira um inimigo raro, com outro nome e tamanho menor.
+- b) O comum deixa de existir e fica só o chefe de mundo.
+- c) Deixar como está.
+
+**Resposta:** _(aguardando)_
+
+**D5. Os grupos de inimigos devem ser montados de propósito?**
+Hoje cada grupo tem de 1 a 3 inimigos sorteados da região. A ideia original
+tinha grupos com nome e função, como lanceiros na frente e arqueiros atrás.
+- a) (recomendado) Criar alguns grupos prontos por região e manter parte sorteada.
+- b) Manter tudo sorteado.
+
+**Resposta:** _(aguardando)_
+
+**D6. O chefe deve recuperar toda a vida quando todos morrem ou saem?**
+Hoje bastam 4 segundos sem ninguém vivo na área. Quem joga sozinho e morre
+sempre recomeça do zero.
+- a) (recomendado) Manter para os chefes de covil e dar mais tempo no chefe de
+  mundo, para o grupo conseguir voltar.
+- b) Dar mais tempo nos dois.
+- c) Deixar como está.
+
+**Resposta:** _(aguardando)_

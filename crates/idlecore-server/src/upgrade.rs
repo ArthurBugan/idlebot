@@ -35,8 +35,8 @@ pub fn upgrade(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
     if count_item(ctx, owner, &item) == 0 {
         return Err(format!("Precisa de {}", grade.label()));
     }
-    let cost = up::gold_cost(level);
     let mut p = crate::economy::find_player(ctx, owner).ok_or("Jogador não encontrado")?;
+    let cost = crate::works::upgrade_cost(ctx, &p, up::gold_cost(level));
     if p.gold < cost {
         return Err(format!("Ouro insuficiente (precisa de {cost})"));
     }

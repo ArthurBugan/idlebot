@@ -67,16 +67,26 @@ pub fn move_player(
         )
     };
 
-    let half_w = idlecore_core::earth::EARTH_HALF_W_UNITS;
-    let half_h = idlecore_core::earth::EARTH_HALF_H_UNITS;
-    let x = x.clamp(-half_w, half_w);
-    let y = y.clamp(-half_h, half_h);
+    let (x, y) = kept_in_world((p.position_x, p.position_y), (x, y));
 
     let (q, r) = tile_at(x, y);
     let corrected = (q, r) != (p.hex_q, p.hex_r);
     update_hex(ctx, &p.address, q, r, x, y, now);
 
     Ok((x, y, tile_id_of(q, r), corrected))
+}
+
+pub fn kept_in_world(from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
+    use idlecore_core::depths;
+    if let Some(arena) = depths::place_of(from.0, from.1) {
+        return if depths::place_of(to.0, to.1) == Some(arena) { to } else { from };
+    }
+    if depths::place_of(to.0, to.1).is_some() {
+        return from;
+    }
+    let half_w = idlecore_core::earth::EARTH_HALF_W_UNITS;
+    let half_h = idlecore_core::earth::EARTH_HALF_H_UNITS;
+    (to.0.clamp(-half_w, half_w), to.1.clamp(-half_h, half_h))
 }
 
 pub fn is_stale(now: u64, last_seen: u64) -> bool {
@@ -111,6 +121,21 @@ pub fn heartbeat(ctx: &ReducerContext, address: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nobody_walks_into_or_out_of_the_depths() {
+        use idlecore_core::depths::Arena;
+        let a = Arena { place: 4, layout: 0 };
+        let b = Arena { place: 5, layout: 0 };
+        assert_eq!(kept_in_world(a.entry(0), a.stairs()), a.stairs());
+        assert_eq!(kept_in_world(a.entry(0), b.entry(0)), a.entry(0));
+        assert_eq!(kept_in_world(a.entry(0), (0.0, 0.0)), a.entry(0));
+        assert_eq!(kept_in_world((3.0, 4.0), a.entry(0)), (3.0, 4.0));
+        let half = idlecore_core::earth::EARTH_HALF_H_UNITS;
+        assert_eq!(kept_in_world((0.0, 0.0), (0.0, half + 50.0)).1, half);
+        assert_eq!(kept_in_world((0.0, 0.0), (5.0, 6.0)), (5.0, 6.0));
+    }
+
 
     #[test]
     fn sprint_cap_doubles_only_with_stamina() {

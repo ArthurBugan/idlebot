@@ -13,7 +13,6 @@ use crate::time_ext::Instant;
 enum HudAction {
     Connect,
     Harvest,
-    Clean,
     PlantTree,
     ClaimIdle,
     BuyBicycle,
@@ -163,7 +162,6 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         for (label, action) in [
             ("Connect & Login", HudAction::Connect),
             ("Harvest (15G)", HudAction::Harvest),
-            ("Clean (20G)", HudAction::Clean),
             ("Plant Tree (seed)", HudAction::PlantTree),
             ("Claim Idle Gains", HudAction::ClaimIdle),
             ("Buy Horse (100G)", HudAction::BuyBicycle),
@@ -290,9 +288,6 @@ fn update_hud_text(
             .filter(|n| !n.is_empty());
         match display_name {
             Some(name) => status_line.push_str(&format!("\n{name}")),
-            None if addr.starts_with("0x") && addr.len() > 10 => {
-                status_line.push_str(&format!("\nwallet {addr}"))
-            }
             None => status_line.push_str(&format!("\n{addr}")),
         }
     }
@@ -318,11 +313,10 @@ fn update_hud_text(
     let mut stats = String::new();
     if let Some(p) = player.as_ref().and_then(|q| q.single().ok()) {
         stats.push_str(&format!(
-            "LV {} | XP {} | Gold {} | USDT {} | Eco {} | Vehicle {}",
+            "LV {} | XP {} | Gold {} | Pureza {} | Vehicle {}",
             p.level,
             p.xp,
             p.gold,
-            p.usdt,
             p.eco_points,
             p.owned_vehicle
                 .as_ref()
@@ -348,21 +342,9 @@ fn update_hud_text(
                 }
             }
         }
-        let (rank, next) = eco_rank(p.eco_points);
-        stats.push_str(&format!("\nEco rank: {rank} ({} EP)", p.eco_points));
-        if let Some(unlock_at) = next {
-            stats.push_str(&format!(" next at {unlock_at}"));
-        }
         if let Some(conn) = &*net.conn.lock().unwrap() {
             let hex_id = crate::net::plugin::Net::hex_id_at(p.position.x, p.position.y);
             if let Some(h) = conn.db.hex_tile().hex_id().find(&hex_id) {
-                let flag = if h.eco_rating >= 100 { " (Eco-Friendly)" } else { "" };
-                stats.push_str(&format!(
-                    "\nHex eco: {} {}{}",
-                    h.eco_rating,
-                    eco_title(h.eco_rating),
-                    flag
-                ));
                 let mats = idlecore_core::earth::materials_for_name(&h.terrain);
                 if !mats.is_empty() {
                     let list = mats
@@ -594,10 +576,6 @@ fn hud_buttons(
                         let hex = idlecore_core::grid::TileCoord::new(action_target.x, action_target.y).to_id();
                         send_reducer(&mut net, |r| r.harvest_then(hex, reducer_report("harvest", tx.clone(), hex)));
                     }
-                    HudAction::Clean => {
-                        let hex = idlecore_core::grid::TileCoord::new(action_target.x, action_target.y).to_id();
-                        send_reducer(&mut net, |r| r.clean_then(hex, reducer_report("clean", tx.clone(), hex)));
-                    }
                     HudAction::PlantTree => {
                         let holding_seed = inventory
                             .active_item()
@@ -706,30 +684,6 @@ fn name_input(
                     }
                 }
             }
-    }
-}
-
-fn eco_title(rating: i32) -> &'static str {
-    if rating >= 80 {
-        "Lush"
-    } else if rating >= 50 {
-        "Healthy"
-    } else if rating >= 25 {
-        "Strained"
-    } else {
-        "Degraded"
-    }
-}
-
-fn eco_rank(ep: u64) -> (&'static str, Option<u64>) {
-    if ep >= 1000 {
-        ("Eco Legend", None)
-    } else if ep >= 500 {
-        ("Eco Warrior", Some(1000))
-    } else if ep >= 100 {
-        ("Eco Enthusiast", Some(500))
-    } else {
-        ("Eco Scout", Some(100))
     }
 }
 

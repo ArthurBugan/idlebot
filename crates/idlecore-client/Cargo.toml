@@ -15,7 +15,7 @@ anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 image = "0.25"
-web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Performance", "HtmlInputElement", "Event", "KeyboardEvent", "HtmlElement", "Navigator"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Performance", "HtmlInputElement", "Event", "KeyboardEvent", "HtmlElement", "Navigator", "Location", "History"] }
 virtual_joystick = { path = "../virtual_joystick" }
 
 # On web, the SpacetimeDB SDK must use its browser (wasm) transport.

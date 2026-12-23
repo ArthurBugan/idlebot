@@ -1,48 +1,27 @@
 # Plan 019: Database Schema Design
 
-> **Implementation Plan**
+> Reviewed 2026-12-22. The current table list and rules are in `spec.md`.
 
 ## Architecture
+- 63 tables in one SpacetimeDB module: 60 public, 3 private (`mob_brain`, `boss_clock`, `deco_hex`).
+- Players are keyed by `address`; other tables refer to that string. No foreign keys; reducers check links.
+- 35 B-tree indexes besides primary keys, mostly by owner and by hex.
+- No server-side visibility filter. The Bevy client subscribes to 14 squares around the player plus its own rows.
 
-### Schema Overview
-9 tables: players, hex_tiles, vehicles, cosmetics, voice_channels, market_listings, idle_gains, transactions, scheduled_functions_state
+## Files
+- `crates/idlecore-server/src/types/`: table definitions
+- `crates/idlecore-server/src/lib.rs`: first-run rows
+- `crates/idlecore-server/src/scheduler.rs`: cleanup jobs
+- `crates/idlecore-server/src/retire.rs`: compensation for the removed Capital system
+- `crates/idlecore-client/src/net/region.rs`: subscriptions
+- `crates/idlecore-client/src/net/gen/`: generated bindings
 
-### Index Strategy
-- SpacetimeDB auto-creates PK/FK indexes
-- Explicit indexes on frequently queried fields (address, hex_id, player_id, seller_id)
+The originally planned `idlecore-chain/src/schema.rs` was never created.
 
-### Replication Filters
-- Server-side filtering by view radius (manhattan_distance ≤ 5 for hexes, ≤ 3 for players)
-- Active-only filtering (voice channels, scheduled functions)
+## Not built
+- Retention for `transaction`, `eco_transaction` and `scheduled_log`
+- Removal of the leftover Capital tables
+- A measured target for query time and connections
 
-## Files to Create
-
-### Chain (idlecore-chain)
-- Create `src/schema.rs` — SpacetimeDB table definitions, indexes, filters
-
-### Core (idlecore-core)
-- Modify `src/lib.rs` — Import schema types
-
-### Server (idlecore-server)
-- Modify `src/types.rs` — Add SpacetimeDB table types
-
-### Client (idlecore-client)
-- Modify `src/lib.rs` — Import schema for subscriptions
-
-## Dependencies
-- Requires 013-wallet-auth (player creation)
-- Requires 014-player-identity (player data model)
-- Requires 015-scheduler-security (scheduler state)
-
-## Testing Strategy
-1. Unit test: Table schema compiles and validates
-2. Integration test: Create player → query by address
-3. Integration test: View radius filter returns correct hexes
-4. Edge case: Empty tables handle gracefully
-
-## Timeline
-- **Estimate:** 2 days
-- **Phase:** Phase 3 (Infrastructure)
-
-## Ponytail Note
-ponytail: Minimal schema definition — types only, no index implementation until first table is used in production.
+## Related specs
+013 (wallet), 014 (accounts), 015 (scheduled jobs), 021 (reducers).

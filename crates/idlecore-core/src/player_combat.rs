@@ -188,45 +188,12 @@ pub fn weapon(id: u8) -> Option<&'static Weapon> {
     weapons().iter().find(|w| w.id == id)
 }
 
-pub fn weapon_shoves(anim: WeaponAnim) -> bool {
-    matches!(
-        anim,
-        WeaponAnim::Axe | WeaponAnim::Pickaxe | WeaponAnim::Shovel
-    )
-}
-
-pub const DIR_VECS: [(i32, i32); 8] = [
-    (10, 0),
-    (7, 7),
-    (0, 10),
-    (-7, 7),
-    (-10, 0),
-    (-7, -7),
-    (0, -10),
-    (7, -7),
-];
-
 pub fn heading_index(angle_rad: f32) -> i32 {
     const STEP: f32 = std::f32::consts::PI / 4.0;
     let two_pi = std::f32::consts::TAU;
     let a = angle_rad.rem_euclid(two_pi);
     let idx = ((a / STEP).round() as i64).rem_euclid(8);
     idx as i32
-}
-
-pub fn heading_allows(vx: f32, vy: f32, dir: i32) -> bool {
-    let vec: (i64, i64) = ((vx * 100.0) as i64, (vy * 100.0) as i64);
-    let len2 = vec.0 * vec.0 + vec.1 * vec.1;
-    if len2 == 0 {
-        return false;
-    }
-    let (dx, dy) = DIR_VECS[(((dir % 8) + 8) % 8) as usize];
-    let dlen2 = (dx * dx + dy * dy) as i64;
-    let dot = vec.0 * dx as i64 + vec.1 * dy as i64;
-    if dot <= 0 {
-        return false;
-    }
-    (dot as u64).pow(2) >= (len2 as u64).saturating_mul(dlen2 as u64) / 4
 }
 
 pub fn roamer_wander_dir(mob_id: u64, now: u64, q: i32, r: i32) -> usize {
@@ -315,16 +282,6 @@ mod tests {
         );
         assert_eq!(worst_wood, 64);
         assert_eq!(worst_stone, 32);
-    }
-
-    #[test]
-    fn heading_arc_is_a_120_cone() {
-        assert!(heading_allows(10.0, 0.0, 0));
-        assert!(heading_allows(1.0, 1.0, 0), "NE is 45° < 60° off east");
-        assert!(!heading_allows(0.0, 10.0, 0), "north is 90° off east");
-        assert!(!heading_allows(-10.0, 0.0, 0), "behind is out");
-        assert!(!heading_allows(1.0, 2.5, 0), "68° > 60° half-angle");
-        assert!(!heading_allows(0.0, 0.0, 0));
     }
 
     #[test]

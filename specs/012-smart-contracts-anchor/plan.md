@@ -1,65 +1,44 @@
 # Plan 012: Smart Contracts (Solana/Anchor)
 
-> **Implementation Plan**
+> **Implementation Plan.** Current state and open decisions are in [spec.md](spec.md). The contract source is written; testing, deployment and game integration are not done.
 
 ## Architecture
 
-### Anchor Workspace Structure
+One Anchor program (`idlebot_program`) in a workspace under `contracts/solana/`:
+
 ```
 contracts/solana/
-├── Cargo.toml          # Anchor workspace manifest
-├── Anchor.toml         # Anchor config (Solana devnet)
+├── Cargo.toml, Anchor.toml, package.json, tsconfig.json, .solana-anchor-version
 ├── programs/
 │   ├── Cargo.toml
 │   └── src/
-│       ├── lib.rs
+│       ├── lib.rs            # program entry points and account structs
 │       ├── marketplace.rs
 │       ├── subscription.rs
 │       └── token_utils.rs
-├── tests/
-│   ├── marketplace.ts
-│   ├── subscription.ts
-│   └── token_utils.ts
-└── token/
-    └── USDTInterface.rs  # SPL Token wrapper interface
+├── scripts/anchor-test.sh    # test run inside docker-compose
+├── tests/                    # marketplace.ts, subscription.ts, token_utils.ts
+└── token/USDTInterface.rs    # reference file, not part of any crate
 ```
 
-### Core Programs
-1. **Token Utils** — SPL Token 2022 transfer helpers (transfer_to, withdraw, balance check)
-2. **Marketplace** — Template marketplace with PDA storage (publish, purchase, withdraw, get_listing)
-3. **Subscription** — Premium subscription with PDA storage (purchase, refund, cancel, withdraw)
-
-## Files to Create
-
-### Smart Contracts (new directory)
-- `contracts/solana/Cargo.toml` — Anchor workspace config
-- `contracts/solana/Anchor.toml` — Solana RPC/cluster config
-- `contracts/solana/programs/Cargo.toml` — Program configs
-- `contracts/solana/programs/src/lib.rs` — Workspace library
-- `contracts/solana/programs/src/marketplace.rs` — Marketplace program
-- `contracts/solana/programs/src/subscription.rs` — Subscription program
-- `contracts/solana/programs/src/token_utils.rs` — Token transfer helpers
-- `contracts/solana/tests/marketplace.ts` — Marketplace tests
-- `contracts/solana/tests/subscription.ts` — Subscription tests
-- `contracts/solana/tests/token_utils.ts` — Token transfer tests
-
-### Dependency: token/ directory
-- `token/USDTInterface.rs` — SPL Token wrapper interface (Rust, not Solidity)
+1. **Token helpers:** transfers through the classic SPL Token program (not Token 2022)
+2. **Marketplace module:** init, publish, purchase, withdraw, get, cleanup
+3. **Subscription module:** init, purchase, refund, cancel, withdraw
 
 ## Dependencies
-- Requires 011-marketplace (marketplace logic on server-side)
-- Requires 013-wallet-auth (wallet address for token wallets)
-- Requires Anchor framework installed locally
+- 011-marketplace: the server marketplace exists but does not use these contracts
+- 013-wallet-auth: no wallet is connected to these contracts
+- Solana and Anchor toolchain (`Dockerfile.solana`)
 
-## Testing Strategy
-1. Unit test: Token transfer_to returns success
-2. Unit test: Marketplace listing creation + purchase
-3. Unit test: Marketplace fee collection (5%)
-4. Unit test: Subscription purchase with 1 USDT
-5. Unit test: Subscription refund/cancel flow
-6. Integration test: Full marketplace flow on devnet
+## Testing strategy
+Tests are written in `contracts/solana/tests/`, but the runner setup is incomplete and no result is recorded.
 
-## Timeline
-- **Estimate:** 3-5 days
-- **Phase:** Phase 2 (Marketplace + Smart Contracts)
-- **Dependencies:** Requires Anchor installation, Solana devnet
+1. Marketplace: listing creation, duplicate id, purchase with 5% fee, withdraw
+2. Subscription: init, purchase at 1 USDT, refund, cancel, withdraw
+3. Program interface and PDA derivation
+4. Not written: direct token transfer test, event tests, full flow on devnet
+
+## Remaining work (depends on the answers in spec.md)
+- Complete the test setup and run it on a local validator
+- Full review of the contracts before any deployment
+- Deployment and game integration

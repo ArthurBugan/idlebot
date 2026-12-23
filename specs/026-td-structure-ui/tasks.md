@@ -1,47 +1,26 @@
 # Spec 026 — Tasks
 
-## Phase A — picking + selection
-- [x] A1 picking: screen→world click → sprite-rect hit test over the
-      `TdStructRows` mirror (dedicated 0.2 s watcher — `sync_td_entities`
-      was already at Bevy's 16-SystemParam cap, so the mirror could not ride
-      it); trap = whole-hex Chebyshev hit; unit tests for rect/footprint math.
-- [x] A2 deselect rules: ESC, terrain click, armed build mode / B menu;
-      UI guard = any widget `Hovered|Pressed` (same trick as the minimap
-      teleport clicks).
-- [x] A3 hover nameplate (§3.4) with 0.25 s throttle, `[L{n}]` pip included.
+> Corrected on 2026-12-22. The tower, wall and trap interface was built and later **removed** with the Capital system, so its items are not ticked. See [spec.md](spec.md).
 
-## Phase B — panel (read-only)
-- [x] B1 panel root + markers (`TdSelect` + `TdSel*` components; ParamSet
-      capped at 8 sibling writers — the refund line is its own system
-      `update_select_refund`).
-- [x] B2 stat lines for all 12 kinds (tower dps/range, trap burst/pin/burn
-      + "fuel = HP" note on fire traps, wall/chest hp), hp bar fill mirror;
-      `upgrade_delta_line` unit-tested.
+## Removed with the Capital system
 
-## Phase C — overlays
-- [x] C1 attack area per tower kind tint — **DEVIATION (documented in spec
-      §3.2): the grid is a square lattice with Chebyshev `tile_distance`,
-      so the true server-counted range shape IS a `(2r+1)·TILE` square, not
-      a disc; same overlay language as the territory fills.**
-- [x] C2 frost slow ring (outline sprite frame), trap footprint quad with
-      armed pulse (consumables), walls/chest: selection ring only — teal for
-      your rows, ice for others'.
-- [x] C3 soak: builds + live-run clean, no B0001 (all panel `Text` writers
-      under one ParamSet; fx system spawns sprites only).
-- [x] E1 build-mode preview: armed kind's ring + attack area (or trap
-      footprint) on the hovered hex before placement (cursor world→tile;
-      player hex fallback for touch).
+- [ ] ~~A1 to A3: click selection, deselect rules, hover label~~ (removed)
+- [ ] ~~B1, B2: structure panel and stat lines~~ (removed)
+- [ ] ~~C1 to C3: attack area, frost slow area, trap footprint~~ (removed)
+- [ ] ~~D1: upgrade button, `transfer_building_xp`~~ (removed)
+- [ ] ~~D2, D3: remove button with confirmation and 50% refund preview~~ (removed; house blocks use right click and a 100% refund)
+- [ ] ~~E1: attack-area preview while placing~~ (removed)
 
-## Phase D — actions
-- [x] D1 upgrade button → existing `transfer_building_xp(structure_id)`;
-      gated with owner/MAX/cooldown — reason surfaces in the button label;
-      XP-bucket math mirrored (`level_progress` surplus + `100·L²` need).
-- [x] D2 remove button with second-click confirm ("Sure?") + refund
-      preview = `qty/2` integer division exactly matching
-      `remove_defense`; `remove_refund_preview` unit-tested against three
-      cost tables (incl. the hides-zero-ingredient case).
-- [x] D3 refresh: next TD sync rewrites hp/level; the confirm gate decays.
+## Never built
 
-## Phase E — publish
-- Client-only (no schema change, no bindings regen needed). Server side of
-  the XP transfer pre-existed (Spec 024 `transfer_into`).
+- [ ] Rotation while placing and a stored `rot` value
+
+## What exists today (house build mode)
+
+- [x] Build panel and piece preview: `crates/idlecore-client/src/housing/build.rs`
+- [x] `place_block` and `remove_block`: `crates/idlecore-server/src/reducers/housing.rs`
+- [x] Refund of the old structures: `crates/idlecore-server/src/retire.rs`
+
+## Open
+
+- [ ] Answer D1 to D5 in spec.md

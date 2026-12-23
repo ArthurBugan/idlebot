@@ -12,15 +12,15 @@ pub struct VehicleSaveData {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerVehicleData {
-    pub wallet_address: String,
+    pub address: String,
     pub vehicles: Vec<VehicleSaveData>,
     pub equipped_vehicle_index: Option<usize>,
 }
 
 impl PlayerVehicleData {
-    pub fn new(wallet_address: String) -> Self {
+    pub fn new(address: String) -> Self {
         Self {
-            wallet_address,
+            address,
             vehicles: Vec::new(),
             equipped_vehicle_index: None,
         }
@@ -73,18 +73,18 @@ impl VehicleDatabase {
         }
     }
 
-    pub fn get_or_create_player(&mut self, wallet_address: String) -> &mut PlayerVehicleData {
+    pub fn get_or_create_player(&mut self, address: String) -> &mut PlayerVehicleData {
         self.players
-            .entry(wallet_address.clone())
-            .or_insert_with(|| PlayerVehicleData::new(wallet_address))
+            .entry(address.clone())
+            .or_insert_with(|| PlayerVehicleData::new(address))
     }
 
-    pub fn get_player(&self, wallet_address: &str) -> Option<&PlayerVehicleData> {
-        self.players.get(wallet_address)
+    pub fn get_player(&self, address: &str) -> Option<&PlayerVehicleData> {
+        self.players.get(address)
     }
 
-    pub fn save_player(&mut self, wallet_address: &str) -> Result<(), String> {
-        match self.players.get(wallet_address) {
+    pub fn save_player(&mut self, address: &str) -> Result<(), String> {
+        match self.players.get(address) {
             Some(_) => {
                 Ok(())
             }
@@ -92,14 +92,14 @@ impl VehicleDatabase {
         }
     }
 
-    pub fn load_player(&mut self, _wallet_address: &str) -> Result<(), String> {
+    pub fn load_player(&mut self, _address: &str) -> Result<(), String> {
         Ok(())
     }
 
     pub fn save_all(&mut self) -> Result<(), String> {
         let keys: Vec<String> = self.players.keys().cloned().collect();
-        for wallet_address in keys {
-            self.save_player(&wallet_address)?;
+        for address in keys {
+            self.save_player(&address)?;
         }
         Ok(())
     }
@@ -234,7 +234,7 @@ mod tests {
         let mut db = VehicleDatabase::new();
 
         let player_data = db.get_or_create_player("0x1234".to_string());
-        assert_eq!(player_data.wallet_address, "0x1234");
+        assert_eq!(player_data.address, "0x1234");
 
         player_data.add_vehicle(VehicleSaveData {
             vehicle_type: Vehicle::Boat,
@@ -257,7 +257,7 @@ mod tests {
         let json = serde_json::to_string(&data).unwrap();
         let deserialized: PlayerVehicleData = serde_json::from_str(&json).unwrap();
 
-        assert_eq!(deserialized.wallet_address, "0x1234");
+        assert_eq!(deserialized.address, "0x1234");
         assert_eq!(deserialized.vehicles.len(), 1);
         assert_eq!(deserialized.vehicles[0].vehicle_type, Vehicle::Airplane);
         assert_eq!(deserialized.equipped_vehicle_index, Some(0));

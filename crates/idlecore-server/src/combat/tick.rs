@@ -8,6 +8,8 @@ pub fn tick(ctx: &ReducerContext) {
     crate::world_boss::tick(ctx, now);
     crate::sites::tick(ctx, now);
     crate::scroll_market::expire(ctx, now);
+    crate::corruption::tick(ctx, now);
+    crate::depths::tick(ctx, now);
 }
 
 pub(super) fn blast_pass(ctx: &ReducerContext, now_ms: u64) {

@@ -1,80 +1,95 @@
 # Spec 035 — Classic TD path: fixed dirt trace from the frontier to the capital
 
-> **Objective:** the classic tower-defense shape. Enemies spawn at ONE fixed
-> point, walk a FIXED dirt path from the frontier to the capital, and never
-> leave it. Defenses pinch the path: walls placed ON the path block and get
-> chewed (sapper dps applies), towers placed near the path hit everything in
-> reach while they walk the line.
+> **Objective:** originally, make raid enemies walk one fixed dirt path from
+> the frontier to the player's capital, so defenses could pinch it.
 >
-> **Status:** spec 2026-11-02 (028 stays reserved for farming/wildlife).
+> **Status:** Removed
+>
+> **Reviewed against code:** 2026-12-22
 
-## 1. Model
+The capital, territory, raid and tower-defense system was retired, and this
+path went with it. No player can place a capital, no raid is spawned and no
+raid lane is generated or drawn.
 
-- The capital stamps its raid spawn + FULL MARCH TRACE once at placement.
-  **REV #3 (playtest): random CURVED path, straight-line dead.** A pure
-  generator walks OUT from the capital hex to a random length
-  (`PATH_TARGET_MIN..=PATH_TARGET_MAX` = 6–9 hexes), spending a random
-  bend budget (2–5 same-distance "sidesteps") to leave the straight line;
-  the stored trace is that walk REVERSED — spawn hex first, capital hex
-  last. Randomness is `ctx.rng()` (transaction-seeded); steps are
-  land-only, unmaterialized hexes count as land, owned hexes skipped so
-  raiders never spawn inside a claim.
-- The trace is stamped ONCE and both sides consume it as-is:
-  server `raid_march_target` steps along the stored nodes; client paints
-  the ribbon through the stored hex centers. No re-derivation, and client
-  and server agree by construction.
-- Stored additively on `Capital`: `spawn_q: i32`, `spawn_r: i32`,
-  `path_hexes: Vec<u64>` (empty trace = legacy capital → raiders keep the
-  old free march).
+## Current behaviour
 
-## 2. Server
+**What replaced it**
 
-- **S1 — `place_capital`:** stamp spawn + trace on the capital row at
-  placement and re-placement (`stamp_raid_path`). Every placement rolls a
-  NEW length + bend count + direction.
-- **S2 — raid march:** the marcher's target becomes the NEXT hex along the
-  stored TRACE, not the capital itself (`raid_march_target` takes the node
-  slice; empty = legacy). Re-entry helper mirrors the greedy: the step
-  toward an adjacent fixed hex IS the path step, so `march()` and its
-  WalledIn/trap machinery stay untouched. Walls on the path get chewed
-  exactly as walls anywhere (sapper bonus intact).
-- **S2b — REV (playtest):** the capital is a CONTACT target — every kind
-  (ranged included) must walk the path until adjacent to the capital
-  before damaging it (`engagement_target` gates the capital at dist ≤ 1;
-  tower stand-offs keep their range). No more sniping from 3 hexes out.
-- **S3 — `spawn_wave`:** one spawn point (the stored one) instead of two
-  picked border points. Hunt-chase (aggro) stays free — but every raid
-  mob re-enters the path via the nearest line node, so raids never stay off
-  the trace.
-- **S4 — rooted blooms and roamers unchanged** (bloom spawns inside; roamers
-  wander, they are wildlife not raiders).
+- Enemies live in the open world and chase players freely. When a straight
+  walk is blocked, the server searches for a way around walls and buildings;
+  there is no fixed lane. Enemy behaviour is owned by
+  [spec 025](../025-enemy-overhaul/spec.md).
+- Players build homes block by block, not defenses along a lane.
 
-## 3. Client
+**Dirt paths that exist today (unrelated to raids)**
 
-- **C1 — dirt path render:** every line hex draws a ground overlay sprite
-  (dirt crop from `models/Tileset/Path tiles.png`) just above the floor,
-  below props. Static per capital: spawned with the capital row, dropped
-  when the capital moves/destroys (tracked set, no per-frame work).
-- **C2 — spawn pad:** the first path hex gets a slightly darker patch so
-  the enemy origin reads at a glance.
-- **C3 — REV (playtest):** the lane is a smooth floor-ribbon — slots whose
-  centers sit within ~1.2 slots of the chain through the hex centers, not
-  full 4×4 tile blocks (those read as a fat staircase). Spawn pad is a
-  round blob on the first hex center (the stamped spawn). Painted by the
-  floor builder from `RaidPathSlots`, same cells/scale as the ground (no
-  stretched overlays). **REV #3:** the polyline is the SERVER-stamped
-  curved trace, not the client-recomputed line; length is random 6–9.
-  A mid-session placement despawns the lanes' live floor tiles and they
-  respawn with dirt (live tiles never retexture on their own).
+- Each of the 6 fixed villages has dirt paths ("Caminho de terra") linking its
+  entrances, plaza and houses. The layout is the same in every village and is
+  fixed in code, not random and not stored in the database.
+- These paths are only a floor drawing. They give no speed bonus, do not steer
+  enemies, end at the village edge, and cannot be built by players.
+- Villages are safe ground, so enemies do not walk on these paths.
+- City terrain has paved streets, also only visual. No path or road joins
+  villages, cities and exploration sites.
 
-## 4. Non-goals
+**What is left in code and database**
 
-- No path costing beyond the land/owned walk filter — v2 went CURVED and
-  random; water on a trace hex (vanishing-rare, splice fallback) just
-  means the moisture step check fails and the mob chews/holds.
-- Roamers/pursuit keep free movement.
+- Table `capital` keeps the columns `spawn_q`, `spawn_r` and `path_hexes`.
+  Nothing creates capital rows or reads these three columns.
+- Column `mob.path_idx` is always written as 0 and never read.
+- The scheduled reducer `raid_tick` no longer runs raids. If an older database
+  still has its timer, it runs the retirement once: it compensates owners,
+  deletes capital, territory and raid rows plus raid mobs, and then deletes the
+  timer. New databases never create that timer.
+- `hex_line` (straight line between two tiles) is called only by its own tests.
+- The `prop_path_tile` sprite is still registered in the client but never drawn.
+- The desktop/web Bevy client does not subscribe to `capital`.
 
-## 5. Risks
+## Where it lives
 
-- Additive schema: two new `Capital` columns — bindings regen once after
-  publish. Legacy capitals keep playing with (0,0) sentinel.
+| What | Where |
+|---|---|
+| Leftover tables and columns | `crates/idlecore-server/src/types/capital_tables.rs` (`Capital`, `Mob`) |
+| Retirement and compensation | `crates/idlecore-server/src/retire.rs` (`run`), called by `raid_tick_body` in `scheduler.rs`; values in `crates/idlecore-core/src/retired.rs` |
+| Unused line helper | `crates/idlecore-core/src/grid.rs` (`hex_line`) |
+| Unused path sprite | `crates/idlecore-client/src/world_floor/atlas.rs` (`PROP_PATH_TILE`), `props.rs`; `assets/models/Tileset/Path_tiles.png` |
+| Enemy route search | `crates/idlecore-core/src/mob_path.rs` (`search`, `straighten`), used by `crates/idlecore-server/src/hunt/mod.rs` (`route`) |
+| Village paths | `crates/idlecore-core/src/villages.rs` (`PATH`, `paved`); drawn by `crates/idlecore-client/src/housing/art.rs` (`dirt`) and `view.rs` |
+
+## Differences from the original spec
+
+| Original requirement | Today |
+|---|---|
+| Random curved path of 6–9 tiles with 2–5 bends, stamped when a capital is placed | Removed; only the empty columns remain |
+| Raiders walk the stored path tile by tile, returning to it after a chase | Removed; enemies route freely |
+| Every raid wave starts at one stored spawn point | Removed with the raids |
+| Enemies must touch the capital to damage it | Removed with the capital |
+| Walls on the path block raiders; towers shoot along it | Removed. Player-built walls still block enemies in general |
+| Dirt ribbon on the ground with a darker spawn pad | Removed; village paths are a separate drawing |
+| Path repainted when the capital moves | Removed |
+
+## Acceptance criteria
+
+- [x] No reducer creates a capital, a raid wave or a raid path.
+- [x] The Bevy client draws no raid lane or spawn pad.
+- [x] Retirement deletes capital, territory and raid rows and the raid timer
+  (`retire::run`). Tests in `retire.rs` cover the compensation sums, not the
+  deletion.
+- [x] Enemies find a way around obstacles without a fixed lane
+  (`walks_around_a_wall_without_cutting_corners` in `mob_path.rs`).
+- [ ] Leftover columns, helper and sprite removed (not done; see D2).
+
+## Dúvidas
+
+**D1. Queremos estradas de terra no mundo aberto?**
+Hoje os caminhos de terra existem só dentro das 6 vilas e acabam na borda delas.
+Nada no chão guia o jogador até cavernas, ruínas ou cidades.
+- **A (recomendada):** criar trilhas curtas saindo de cada vila até os pontos de
+  exploração próximos, para guiar quem está começando.
+- **B:** trilhas curtas que também deixam o jogador andar um pouco mais rápido.
+- **C:** deixar como está; o mapa e a bússola bastam.
+
+**Resposta:** _(aguardando)_
+
+**D2. Podemos apagar as sobras do antigo caminho de ataque?**
+Mesma decisão do spec 023: responda em [023, D3](../023-tower-defense-pivot/spec.md).

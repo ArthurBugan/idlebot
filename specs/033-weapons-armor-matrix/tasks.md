@@ -1,19 +1,19 @@
 # Spec 033 tasks — weapons & armor matrix
 
-- [x] T1 art audit: Sword/Bow/Axe/Sickle/Pickaxe/Hoe/Shovel have real
-  attack strips; Staff/Fishing/Watering excluded (no per-premade anim);
-  armor icons exist in all 10 material folders
-- [x] T2 core: WEA_MATERIALS × WEA_KINDS matrix (70 weapons + Fists),
-  armors() 40 pieces with def ladder; tests
-- [x] T3 server: equip_weapon by item-row ownership + legacy bitmask
-  repair; craft_armor reducer; player_defense + apply_playerDamage floor-1
-  reduction; publish + binding regen
-- [x] T4 skins: 10 sheets/char (incl. Pickaxe/Hoe/Shovel), AttackAnim
-  variants, of_weapon mapping
-- [x] T5 icons: request_dyn string paths, 110 crops registered + PIL
-  verified, PropTextures weapon_icons/armor_icons, inventory by_item loop
-- [x] T6 forge: scroll container (OverflowAxis::Scroll + wheel reader),
-  71 weapon rows, Armor section + craft_armor clicks, stack-count row
-  states, ⛨ status line
-- [x] T7 verify: core 364 / server 87 / client 84 green; live run clean,
-  all icons built
+Reviewed against code: 2026-12-22. `spec.md` describes the current behaviour.
+
+- [x] T1 art audit: every weapon kind has a strip for each character; armour
+  icons exist in all 10 material folders
+- [x] T2 core: 70 matrix weapons + Fists, 40 matrix armour pieces, tests (the
+  formula costs in these tables are no longer used)
+- [x] T3 server: weapons and armour are `gear` rows; only equipped pieces count;
+  defence reduces enemy hits with a minimum of 1. `craft_armor` was removed and
+  `equip_weapon` only equips an owned piece
+- [x] T4 skins: one attack animation per weapon kind (`AttackAnim::of_weapon`)
+- [x] T5 icons: all 110 matrix icons loaded and used by the bag
+- [x] T6 crafting tab: known recipes grouped by station (replaced the 71 weapon
+  rows + Armor section)
+- [ ] T7 recipes for Platinum to Obsidian, any Sickle, and Hoe/Shovel above Wood
+  (not built; see D1 and D5)
+- [ ] T8 weapon-swap keys `C` / `V` based on owned gear (still use the old
+  ownership mask; see D6)

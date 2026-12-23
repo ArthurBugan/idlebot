@@ -190,10 +190,10 @@ pub(super) fn gear_tooltip(g: &GearInfo) -> String {
         lines.push(format!("Progresso arcano {}%", g.progress));
     }
     lines.push(if g.equipped { "Equipado".to_string() } else { String::new() });
-    lines.push(format!(
+    lines.push(crate::settings::hint(&format!(
         "[Botão direito] {} · [Shift + direito] Desmontar",
         if g.equipped { "Tirar" } else { "Equipar" }
-    ));
+    )));
     lines.retain(|l| !l.is_empty());
     lines.join("\n")
 }

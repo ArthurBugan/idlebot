@@ -19,6 +19,9 @@ pub fn teleport(
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
+    if crate::depths::diving(ctx, &p.address).is_some() {
+        return Err("Saia das profundezas primeiro".to_string());
+    }
     if now.saturating_sub(p.last_action_at) < TELEPORT_COOLDOWN_SECS {
         return Err(format!(
             "Teleport on cooldown ({}s left)",

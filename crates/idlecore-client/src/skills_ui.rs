@@ -27,11 +27,13 @@ pub struct SkillState {
     pub known: bool,
     pub primed: bool,
     pub local: [(u64, u64); 3],
+    pub rhythm_pct: u32,
+    pub sweep_pct: u32,
 }
 
 impl Default for SkillState {
     fn default() -> Self {
-        SkillState { loadout: Loadout::starter(), levels: Levels::default(), known: false, primed: false, local: [(0, 0); 3] }
+        SkillState { loadout: Loadout::starter(), levels: Levels::default(), known: false, primed: false, local: [(0, 0); 3], rhythm_pct: 0, sweep_pct: 0 }
     }
 }
 
@@ -286,7 +288,8 @@ pub fn fire_skill(
     }
     orientation.facing_angle = angle;
     crate::skins::start_attack(skins, crate::skins::AttackAnim::of_weapon(w.anim));
-    let sw = sk::swing(skill, class);
+    let mut sw = sk::swing(skill, class);
+    sw.size *= 1.0 + state.sweep_pct as f32 / 100.0;
     player.attack_cd_until_ms = now_ms + sw.recovery_ms;
     player.move_lock_until_ms = now_ms + sw.commit_ms;
     if skill.guard_ms > 0 {
@@ -297,11 +300,11 @@ pub fn fire_skill(
         player.dash_dir = Vec2::from_angle(angle);
     }
     if skill.weapon_special {
-        player.special_cd_until_ms = now_ms + skill.cooldown_ms;
+        player.special_cd_until_ms = now_ms + idlecore_core::constellation::cut(skill.cooldown_ms, state.rhythm_pct);
     }
     player.combo_step = 0;
     player.combo_until_ms = 0;
-    state.local[slot as usize] = (now_ms + skill.cooldown_ms, now_ms);
+    state.local[slot as usize] = (now_ms + idlecore_core::constellation::cut(skill.cooldown_ms, state.rhythm_pct), now_ms);
     let step = if skill.kind == Kind::Special { 9 } else { 2 };
     crate::net::telegraph::queue_swing_at(Vec2::new(player.position.x, player.position.y), angle, sw, step, sk::aim_reach(skill));
     crate::particles::request(
@@ -338,6 +341,8 @@ fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> 
     (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
 }
 
+const SLOT_HELP: &str = "[Q] e [E] aceitam habilidades normais; [R] aceita uma especial. Cada habilidade exige a arma indicada.";
+
 fn spawn_skills_tab(mut commands: Commands) {
     let font = panel::ui_font();
     commands
@@ -349,7 +354,8 @@ fn spawn_skills_tab(mut commands: Commands) {
         .with_children(|c| {
             c.spawn((label(&font, "Habilidades", theme::FONT_TITLE, panel::HEAD_TEXT), theme::shadow()));
             c.spawn((
-                label(&font, "Q e E aceitam habilidades normais; R aceita uma especial. Cada habilidade exige a arma indicada.", theme::FONT_LABEL, panel::MUTED_TEXT),
+                crate::settings::HintText(SLOT_HELP),
+                label(&font, SLOT_HELP, theme::FONT_LABEL, panel::MUTED_TEXT),
                 theme::shadow(),
             ));
             c.spawn((SkillSummary, Node { column_gap: Val::Px(theme::SPACE_3), margin: UiRect::vertical(Val::Px(theme::SPACE_2)), ..default() }));

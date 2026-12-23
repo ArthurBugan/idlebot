@@ -83,6 +83,7 @@ pub fn gather_object(
         return Err("Out of range (1 hex)".to_string());
     }
 
+    let plenty = crate::constellation::harvest_mult(ctx, &p.address);
     match obj.kind.as_str() {
         OBJ_GRASS => {
             if let Some(e) = growth_block(OBJ_GRASS, obj.mature_at, now) {
@@ -90,7 +91,7 @@ pub fn gather_object(
             }
             ctx.db.world_object().object_id().delete(object_id);
             consume_slot(ctx, obj.hex_id, obj.slot);
-            add_item(ctx, &p.address, idlecore_core::crafting::FIBER, GRASS_PER_TUFT);
+            add_item(ctx, &p.address, idlecore_core::crafting::FIBER, GRASS_PER_TUFT * plenty);
             if object_id % 100 < 55 {
                 add_item(ctx, &p.address, ITEM_SEED, 1);
             }
@@ -107,7 +108,7 @@ pub fn gather_object(
             let zone = idlecore_core::zones::zone_level(zq, zr);
             let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Mining);
             for (i, (item, n)) in idlecore_core::crafting::rock_yield(tier, roll, zone).into_iter().enumerate() {
-                add_item(ctx, &p.address, item, n as u64 + u64::from(extra && i == 0));
+                add_item(ctx, &p.address, item, (n as u64 + u64::from(extra && i == 0)) * plenty);
             }
             if tier.is_some() || obj.hits + 1 >= idlecore_core::crafting::ROCK_HAND_HITS {
                 ctx.db.world_object().object_id().delete(object_id);
@@ -125,7 +126,7 @@ pub fn gather_object(
             ctx.db.world_object().object_id().delete(object_id);
             consume_slot(ctx, obj.hex_id, obj.slot);
             let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Woodcutting);
-            add_item(ctx, &p.address, ITEM_WOOD, 2 + u64::from(extra));
+            add_item(ctx, &p.address, ITEM_WOOD, (2 + u64::from(extra)) * plenty);
             add_item(ctx, &p.address, idlecore_core::crafting::STICK, 1 + object_id % 2);
             add_xp(ctx, &mut p, GATHER_XP + 1, "gather_log");
         }
@@ -146,7 +147,7 @@ pub fn gather_object(
                 ctx.db.world_object().object_id().delete(object_id);
                 consume_slot(ctx, obj.hex_id, obj.slot);
                 let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Woodcutting);
-                add_item(ctx, &p.address, ITEM_WOOD, WOOD_PER_TREE + u64::from(extra));
+                add_item(ctx, &p.address, ITEM_WOOD, (WOOD_PER_TREE + u64::from(extra)) * plenty);
                 add_item(ctx, &p.address, idlecore_core::crafting::STICK, 2);
                 add_item(ctx, &p.address, ITEM_SEED, 1 + object_id % 2);
                 add_xp(ctx, &mut p, HARVEST_TREE_XP, "harvest_tree");

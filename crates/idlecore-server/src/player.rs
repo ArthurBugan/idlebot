@@ -304,7 +304,7 @@ mod login_tests {
     }
 
     #[test]
-    fn creation_from_wallet_address_works() {
+    fn creation_from_a_name_works() {
         let outcome = resolve_login(None, "0xAbC123", "id-1", 1_000_000).unwrap();
         assert!(outcome.created);
         assert!(!outcome.rapid);

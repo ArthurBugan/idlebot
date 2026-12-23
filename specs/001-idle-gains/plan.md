@@ -1,40 +1,25 @@
 # Plan 001: Idle Gains Calculation
 
-> **Implementation Plan**
+> Corrected on 2026-12-22 to match the code. Behaviour, values and open questions are in [spec.md](spec.md).
 
 ## Architecture
 
-### SpacetimeDB Tables
-```sql
-CREATE TABLE idle_gains (
-    player_id UUID PRIMARY KEY,
-    pending_xp BIGINT DEFAULT 0,
-    pending_gold BIGINT DEFAULT 0,
-    last_calculated_at TIMESTAMPTZ DEFAULT NOW()
-);
-```
+### SpacetimeDB table
+`idle_gain` in `crates/idlecore-server/src/types/economy_tables.rs`: `player` (primary key, player account name or address), `pending_xp`, `pending_gold`, `last_calculated_at`, `claimed_at`.
 
-### Scheduled Function
-- **Name:** `idle_gains_scheduler`
-- **Interval:** Every 5 minutes
-- **Logic:** Iterate all players, calculate gains based on last login time, update pending_gains table
+### Scheduled function
+- **Name:** `idle_gains_tick`, scheduled by the table `scheduled_idle_gains`
+- **Interval:** every 5 minutes
+- **Logic:** for each offline player, pick the bracket from the time since `last_seen` and add its value to the pending balance
 
-### Client Integration
-- Show pending gains modal on login
-- "Claim All" button to apply gains
-- Disable claim if gains already applied this session
+### Client integration
+- Built: pending line and "Claim Idle Gains" button in the technical panel (`F1` or `Z`)
+- Not built: pending gains window at login
 
-## Testing Strategy
-1. Unit tests for gain calculation logic
-2. Integration test for scheduled function
-3. UI test for claim flow
-4. Edge case: login immediately after offline (0 time)
-5. Edge case: login after exactly 24h
+## Testing
+1. Bracket calculation: unit tests exist in `idle_config.rs`
+2. Scheduled run, reductions and claim: no tests
+3. Claim interface: no tests
 
 ## Dependencies
-- Requires player table to exist
-- Requires server scheduled function support
-
-## Timeline
-- **Estimate:** 2-3 days
-- **Phase:** MVP Core Loop
+- Player table and scheduled functions (both exist)

@@ -1,6 +1,8 @@
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
+use idlecore_core::constellation as cs;
+use idlecore_core::corruption as co;
 use idlecore_core::mob_config as cfg;
 use idlecore_core::player_combat as combat;
 
@@ -120,7 +122,7 @@ fn biome_of(m: &Mob) -> Option<idlecore_core::earth::Biome> {
 }
 
 fn boss_rewards(ctx: &ReducerContext, m: &Mob, winners: Vec<String>, xp_mult: u64, now_s: u64) {
-    let relic = idlecore_core::landmarks::site_of_pack(m.pack_id).map(|s| s.region.relic);
+    let relic = idlecore_core::landmarks::site_of_pack(m.pack_id).map(|s| s.region.relic).or_else(|| co::area_of_boss_pack(m.pack_id).map(|a| co::region(a).relic));
     let mut r = ac::Roller::new(ctx.random::<u64>());
     for w in winners {
         let Some(mut p) = crate::economy::find_player(ctx, &w) else { continue };
@@ -138,6 +140,7 @@ fn boss_rewards(ctx: &ReducerContext, m: &Mob, winners: Vec<String>, xp_mult: u6
             put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, &w, now_s);
         }
         let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), xp_mult);
+        let xp = crate::corruption::blessed_xp(ctx, &w, xp, now_s);
         crate::economy::add_gold(ctx, &mut p, idlecore_core::zones::kill_gold(m.mob_level, xp_mult), "world_boss");
         if xp > 0 {
             crate::economy::add_xp(ctx, &mut p, xp, "world_boss");
@@ -152,11 +155,15 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
         boss_rewards(ctx, m, winners, idlecore_core::world_boss::XP_MULT, now_s);
         return;
     }
-    crate::sites::on_guard_down(ctx, m, now_s);
+    crate::sites::on_guard_down(ctx, m, killer, now_s);
     if crate::sites::is_boss(ctx, m.mob_id) {
         let winners = crate::world_boss::contributors(ctx, m.mob_id);
         crate::sites::forget_boss(ctx, m.mob_id);
-        boss_rewards(ctx, m, winners, idlecore_core::landmarks::BOSS_XP_MULT, now_s);
+        let area = co::area_of_boss_pack(m.pack_id);
+        if let Some(a) = area {
+            crate::corruption::on_boss_down(ctx, a, &winners, now_s);
+        }
+        boss_rewards(ctx, m, winners, if area.is_some() { co::BOSS_XP_MULT } else { idlecore_core::landmarks::BOSS_XP_MULT }, now_s);
         return;
     }
     let boss = kind.name == "Big Slime";
@@ -187,14 +194,18 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
         put_material(ctx, m, &grade.item(), qty, killer, now_s);
     }
     let mult = if boss { 6 } else if m.elite { 3 } else { 1 };
+    let danger = co::reward_pct(crate::corruption::level_at(ctx, m.hex_q, m.hex_r));
+    crate::corruption::on_kill(ctx, m, killer, now_s);
     if let Some(k) = crate::economy::find_player(ctx, killer) {
         let group = crate::party::share_targets(ctx, &k);
         let n = group.len();
         for mut p in group {
-            let gold = idlecore_core::party::share_xp(idlecore_core::zones::kill_gold(m.mob_level.max(1), mult), n);
+            let gold = idlecore_core::party::share_xp(idlecore_core::zones::kill_gold(m.mob_level.max(1), mult) * danger / 100, n);
+            let gold = cs::raise(gold, crate::constellation::bonus(ctx, &p.address, cs::FORTUNE));
             crate::economy::add_gold(ctx, &mut p, gold, "kill_gold");
             let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
-            let xp = idlecore_core::party::share_xp(xp, n);
+            let xp = idlecore_core::party::share_xp(xp * danger / 100, n);
+            let xp = crate::corruption::blessed_xp(ctx, &p.address, xp, now_s);
             if xp > 0 {
                 crate::economy::add_xp(ctx, &mut p, xp, if n > 1 { "party_kill" } else { "roamer_kill" });
             }
@@ -430,10 +441,11 @@ pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
         }
     }
     let perk = crate::quests::perk(ctx, owner);
-    p.gear_dmg = dmg + perk.dmg;
-    p.gear_def = def + perk.def;
-    p.gear_hp = hp + perk.hp;
-    p.gear_crit = (crit + perk.crit).min(60);
+    let stars = crate::constellation::chart(ctx, owner);
+    p.gear_dmg = dmg + perk.dmg + cs::bonus(&stars, cs::EDGE);
+    p.gear_def = def + perk.def + cs::bonus(&stars, cs::GUARD);
+    p.gear_hp = hp + perk.hp + cs::bonus(&stars, cs::VITALITY);
+    p.gear_crit = (crit + perk.crit + cs::bonus(&stars, cs::PRECISION)).min(60);
     p.armor_look = look;
     p.weapon = weapon.filter(|w| combat::weapon(*w).is_some()).unwrap_or(0);
     ctx.db.player().address().update(p);

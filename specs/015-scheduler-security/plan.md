@@ -1,45 +1,37 @@
 # Plan 015: Scheduler Security
 
-> **Implementation Plan**
+> Matches the code reviewed on 2026-12-22. Behaviour, intervals and open questions: [spec.md](spec.md).
 
 ## Architecture
 
-### Scheduled Functions (SpacetimeDB)
-1. **idle_gains** — Every 5 min: calculate idle XP/gold for offline players
-2. **plant_updates** — Every 10 sec: check plant maturity, update status
-3. **voice_cleanup** — Every 1 min: destroy empty voice channels
-4. **listing_cleanup** — Every 1 hour: mark expired marketplace listings
+SpacetimeDB scheduled tables, each linked to one reducer. `init` creates eight recurring jobs:
 
-### Security Measures
-- Server-authoritative only (no client-triggered execution)
-- Atomic updates (all-or-nothing transactions)
-- Audit logging for all scheduled actions
-- Error handling without player impact
+- `combat_tick` (250 ms), `mob_tick` (1 s), `plant_growth_tick` (10 s), `combat_cleanup_tick` (30 s)
+- `voice_cleanup_tick` (60 s), `idle_gains_tick` (300 s), `market_cleanup_tick` and `eco_maintenance_tick` (3,600 s)
 
-## Files to Create/Modify
+`raid_tick` is kept only to pay the Capital compensation once in old databases.
 
-### Server (idlecore-server)
-- Create `src/scheduler/idle.rs` — Idle gains calculation
-- Create `src/scheduler/plant.rs` — Plant growth updates
-- Create `src/scheduler/voice.rs` — Voice channel cleanup
-- Create `src/scheduler/listing.rs` — Listing cleanup
-- Modify `src/scheduler/mod.rs` — Register all schedulers
-- Modify `src/main.rs` — Wire scheduler functions
+## Protection
 
-## Dependencies
-- Requires 001-idle-gains (idle gains calculation)
-- Requires 004-interactions (plant state)
-- Requires 005-voice-chat (voice channels)
-- Requires 011-marketplace (marketplace listings)
+- Clients cannot call the job reducers (SpacetimeDB rule)
+- One transaction per run
+- Summary rows in `scheduled_log` for six jobs
+- Not built: failure tracking, log retention
 
-## Testing Strategy
-1. Unit test: Idle gains calculation for various time ranges
-2. Unit test: Plant maturity check
-3. Integration test: Voice channel destruction after 5 min emptiness
-4. Integration test: Expired listing cleanup
-5. Edge case: Error during scheduled function doesn't crash
+## Files (crates/idlecore-server/src/)
 
-## Timeline
-- **Estimate:** 2-3 days
-- **Phase:** Phase 3 (Security)
-- **Blocked Until:** All target systems (idle gains, plants, voice, marketplace) must be complete
+- `lib.rs`: job creation in `init`
+- `types/mod.rs`: scheduled tables and reducers
+- `scheduler.rs`: job bodies and `audit`
+- `combat/tick.rs`: 1 s and 250 ms passes
+- `idle.rs`, `voice.rs`, `market.rs`, `eco.rs`, `vehicles.rs`, `retire.rs`: work done by the jobs
+
+The planned `scheduler/` folder with one file per job was not created.
+
+## Related specs
+
+001 (idle gains), 004 (planting), 005 (voice), 011 (market), 020 (eco), 025 and 037 (enemies and combat)
+
+## Testing
+
+Some rules used by the jobs have unit tests. No test runs the jobs on their schedule, and run times are not measured.

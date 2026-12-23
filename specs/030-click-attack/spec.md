@@ -1,96 +1,128 @@
 # Spec 030 — Click-to-strike + polish pass (weapon scale, labels, select fix)
 
-> **Objective:** Left-click stops being a teleport and becomes the
-> player's primary attack — striking **whatever is under the cursor** with
-> the equipped weapon, played through the character sheets' own attack
-> animations. Also: weapon-in-hand + world-building labels shrink, and the
-> Spec 026 structure-selection click works again.
->
-> **Status:** built 2026-11-02.
+> **Objective:** left-click in the world is the player's basic attack: it strikes toward the cursor with the equipped weapon and plays that weapon's animation.
 
-## 1. Problem
+**Status:** Partially implemented. Click-to-strike and the animations work; the building labels and building selection from the original spec were removed with the tower-defence system.
 
-- Left-click (single = select, double = fire `teleport_player`) on the
-  world floor collided with combat: you cannot click to hit what you want
-  to hit, and harmless-looking clicks teleport you across the map.
-- The armed weapon never shows motion: attacks play no animation, so the
-  strike reads as nothing happening.
-- The weapon-in-hand overlay is oversized relative to the 32×32 figure,
-  and the world-space labels on buildings (level pip, hover nameplate)
-  render at 12–14 ru against a ~17 wu tile — several times the character.
-- Clicking a building no longer opens its upgrade/stats panel: the
-  selection pick required `TdStructRows.is_changed()`, and that resource
-  only flips `changed` when the replicated rows actually differ — once
-  replication settled, every click fell on a stale `false`.
+**Reviewed against code:** 2026-12-22
 
-## 2. Changes (client-only)
+This spec owns the *input and presentation* of the basic attack in the Bevy client. Damage, hit shapes, combo, cooldowns, stamina and dodge belong to [037](../037-combat-rebuild/spec.md); the weapon list belongs to [033](../033-weapons-armor-matrix/spec.md).
 
-### 2.1 Click = strike (net/td.rs `td_combat_input`)
-- LMB on the world (not a widget, not the minimap rect, no command panel
-  open, build mode unarmed) now attacks:
-  - a mob under the cursor (unchanged 027 footprints) → strike toward it;
-  - empty ground → strike the facing that points at the click;
-  - a structure under the cursor → **no attack**; the 026
-    selection pick owns the click.
-- The strike orients the player (`PlayerOrientation.facing_angle`) so the
-  attack clip and the weapon-in-hand overlay face the blow.
-- KeyF keeps its facing-arc strike; both paths fire the attack clip.
+## Current behaviour
 
-### 2.2 Attack animation (skins.rs)
-- The pre-made folders ship per-character attack sheets: `Sword.png`
-  (10 columns × 3 views) and `Bow and Arrow.png` (7 × 3) — sliced with
-  the same pipeline as Idle/Walk/Run (down/up/side rows mirrored
-  westward). Cropped verification was done against the rendered sheets.
-- `IsoCharacter` gains `sword` + `bow` frame sets; `PlayerSkins` gains a
-  one-shot `attack: Option<bool>` clip (`Some(bow)`), advanced at
-  `ATTACK_FRAME_TIME = 0.07 s` (≈ 0.70 s sword, 0.49 s bow), not looping:
-  the last column clears back to idle/walk/run next frame.
-- `skins::start_attack(skins, bow)` is called on every sent
-  `player_attack` (click or KeyF). The bow clip plays exactly when the
-  equipped weapon has ammo (`WEAPONS[tier].ammo` is `Some`).
+### What triggers a basic attack
 
-### 2.3 Teleport removal (minimap.rs)
-- The world-floor left-click select + double-click teleport branch is
-  deleted. The minimap keeps its own select/teleport flow (select by
-  minimap click, double-click on the minimap fires, the HUD Teleport
-  button still consumes `selected_hex`); the world click simply leaves
-  the minimap alone.
+| Input | Aim |
+|---|---|
+| Left mouse click | Toward the cursor, with a small snap to enemies (below) |
+| `F` ("Atacar", can be rebound in the options) | The direction the character is facing |
+| Gamepad X/□ or RT/R2 | Sends a left click; the cursor is placed by the pad (below) |
 
-### 2.4 Scale fixes
-- Weapon-in-hand overlay: 14 → **10** wu; side offsets 7/5/7 → 5/3.5/5.
-- Level pip above structures: 14 → **4.0** ru. Hover nameplate: 12 →
-  **4.5** ru (shadow offsets scaled to match).
+One press is one attack. Holding the button does not repeat it.
 
-### 2.5 Selection fix
-- `td_structure_pick` drops the `rows.is_changed()` gate; the widget /
-  build-mode guards already keep spurious clicks out.
+A left click does **not** attack when: the player is logged out or dead, the command panel is open, house building is active, the cursor is over any interactive widget (the options menu covers the whole screen, so it counts), or the cursor is over the minimap square. `F` is only stopped by logged out, dead, typing a name, options menu open and house building; it still attacks with the command panel open.
 
-## 3. Out of scope
-- Remote players playing the attack clip (only the local skin animates).
-- Punch-only (fist-tier) clip — the sword sheet plays for all melee tiers;
-  the weapon-in-hand overlay differentiates the tool.
+A click while the world map is open is not excluded: it marks the map and also strikes.
 
-## 4. Verification
-- Client build clean; 84 tests green (`--test-threads=1`).
-- Live run: skins sliced (incl. attack sheets) with no asset panics; no
-  runtime panics in a 12 s session.
+### Aim
 
-## 5. Playtest round 1 (2026-11-02)
-Player feedback: weapon swap did nothing, an oversized floating sprite sat
-near the player, and building labels were still huge.
+- The client looks for the enemy nearest to the cursor. If it is less than **2.4** units from the cursor, and no farther from the player than `range_hexes x TILE_SIZE x 1.6 + TILE_SIZE` (`TILE_SIZE` = 17.32), the strike points at that enemy. Otherwise it points at the clicked spot.
+- The character turns to that angle. Only the angle is sent (`player_strike(angle)`); the server decides who is hit.
+- Gamepad: the cursor sits ahead of the character, or where the right stick points. While attacking, aim help picks an enemy within `range_hexes x TILE_SIZE x 1.6`, inside 0.35 rad of the right stick; with the stick at rest, inside 1.3 rad of the facing, or anywhere within 7 units.
 
-- **Weapon-in-hand overlay removed** (`plugins/player.rs`): the 10 wu
-  icon sprite read as a giant floating sprite beside the character.
-  `WeaponInHand` / `WeaponInHandRes` / `update_weapon_in_hand` deleted;
-  the inventory icons remain for the panel/hotbar.
-- **Hotbar weapon selection now equips** (`inventory.rs
-  `auto_equip_weapon_on_select`): selecting a WEAPONS item in the hotbar
-  fires `equip_weapon(tier)` once per selection change (skipped when the
-  tier is already equipped). The server tier drives `weapon_def()` →
-  damage/reach/cooldown, the bow-vs-sword attack clip, and arrow ammo.
-  Non-weapon items leave the current weapon in hand.
-- **Building labels restyled** (`net/td.rs`): level pip 4.0 → 2.2 ru with
-  a soft alpha; hover nameplate rebuilt as a two-line block (name · level,
-  then HP) at 2.6 ru on a dark chip (`TextBackgroundColor`) in warm
-  parchment ink, lifted to clear the roof.
+### Pressing during the previous strike
 
+The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**. A newer press replaces the kept one; a dodge clears it.
+
+### What one strike does on the client
+
+1. A weapon with ammo and none in the bag: no strike, and the message "Sem Arrows! Crie na forja [G] ou troque de arma na hotbar." at most every 1.5 s (the item name comes from the ammo constant).
+2. Plays the swing sound and the weapon animation, draws the swing area, and pushes the character forward with a small lunge (`LUNGE_IMPULSE` = 6.0).
+3. Predicts combo step, cooldown and movement lock; the server row corrects them.
+4. With a non-ranged weapon and a scenery tree in front and in reach, also sends `chop_scenery`. Yields are in [022](../022-crafting/spec.md).
+
+### Animation
+
+- Each weapon kind has its own sheet, sliced into 8 directions, at **0.07 s** per frame (`ATTACK_FRAME_TIME`). It plays once, then returns to idle/walk/run. A new strike restarts it.
+- Full length: sword 10 frames (0.70 s), bow 7 (0.49 s), axe, sickle, pickaxe and hoe 6 (0.42 s), shovel and fists 5 (0.35 s). Fists use `Throwing_items.png`.
+- On the horse there is no attack animation: the horse holds its idle frame while the strike runs.
+- Other players are seen attacking too: their clip starts when their replicated `attack_cd_until_ms` moves forward. It plays in the direction they last walked, not the direction they struck.
+
+### Other clicks in the world
+
+- Left-click never teleports. On the world map it marks a place or selects an icon ([009](../009-minimap/spec.md)); travel is between shrines ([008](../008-teleport/spec.md)).
+- Clicking a workbench also asks the server to pick it up (`gather_object`), in addition to striking.
+- Right-click on the ground, `Q`, `E` and `R` are skills (037).
+
+### Changing weapon
+
+- Moving the hotbar selection to a weapon equips it: a specific gear piece through `equip_gear`, otherwise by weapon id through `equip_weapon`. Selecting something else keeps the current weapon.
+- `C` ("Trocar de arma") reads the old `weapons_owned` field, which nothing on the server fills any more; for an account where it is 0 the key puts the weapon away (fists).
+- `V` ("Arma do próximo nível") asks for weapon id + 1 and works only while the current id is below 5, i.e. up to the first five swords. The server refuses if the player does not own it.
+- No weapon sprite is drawn in the character's hand; the attack sheet shows the weapon.
+
+### Not covered
+
+- Touch controls have no attack button.
+
+## Where it lives
+
+- `crates/idlecore-client/src/net/td/combat_hud.rs`: `td_combat_input`, `fire_player_strike`, `out_of_ammo`, `next_owned_tier`
+- `crates/idlecore-client/src/skins/`: `mod.rs` (`ATTACK_FRAME_TIME`, `AttackAnim`, `sheet_paths`), `action.rs` (`of_weapon`, `frames_of`), `animate.rs` (`start_attack`, `consume_lunge`), `remote.rs` (`animate_remote_skins`)
+- `crates/idlecore-client/src/net/plugin/remote.rs`: starts other players' attack clip
+- `crates/idlecore-client/src/net/plugin/interact.rs`: `scenery_tree_in_swing`
+- `crates/idlecore-client/src/inventory/`: `equip.rs` (`auto_equip_weapon_on_select`), `interact.rs` (`handle_world_click`)
+- `crates/idlecore-client/src/pad/`: `bindings.rs` (`act`), `mod.rs` (`aim_world`), `nav.rs` (`assist`)
+- `crates/idlecore-client/src/minimap.rs`: `cursor_on_minimap`
+- `crates/idlecore-server/src/combat/attack.rs`: `player_strike`, `equip_weapon`
+
+## Differences from the original spec
+
+| Original | Today |
+|---|---|
+| Left-click strikes an enemy or the clicked ground | Kept; free angle instead of a facing arc |
+| Clicking a building selects it and does not attack (`td_structure_pick`) | Removed with the tower-defence buildings |
+| World left-click / double-click teleport deleted | Kept deleted |
+| Minimap click, double-click and HUD button teleport to a hex | Replaced by shrine travel; `try_send_teleport` remains, but nothing sets `selected_hex` |
+| Only sword and bow clips; every melee weapon uses the sword | Changed: one sheet per weapon kind |
+| Fist-only clip (open task) | Built with `Throwing_items.png` |
+| Other players do not play the attack clip (open task) | Built, but their facing does not follow the strike |
+| Weapon-in-hand sprite resized to 10 units | Dropped: the sprite was removed |
+| Hotbar selection equips the weapon | Kept, extended to individual gear pieces |
+| Smaller building level pip and nameplate | Removed with the buildings |
+
+## Acceptance criteria
+
+- [x] Left-click on an enemy or on the ground sends one strike in that direction (`td_combat_input`; no test)
+- [x] Clicks on widgets, the minimap, with the command panel open or while building do not strike (`td_combat_input`; no test)
+- [ ] Clicks on the open world map do not strike
+- [x] Left-click never teleports (no caller in the click path)
+- [x] A press during a strike is kept for up to 0.5 s (`td_combat_input`; no test)
+- [x] Each weapon kind plays its own one-shot clip (`AttackAnim::of_weapon`; sheet paths in `skins/asset_paths.rs` tests)
+- [x] Other players' attacks are animated (`animate_remote_skins`; no test)
+- [ ] Other players' attacks face the direction of the strike
+- [x] Both gamepad attack buttons act as one click (`attack_and_trigger_share_one_click`)
+- [x] Gamepad aim help respects range and stick (`aim_help_picks_the_enemy_ahead_and_respects_the_stick`)
+- [x] Selecting a weapon in the hotbar equips it (`auto_equip_weapon_on_select`; no test)
+- [ ] `C` cycles through the weapons the player owns
+
+## Dúvidas
+
+**D1. Segurar o botão do mouse deve continuar atacando?**
+Mesma decisão do spec 027: responda em [027, D5](../027-player-combat/spec.md).
+
+**D2. Como se ataca no celular?**
+Mesma decisão do spec 034: responda em [034, D5](../034-combat-game-feel/spec.md).
+
+**D3. O que as teclas `C` e `V` devem fazer?**
+Mesma decisão do spec 027: responda em [027, D1](../027-player-combat/spec.md).
+
+**D4. Clicar na bancada deve recolher a bancada?**
+Mesma decisão do spec 022: responda em [022, D3](../022-crafting/spec.md).
+
+**D5. Os outros jogadores devem aparecer virados para onde atacam?**
+Hoje você vê o golpe deles, mas virado para o lado em que andaram por último. Corrigir exige que o servidor guarde a direção do golpe.
+- (Recomendado) Sim, guardar a direção; ajuda a entender a luta em grupo.
+- Não, manter como está.
+
+**Resposta:** _(aguardando)_

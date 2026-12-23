@@ -1,44 +1,28 @@
 # Plan 014: Player Identity Management
 
-> **Implementation Plan**
+> **Status:** Partially implemented. Reviewed against code on 2026-12-22. Current behaviour and open questions are in [spec.md](spec.md).
 
-## Architecture
+## Architecture today
+- Account key: the typed adventurer name, lower case, in `player.address` (primary key). No wallet address and no UUID.
+- Indexes: `identity` and `status`. There is none on `display_name`.
+- Profile fields: display name (up to 20 letters and digits), avatar (free text on the server; five characters in the Bevy client), bio (up to 200 characters, no screen).
+- Action counters are kept on the player row and are not shown. None normally rises in play: farming plots are not counted and new worlds have no polluted tiles.
 
-### Player Identity
-- Wallet address (64-char hex) as unique player ID
-- Display name (optional, up to 20 alphanumeric chars)
-- Avatar selection (5 default: Tetrahedron, Cube, Sphere, Cylinder, Cone)
-- Bio (optional)
-- Activity statistics (plants_planted, plants_harvested, pollution_cleaned, etc.)
+## Files
+- `crates/idlecore-server/src/types/player_tables.rs`: `Player` table
+- `crates/idlecore-server/src/player.rs`: account rules and `update_profile`
+- `crates/idlecore-server/src/lib.rs`, `reducers/session.rs`: reducers
+- `crates/idlecore-client/src/net/login.rs`, `net/plugin/`, `net/hud.rs`, `skins/`: login, session, debug panel, characters
+- `crates/idlecore-core/src/player_identity.rs`: prototype, not wired
 
-### SpacetimeDB Schema
-- Player table with all identity fields
-- Index on address (unique), index on display_name
-- Player profile updates (no conflict resolution needed — single owner)
-
-## Files to Create/Modify
-
-### Server (idlecore-server)
-- Modify `src/types.rs` — Add Player struct
-- Modify `src/main.rs` — Add player management functions
-- Create `src/player.rs` — PlayerManager with create, update_name, get_stats
-
-### Core (idlecore-core)
-- Modify `src/player.rs` — Add avatar type enum, identity fields
-
-### Client (idlecore-client)
-- Modify `src/player.rs` — Display player info, avatar
+## Not built
+- Normal screen for name, avatar and statistics
+- Correct play time, and planting and harvesting counted on farming plots
+- Player search
 
 ## Dependencies
-- Requires 013-wallet-auth (player creation from wallet address)
-- Requires 014-player-identity (player data model)
+- 013-wallet-auth holds the open decision on how players log in; the game does not depend on it today
 
-## Testing Strategy
-1. Unit test: Player creation from wallet address
-2. Unit test: Display name validation (max 20 chars, alphanumeric only)
-3. Integration test: Player stats tracking across actions
-4. Edge case: Name collision handled
-
-## Timeline
-- **Estimate:** 2 days
-- **Phase:** Phase 3 (Identity)
+## Testing
+- Existing: unit tests of login rules in `player.rs` and of the offline rule in `movement.rs`; avatar persistence in the `e2e` binary
+- Missing: `update_profile` validation, rapid-login block, play time, counters

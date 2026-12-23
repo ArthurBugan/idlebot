@@ -1,238 +1,180 @@
-# Spec 029 — Unified UI: one tabbed "Command Panel" for Inventory · Forge · Build
+# Spec 029 — Unified UI: one tabbed "Command Panel"
 
-> **Objective:** The three centred overlay panels — **Inventory**
-> (Tab / I), **Weapon Forge** (G) and **Buildings** (B) — become three
-> tabs of **one shared panel shell**. One frame, one visual language,
-> exclusive open state; each tab keeps its content logic untouched.
-> Motivation: the three overlapping/mismatched panels described in §1.
->
-> **Status:** built 2026-11-02 (see §7 implementation notes). Numbering
-> note (per 026/027): **028** stays reserved for the pending
-> farming/wildlife spec; this takes **029**.
+> **Objective:** every big in-game window (bag, recipes, market, professions, skills, journal, collection) is a tab of one shared panel, with one frame, one look and only one tab visible at a time.
 
-## 1. Problem
+**Status:** Partially implemented (the panel and its tabs work; tab icons were never built, the per-tab hint line was dropped as a shared element, and three tabs have long lists with no mouse-wheel or touch scrolling)
+**Reviewed against code:** 2026-12-22
 
-Three independently-spawned overlay panels exist today, each with its own
-root entity, its own toggle key and its own styling constants:
+This describes the Bevy client. It is client-only: no table or reducer belongs to this spec. This spec owns windows, tabs and the keys that open them. The content of each tab belongs to the spec of its topic.
 
-| Panel | Key(s) | Root | Anchor | Aesthetic today |
+## Current behaviour
+
+### Tabs
+
+| Tab (on screen) | Code name | Default key | Content | Content spec |
 |---|---|---|---|---|
-| Inventory (`inventory.rs`) | Tab / I | `inventory-panel` | top-center, `margin-top: 90` | `PANEL_BG` `(0.07,0.07,0.10,0.96)`, no border, plain text header |
-| Weapon Forge (`net/forge.rs`) | G | `forge-wrapper` | top-center, `margin-top: 90` | same bg + gold `BUY_BORDER`, green/red tinted state rows |
-| Buildings (`net/td.rs`) | B | `td_build_menu_root` | centered, `bottom: 126` (above hotbar) | teal border `(0.28,0.62,0.5)`, blue row bg `(0.1,0.18,0.3)`, emoji header |
+| Mochila | `Tab::Inventory` | `Tab` or `I` | equipment, weapon mastery, upgrade box, 27 bag slots + 9 hotbar slots, nearby chest | [033](../033-weapons-armor-matrix/spec.md) (gear stats) |
+| Receitas | `Tab::Forge` | `G` | known recipes and crafting | [022](../022-crafting/spec.md) |
+| Construir | `Tab::Build` | `B` | none: it closes the panel and opens the house builder | none |
+| Mercado | `Tab::Market` | `K` | recipe scroll market between players | [011](../011-marketplace/spec.md) |
+| Ofícios | `Tab::Professions` | `J` | vigor and the six professions | [017](../017-level-progression/spec.md) |
+| Habilidades | `Tab::Skills` | `H` | choose the Q / E / R skills | [037](../037-combat-rebuild/spec.md) |
+| Diário | `Tab::Journal` | `N` | story, daily tasks | none |
+| Coleção | `Tab::Collection` | `L` | collection book | none |
 
-Consequences:
+### Opening, switching, closing
 
-1. **Overlap bug:** Inventory and Forge anchor the identical screen slot
-   (`top 90`, centered). Open both and they stack — forge rows draw
-   through the inventory grid.
-2. **Three visual languages:** the ID panel is flat, the forge is the
-   gold-bordered idler language, the build menu is the teal/top-left
-   cluster language. None of them matches the touch/bottom-sheet chrome
-   (`BackgroundColor(srgba(0.16,0.18,0.26,0.85))`, 1 px gray border,
-   bright cyan text) or the 026 structure-select panel.
-3. **Discoverability cost:** three keys to learn (plus Tab), three
-   close paths (Tab, G, B, ESC semantics differ per panel), no
-   indication that more tabs exist while one is open.
-4. Text-only headers inventory/build vs emoji (`🛠 BUILDINGS`).
+- Key of a tab: opens the panel on it; if another tab is open, switches to it; if that tab is already open, closes the panel.
+- Clicking a tab chip follows the same rule, so clicking the active chip closes the panel.
+- `Esc` and the red `X` close the panel.
+- `T` (interact) in the world: the village market board opens Mercado; the quest board opens Diário; a workbench or station, and the village fire, open Receitas. With Receitas open, `T` closes the panel.
+- Clicking the quest tracker on the HUD can open Diário.
+- Keys do nothing before login, while the player name is being edited, and while the options menu is open.
+- All these keys can be rebound in Opções > Teclas, and the key badge on each chip follows the change. `Esc` is fixed. `I` is a second fixed key for Mochila unless the player gives `I` to another action.
 
-## 2. Existing building blocks (do not rebuild)
+### The Construir tab
 
-| Piece | Where |
+There is no build page inside the panel. Opening this tab, or pressing `B`, closes the panel and turns on the house builder: its own side window on the right (also layer 20), with the world still clickable. `B`, `Esc`, its "Fechar" button, or opening any other tab turns it off.
+
+### Frame
+
+- Centred, 40 px from the top, at most 78% of the window height, layer 20 (`GlobalZIndex`).
+- As wide as the tab row or the active tab, whichever is larger. Tab content is stretched to the panel, minimum 452 px.
+- Top row: eight chips (label + key badge), the player's gold, `X`. The active chip has a brown background, gold border, bright text and a glowing gold underline; hover gives a faint gold border.
+- Opening animation: 0.12 s, growing from 94% to 100%. Switching tabs slides the content 6 px.
+- Sounds: one for open, one for close, one for changing tab.
+- The frame has no shared hint line. Mochila, Receitas and Habilidades show their own help text.
+
+### Scrolling
+
+| Where | Mouse wheel | Touch drag | Gamepad right stick |
+|---|---|---|---|
+| Panel body, when the whole tab is too tall | yes | yes | yes |
+| Receitas, Diário, Coleção lists | yes | no | yes |
+| Chest list in Mochila | yes | no | yes |
+| Mercado, Ofícios, Habilidades lists (limited to 50%, 50% and 46% of the window height) | **no** | **no** | yes |
+
+There is no visible scroll bar.
+
+### The game while the panel is open
+
+- Blocked: left-click attack, world clicks, skills `Q` / `E` / `R` and right-click skill, party keys `P` / `Y`.
+- Still works: walking, running, dodge, attack with `F`, changing weapon (`C`, `V`), hotbar keys `1`-`9`, map `M`. The game never pauses.
+- Hidden: beginner tips, quest tracker, boss bar.
+
+### Gamepad
+
+- The Select button opens Mochila; up opens Diário; down opens the house builder.
+- Inside the panel, LB / RB walk the seven tabs in a loop, skipping Construir. B or Select closes it.
+- The focus ring moves with the directional pad or left stick; A confirms. Walking stops while a window is open.
+- The key badges on the chips are hidden, except on Mochila, whose badge shows the Select button's name. A line of button help also appears.
+
+### Touch
+
+- The "Bag" button opens Mochila; the other tabs are reached by tapping their chips. "Act" works as `T` and "Menu" opens the options.
+- Touch controls exist only in the web build. The touch buttons hide before login and while Mochila or the options menu is open, but stay on screen with the other tabs. The joystick is never hidden.
+
+### Options menu (separate window)
+
+- Opened with `O`, with `Esc` when nothing else is open, with "Menu" on touch, or with Start on a gamepad. It is not a tab: 600 px wide, centred, layer 38, dark background. Opening it closes the panel. The world does not pause.
+- Pages: **Geral** (music, effects, mute, interface size 80 / 90 / 100 / 110 / 125%, screen shake, fewer effects, lighter nights and caves, FPS and ping), **Teclas** (rebinding, with a swap offer when the key is taken), **Controle** (gamepad help). `Tab` or LB / RB change page.
+- Choices are saved on the device: a file in the user's home, or browser storage on the web.
+
+### Order of `Esc`
+
+1. Options menu: cancel a pending key change, otherwise close it.
+2. Command panel or house builder: close it.
+3. Expanded minimap, then world map: close it.
+4. Nothing open: open the options menu.
+
+The minimap and world map are separate from the panel: see [009](../009-minimap/spec.md). The login screen is [014](../014-player-identity/spec.md).
+
+### Shared look
+
+Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/theme.rs`: dark brown surfaces with gold trim. `ui/panel.rs` holds a few aliases and the tab colours. Game font: Inter SemiBold. Several HUD modules still define some colours of their own; the touch controls keep the old blue-grey look.
+
+## Where it lives
+
+| Piece | Path (under `crates/idlecore-client/src/`) |
 |---|---|
-| Slot grid + drag/brush/craft-grid + chest sub-tab | `inventory.rs` (phases `spawn_hotbar`, `spawn_inventory` …) |
-| Forge panel + pure row-state helpers + 7 tests | `net/forge.rs` (`row_state`, `row_btn_text`, `arrow_affordable`) |
-| Build rows + `TdBuildRow(kind)` + placement flow | `net/td.rs` `TdBuildMenuRoot` subtree |
-| Card chrome used by touch bottom sheet | `touch.rs` lines ~171–183 |
-| Fonts: `FontSource` handles passed into every subtree | current spawn fns |
+| Panel state, frame, tabs, keys, scrolling | `ui/panel.rs`: `CommandPanel`, `Tab`, `TabContent`, `on_key`, `PanelPlugin`, `scroll_area` |
+| Look and shared widgets | `ui/theme.rs`, `ThemePlugin` |
+| Mochila | `inventory/panel.rs`, `inventory/equip.rs` (`sync_inventory_from_panel`), `inventory/chest.rs` |
+| Receitas | `net/forge.rs` |
+| Construir | `housing/build.rs`: `HouseBuild::follow`, `house_keys` |
+| Mercado, Ofícios, Habilidades | `market_ui.rs`, `professions_ui.rs`, `skills_ui.rs` |
+| Diário, Coleção | `quests/mod.rs`, `quests/journal.rs`, `quests/book.rs` |
+| Opening from the world | `places/mod.rs` (`Places::interact`), `net/plugin/interact.rs` |
+| Options, key map, `Esc` order | `settings/menu.rs` (`escape_step`), `settings/keys.rs`, `settings/store.rs` |
+| Gamepad | `pad/mod.rs` (`turn_tab`, `walk_menus`), `pad/bindings.rs` |
+| Touch | `touch.rs` |
+| Sounds | `audio/systems.rs`: `panel_cue` |
 
-**Strategy:** keep every content tree; replace only the shells. Each
-panel's spawn function is re-anchored from "spawn my own root" to
-"spawn my content under the shared frame's active-tab body". Toggle
-state collapses to one resource.
+`Inventory.open` still exists, but only mirrors "panel open on Mochila".
 
-## 3. Design
+## Differences from the original spec
 
-### 3.1 The shell (`ui/panel.rs`, new module)
+| Original | Today |
+|---|---|
+| Three tabs: Bag, Forge, Build | Eight tabs, labels in Portuguese |
+| Build tab lists tower-defence structures | Removed with that system; the tab is a shortcut to the house builder |
+| Forge tab sells weapons and arrows | Replaced by recipes and crafting |
+| 90 px from the top, 70% max height | 40 px, 78% |
+| No scrolling, content is clipped | Body and most lists scroll; Mercado, Ofícios and Habilidades lists do not by wheel or touch |
+| Blue-grey palette in `ui/panel.rs` | Brown and gold palette in `ui/theme.rs` |
+| 64 x 22 px chips of equal width | 32 px high, width follows the label |
+| Hint line under the tab row for every tab | Dropped; some tabs show their own help |
+| Tab icons from the atlas (optional) | Never built; text and key badge only |
+| Closing the Build tab keeps the build mode armed | `B` and `Esc` both turn the house builder off |
+| Structure-select window adopts the same colours | Removed with that system |
+| Attack and dodge keep their keys with the panel open | True for `F` and dodge; click attack and Q / E / R are blocked |
 
-One root, top-center, identical anchor for every tab:
+## Acceptance criteria
 
-```
-┌──────────────────────────────────────────┐ ▲
-│  [Bag]  [Forge]  [Build]        ✕        │ │ header rail
-├──────────────────────────────────────────┤ ─
-│                                          │ │ body
-│   (active tab's existing subtree)        │ │ (flex column,
-│                                          │ │  row_gap 4)
-│                                          │
-│  status/caption line (per tab)           │ ▼
-└──────────────────────────────────────────┘
-```
+- [x] Only one tab is visible at a time (`sync_panel_tabs`).
+- [x] A tab key opens, switches or closes. Tests: `closed_panel_opens_onto_the_pressed_tab`, `pressing_another_tab_key_switches_without_closing`, `pressing_the_active_tab_key_closes`, `skills_tab_toggles_like_the_others`.
+- [x] `Esc` only closes the panel, and never opens the options menu while the panel is open. Tests: `esc_only_closes_and_never_reopens`, `escape_closes_the_nearest_thing_before_opening_the_menu`.
+- [x] The Construir tab and `B` both start the house builder. Test: `the_build_tab_and_the_key_both_open_the_house_builder`.
+- [x] The village market board opens Mercado. Test: `boards_open_their_panels` (it skips the check when the board is too far from the local origin).
+- [x] The gamepad walks every tab except Construir. Test: `shoulder_buttons_walk_every_tab_but_build`.
+- [x] The old panel colour `0.07, 0.07, 0.10` is no longer repeated anywhere in the client.
+- [ ] Every list in every tab can be scrolled with the mouse wheel and by touch.
+- [ ] Every UI colour comes from the shared theme.
+- [ ] Tabs have icons.
 
-- Root node: `PositionType::Absolute`, `justify_content: Center`,
-  `align_items: Start`, `margin-top: 90` (same slot inventory/forge used
-  — moves the build menu up to join it; the hotbar keeps its own layer
-  and stays visible beneath).
-- Width: owned by the **body** per tab (inventory keeps
-  `9·(44+4)+20`, forge `340`, build `330`) — the frame wraps content
-  (`Self::auto`) instead of fixing one width, so each tab stays its
-  current size.
-- Max height `Val::Vh(70.0)` with `overflow: clip` on the body; if a
-  tab grows taller (deep chest stacks) it clips — no scroll UI this
-  spec.
+## Dúvidas
 
-### 3.2 Shared chrome tokens (`ui/panel.rs` constants)
+**D1. O que o jogador pode fazer com uma janela aberta?** Hoje ele anda, corre, esquiva e ataca com `F`, mas o ataque com clique e as habilidades Q, E e R ficam bloqueados.
+- a) (recomendado) Bloquear também o `F` e manter andar e esquivar, para dar tempo de fugir.
+- b) Liberar tudo que é tecla, inclusive Q, E e R.
+- c) Bloquear tudo, inclusive andar.
 
-One source of truth; every other module migrates to these:
+**Resposta:** _(aguardando)_
 
-```rust
-pub const FRAME_BG:     Color = Color::srgba(0.07, 0.07, 0.10, 0.95);
-pub const FRAME_BORDER: Color = Color::srgb(0.35, 0.35, 0.42);   // 1 px
-pub const RAIL_BG:      Color = Color::srgba(0.10, 0.10, 0.15, 0.90);
-pub const TAB_TEXT:     Color = Color::srgb(0.62, 0.70, 0.80);
-pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.95, 0.6);    // active
-pub const HEAD_TEXT:    Color = Color::srgb(0.85, 0.90, 1.0);
-pub const BODY_TEXT:    Color = Color::srgb(0.75, 0.85, 0.80);
-pub const ACCENT:       Color = Color::srgb(1.0, 0.80, 0.4);   // gold (buy/hover)
-pub const GOOD:         Color = Color::srgb(0.4, 0.95, 0.6);
-pub const BAD:          Color = Color::srgb(1.0, 0.4, 0.35);
-pub const ROW_BG:       Color = Color::srgba(0.10, 0.10, 0.14, 0.88);
-pub const ROW_RADIUS:   f32 = 6.0;
-pub const FRAME_RADIUS: f32 = 9.0;
-pub const TEXT_SHADOW:  TextShadow = /* BLACK, offset(1,1) — all text */;
-```
+**D2. As oito abas devem continuar numa fileira só?** Hoje são oito nomes escritos, sem ícones, e a fileira define a largura mínima da janela.
+- a) (recomendado) Pôr um ícone em cada aba e mostrar o nome só na aba ativa. Ocupa menos espaço e ajuda no celular.
+- b) Ícone e nome em todas.
+- c) Deixar só texto, como hoje.
 
-`inventory.rs`/`net/forge.rs` re-point their consts to these (delete the
-dupes); build rows re-skin from teal/blue → `ROW_BG` + `FRAME_BORDER`,
-row-interact hover → `ACCENT` border. The gold border already built for
-the forge buys stays (it *is* `ACCENT`).
+**Resposta:** _(aguardando)_
 
-### 3.3 Tabs + exclusive open state
+**D3. "Construir" deve continuar sendo uma aba?** Hoje ela não mostra nada: fecha a janela e abre o modo de construção na lateral. No controle, ela é pulada.
+- a) (recomendado) Manter como atalho, com aparência de botão, para não parecer uma aba comum.
+- b) Tirar da fileira e deixar só a tecla `B`. No celular seria preciso criar um botão novo.
+- c) Deixar como está.
 
-- New resource `CommandPanel { open: bool, tab: Tab }`,
-  `enum Tab { Inventory, Forge, Build }`.
-- Key mapping (all three existing keys stay, mapped into the panel):
-  - **Tab / I** → open (+`tab = Inventory`) or close if already
-    there; if open on another tab, switch to Inventory.
-  - **G** → Forge, same rules.
-  - **B** → Build, same rules. **B keeps a second use:** while the panel
-    is open on Build it re-presses nothing — placement still ends with
-    E / right-click as today; ESC closes the panel and cancels the
-    armed build mode (unchanged 023 rule).
-  - **ESC** → closes the panel (whichever tab) — replaces per-panel
-    ESC handling where safe; never collides with 026 selection
-    deselect (panel close wins, deselect follows next frame's existing
-    rules when the intent is a world click).
-- Toggle helpers as **pure, tested fns**:
-  `fn on_key(panel: &mut CommandPanel, tab_for_key: Tab) -> bool`
-  (returns "consumed"), so the three input systems share one code path.
+**Resposta:** _(aguardando)_
 
-### 3.4 Tab rail content
+**D4. O celular é uma plataforma para valer?** Hoje há só um botão para abrir janelas ("Bag"), os botões estão em inglês e com visual antigo, e eles só somem da tela quando a aba aberta é a Mochila (ou o menu de opções). O direcional na tela nunca some.
+- a) (recomendado) Tratar como apoio: traduzir, usar o visual novo e esconder os botões e o direcional em qualquer janela.
+- b) Fazer uma tela própria para celular, com janelas em tela cheia.
+- c) Não investir em celular agora.
 
-- Three equal tab chips (Button + Interaction), 64×22 px each,
-  `ROW_RADIUS` corners, label + small key superscript, e.g.
-  **Bag ^Tab**, **Forge ^G**, **Build ^B** — icons come from the
-  existing atlas (`ICON_PICKAXE`/`ICON_BOW`/build-row icons optional;
-  text-only ships first, icons are Phase B polish).
-- Active tab: bg `RailActive` tint `(0.14,0.14,0.20,0.95)`, text
-  `TAB_TEXT_HOT`, 2 px bottom accent underline in `ACCENT`.
-- `✕` close chip at rail right (20 px), same click handler as ESC.
-- Below-rail caption line per tab (current hint strings move here):
-  Inventory: `[Tab] close · click two cells to move a stack`
-  Forge: (existing last equip/craft status line)
-  Build: `pick one → press E on a lit hex; ESC cancels`
+**Resposta:** sim, o celular é uma plataforma do jogo. Falta escolher entre a) e b) para as janelas; veja D5. _(2026-12-22)_
 
-### 3.5 What stays (per-tab behaviours unchanged)
+**D5. Como devem ser as janelas no celular?**
+O celular passou a ser plataforma do jogo (D4). Hoje as oito abas ficam em uma fileira só, feita para telas largas. Os botões de combate no toque são decididos em [034, D5](../034-combat-game-feel/spec.md).
+- a) (recomendado) A mesma janela, adaptada: ocupa a tela toda em telas pequenas, com abas por ícone, botões maiores e tudo em português.
+- b) Uma interface separada só para celular, com o dobro de trabalho a cada tela nova.
 
-- Inventory: slot grid, drag/brush, craft grid, chest sub-panel (chest
-  stays a section inside the Inventory tab, not a new tab).
-- Forge: data-driven rows off `WEAPONS`, state tints (`ROW_OWNED`,
-  `ROW_EQUIPPED`, `ROW_UNAFFORDABLE`), arrow batch caps, Arrow HUD chip.
-- Build: grouped `BUILD_GROUPS` rows, cost labels, ghost preview and
-  world-click placement. Only its frame restyles.
-- While the panel is open the world input already ignores movement
-  clicks for the inventory path; extend the same "UI open ⇒ block
-  aimed interactions" check to all three tabs by testing
-  `CommandPanel::open` instead of `Inventory::open` (entity-aim +
-  attack + dash keep their own keys — they don't read this panel).
-
-### 3.6 Exclusions
-
-- The 026 structure-select panel stays world-anchored (it follows a
-  *selected structure*, not a tab) — but it adopts the chrome tokens so
-  nothing else drifts.
-- Tesla `HUD` chip cluster (top-left), retail hotbar, touch
-  bottom sheet: out of scope; they only inherit the tokens in a later
-  polish pass if trivial.
-
-## 4. Server impact
-
-None. Pure client spec; no reducer, schema or bindings change.
-
-## 5. Tasks
-
-### Phase A — shell + tokens
-1. `crates/idlecore-client/src/ui/panel.rs`: `CommandPanel`, `Tab`,
-   chrome constants, frame spawn (Startup), `on_key` pure fn + tests,
-   tab-rail click map (Interaction), registered in `main.rs`.
-2. Re-point `inventory.rs` + `net/forge.rs` color consts at the shared
-   tokens; delete duplicated constants; keep module-private behaviour
-   tests green.
-
-### Phase B — re-home the three tabs
-3. `sys_toggle_inputs`: one system reading Tab/I/G/B → `CommandPanel`
-   (and forwarding B's second use to `TdBuildMenu`). Delete
-   `inv.open`/`TdBuildMenu.open` as independent flags — they become
-   derived views of `CommandPanel` (field or accessor) so existing
-   checks keep compiling.
-4. Inventory subtree → frame body (tab Inventory); same anchor slot;
-   its own caption line.
-5. Forge subtree → frame body (tab Forge); `forge-wrapper` root
-   dropped, panel node only.
-6. Build subtree → frame body (tab Build); re-skin rows to tokens.
-
-### Phase C — polish + verification
-7. Tab icons from atlas (optional branch); hover accent borders; ESC in
-   chest-drag state tests.
-8. `cargo test -p idlecore-client -- --test-threads=1` (target ≥ 77
-   green + new pure-fn tests); live `cargo run` playtest: all three
-   keys from every open tab, ESC path, overlap regression (open
-   Inventory then G — forge must switch tabs, never stack).
-
-## 6. Acceptance
-
-- No two overlay panels can overlap; every key opens its panel in ≤ 1
-  frame-switch.
-- One palette file; `grep` finds no dup color literals for
-  `0.07,0.07,0.10` outside `ui/panel.rs`.
-- All pre-existing tab behaviours demonstrably unchanged (drag stack,
-  forge buy spam, build placement).
-- Tests green (`--test-threads=1`).
-
-## 7. Implementation notes (built 2026-11-02)
-
-- New module `crates/idlecore-client/src/ui.rs` → `ui/panel.rs`: the
-  `CommandPanel { open, tab }` resource, the pure `on_key` toggle (7 unit
-  tests), the shell spawn (`command-panel-wrapper/frame/rail/body`), the
-  content-adoption system, the display sync, chip chrome + clicks. All
-  chained in one `PanelPlugin`, registered in `main.rs`.
-- All three tabs re-homed: `InventoryPanel`/`ForgePanel` root + the td
-  menu wrapper are gone; each spawns a `TabContent(Tab::…)` root adopted
-  by the shell body. Visibility lives in `sync_panel_tabs` alone.
-- Key wiring: Tab/I + the touch bag button → Bag, G → Forge, B → Build
-  (`command_panel_keys` consumes `TouchControls::inventory`); ESC closes
-  the shell. `Inventory.open` survives as a legacy view fed by
-  `sync_inventory_from_panel` (touch visibility + world-click guards).
-- Build flow: ESC stays the disarm key (023 rule); closing the Build tab
-  via B does **not** disarm an armed kind (the row-click flow closes the
-  shell right after arming, and B simply re-reveals the lit hexes) — a
-  deliberate change from old B-close-disarm.
-- Token adoption: `ui::panel` owns the palette; inventory, forge and the
-  td build rows (plus `net/craft.rs`'s duplicate `PANEL_BG`) re-point at
-  it. Forge row-state tints stay forge-specific. Rows use the green
-  `GOOD` / gold `ACCENT` / grey `FRAME_BORDER` language; tab chips hover
-  gold and underline the active tab.
-- 84 client tests green (`--test-threads=1`; 77 before + 7 new shell
-  tests); live run panics-free, ~967 entities.
-- Deferred (was Phase C optional): tab icons from the atlas chips — text
-  chips shipped.
+**Resposta:** _(aguardando)_

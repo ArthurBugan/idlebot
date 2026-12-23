@@ -90,6 +90,10 @@ pub fn art_key(map: &HouseMap, s: Slot, piece: &'static Piece, low: bool, open: 
     k
 }
 
+fn with_stage(k: ArtKey, themes: &crate::themes::Themes, s: Slot) -> ArtKey {
+    if idlecore_core::works::Work::of_spot(k.id).is_some() { ArtKey { frame: themes.work_stage_at(s, k.id), ..k } } else { k }
+}
+
 fn run(map: &HouseMap, s: Slot, step: i32) -> i32 {
     (1..64).take_while(|i| map.roofed((s.0, s.1 + step * i))).count() as i32
 }
@@ -112,6 +116,9 @@ pub fn place_sprite(piece: &Piece, s: Slot, depth_row: i32) -> Vec3 {
 fn light_of(piece: &Piece, frame: u8) -> Option<GameLight> {
     match piece.id {
         hs::CRYSTAL => Some(GameLight { color: super::sites::RELIC_COLUMN[frame as usize % 8].2, radius: 8.0, intensity: 0.7, ..GameLight::lamp(2.0) }),
+        idlecore_core::depths::STAIRS => Some(GameLight { color: [0.55, 0.8, 1.0], radius: 14.0, intensity: 0.9, ..GameLight::lamp(3.0) }),
+        idlecore_core::works::FORGE_SPOT if frame > 0 => Some(GameLight::forge()),
+        idlecore_core::works::MONUMENT_SPOT if frame > 0 => Some(GameLight::lamp(4.0)),
         hs::FIREPLACE => Some(GameLight { offset: Vec2::new(0.0, 1.5), ..GameLight::fire() }),
         hs::LAMP => Some(GameLight { flicker: true, ..GameLight::lamp(4.0) }),
         vl::LIGHT => Some(GameLight { radius: 16.0, ..GameLight::lamp(9.0) }),
@@ -131,6 +138,7 @@ pub fn sync_sprites(
     me: Res<crate::player::PlayerTransform>,
     net: Res<crate::net::plugin::Net>,
     log: Res<super::sites::SiteLog>,
+    themes: Res<crate::themes::Themes>,
     mut art: ResMut<HouseArt>,
     mut images: ResMut<Assets<Image>>,
     mut state: ResMut<HouseSprites>,
@@ -177,7 +185,7 @@ pub fn sync_sprites(
         let key = (s, piece.layer() as u8);
         alive.insert(key);
         let look = Look {
-            art: art_key(&map, s, piece, reveal.lowers(s), now.2.contains(&s) || emptied.contains(&s)),
+            art: with_stage(art_key(&map, s, piece, reveal.lowers(s), now.2.contains(&s) || emptied.contains(&s)), &themes, s),
             lit: piece.role == Role::Window && !reveal.lowers(s) || !map.roofed(s) || reveal.roofs.contains(&s),
             depth_row: if piece.role == Role::Roof { s.1 - run(&map, s, -1) } else { s.1 },
         };

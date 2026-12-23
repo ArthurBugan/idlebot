@@ -1,24 +1,21 @@
 # Spec 029 tasks — unified command panel
 
-## Phase A — shell + tokens
-- [x] A1 `ui/panel.rs`: `CommandPanel` + `Tab`, chrome constants, shell
-  spawn (Startup), `on_key` pure fn + tests, tab-rail click map,
-  registered in `main.rs`
-- [x] A2 re-point `inventory.rs` + `net/forge.rs` colors at the shared
-  tokens; delete duplicated constants
+Checked against the code on 2026-12-22. See `spec.md` for the current behaviour. Paths are under `crates/idlecore-client/src/`.
 
-## Phase B — re-home the three tabs
-- [x] B1 unified input: Tab/I/G/B (+touch bag) → `CommandPanel`; ESC
-  closes; legacy `Inventory.open` becomes a derived view
-- [x] B2 Inventory subtree → shell body (Bag tab)
-- [x] B3 Forge subtree → shell body (Forge tab); forge `ForgeMenu` +
-  own key handling removed
-- [x] B4 Build subtree → shell body (Build tab); td rows re-skinned to
-  the tokens; `TdBuildMenu` removed; dirty-flag overlay re-render kept
+## Phase A — shell + look
+- [x] A1 `ui/panel.rs`: `CommandPanel` + `Tab`, frame, `on_key`, chip clicks, `PanelPlugin` registered in `main.rs`
+- [x] A2 shared colours; they now live in `ui/theme.rs`
 
-## Phase C — polish + verification
-- [x] C1 hover accent borders, active underline, ✕ chip
-- [x] C2 craft.rs duplicate `PANEL_BG` re-pointed (acceptance §6)
-- [x] C3 tests: 84 green (`--test-threads=1`, incl. 7 new shell tests)
-- [x] C4 live `cargo run` panics-free ~60 fps
-- [ ] C5 (deferred, optional) tab icons from the atlas in the rail chips
+## Phase B — tabs
+- [x] B1 one open state for all tabs; `Esc` closes; `Inventory.open` only mirrors it. Each tab reads its own key: `Tab` / `I` / `G` in `ui/panel.rs`, the others in their own module
+- [x] B2 Mochila tab (`inventory/panel.rs`)
+- [x] B3 Receitas tab (`net/forge.rs`), now recipes instead of the weapon shop
+- [x] B4 Construir tab: the tower-defence list was removed; the tab now opens the house builder (`housing/build.rs`)
+- [x] B5 later tabs: Mercado, Ofícios, Habilidades, Diário, Coleção
+
+## Phase C — polish
+- [x] C1 hover border, active underline, `X` button
+- [x] C2 duplicate panel colour removed
+- [x] C3 unit tests for the panel rules in `ui/panel.rs` (not run in this review)
+- [ ] C4 tab icons (see D2 in `spec.md`)
+- [ ] C5 mouse-wheel and touch scrolling in the Mercado, Ofícios and Habilidades lists

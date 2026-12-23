@@ -3,7 +3,7 @@ use super::*;
 #[derive(Resource, Default)]
 pub struct FloorPlantState {
     pub visuals: HashMap<u64, Entity>,
-    pub stage: HashMap<u64, (bool, bool, i8)>,
+    pub stage: HashMap<u64, bool>,
     pub raw: HashMap<u64, String>,
     pub parsed: HashMap<u64, ParsedPlant>,
 }
@@ -269,16 +269,6 @@ pub fn plant_type_color(plant_type: &str, mature: bool) -> Option<Color> {
     Some(Color::srgb(r, g, b))
 }
 
-pub(super) fn eco_band(rating: i32) -> i8 {
-    if rating >= 80 {
-        1
-    } else if rating < 25 {
-        -1
-    } else {
-        0
-    }
-}
-
 pub(super) fn plant_sprite(kind_name: &str, mature: bool) -> Sprite {
     let color = plant_type_color(kind_name, mature).unwrap_or(Color::srgb(0.4, 0.85, 0.3));
     let tall = matches!(kind_name, "Tree" | "Corn" | "RareHerb");
@@ -328,8 +318,6 @@ pub fn update_plant_visuals(
         }
         seen.insert(row.hex_id);
 
-        let is_polluted = row.is_polluted;
-
         let raw_changed = state.raw.get(&row.hex_id).map(String::as_str) != row.plant.as_deref();
         if raw_changed {
             let parsed = row.plant.as_deref().and_then(|json| {
@@ -358,8 +346,7 @@ pub fn update_plant_visuals(
             .unwrap_or(false);
 
         let cached = state.stage.get(&row.hex_id).cloned();
-        let band = eco_band(row.eco_rating);
-        if cached == Some((is_polluted, mature, band)) {
+        if cached == Some(mature) {
             continue;
         }
 
@@ -376,37 +363,22 @@ pub fn update_plant_visuals(
         else {
             continue;
         };
-        let is_polluted = row.is_polluted;
-
         let kind: Option<Sprite> = state
             .parsed
             .get(&hex_id)
-            .map(|p| plant_sprite(&p.kind_name, now >= p.mature_at))
-            .or_else(|| is_polluted.then(|| Sprite {
-                color: Color::srgb(0.18, 0.2, 0.16),
-                custom_size: Some(Vec2::splat(2.4)),
-                ..default()
-            }));
+            .map(|p| plant_sprite(&p.kind_name, now >= p.mature_at));
         let mature = state
             .parsed
             .get(&hex_id)
             .map(|p| now >= p.mature_at)
             .unwrap_or(false);
-        let band = eco_band(row.eco_rating);
 
         let (wx, wy) = idlecore_core::grid::WorldGrid::tile_center_local(row.hex_q, row.hex_r);
         let existing = state.visuals.get(&row.hex_id).copied();
         match kind {
-            Some(mut sprite) => {
+            Some(sprite) => {
                 if let Some(entity) = existing {
                     commands.entity(entity).despawn();
-                }
-                if band != 0 {
-                    sprite.color = match band {
-                        1 => Color::srgba(0.2, 0.9, 0.35, 0.4),
-                        _ => Color::srgba(0.55, 0.35, 0.15, 0.35),
-                    };
-                    sprite.custom_size = Some(Vec2::splat(2.2));
                 }
                 let root = commands.spawn((
                     Name::new(format!("hex-visual-{}", row.hex_id)),
@@ -421,7 +393,7 @@ pub fn update_plant_visuals(
                     Visibility::Visible,
                 ));
                 state.visuals.insert(row.hex_id, root.id());
-                state.stage.insert(row.hex_id, (is_polluted, mature, band));
+                state.stage.insert(row.hex_id, mature);
             }
             None => {
                 if let Some(entity) = existing {

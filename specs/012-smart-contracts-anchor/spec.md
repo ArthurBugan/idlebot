@@ -1,271 +1,162 @@
 # Spec 012: Smart Contracts (Solana / Anchor)
 
-> **Objective:** Implement Solana blockchain smart contracts for marketplace transactions, subscriptions, and token transfers using the Anchor framework.
+> **Objective:** On-chain programs for template marketplace sales, a premium subscription and USDT transfers, written with Anchor on Solana.
 
-## Problem Statement
+**Status:** Removed
+**Reviewed against code:** 2026-12-23
 
-The IdleBot workspace needs on-chain automation for:
-- Marketplace template listings and purchases
-- USDT-compatible token transfers
-- Optional premium subscription tiers
-- Platform fee collection
+> **The contracts, `idlecore-chain` and the Solana Docker setup were deleted on 2026-12-23. The git history keeps them. The text below is history.**
 
-Contracts must be auditable, gas-efficient, and support EVM-compatible wallet interaction.
+## Current behaviour
 
-## Stack
+### What a player can do today
 
-- **Framework:** Anchor (Anchorlang) on Solana
-- **Runtime:** Solana mainnet / devnet
-- **Token Standard:** SPL Token 2022 (USDC-branded, 6 decimals)
-- **Dependency Tracking:** Anchor workspace + local `.solana-anchor-version`
+Nothing on-chain. No server reducer or client screen calls a contract, an RPC node or `idlecore-chain`.
 
-## Workspace Structure
+- The `usdt` field of a player is a number in the game database, not a token balance. It starts at 0 and no reachable action funds it: the only faucet function, `grant_faucet_usdt`, has no caller. So nothing priced in USDT can be bought. The balance is shown only in the debug panel (F1, `net/hud.rs`).
+- The GitHub-template marketplace on the server is separate from these contracts and has no client screen. See [spec 011](../011-marketplace/spec.md).
+- Premium subscription does not exist in the game. The 50/500 template limits exist only in the contracts.
+- Login and wallet: see [spec 014](../014-player-identity/spec.md) and [spec 013](../013-wallet-auth/spec.md).
 
-```
-contracts/solana/
-├── Cargo.toml          # Anchor workspace manifest
-├── Anchor.toml         # Anchor config (Solana RPC, cluster)
-├── programs/
-│   ├── Cargo.toml
-│   └── src/
-│       ├── lib.rs      # Workspace library
-│       ├── marketplace.rs    # Template marketplace program
-│       ├── subscription.rs   # Subscription program
-│       └── token_utils.rs    # USDT transfer helpers
-├── tests/
-│   ├── marketplace.ts          # Marketplace tests (Anchor's anchor-test)
-│   ├── subscription.ts         # Subscription tests
-│   └── token_utils.ts          # Token transfer tests
-└── token/
-    └── USDTInterface.rs    # SPL Token wrapper interface (Rust, not Solidity)
-```
+### What the Solana source contains
 
-## Core Concepts (from Solidity port)
+One Anchor program, `idlebot_program` (not separate programs), with 11 instructions. It uses Anchor 0.30 and the classic SPL Token program, with amounts at 6 decimals. The rules below are what the source says; none of it was run in this review.
 
-### 1. SPL Token 2022 / USDT Implementation (token_utils.rs)
-- **USDTImpl struct** — wraps a `SPLToken2022` mint with owner, decimals, transfer authority
-- **transfer_to(usr, amount)** — transfer tokens to user's wallet
-- **withdraw(amount, to_wallet)** — withdraw from program wallet
-- **has_enough_balance(mint, balance)** — check balance >= amount
-- **get_user_balance(wallet)** — read user balance via connection
+**Marketplace** (one shared account, PDA seed `marketplace`)
 
-### 2. Marketplace Program (marketplace.rs)
+| Instruction | Rule |
+|---|---|
+| `init_marketplace` | Creates the account, sized for `MAX_LISTINGS` = 100 listings of `LISTING_SPACE` = 389 bytes (38,976 bytes in total) |
+| `publish_listing` | Unique id chosen by the caller; price at least 0.01 USDT (`MIN_PRICE_USDT` = 10,000); costs 50 USDT (`PUBLISHING_FEE_USDT`); refused if the address is already a seller or buyer in any stored listing; emits `ListingCreated` |
+| `purchase_listing` | Listing must be unsold and not the buyer's own; the price goes through the marketplace token account, then 5% (`PLATFORM_FEE_BPS` = 500) to the platform account and 95% to the seller in the same transaction; emits `ListingSold` |
+| `withdraw_listing` | Seller only, on a sold listing; withdrawal of proceeds, after which the listing is back on sale |
+| `get_listing` | Only checks that the id exists; returns no data |
+| `cleanup_expired` | Marks unsold listings older than 30 days as sold. Runs only when someone calls it |
 
-`#[program]` Anchor program with PDA-based storage.
+Listings are never removed, so an address can publish only once. Text lengths (title 64, URL 96, description 128) only size the account; they are not validated.
 
-**Struct (on-chain):**
-```rust
-struct MarketplaceAccount {
-    pub program_id: Pubkey,  // CPI marker
-    pub market_authority: Pubkey,  // PDA: (b"market_authority")
-    pub listings: Vec<Listing>,
-    pub padding: [u8; 12],  // alignment
-}
+**Subscription** (one account per owner, PDA seeds `subscription` + owner)
 
-struct Listing {
-    pub listing_id: u64,
-    pub seller: Pubkey,
-    pub title: String,        // Bump-slice: Anchor's StringsType
-    pub github_url: String,
-    pub description: String,
-    pub price_usdt: u64,      // 6 decimal USDT
-    pub sold: bool,
-    pub buyer: Pubkey,         // = PublicKey::default() if unsold
-    pub published_at: u64,
-}
-```
+| Instruction | Rule |
+|---|---|
+| `init_subscription` | Creates a free account with limit 50 (`FREE_LIMIT`) |
+| `purchase_subscription` | 1 USDT for 30 days, limit 500 (`PREMIUM_LIMIT`); buying again while active adds 30 days; emits `SubscriptionPurchased` |
+| `refund_subscription` | While active: returns 1 USDT, even if several periods were bought, and resets to free; emits `SubscriptionRefunded` |
+| `withdraw_subscription` | While active: returns the price in proportion to the time left and resets to free; emits `SubscriptionRefunded` |
+| `cancel_subscription` | Only when expired: resets to free, no payment; emits `SubscriptionRefunded` |
 
-**Instructions:**
+The stored limit stays at 500 after expiry until one of the reset instructions is called.
 
-1. `publish_listing {
-   pubkey: signer`,
-   list_id: u64,
-   title: String,
-   github_url: String,
-   description: String,
-   price_usdt: u64,
-   }
-   - Require price >= 10_000 (0.01 USDT minimum)
-   - Require caller is NOT already seller
-   - Deduct 50 USDT from caller's wallet (publishing fee)
-   - Add listing to MarketplaceAccount's vector
-   - Emit `ListingCreated` event
+**Token helpers:** `has_enough_balance`, `get_balance`, `transfer_usdt`, `transfer_usdt_with_signer`. The `USDT_MINT` constant is a placeholder (the wrapped SOL address) and is not used by any instruction; the mint is passed in as an account.
 
-2. `purchase_listing {
-   pubkey: signer`,
-   list_id: u64,
-   }
-   - Require listing not sold
-   - Require caller != listing.seller
-   - Charge `price_usdt * 5 / 100` fee to platform
-   - Transfer `price_usdt - fee` to seller's wallet
-   - Transfer fee to platform wallet
-   - Set `listing.sold = true`
-   - Emit `ListingSold` event
+### Other contract code
 
-3. `withdraw_listing {
-   pubkey: signer`,
-   list_id: u64,
-   }
-   - Require caller == listing.seller
-   - Require listing is sold
-   - Transfer fee + seller_amount to seller wallet
-   - Set `listing.sold = false`
+- `contracts/solidity/` holds the original Polygon versions of the marketplace and subscription. They have no build setup, tests or deployment script. They differ from Solana: no publishing fee, no expiry, no refund.
+- `contracts/token/USDTInterface.rs` and `contracts/solana/token/USDTInterface.rs` belong to no crate. The first only prints messages and returns `true`.
+- `crates/idlecore-chain` is a Polygon/Ethereum helper (Alloy), not Solana. It is a workspace member that no other crate depends on. `ChainProvider::call_contract` and `ContractCall::encode` are stubs that return empty values.
 
-4. `get_listing {
-   pubkey: signer`,
-   list_id: u64,
-   }
-   - View-only: return listing if exists (returns None if not)
+### Build, test and deployment
 
-5. `cleanup_expired_listings {}` (handler)
-   - Scan all listings, mark unsold listings older than 30 days as sold
+- Config targets devnet (`Anchor.toml`). `Dockerfile.solana` and the `solana` and `contract` services of `docker-compose.yml` describe a local validator and a test run.
+- The tree has no deployable program, generated interface (IDL) or generated types. The test setup is incomplete: `Anchor.toml` has no test script, `package.json` has no test runner, and `programs/Cargo.toml` lacks the `idl-build` feature that Anchor 0.30 uses to generate the interface the tests import.
+- There is no CI workflow in the repository.
+- The contracts have no recorded audit. They need a full review before any use with real funds.
 
-**Validation helpers:**
-```rust
-fn is_address_listed(addr: &Pubkey) -> bool {
-    // Check if address exists in any seller or buyer field
-    // Returns bool
-}
+## Where it lives
 
-fn is_duplicate_listings(listing_id: u64) -> bool {
-    // Check if listing_id already used
-    // Returns bool
-}
-```
+- `contracts/solana/programs/src/lib.rs`: `idlebot_program` and all account structs
+- `contracts/solana/programs/src/marketplace.rs`, `subscription.rs`, `token_utils.rs`: rules, constants, events, errors
+- `contracts/solana/tests/`: `marketplace.ts`, `subscription.ts`, `token_utils.ts`
+- `contracts/solana/Anchor.toml`, `contracts/solana/scripts/anchor-test.sh`, `Dockerfile.solana`, `docker-compose.yml`
+- `contracts/solidity/`: `TemplateMarket.sol`, `Subscription.sol`, `USDTInterface.sol`
+- `crates/idlecore-chain/src/`: `ChainProvider`, `ContractCall`, `auth::verify_signature` (no callers)
 
-### 3. Subscription Program (subscription.rs)
+## Differences from the original spec
 
-`#[program]` Anchor program with PDA-based storage.
+| Original requirement | Today |
+|---|---|
+| On-chain automation for the game's marketplace and subscription | Never wired: contracts and game are independent |
+| Separate Marketplace and Subscription programs with shared authorities | Changed: one program with two modules and separate PDAs |
+| SPL Token 2022 | Changed: classic SPL Token program |
+| `market_authority` is a PDA | Changed: it stores the wallet that ran `init_marketplace`; no instruction reads it |
+| Purchase subscription only when not already active | Changed: buying while active extends it |
+| `cancel_subscription` refunds the signer | Changed: refunds nothing |
+| `get_listing` returns the listing or none | Changed: succeeds or fails, returns no data |
+| `cleanup_expired_listings` handler | Changed: named `cleanup_expired`, called by hand, not scheduled |
+| `USDTImpl` wrapper, `get_user_balance`, `withdraw` | Changed: plain helper functions in the program; the original names exist only in the uncompiled interface file |
+| Padding in `MarketplaceAccount` | Dropped |
+| EVM-compatible wallet interaction | Never built for Solana; the Solidity versions and `idlecore-chain` are unused |
+| Tests passing on devnet, compute use under 50k units | No evidence in the repository |
 
-**Struct:**
-```rust
-struct SubscriptionAccount {
-    pub program_id: Pubkey,
-    pub owner: Pubkey,          // User wallet
-    pub premium_until: u64,     // unix timestamp
-    pub limit: u32,             // FREE_LIMIT or PREMIUM_LIMIT
-    pub last_transaction: u64,  // block timestamp of last tx
-    pub padding: [u8; 56],      // alignment
-}
-```
+## Acceptance criteria
 
-**Constants:**
-```rust
-const PREMIUM_PRICE: u64 = 1_000_000; // 1 USDT
-const MONTH_SECONDS: u64 = 30 * 24 * 3600;
-const FREE_LIMIT: u32 = 50;
-const PREMIUM_LIMIT: u32 = 500;
-```
+- [x] Source exists for marketplace, subscription and token helpers
+- [x] Marketplace fee of 5% is coded (`purchase_listing`; test written: "purchases a listing (5% platform fee)", not run)
+- [x] Subscription purchase at 1 USDT for 30 days is coded (test written: "purchases premium for 1 USDT / 30 days", not run)
+- [x] Subscription refund and cancel are coded (tests written, not run)
+- [x] The four events are declared and emitted (no test covers them)
+- [ ] Program builds with Anchor without warnings (not verified)
+- [ ] Anchor tests pass on localnet or devnet (test setup incomplete)
+- [ ] Marketplace create-and-buy flow verified on a validator
+- [ ] Token transfers verified on a validator
+- [ ] Compute use below 50k units (never measured)
+- [ ] Program deployed, with its address recorded
+- [ ] Game server or client uses the program
 
-**Instructions:**
+## Dúvidas
 
-1. `purchase_subscription {
-   pubkey: signer`,
-   payment_token: Pubkey,  // USDT mint pubkey
-   user: Pubkey,  // owner pubkey (can differ from signer for delegation)
-   }
-   - Verify user is not already subscribed (user.premium_until > now)
-   - Transfer PREMIUM_PRICE (1 USDT) from signer to program wallet
-   - Set user.premium_until = max(current, now) + MONTH_SECONDS
-   - Update user.limit = PREMIUM_LIMIT
-   - Emit `SubscriptionPurchased` event
+**D1. O jogo ainda vai usar blockchain?**
+Hoje os contratos existem só como código: nada no jogo conversa com eles, e o jogo virou um RPG de ação e exploração.
+- a) (recomendado) Congelar: manter o código guardado, marcar como fora do plano atual e tirar da descrição do jogo.
+- b) Remover contratos, a crate `idlecore-chain` e o saldo de USDT.
+- c) Retomar e ligar ao jogo, depois de uma revisão completa dos contratos.
 
-2. `refund_subscription {
-   pubkey: signer`,
-   payment_token: Pubkey,
-   user: Pubkey,
-   }
-   - Require user is active (premium_until > now)
-   - Refund PREMIUM_PRICE to signer
-   - Set user.premium_until = 0
-   - Set user.limit = FREE_LIMIT
-   - Emit `SubscriptionRefunded` event
+**Resposta:** a). O jogo vai usar blockchain no futuro, mas não é o foco agora. O código fica guardado. _(2026-12-22)_
 
-3. `cancel_subscription {
-   pubkey: signer`,
-   payment_token: Pubkey,
-   user: Pubkey,
-   }
-   - Require user is NOT active
-   - Refund to signer
-   - Revert user.limit to FREE_LIMIT
+**D2. Se continuar, qual rede: Solana ou Polygon?**
+Hoje há duas versões dos contratos (Solana e Polygon), com regras diferentes, e a parte do projeto que fala com blockchain só conhece Polygon.
+- a) (recomendado) Escolher uma só e apagar a outra. Solana tem o código mais completo, mas a integração teria de ser feita do zero.
+- b) Ficar com Polygon e completar as regras que faltam nela.
+- c) Manter as duas, com o dobro de trabalho e manutenção.
 
-4. `withdraw_subscription {
-   pubkey: signer`,
-   payment_token: Pubkey,
-   user: Pubkey,
-   }
-   - Require user.premium_until > now
-   - Refund remaining amount to signer
-   - Set user.premium_until = 0
-   - Revert user.limit to FREE_LIMIT
+**Resposta:** suspensa até a blockchain voltar a ser foco (D1).
 
-**Validation helpers:**
-```rust
-fn get_time_now(connection: &Connection) -> u64 {
-    connection.get_block_timestamp().await.unwrap().timestamp
-}
-```
+**D3. O que seria vendido com dinheiro real?**
+Hoje o contrato vende links de projetos do GitHub, ideia da versão antiga do jogo.
+- a) (recomendado) Nada por enquanto: o comércio entre jogadores fica só em ouro.
+- b) Só itens visuais, sem vantagem no jogo.
+- c) Itens do jogo entre jogadores.
+- d) Manter a venda de projetos do GitHub.
 
-### 4. Event Logs
+**Resposta:** suspensa até a blockchain voltar a ser foco (D1).
 
-**Marketplace events (subscribed via Anchor `pubsub`):**
-```rust
-#[event]
-struct ListingCreated {
-    pub listing_id: u64,
-    pub seller: Pubkey,
-    pub title: String,
-    pub price_usdt: u64,
-}
+**D4. A assinatura premium continua? O que ela daria?**
+Hoje ela só existe no contrato: 1 USDT por 30 dias, aumentando o limite de 50 para 500 "templates", algo que o jogo não usa.
+- a) (recomendado) Retirar a assinatura do plano.
+- b) Manter, trocando o benefício por conforto ou visual, sem vantagem em combate.
+- c) Manter como está.
 
-#[event]
-struct ListingSold {
-    pub listing_id: u64,
-    pub seller: Pubkey,
-    pub buyer: Pubkey,
-    pub price_usdt: u64,
-}
-```
+**Resposta:** suspensa até a blockchain voltar a ser foco (D1).
 
-**Subscription events:**
-```rust
-#[event]
-struct SubscriptionPurchased {
-    pub user: Pubkey,
-    pub premium_until: u64,
-}
+**D5. Se a venda continuar, quais as regras de publicação e pagamento?**
+Hoje o contrato cobra 50 USDT para publicar, aceita uma única publicação por carteira e paga o vendedor na hora. O servidor do jogo tem outra regra: 50 de ouro para publicar e pagamento retido por 48 horas.
+- a) (recomendado) Seguir a regra do servidor: custo baixo, várias publicações e pagamento retido por 48 horas.
+- b) Seguir a regra do contrato.
 
-#[event]
-struct SubscriptionRefunded {
-    pub user: Pubkey,
-}
-```
+**Resposta:** suspensa até a blockchain voltar a ser foco (D1).
 
-## Acceptance Criteria
+**D6. Se a assinatura continuar, como fica o reembolso?**
+Hoje existem duas opções ao mesmo tempo: devolver 1 USDT (o preço de um mês) em qualquer momento antes de vencer, ou devolver só a parte dos dias que faltam.
+- a) (recomendado) Só a parte dos dias que faltam.
+- b) Valor cheio apenas nos primeiros dias.
+- c) Sem reembolso.
 
-- [ ] All programs compile with Anchor (no warnings)
-- [ ] Anchor tests pass on devnet (anchor test run)
-- [ ] Marketplace: listing creation + purchase flow verified
-- [ ] Marketplace: fee collection (5%) verified
-- [ ] Subscription: purchase with 1 USDT verified
-- [ ] Subscription: refund/cancel flow verified
-- [ ] Token transfer (transfer_to / withdraw) returns success
-- [ ] Events emitted correctly and subscribable
-- [ ] Gas usage within reasonable bounds (< 50k compute units)
-- [ ] PDA derivation matches across programs (shared authorities)
+**Resposta:** suspensa até a blockchain voltar a ser foco (D1).
 
-## File Reference (Solidity → Anchor port)
+**D7. Como juntar a Steam com a blockchain?**
+Você quer login pela Steam e blockchain no futuro. As [regras da Steam](https://partner.steamgames.com/doc/gettingstarted/onboarding) proíbem publicar jogos em blockchain que emitem ou permitem trocar criptomoedas ou NFTs.
+- a) (recomendado) A versão da Steam não tem nada de blockchain; se ela vier, fica só em uma versão fora da Steam (web), com contas e economia separadas.
+- b) Usar blockchain só para registro, sem moeda nem item negociável, e confirmar com a Valve antes de construir.
+- c) Desistir da Steam como loja e usar só o login dela no site.
 
-| Solidity File | Anchor Replacement | Location |
-|---|---|---|
-| TemplateMarket.sol | marketplace.rs | `programs/src/` |
-| Subscription.sol | subscription.rs | `programs/src/` |
-| USDTInterface.sol | token_utils.rs | `programs/src/` |
-
-## Risks
-
-- R1: PDA collision between programs (prefix derivation)
-- R2: Anchor workspace Cargo.toml version locking (use bump lockfile)
-- R3: Testnet differences (compute budget, fee structure)
+**Resposta:** suspensa. A parte de criptomoedas saiu do projeto; a Steam é só o login. _(2026-12-23)_

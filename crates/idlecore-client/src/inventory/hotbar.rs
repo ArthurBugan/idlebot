@@ -331,16 +331,27 @@ pub(super) fn update_hotbar_xp_bar(
     };
     *throttle = 0.0;
 
-    let (level, into, needed, frac) = idlecore_core::progression::level_progress(player.xp);
+    let (label, into, needed, frac) = xp_view(player.xp);
     if let Ok(mut fill) = fills.single_mut() {
         fill.set(frac);
     }
     if let Ok(mut level_text) = texts.p0().single_mut() {
-        level_text.set_if_neq(Text(format!("Nv {level}")));
+        level_text.set_if_neq(Text(label));
     }
     if let Ok(mut needed_text) = texts.p1().single_mut() {
         needed_text.set_if_neq(Text(format!("{into} / {needed}")));
     }
+}
+
+pub fn xp_view(xp: u64) -> (String, u64, u64, f32) {
+    use idlecore_core::constellation as cs;
+    let cap = idlecore_core::zones::LEVEL_CAP;
+    if xp < cs::cap_xp() {
+        let (level, into, needed, frac) = idlecore_core::progression::level_progress(xp);
+        return (format!("Nv {level}"), into, needed, frac);
+    }
+    let (stars, into, needed) = cs::progress(xp);
+    (format!("Nv {cap} +{stars}"), into, needed, if needed == 0 { 1.0 } else { into as f32 / needed as f32 })
 }
 
 pub(super) fn update_hotbar_cooldown(

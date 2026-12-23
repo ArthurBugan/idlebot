@@ -218,7 +218,7 @@ fn spawn_overlay(
     ));
 }
 
-fn tick_clock(keys: Res<ButtonInput<KeyCode>>, sites: Res<crate::housing::sites::SiteLog>, mut clock: ResMut<DayClock>) {
+fn tick_clock(keys: Res<ButtonInput<KeyCode>>, sites: Res<crate::housing::sites::SiteLog>, themes: Res<crate::themes::Themes>, mut clock: ResMut<DayClock>) {
     if keys.just_pressed(KeyCode::F9) {
         clock.debug_index = (clock.debug_index + 1) % DEBUG_TIMES.len();
         clock.forced = DEBUG_TIMES[clock.debug_index];
@@ -227,6 +227,7 @@ fn tick_clock(keys: Res<ButtonInput<KeyCode>>, sites: Res<crate::housing::sites:
     let phase = clock.forced.unwrap_or_else(|| dl::day_phase(crate::time_ext::now_unix_ms()));
     clock.phase = phase;
     (clock.ambient, clock.darkness) = crate::housing::sites::dim_for_cave(dl::ambient(phase), dl::darkness(phase), sites.gloom);
+    clock.ambient = crate::themes::corrupt_ambient(clock.ambient, themes.level);
     clock.ambient = crate::settings::soften(clock.ambient, crate::settings::live().soft_dark);
     clock.haze = dl::haze(phase);
 }

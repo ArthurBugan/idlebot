@@ -7,8 +7,8 @@ mod keys;
 mod menu;
 mod store;
 
-pub use keys::{HintText, KeyHint};
-pub use menu::SettingsMenu;
+pub use keys::{from_name as key_named, HintText, KeyHint};
+pub use menu::{MenuRoot, SettingsMenu};
 
 pub const VOLUME_MAX: u8 = 10;
 pub const SCALES: [u16; 5] = [80, 90, 100, 110, 125];
@@ -63,7 +63,7 @@ pub fn live() -> Settings {
 }
 
 pub fn hint(text: &str) -> String {
-    live().keys.hint(text)
+    crate::pad::hint(text).unwrap_or_else(|| live().keys.hint(text))
 }
 
 pub fn ui_scale() -> f32 {
@@ -100,7 +100,7 @@ impl Plugin for SettingsPlugin {
             .add_systems(PreUpdate, publish.before(keys::read_physical))
             .add_systems(
                 PreUpdate,
-                (keys::read_physical, menu::menu_keys, translate_keys).chain().after(bevy::input::InputSystems),
+                (keys::read_physical, menu::menu_keys, translate_keys).chain().after(bevy::input::InputSystems).after(crate::pad::PadSet),
             )
             .add_systems(Update, (keys::refresh_hints, apply_scale, show_meters));
         menu::register(app);
@@ -126,13 +126,14 @@ fn translate_keys(
     settings: Res<Settings>,
     net: Res<crate::net::plugin::Net>,
     name_edit: Option<Res<crate::net::hud::NameEdit>>,
+    pad: Res<crate::pad::Pad>,
     mut menu: ResMut<SettingsMenu>,
     mut flow: Local<keys::KeyFlow>,
     mut out: ResMut<ButtonInput<KeyCode>>,
 ) {
     let typing = net.address.is_none() || name_edit.is_some_and(|e| e.editing);
     let blocked = menu.bypass_change_detection().take_swallow() || typing;
-    flow.step(&real.0, &settings.keys, blocked, &mut out);
+    flow.step(&real.0, &settings.keys, &pad.keys, blocked, &mut out);
 }
 
 fn apply_scale(settings: Res<Settings>, windows: Query<&Window>, mut scale: ResMut<UiScale>) {

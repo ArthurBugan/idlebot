@@ -55,6 +55,7 @@ FROM oven/bun:latest
 WORKDIR /app
 COPY --from=builder /app/dist ./public
 COPY docker/server.ts ./server.ts
+COPY docker/steam.ts ./steam.ts
 COPY docker/precompress.ts ./precompress.ts
 
 # Serve the wasm/assets compressed (Accept-Encoding: br/gz) — shrinks the

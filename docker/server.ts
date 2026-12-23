@@ -1,6 +1,8 @@
 // Static file server for the IdleBot wasm client.
 // Run with: bun run server.ts  (expects files in ./public)
 
+import { steamRoutes } from "./steam";
+
 const PORT = Number(Bun.env.PORT ?? 3012);
 
 const MIME: Record<string, string> = {
@@ -26,15 +28,18 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+const steam = await steamRoutes(Bun.env, PORT);
+
 const server = Bun.serve({
   port: PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    const login = await steam(url);
+    if (login) return login;
     let path = decodeURIComponent(url.pathname);
     if (path === "/") path = "/index.html";
 
-    // Godot exports need COOP/COI headers for SharedArrayBuffer (threading
-    // / growable heaps). Harmless for regular files.
+    // COOP/COEP headers enable SharedArrayBuffer. Harmless for regular files.
     const baseHeaders: Record<string, string> = {
       "cross-origin-opener-policy": "same-origin",
       "cross-origin-embedder-policy": "require-corp",

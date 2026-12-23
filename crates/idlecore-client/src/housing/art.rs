@@ -4,7 +4,9 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use idlecore_core::housing::{self as hs, Piece, Role};
+use idlecore_core::depths as dp;
 use idlecore_core::villages as vl;
+use idlecore_core::works as wk;
 
 pub const PX: i32 = 25;
 pub const WALL_PX: i32 = 24;
@@ -519,6 +521,63 @@ fn potted_plant() -> Canvas {
     c
 }
 
+fn greenhouse() -> Canvas {
+    let mut c = Canvas::new(34, 30);
+    for y in 0..12 {
+        let w = 10 + y * 2;
+        c.rect(17 - w / 2, y, w, 1, if y == 0 { INK } else { GLASS });
+        c.set(17 - w / 2, y, INK);
+        c.set(17 + w / 2 - 1, y, INK);
+    }
+    c.rect(1, 12, 32, 18, INK);
+    c.rect(2, 13, 30, 15, GLASS);
+    for x in (3..31).step_by(4) {
+        c.rect(x, 20 + x % 3, 3, 8 - x % 3, [58, 134, 58]);
+        c.set(x + 1, 19 + x % 3, [250, 128, 150]);
+    }
+    for x in [2, 11, 21, 31] {
+        c.rect(x, 12, 1, 17, WOOD_LIGHT);
+    }
+    c.rect(2, 27, 30, 2, WOOD_MID);
+    for i in 0..6 {
+        c.set(8 + i, 9 - i, GLASS_SHINE);
+        c.set(6 + i, 18 - i, GLASS_SHINE);
+    }
+    c
+}
+
+fn watch_wall() -> Canvas {
+    let mut c = Canvas::new(34, 32);
+    for y in 0..32 {
+        for x in 0..34 {
+            let gap = y < 5 && (x / 5) % 2 == 1;
+            let edge = x == 0 || x == 33 || y == 31 || y == 0;
+            if !gap {
+                c.set(x, y, if edge { INK } else { wall_face(Mat::Stone, x, y) });
+            }
+        }
+    }
+    c.rect(11, 9, 12, 14, INK);
+    c.rect(12, 10, 10, 10, [44, 92, 176]);
+    c.rect(14, 20, 6, 2, [44, 92, 176]);
+    c.rect(16, 11, 2, 9, [255, 214, 96]);
+    c.rect(13, 14, 8, 2, [255, 214, 96]);
+    c
+}
+
+fn work_block(src: &Sources, k: ArtKey) -> Option<Canvas> {
+    let stage = i32::from(k.frame.min(wk::MAX_STAGE));
+    let body = src.furniture.get(if stage == 0 { WORKSITE } else { k.id })?;
+    let mut c = Canvas::new(body.w.max(20), body.h + 6);
+    c.paste(body, (c.w - body.w) / 2, 0);
+    for i in 0..stage {
+        let x = c.w / 2 - stage * 3 + i * 6;
+        c.rect(x, body.h + 1, 5, 5, INK);
+        c.rect(x + 1, body.h + 2, 3, 3, [255, 214, 96]);
+    }
+    Some(c)
+}
+
 pub struct Sources {
     door: Canvas,
     window: Canvas,
@@ -533,11 +592,12 @@ const WINDOW_PNG: &str = "models/Objects/Exterior/Houses/Door,_windows,_and_chim
 const LAMP_PNG: &str = "models/Objects/Exterior/Mine_and_Dungeon/Fire_light.png";
 const CHEST_PNG: &str = "models/Objects/Exterior/chest.png";
 const CHEST_OPEN: &str = "old_chest_open";
+const WORKSITE: &str = "worksite";
 pub const MINERALS_PNG: &str = "models/Objects/Exterior/Mine_and_Dungeon/stone_with_minerals.png";
 const BONFIRE_PNG: &str = "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png";
 const FIRE_PNG: &str = "models/Objects/Interior/Fireplace.png";
 
-const CROPS: [(&str, &str, [i32; 4]); 27] = [
+const CROPS: [(&str, &str, [i32; 4]); 32] = [
     ("clock", "models/Objects/Interior/Part_1_copiar.png", [144, 0, 16, 34]),
     ("piano", "models/Objects/Interior/Others.png", [0, 80, 32, 32]),
     ("mirror", "models/Objects/Interior/Others.png", [0, 0, 16, 32]),
@@ -565,6 +625,11 @@ const CROPS: [(&str, &str, [i32; 4]); 27] = [
     (vl::SIGN, "models/Objects/Exterior/Village_Signs.png", [0, 0, 32, 32]),
     (vl::SHRINE, "models/Objects/Exterior/Deep_Forest/Root_portal.png", [0, 48, 48, 48]),
     (vl::BENCH, "models/Objects/Work_Benches/Workbench.png", [0, 0, 32, 32]),
+    (dp::STAIRS, "models/Objects/Exterior/Deep_Forest/Secret_Entrance.png", [0, 0, 48, 48]),
+    (WORKSITE, "models/Objects/Exterior/Construction_area.png", [0, 0, 112, 48]),
+    (wk::FORGE_SPOT, "models/Objects/Work_Benches/Furnace.png", [32, 0, 32, 32]),
+    (wk::MARKET_SPOT, "models/Objects/Exterior/Popcorn.png", [64, 0, 32, 48]),
+    (wk::MONUMENT_SPOT, "models/Objects/Exterior/Mine_and_Dungeon/statue.png", [0, 96, 64, 48]),
 ];
 
 pub const LAMP_FRAMES: u8 = 6;
@@ -601,6 +666,8 @@ impl HouseArt {
             hearth.paste(&flame, hearth.w / 2 - flame.w - 1, 29);
             hearth.paste(&flame, hearth.w / 2 + 1, 28);
             furniture.insert("plant", potted_plant());
+            furniture.insert(wk::GREENHOUSE_SPOT, greenhouse());
+            furniture.insert(wk::WALL_SPOT, watch_wall());
             let lamp = (1..=LAMP_FRAMES as i32).map(|i| crop(LAMP_PNG, [i * 16, 8, 16, 38])).collect::<Option<Vec<_>>>()?;
             let fire = (0..LAMP_FRAMES as i32).map(|i| crop(BONFIRE_PNG, [i * 16, 0, 16, 32])).collect::<Option<Vec<_>>>()?;
             let crystals = super::sites::RELIC_COLUMN.iter().map(|r| Some(crop(MINERALS_PNG, [r.1 * 16, 48, 16, 16])?.trimmed())).collect::<Option<Vec<_>>>()?;
@@ -616,7 +683,7 @@ impl HouseArt {
         }
         let canvas = draw(self.sources.as_ref()?, key)?;
         let size = Vec2::new(canvas.w as f32, canvas.h as f32);
-        let wide = if [vl::SHRINE, vl::MARKET, vl::WELL, vl::QUESTS].contains(&key.id) { 1.5 } else { 1.0 };
+        let wide = if [vl::SHRINE, vl::MARKET, vl::WELL, vl::QUESTS, dp::STAIRS].contains(&key.id) || wk::Work::of_spot(key.id).is_some() { 1.5 } else { 1.0 };
         let fit = if hs::get(key.id)?.role == Role::Furniture { (wide * PX as f32 / size.x).min(1.0) } else { 1.0 };
         let made = (images.add(canvas.into_image()), size * fit);
         self.made.insert(key, made.clone());
@@ -646,6 +713,7 @@ pub fn draw(src: &Sources, k: ArtKey) -> Option<Canvas> {
         Role::Furniture if k.id == vl::FIRE => src.fire.get(k.frame as usize)?.clone(),
         Role::Furniture if k.id == hs::CRYSTAL => src.crystals.get(k.frame as usize)?.clone(),
         Role::Furniture if k.id == hs::OLD_CHEST && k.flags & OPEN != 0 => src.furniture.get(CHEST_OPEN)?.clone(),
+        Role::Furniture if wk::Work::of_spot(k.id).is_some() => work_block(src, k)?,
         Role::Furniture => src.furniture.get(k.id)?.clone(),
     })
 }
@@ -687,6 +755,11 @@ pub mod tests {
             }
         }
         assert_eq!(src.lamp.len(), LAMP_FRAMES as usize);
+        for w in wk::ALL {
+            let k = ArtKey::plain(hs::get(w.spot()).unwrap());
+            let looks: Vec<Vec<[u8; 4]>> = (0..=wk::MAX_STAGE).map(|frame| draw(&src, ArtKey { frame, ..k }).unwrap().px).collect();
+            assert!((1..looks.len()).all(|i| looks[i] != looks[i - 1]), "{} looks the same as it grows", w.name());
+        }
     }
 
     #[test]

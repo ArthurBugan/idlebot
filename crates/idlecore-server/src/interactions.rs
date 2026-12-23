@@ -1,10 +1,7 @@
 use spacetimedb::ReducerContext;
-use crate::economy::{add_eco_points, add_gold, add_xp, record_eco_tx, spend_gold};
+use crate::economy::{add_gold, add_xp, spend_gold};
 use crate::types::{player, hex_tile,
-    now_secs, Plant, PlotState, HexTile, ACTION_COOLDOWN_SECS, CLEAN_COST, CLEAN_GOLD_REWARD,
-    CLEAN_XP_REWARD, ECO_FOR_CLEAN, ECO_FOR_HARVEST_TREE, ECO_FOR_PLANT_TREE,
-    HARVEST_GOLD_REWARD, HARVEST_XP_REWARD,
-    RATING_FOR_CLEAN, RATING_FOR_HARVEST, RATING_FOR_PLANT, ITEM_SEED,
+    now_secs, Plant, PlotState, HexTile, ACTION_COOLDOWN_SECS, HARVEST_GOLD_REWARD, HARVEST_XP_REWARD, ITEM_SEED,
 };
 
 #[derive(Clone)]
@@ -83,9 +80,6 @@ pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &s
     if hex.plant.is_some() {
         return Outcome::err("Hex already has a plant");
     }
-    if hex.is_polluted {
-        return Outcome::err("Cannot plant on a polluted hex — clean it first");
-    }
     if hex.terrain != "Grass" && hex.terrain != "Forest" {
         return Outcome::err(format!("Cannot plant on {} terrain", hex.terrain));
     }
@@ -99,22 +93,15 @@ pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &s
     let plant = Plant {
         plant_type: plant_type.to_string(),
         planted_at: now,
-        growth_time: Plant::growth_seconds(plant_type),
+        growth_time: crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, Plant::growth_seconds(plant_type)),
     };
     let mut hex = hex;
-    let rating_before = hex.eco_rating;
     hex.plant = Some(plant.to_json());
     hex.planted_by = Some(p.address.clone());
-    hex.eco_rating = (rating_before + RATING_FOR_PLANT).min(100);
-    let after = hex.eco_rating;
     commit_hex(ctx, hex, now);
 
     p.plants_planted = p.plants_planted.saturating_add(1);
     add_xp(ctx, &mut p, 5, "plant");
-    if plant_type == "Tree" {
-        add_eco_points(ctx, &mut p, ECO_FOR_PLANT_TREE, "plant_tree");
-        record_eco_tx(ctx, &p.address, hex_id, "plant_tree", ECO_FOR_PLANT_TREE, rating_before, after);
-    }
     ctx.db.player().address().update(p);
 
     Outcome::ok(format!("Planted {plant_type} (-{cost}G, +5 XP)"))
@@ -148,9 +135,6 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
         return Outcome::err("You need a Hoe to till the soil — craft one first");
     }
 
-    if hex.is_polluted {
-        return Outcome::err("Cannot till a polluted hex — clean it first");
-    }
     if !tillable_terrain().contains(&hex.terrain.as_str()) {
         return Outcome::err(format!("Cannot till {} terrain", hex.terrain));
     }
@@ -195,9 +179,6 @@ pub fn plant_plot(
         Ok(v) => v,
         Err(e) => return Outcome::err(e),
     };
-    if hex.is_polluted {
-        return Outcome::err("Cannot plant on a polluted hex — clean it first");
-    }
     let mut plots = load_plot_map(&hex);
     let key = PlotState::key(slot_x, slot_y);
     let Some(mut plot) = plots.get(&key).cloned() else {
@@ -232,7 +213,7 @@ pub fn plant_plot(
     plot.kind = Some(pt.clone());
     plot.planted_at = now;
     plot.watered_at = None;
-    plot.growth_time = Plant::growth_seconds(&pt);
+    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, Plant::growth_seconds(&pt));
     plot.planted_by = Some(p.address.clone());
     plots.insert(key, plot.clone());
     commit_plot_map(ctx, hex, &plots, now);
@@ -254,9 +235,6 @@ pub fn water_plot(
         Ok(v) => v,
         Err(e) => return Outcome::err(e),
     };
-    if hex.is_polluted {
-        return Outcome::err("Cannot water a polluted hex — clean it first");
-    }
     let mut plots = load_plot_map(&hex);
     let key = PlotState::key(slot_x, slot_y);
     let Some(mut plot) = plots.get(&key).cloned() else {
@@ -323,7 +301,6 @@ pub fn harvest_plot(
     cleared.growth_time = 0;
     cleared.planted_by = None;
     plots.insert(key, cleared);
-    let rating_before = hex.eco_rating;
     commit_plot_map(ctx, hex, &plots, now);
 
     add_gold(ctx, &mut p, HARVEST_GOLD_REWARD, "harvest");
@@ -339,10 +316,6 @@ pub fn harvest_plot(
             crate::objects::add_item(ctx, &p.address, crop.seed, 1 + qty as u64 / 2);
             produce.push_str(" + sementes");
         }
-    }
-    if kind == "Tree" {
-        add_eco_points(ctx, &mut p, ECO_FOR_HARVEST_TREE, "harvest_tree");
-        record_eco_tx(ctx, &p.address, hex_id, "harvest_tree", ECO_FOR_HARVEST_TREE, rating_before, (rating_before + RATING_FOR_HARVEST).min(100));
     }
     ctx.db.player().address().update(p);
 
@@ -380,61 +353,18 @@ pub fn harvest(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
     }
 
     let mut hex = hex;
-    let rating_before = hex.eco_rating;
     hex.plant = None;
     hex.planted_by = None;
-    hex.eco_rating = (rating_before + RATING_FOR_HARVEST).min(100);
-    let after = hex.eco_rating;
     commit_hex(ctx, hex, now);
 
     p.plants_harvested = p.plants_harvested.saturating_add(1);
     add_gold(ctx, &mut p, HARVEST_GOLD_REWARD, "harvest");
     add_xp(ctx, &mut p, HARVEST_XP_REWARD, "harvest");
-    if plant.plant_type == "Tree" {
-        add_eco_points(ctx, &mut p, ECO_FOR_HARVEST_TREE, "harvest_tree");
-        record_eco_tx(ctx, &p.address, hex_id, "harvest_tree", ECO_FOR_HARVEST_TREE, rating_before, after);
-    }
     ctx.db.player().address().update(p);
 
     Outcome::ok(format!(
         "Harvested {} (+{}G, +{} XP)",
         plant.plant_type, HARVEST_GOLD_REWARD, HARVEST_XP_REWARD
-    ))
-}
-
-pub fn clean(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
-    let (mut p, hex) = match preflight(ctx, address, hex_id) {
-        Ok(v) => v,
-        Err(e) => return Outcome::err(e),
-    };
-    let now = now_secs(ctx);
-
-    if !hex.is_polluted {
-        return Outcome::err("Hex is not polluted".to_string());
-    }
-
-    if let Err(e) = spend_gold(ctx, &mut p, CLEAN_COST, "clean") {
-        return Outcome::err(e);
-    }
-    add_gold(ctx, &mut p, CLEAN_GOLD_REWARD, "clean");
-
-    let mut hex = hex;
-    let rating_before = hex.eco_rating;
-    hex.is_polluted = false;
-    hex.eco_rating = (rating_before + RATING_FOR_CLEAN).min(100);
-    hex.cleaned_at = Some(now);
-    let after = hex.eco_rating;
-    commit_hex(ctx, hex, now);
-
-    p.pollution_cleaned = p.pollution_cleaned.saturating_add(1);
-    add_xp(ctx, &mut p, CLEAN_XP_REWARD, "clean");
-    add_eco_points(ctx, &mut p, ECO_FOR_CLEAN, "clean");
-    record_eco_tx(ctx, &p.address, hex_id, "clean", ECO_FOR_CLEAN, rating_before, after);
-    ctx.db.player().address().update(p);
-
-    Outcome::ok(format!(
-        "Cleaned pollution (net 0G, +{} XP, +{} eco)",
-        CLEAN_XP_REWARD, ECO_FOR_CLEAN
     ))
 }
 

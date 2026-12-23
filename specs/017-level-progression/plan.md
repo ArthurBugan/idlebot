@@ -1,50 +1,31 @@
 # Plan 017: Level Progression System
 
-> **Implementation Plan**
+> **Implementation Plan.** Current behaviour and values are in [spec.md](spec.md); this file only lists the structure.
 
 ## Architecture
 
-### Progression Formula
-XP requirement for next level: `100 * level^2`
-- Level 1→2: 100 XP
-- Level 2→3: 400 XP
-- Level 3→4: 900 XP
-- Level 4→5: 1600 XP
-- ...
+- XP for the next level: `100 * level^2`, with the saved level capped at 60.
+- The server is authoritative: gameplay XP goes through `economy::add_xp`, which updates `total_xp` and `level` in one player row.
+- The level is computed with a loop and stored in the player row, so reads need no calculation.
+- The hotbar computes progress from `total_xp` with `level_progress`.
+- Professions, weapon mastery and vigor have their own XP and curves.
 
-### Implementation
-- Server-authoritative calculation
-- O(1) cached level lookup for UI
-- Incremental loop for initial calculation
-- XP bar: `(total_xp - xp_at_previous_level) / xp_for_next_level`
+## Files
 
-### XP Sources
-- Plant: +5 XP
-- Harvest: +10 XP
-- Clean: +15 XP
-- Idle Gains: varies by level bracket
-
-## Files to Create/Modify
-
-### Core (idlecore-core)
-- Modify `src/progression.rs` — Level calculation, XP bar calculation
-
-### Server (idlecore-server)
-- Modify `src/progression.rs` — Server-side level update, level-up event
-
-### Client (idlecore-client)
-- Modify `src/progression.rs` — Display level and XP bar
+- Core: `crates/idlecore-core/src/progression.rs`, `zones.rs`, `professions.rs`, `mastery.rs`, `stamina.rs`
+- Server: `crates/idlecore-server/src/economy.rs`, `professions.rs`, `mastery.rs`, `stamina.rs`, `loot.rs`
+- Client: `crates/idlecore-client/src/inventory/hotbar.rs`, `net/plugin/remote.rs`, `professions_ui.rs`, `mastery_hud.rs`, `stamina_hud.rs`
 
 ## Dependencies
-- Requires 001-idle-gains (idle XP earning)
-- Requires 014-player-identity (player state)
 
-## Testing Strategy
-1. Unit test: calculate_level(total_xp) matches formula
-2. Unit test: xp_for_next_level(1)=100, xp_for_next_level(10)=10000
-3. Integration test: Level-up event fires at correct thresholds
-4. Edge case: XP overflow, very high levels
+- 001-idle-gains (offline XP)
+- 014-player-identity (player state)
 
-## Timeline
-- **Estimate:** 1-2 days
-- **Phase:** Phase 3 (Progression)
+## Testing
+
+- Unit tests exist in core for the formula, thresholds, kill XP, pace, party share and the secondary curves.
+- Not covered: `economy::add_xp` on the server (cap, rested bonus, level-up record).
+
+## Not built
+
+- Level shown on other players, level-up notice to nearby players, cap shown correctly in the hotbar.

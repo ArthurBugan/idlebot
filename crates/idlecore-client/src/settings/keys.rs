@@ -46,6 +46,8 @@ pub const ACTIONS: &[ActionDef] = &[
     act("map", KeyCode::KeyM, "Mapa", PANELS),
     act("journal", KeyCode::KeyN, "Diário de missões", PANELS),
     act("collection", KeyCode::KeyL, "Coleção", PANELS),
+    act("stars", KeyCode::KeyU, "Constelação", PANELS),
+    act("world", KeyCode::KeyX, "Mundo: corrupção, profundezas e vila", PANELS),
     act("options", OPTIONS_KEY, "Opções", PANELS),
     act("bar_1", KeyCode::Digit1, "Espaço 1", BAR),
     act("bar_2", KeyCode::Digit2, "Espaço 2", BAR),
@@ -301,17 +303,21 @@ pub struct PhysicalKeys(pub ButtonInput<KeyCode>);
 pub struct KeyFlow {
     sent: HashSet<KeyCode>,
     stale: HashSet<KeyCode>,
+    stale_pad: HashSet<KeyCode>,
 }
 
 impl KeyFlow {
-    pub fn step(&mut self, real: &ButtonInput<KeyCode>, map: &KeyMap, blocked: bool, out: &mut ButtonInput<KeyCode>) {
+    pub fn step(&mut self, real: &ButtonInput<KeyCode>, map: &KeyMap, pad: &HashSet<KeyCode>, blocked: bool, out: &mut ButtonInput<KeyCode>) {
         let mut want = HashSet::new();
         let mut struck = Vec::new();
         if blocked {
             self.stale = real.get_pressed().copied().collect();
+            self.stale_pad = pad.clone();
         } else {
             self.stale.retain(|k| real.pressed(*k) && !real.just_released(*k));
             want.extend(real.get_pressed().filter(|k| !self.stale.contains(k)).filter_map(|k| map.canonical(*k)));
+            self.stale_pad.retain(|k| pad.contains(k));
+            want.extend(pad.difference(&self.stale_pad));
             struck.extend(real.get_just_pressed().filter(|k| real.just_released(**k)).filter_map(|k| map.canonical(*k)));
         }
         out.reset_all();
@@ -365,18 +371,32 @@ pub struct HintText(pub &'static str);
 #[allow(clippy::type_complexity)]
 pub fn refresh_hints(
     settings: Res<super::Settings>,
-    mut badges: Query<(Ref<KeyHint>, &mut Text), Without<HintText>>,
+    pad: Res<crate::pad::Pad>,
+    mut badges: Query<(Ref<KeyHint>, &mut Text, &ChildOf), Without<HintText>>,
     mut lines: Query<(Ref<HintText>, &mut Text), Without<KeyHint>>,
+    mut plates: Query<&mut Visibility>,
+    mut last: Local<Option<crate::pad::Brand>>,
 ) {
-    let all = settings.is_changed();
-    for (h, mut t) in &mut badges {
-        if let Some(k) = h.0.filter(|_| all || h.is_added()) {
-            t.set_if_neq(Text(key_name(settings.keys.physical(k)).to_string()));
+    let brand = pad.active.then_some(pad.brand);
+    let all = settings.is_changed() || *last != brand;
+    *last = brand;
+    for (h, mut t, plate) in &mut badges {
+        let Some(k) = h.0.filter(|_| all || h.is_added()) else { continue };
+        let label = match brand {
+            Some(_) if crate::pad::on_chip_only(k) => None,
+            Some(b) => Some(crate::pad::badge_label(k).map_or_else(|| key_name(settings.keys.physical(k)).to_string(), |l| crate::pad::fill(l, b))),
+            None => Some(key_name(settings.keys.physical(k)).to_string()),
+        };
+        if let Ok(mut v) = plates.get_mut(plate.parent()) {
+            v.set_if_neq(if label.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        }
+        if let Some(l) = label {
+            t.set_if_neq(Text(l));
         }
     }
     for (h, mut t) in &mut lines {
         if all || h.is_added() {
-            t.set_if_neq(Text(settings.keys.hint(h.0)));
+            t.set_if_neq(Text(crate::pad::hint(h.0).unwrap_or_else(|| settings.keys.hint(h.0))));
         }
     }
 }
@@ -393,20 +413,42 @@ mod tests {
         real: ButtonInput<KeyCode>,
         flow: KeyFlow,
         map: KeyMap,
+        pad: HashSet<KeyCode>,
         out: ButtonInput<KeyCode>,
     }
 
     impl Rig {
         fn new(map: KeyMap) -> Self {
-            Rig { real: ButtonInput::default(), flow: KeyFlow::default(), map, out: ButtonInput::default() }
+            Rig { real: ButtonInput::default(), flow: KeyFlow::default(), map, pad: HashSet::new(), out: ButtonInput::default() }
         }
 
         fn frame(&mut self, down: &[KeyCode], up: &[KeyCode], blocked: bool) {
             self.real.clear();
             down.iter().for_each(|k| self.real.press(*k));
             up.iter().for_each(|k| self.real.release(*k));
-            self.flow.step(&self.real, &self.map, blocked, &mut self.out);
+            self.flow.step(&self.real, &self.map, &self.pad, blocked, &mut self.out);
         }
+    }
+
+    #[test]
+    fn controller_keys_join_in_but_never_leak_out_of_a_blocked_screen() {
+        let mut r = Rig::new(KeyMap::DEFAULT);
+        r.pad = HashSet::from([KeyCode::Escape]);
+        r.frame(&[KeyCode::KeyW], &[], false);
+        assert!(r.out.just_pressed(KeyCode::Escape) && r.out.pressed(KeyCode::KeyW));
+        r.frame(&[], &[], true);
+        assert!(!r.out.pressed(KeyCode::Escape));
+        r.frame(&[], &[], false);
+        assert!(!r.out.pressed(KeyCode::Escape));
+        r.pad.clear();
+        r.frame(&[], &[], false);
+        r.pad.insert(KeyCode::Escape);
+        r.frame(&[], &[], false);
+        assert!(r.out.just_pressed(KeyCode::Escape));
+        r.map.swap(at("interact"), KeyCode::Comma);
+        r.pad = HashSet::from([KeyCode::KeyT]);
+        r.frame(&[], &[], false);
+        assert!(r.out.just_pressed(KeyCode::KeyT));
     }
 
     #[test]

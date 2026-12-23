@@ -31,6 +31,12 @@ pub fn gains_for_time(elapsed: Duration) -> IdleGains {
     }
 }
 
+pub fn accrued_since(last_seen: u64, last_calculated_at: u64, now: u64) -> IdleGains {
+    let total = gains_for_time(Duration::from_secs(now.saturating_sub(last_seen)));
+    let paid = gains_for_time(Duration::from_secs(last_calculated_at.min(now).saturating_sub(last_seen)));
+    IdleGains { xp: total.xp.saturating_sub(paid.xp), gold: total.gold.saturating_sub(paid.gold) }
+}
+
 pub const MAX_IDLE_SECONDS: u64 = 86400;
 
 pub const MIN_IDLE_SECONDS: u64 = 60;
@@ -79,6 +85,43 @@ mod tests {
 
     fn gains(secs: u64) -> IdleGains {
         gains_for_time(Duration::from_secs(secs))
+    }
+
+    fn away(last_seen: u64, first_tick: u64, secs: u64) -> (u64, u64) {
+        let (mut xp, mut gold, mut calculated) = (0, 0, last_seen.saturating_sub(40));
+        let mut now = last_seen + first_tick;
+        while now <= last_seen + secs {
+            let g = accrued_since(last_seen, calculated, now);
+            xp += g.xp;
+            gold += g.gold;
+            calculated = now;
+            now += 300;
+        }
+        (xp, gold)
+    }
+
+    #[test]
+    fn one_absence_pays_the_table_once() {
+        for first_tick in [1, 61, 299] {
+            assert_eq!(away(1_000_000, first_tick, 3_000), (10, 5));
+            assert_eq!(away(1_000_000, first_tick, 5 * 3600), (60, 30));
+            assert_eq!(away(1_000_000, first_tick, 24 * 3600), (150, 75));
+            assert_eq!(away(1_000_000, first_tick, 30 * 24 * 3600), (150, 75));
+        }
+    }
+
+    #[test]
+    fn a_new_absence_starts_from_zero() {
+        let g = accrued_since(1_000_000, 900_000, 1_000_000 + 7200);
+        assert_eq!((g.xp, g.gold), (60, 30));
+        let g = accrued_since(1_000_000, 1_000_000 + 7200, 1_000_000 + 7500);
+        assert_eq!((g.xp, g.gold), (0, 0));
+    }
+
+    #[test]
+    fn a_clock_going_back_pays_nothing() {
+        let g = accrued_since(1_000_000, 1_100_000, 999_000);
+        assert_eq!((g.xp, g.gold), (0, 0));
     }
 
     #[test]

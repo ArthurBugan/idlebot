@@ -15,6 +15,7 @@ mod status_hud;
 mod party_hud;
 mod places;
 mod market_ui;
+mod themes;
 mod upgrade_ui;
 mod professions_ui;
 mod skills_ui;
@@ -45,6 +46,7 @@ mod skins;
 mod net;
 mod fps_counter;
 mod touch;
+mod pad;
 mod world_floor;
 mod slice;
 mod assets;
@@ -111,6 +113,7 @@ fn main() {
         .add_plugins(settings::SettingsPlugin)
         .add_plugins(party_hud::PartyHudPlugin)
         .add_plugins(market_ui::MarketUiPlugin)
+        .add_plugins(themes::ThemesPlugin)
         .add_plugins(upgrade_ui::UpgradeUiPlugin)
         .add_plugins(professions_ui::ProfessionsUiPlugin)
         .add_plugins(skills_ui::SkillsUiPlugin)
@@ -144,6 +147,7 @@ fn main() {
         .add_plugins(particles::ParticlesPlugin)
         .add_plugins(gear_glow::GearGlowPlugin)
         .add_plugins(touch::TouchPlugin)
+        .add_plugins(pad::PadPlugin)
         .insert_resource(PlayerTransform::default())
         .insert_resource(world_floor::FloorPlantState::default())
         .insert_resource(world_floor::PlotFloorState::default())
@@ -235,7 +239,6 @@ fn setup(mut commands: Commands) {
             velocity: Vec2::ZERO,
             current_hex: None,
             gold: 0,
-            usdt: 0,
             xp: 0,
             level: 1,
             eco_points: 0,

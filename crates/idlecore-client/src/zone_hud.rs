@@ -123,6 +123,7 @@ fn spawn_zone_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
 fn update_zone_hud(
     time: Res<Time>,
     net: Res<Net>,
+    themes: Res<crate::themes::Themes>,
     mut memory: Local<ZoneMemory>,
     mut banner: Query<&mut Visibility, With<ZoneBanner>>,
     mut title: Query<(&mut Text, &mut TextColor), (With<ZoneBannerTitle>, Without<ZoneBannerSub>, Without<crate::minimap::MinimapZoneText>)>,
@@ -140,8 +141,9 @@ fn update_zone_hud(
     let Some(me) = me else { return };
     let player_level = me.level.max(1);
     let biome = idlecore_core::earth::biome_at_tile(me.hex_q, me.hex_r);
-    let level = zones::zone_level(me.hex_q, me.hex_r);
-    let name = biome.map(zones::zone_name).unwrap_or("Ermos");
+    let floor = themes.dive.as_ref().map(|d| d.floor);
+    let level = floor.map_or_else(|| zones::zone_level(me.hex_q, me.hex_r), idlecore_core::depths::level_of);
+    let name = if floor.is_some() { "Profundezas" } else { biome.map(zones::zone_name).unwrap_or("Ermos") };
     let color = danger_color(level, player_level);
     if let Ok((mut t, mut c, mut f)) = header.single_mut() {
         let line = idlecore_core::villages::here(me.position_x, me.position_y).map_or_else(|| zone_line(name, level, player_level), |v| v.name.to_string());
@@ -154,9 +156,9 @@ fn update_zone_hud(
     let slot = idlecore_core::housing::slot_at_global(me.position_x, me.position_y);
     let site = idlecore_core::landmarks::site_at(slot.0, slot.1, 1);
     let village = idlecore_core::villages::here(me.position_x, me.position_y);
-    let place = site.map(|s| s.title()).or(village.map(|v| v.name.to_string())).unwrap_or_else(|| name.to_string());
+    let place = floor.map(|f| format!("Profundezas · Andar {f}")).or(site.map(|s| s.title()).or(village.map(|v| v.name.to_string()))).unwrap_or_else(|| name.to_string());
     if memory.name.as_ref() != Some(&place) {
-        let left_site = site.is_none() && village.is_none() && memory.zone == Some(name);
+        let left_site = floor.is_none() && site.is_none() && village.is_none() && memory.zone == Some(name);
         memory.name = Some(place.clone());
         memory.zone = Some(name);
         if left_site {
@@ -168,8 +170,10 @@ fn update_zone_hud(
         }
         if let Ok((mut t, _)) = sub.single_mut() {
             t.0 = match site {
+                _ if floor.is_some() => format!("Nível {level} · {}", if floor.is_some_and(idlecore_core::depths::is_boss) { "Um chefe espera aqui" } else { danger_word(level, player_level) }),
                 None if village.is_some() => "Vila segura · monstros não entram".to_string(),
                 Some(s) => format!("Nível {} · {}", s.level, danger_word(s.level, player_level)),
+                None if themes.level > 0 => format!("Nível {lo}–{hi} · {}", idlecore_core::corruption::mood(themes.level)),
                 None => format!("Nível {lo}–{hi} · {}", danger_word(level, player_level)),
             };
         }

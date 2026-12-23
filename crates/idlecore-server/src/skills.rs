@@ -1,6 +1,7 @@
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
+use idlecore_core::constellation as cs;
 use idlecore_core::mastery as ms;
 use idlecore_core::player_combat as combat;
 use idlecore_core::skills::{self as sk, Levels, Loadout, Slot};
@@ -97,8 +98,11 @@ pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: 
     if let Some(ammo) = ammo {
         crate::objects::remove_item(ctx, &p.address, ammo, 1);
     }
-    save(ctx, &p.address, &sk::after_use(&loadout, slot, skill, now_ms_val));
-    let sw = sk::swing(skill, class);
+    let stars = crate::constellation::chart(ctx, &p.address);
+    save(ctx, &p.address, &sk::after_use(&loadout, slot, skill, now_ms_val, cs::bonus(&stars, cs::RHYTHM)));
+    let mut sw = sk::swing(skill, class);
+    sw.dmg_mult *= 1.0 + cs::bonus(&stars, cs::FURY) as f32 / 100.0;
+    sw.size *= 1.0 + cs::bonus(&stars, cs::SWEEP) as f32 / 100.0;
     let mastery = crate::mastery::level_of(ctx, &p.address, p.weapon);
     p.attack_cd_until_ms = now_ms_val + ms::recovery_ms(mastery, sw.recovery_ms);
     p.move_lock_until_ms = now_ms_val + sw.commit_ms;

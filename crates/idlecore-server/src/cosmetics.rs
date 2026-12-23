@@ -1,19 +1,17 @@
 use spacetimedb::{ReducerContext, Table};
-use crate::economy::{add_usdt, spend_gold, spend_usdt};
+use crate::economy::spend_gold;
 use crate::types::{now_secs, player, player_cosmetic, CosmeticOwned};
 
-pub fn catalog() -> [(&'static str, &'static str, u64, u64); 6] {
+pub fn catalog() -> [(&'static str, &'static str, u64, u32); 6] {
     [
         ("Hat", "Basic", 200, 0),
-        ("Hat", "Premium", 0, 1_000_000),
+        ("Hat", "Premium", 800, 100),
         ("Aura", "Basic", 500, 0),
-        ("Aura", "Premium", 0, 2_500_000),
+        ("Aura", "Premium", 2_000, 1_000),
         ("Trail", "Basic", 300, 0),
-        ("Trail", "Premium", 0, 1_500_000),
+        ("Trail", "Premium", 1_200, 500),
     ]
 }
-
-pub const ECO_WARRIOR_UNLOCK_EP: u32 = 500;
 
 pub fn buy_cosmetic(
     ctx: &ReducerContext,
@@ -21,7 +19,7 @@ pub fn buy_cosmetic(
     category: &str,
     tier: &str,
 ) -> Result<String, String> {
-    let Some(&(cat, t, gold_cost, usdt_cost)) = catalog().iter().find(|(c, t, _, _)| *c == category && *t == tier)
+    let Some(&(cat, t, gold_cost, purity)) = catalog().iter().find(|(c, t, _, _)| *c == category && *t == tier)
     else {
         return Err("Unknown cosmetic".to_string());
     };
@@ -29,11 +27,8 @@ pub fn buy_cosmetic(
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
-    if category == "Hat" && tier == "Basic" && p.eco_points < ECO_WARRIOR_UNLOCK_EP {
-        return Err(format!(
-            "Eco Warrior hat requires {} eco points (you have {})",
-            ECO_WARRIOR_UNLOCK_EP, p.eco_points
-        ));
+    if p.eco_points < purity {
+        return Err(format!("Requer {purity} pontos de purificação (você tem {})", p.eco_points));
     }
 
     let owned = ctx
@@ -45,11 +40,7 @@ pub fn buy_cosmetic(
         return Err("Cosmetic already owned".to_string());
     }
 
-    if gold_cost > 0 {
-        spend_gold(ctx, &mut p, gold_cost, "buy_cosmetic")?;
-    } else if usdt_cost > 0 {
-        spend_usdt(ctx, &mut p, usdt_cost, "buy_cosmetic")?;
-    }
+    spend_gold(ctx, &mut p, gold_cost, "buy_cosmetic")?;
 
     let cid = ctx.db.player_cosmetic().insert(CosmeticOwned {
         cosmetic_id: 0,
@@ -100,11 +91,15 @@ pub fn equip_cosmetic(ctx: &ReducerContext, address: &str, cosmetic_id: u32) -> 
     Ok(())
 }
 
-#[allow(dead_code)]
-pub fn grant_faucet_usdt(ctx: &ReducerContext, address: &str, amount: u64) {
-    if let Some(mut p) = crate::economy::find_player(ctx, &address.to_lowercase()) {
-        if p.usdt == 0 {
-            add_usdt(ctx, &mut p, amount, "faucet");
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everything_costs_gold_and_only_premium_needs_purity() {
+        for (_, tier, gold, purity) in catalog() {
+            assert!(gold > 0);
+            assert_eq!(purity > 0, tier == "Premium");
         }
     }
 }

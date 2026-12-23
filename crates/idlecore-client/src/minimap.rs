@@ -72,7 +72,7 @@ pub struct MinimapCanvasData {
     handle: Handle<Image>,
     size: u32,
     base: Vec<u8>,
-    base_key: Option<(i64, i64, usize, u32, usize)>,
+    base_key: Option<(i64, i64, usize, u32, usize, u64)>,
     terrain: HashMap<u64, (TerrainType, WaterClass)>,
     terrain_sig: usize,
     overlay_left: f32,
@@ -177,6 +177,15 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                         crate::ui::panel::text_shadow(),
                     ));
                 });
+            parent.spawn((
+                crate::themes::CorruptionPlate,
+                Node { position_type: PositionType::Absolute, top: Val::Px(24.0), left: Val::Px(6.0), ..default() },
+                Text::new(""),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                TextColor(Color::srgb(0.93, 0.74, 1.0)),
+                TextShadow { color: Color::srgb(0.12, 0.02, 0.18), offset: Vec2::new(1.0, 1.0) },
+                Visibility::Hidden,
+            ));
             parent
                 .spawn((
                     Name::new("minimap-fps"),
@@ -383,7 +392,18 @@ fn put(buf: &mut [u8], n: usize, x: i64, y: i64, c: [u8; 4]) {
     buf[i..i + 4].copy_from_slice(&c);
 }
 
-fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32) {
+fn depth_rgb(sx: i32, sy: i32) -> [f32; 3] {
+    use idlecore_core::depths::{piece_at, STAIRS};
+    use idlecore_core::housing::Layer;
+    match (piece_at(sx, sy, Layer::Solid), piece_at(sx, sy, Layer::Floor)) {
+        (Some(p), _) if p.id == STAIRS => [0.55, 0.85, 1.0],
+        (Some(_), _) => [0.13, 0.12, 0.18],
+        (None, Some(_)) => [0.36, 0.33, 0.44],
+        _ => VOID,
+    }
+}
+
+fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32, themes: &crate::themes::Themes) {
     let n = data.size as usize;
     data.base.resize(n * n * 4, 0);
     let half = n as f32 / 2.0;
@@ -396,11 +416,13 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32) {
             let (sx, sy) = world_pos_to_slot(wx, wy);
             let (q, r) = slot_tile(sx, sy);
             let rgb = match data.terrain.get(&TileCoord::new(q, r).to_id()) {
+                _ if themes.dive.is_some() => depth_rgb(sx, sy),
                 Some(&(t, w)) => {
                     if seen.insert((sx, sy)) {
                         slots.push((sx, sy, t));
                     }
                     let base = crate::places::ground_rgb(sx, sy).unwrap_or_else(|| terrain_rgb(t, w));
+                    let base = crate::themes::corrupt_ground(base, themes.area_level(q, r));
                     let k = slot_noise(sx, sy);
                     [base[0] * k, base[1] * k, base[2] * k]
                 }
@@ -477,6 +499,7 @@ pub fn redraw_minimap(
     houses: Res<crate::housing::HouseMap>,
     sites: Res<crate::housing::sites::SiteLog>,
     places: Res<crate::places::Places>,
+    themes: Res<crate::themes::Themes>,
     mut data: ResMut<MinimapCanvasData>,
     mut images: ResMut<Assets<Image>>,
     mut canvas: Query<&mut ImageNode, With<MinimapCanvas>>,
@@ -494,7 +517,7 @@ pub fn redraw_minimap(
     }
     let upp = state.units_per_pixel();
     refresh_terrain(&mut data, &world);
-    let key = ((center.x / upp).floor() as i64, (center.y / upp).floor() as i64, state.zoom, size, data.terrain_sig);
+    let key = ((center.x / upp).floor() as i64, (center.y / upp).floor() as i64, state.zoom, size, data.terrain_sig, themes.tint_version * 2 + u64::from(themes.dive.is_some()));
     let base_dirty = data.base_key != Some(key);
     data.overlay_left -= time.delta_secs();
     if data.overlay_left > 0.0 && data.base_key.is_some() {
@@ -502,7 +525,7 @@ pub fn redraw_minimap(
     }
     data.overlay_left = OVERLAY_SECS;
     if base_dirty {
-        paint_base(&mut data, center, upp);
+        paint_base(&mut data, center, upp, &themes);
         data.base_key = Some(key);
     }
     let n = size as usize;
@@ -529,6 +552,11 @@ pub fn redraw_minimap(
     if let Some((_, x, y)) = hidden {
         let (x, y) = clamp_to_edge(x, y, n as i64);
         dot(&mut buf, n, x, y, 2, [245, 245, 245, 255]);
+    }
+    for r in &themes.rifts {
+        let (x, y) = to_img(r.at.0, r.at.1);
+        let (x, y) = clamp_to_edge(x, y, n as i64);
+        dot(&mut buf, n, x, y, 2, [214, 110, 255, 255]);
     }
     for (x, y, c) in crate::places::minimap_pixels(&places, to_img, n as i64) {
         put(&mut buf, n, x, y, c);
@@ -583,5 +611,21 @@ pub fn redraw_minimap(
     arrow(&mut buf, n, half, half, state.facing_angle);
     if let Some(mut img) = images.get_mut(&data.handle) {
         img.data = Some(buf);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_depths_draw_walls_floor_and_stairs() {
+        use idlecore_core::depths::{entry_local, Arena, STAIRS};
+        let a = Arena::of_floor(2, 3);
+        let shade = |id: &str| a.cells().find(|c| c.1.id == id).map(|c| depth_rgb(c.0 .0, c.0 .1)).unwrap();
+        let door = a.slot(entry_local());
+        let (floor, wall, stairs) = (depth_rgb(door.0, door.1), shade("cave_wall"), shade(STAIRS));
+        assert!(floor[0] > wall[0] && stairs[2] > floor[2]);
+        assert_eq!(depth_rgb(0, 0), VOID);
     }
 }

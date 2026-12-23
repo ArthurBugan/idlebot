@@ -217,7 +217,8 @@ fn check_use_gates_weapon_cooldown_and_lock() {
     l.ids[1] = String::new();
     assert_eq!(check_use(&l, Slot::E, TYPE_AXE, &all, 100), Err(Block::Empty));
     let r = l.skill(Slot::R).unwrap();
-    let used = after_use(&l, Slot::R, r, 1_000);
+    let used = after_use(&l, Slot::R, r, 1_000, 0);
+    assert_eq!(after_use(&l, Slot::R, r, 0, 10).ready_ms[2], r.cooldown_ms * 9 / 10);
     assert_eq!(used.ready_ms[2], 1_000 + r.cooldown_ms);
     assert_eq!(check_use(&used, Slot::R, TYPE_BOW, &all, 1_500), Err(Block::Cooldown(r.cooldown_ms - 500)));
     assert!(check_use(&used, Slot::R, TYPE_BOW, &all, 1_000 + r.cooldown_ms).is_ok());

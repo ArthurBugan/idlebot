@@ -6,14 +6,17 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+pub mod auth_key_table;
+pub mod auth_key_type;
 pub mod backfill_hex_coords_reducer;
+pub mod blessing_table;
+pub mod blessing_type;
 pub mod boss_clock_type;
 pub mod boss_hit_table;
 pub mod boss_hit_type;
 pub mod bot_table;
 pub mod bot_type;
 pub mod buy_cosmetic_reducer;
-pub mod buy_listing_reducer;
 pub mod buy_vehicle_reducer;
 pub mod capital_table;
 pub mod capital_type;
@@ -28,7 +31,6 @@ pub mod claim_chapter_reducer;
 pub mod claim_collection_reducer;
 pub mod claim_daily_reducer;
 pub mod claim_idle_gains_reducer;
-pub mod clean_reducer;
 pub mod collection_perk_table;
 pub mod collection_perk_type;
 pub mod collection_tally_table;
@@ -36,13 +38,28 @@ pub mod collection_tally_type;
 pub mod combat_event_table;
 pub mod combat_event_type;
 pub mod combine_arcane_reducer;
+pub mod corruption_spot_table;
+pub mod corruption_spot_type;
+pub mod corruption_table;
+pub mod corruption_type;
 pub mod cosmetic_owned_type;
 pub mod craft_batch_reducer;
 pub mod craft_recipe_reducer;
 pub mod deco_hex_type;
 pub mod defense_structure_table;
 pub mod defense_structure_type;
-pub mod dispute_listing_reducer;
+pub mod depth_best_table;
+pub mod depth_best_type;
+pub mod depth_diver_table;
+pub mod depth_diver_type;
+pub mod depth_enter_reducer;
+pub mod depth_leave_reducer;
+pub mod depth_next_reducer;
+pub mod depth_record_table;
+pub mod depth_record_type;
+pub mod depth_run_table;
+pub mod depth_run_type;
+pub mod donate_reducer;
 pub mod eco_transaction_table;
 pub mod eco_transaction_type;
 pub mod equip_cosmetic_reducer;
@@ -77,7 +94,9 @@ pub mod item_known_table;
 pub mod item_known_type;
 pub mod item_lock_table;
 pub mod item_lock_type;
+pub mod light_star_reducer;
 pub mod login_reducer;
+pub mod login_steam_reducer;
 pub mod logout_reducer;
 pub mod market_buy_scroll_reducer;
 pub mod market_cancel_scroll_reducer;
@@ -111,23 +130,24 @@ pub mod plant_grass_reducer;
 pub mod plant_plot_reducer;
 pub mod plant_reducer;
 pub mod plant_tree_reducer;
-pub mod player_attack_reducer;
 pub mod player_cosmetic_table;
 pub mod player_dash_reducer;
 pub mod player_home_table;
 pub mod player_home_type;
 pub mod player_item_table;
 pub mod player_item_type;
-pub mod player_special_reducer;
 pub mod player_stamina_table;
 pub mod player_stamina_type;
 pub mod player_strike_reducer;
 pub mod player_table;
 pub mod player_type;
 pub mod player_vehicle_table;
+pub mod pray_reducer;
 pub mod profession_xp_table;
 pub mod profession_xp_type;
-pub mod publish_listing_reducer;
+pub mod purifier_table;
+pub mod purifier_type;
+pub mod purify_reducer;
 pub mod quest_daily_table;
 pub mod quest_daily_type;
 pub mod quest_line_table;
@@ -138,14 +158,14 @@ pub mod read_scroll_reducer;
 pub mod recipe_known_table;
 pub mod recipe_known_type;
 pub mod refresh_quests_reducer;
-pub mod release_escrow_reducer;
 pub mod remove_block_reducer;
 pub mod remove_bots_reducer;
-pub mod renew_listing_reducer;
 pub mod reroll_daily_reducer;
+pub mod reset_stars_reducer;
 pub mod respawn_point_table;
 pub mod respawn_point_type;
 pub mod rest_in_bed_reducer;
+pub mod resume_reducer;
 pub mod revive_ally_reducer;
 pub mod salvage_gear_reducer;
 pub mod scenery_stump_table;
@@ -182,6 +202,10 @@ pub mod site_visit_type;
 pub mod skill_loadout_table;
 pub mod skill_loadout_type;
 pub mod spawn_bots_reducer;
+pub mod star_chart_table;
+pub mod star_chart_type;
+pub mod steam_account_type;
+pub mod steam_session_type;
 pub mod teleport_player_reducer;
 pub mod territory_table;
 pub mod territory_type;
@@ -195,6 +219,8 @@ pub mod upgrade_gear_reducer;
 pub mod use_item_reducer;
 pub mod use_skill_reducer;
 pub mod vehicle_owned_type;
+pub mod village_work_table;
+pub mod village_work_type;
 pub mod voice_channel_table;
 pub mod voice_channel_type;
 pub mod voice_join_reducer;
@@ -202,20 +228,25 @@ pub mod voice_leave_reducer;
 pub mod water_plot_reducer;
 pub mod weapon_mastery_table;
 pub mod weapon_mastery_type;
+pub mod work_donor_table;
+pub mod work_donor_type;
 pub mod world_boss_table;
 pub mod world_boss_type;
 pub mod world_object_table;
 pub mod world_object_type;
 pub mod write_scroll_reducer;
 
+pub use auth_key_table::*;
+pub use auth_key_type::AuthKey;
 pub use backfill_hex_coords_reducer::backfill_hex_coords;
+pub use blessing_table::*;
+pub use blessing_type::Blessing;
 pub use boss_clock_type::BossClock;
 pub use boss_hit_table::*;
 pub use boss_hit_type::BossHit;
 pub use bot_table::*;
 pub use bot_type::Bot;
 pub use buy_cosmetic_reducer::buy_cosmetic;
-pub use buy_listing_reducer::buy_listing;
 pub use buy_vehicle_reducer::buy_vehicle;
 pub use capital_table::*;
 pub use capital_type::Capital;
@@ -230,7 +261,6 @@ pub use claim_chapter_reducer::claim_chapter;
 pub use claim_collection_reducer::claim_collection;
 pub use claim_daily_reducer::claim_daily;
 pub use claim_idle_gains_reducer::claim_idle_gains;
-pub use clean_reducer::clean;
 pub use collection_perk_table::*;
 pub use collection_perk_type::CollectionPerk;
 pub use collection_tally_table::*;
@@ -238,13 +268,28 @@ pub use collection_tally_type::CollectionTally;
 pub use combat_event_table::*;
 pub use combat_event_type::CombatEvent;
 pub use combine_arcane_reducer::combine_arcane;
+pub use corruption_spot_table::*;
+pub use corruption_spot_type::CorruptionSpot;
+pub use corruption_table::*;
+pub use corruption_type::Corruption;
 pub use cosmetic_owned_type::CosmeticOwned;
 pub use craft_batch_reducer::craft_batch;
 pub use craft_recipe_reducer::craft_recipe;
 pub use deco_hex_type::DecoHex;
 pub use defense_structure_table::*;
 pub use defense_structure_type::DefenseStructure;
-pub use dispute_listing_reducer::dispute_listing;
+pub use depth_best_table::*;
+pub use depth_best_type::DepthBest;
+pub use depth_diver_table::*;
+pub use depth_diver_type::DepthDiver;
+pub use depth_enter_reducer::depth_enter;
+pub use depth_leave_reducer::depth_leave;
+pub use depth_next_reducer::depth_next;
+pub use depth_record_table::*;
+pub use depth_record_type::DepthRecord;
+pub use depth_run_table::*;
+pub use depth_run_type::DepthRun;
+pub use donate_reducer::donate;
 pub use eco_transaction_table::*;
 pub use eco_transaction_type::EcoTransaction;
 pub use equip_cosmetic_reducer::equip_cosmetic;
@@ -279,7 +324,9 @@ pub use item_known_table::*;
 pub use item_known_type::ItemKnown;
 pub use item_lock_table::*;
 pub use item_lock_type::ItemLock;
+pub use light_star_reducer::light_star;
 pub use login_reducer::login;
+pub use login_steam_reducer::login_steam;
 pub use logout_reducer::logout;
 pub use market_buy_scroll_reducer::market_buy_scroll;
 pub use market_cancel_scroll_reducer::market_cancel_scroll;
@@ -313,23 +360,24 @@ pub use plant_grass_reducer::plant_grass;
 pub use plant_plot_reducer::plant_plot;
 pub use plant_reducer::plant;
 pub use plant_tree_reducer::plant_tree;
-pub use player_attack_reducer::player_attack;
 pub use player_cosmetic_table::*;
 pub use player_dash_reducer::player_dash;
 pub use player_home_table::*;
 pub use player_home_type::PlayerHome;
 pub use player_item_table::*;
 pub use player_item_type::PlayerItem;
-pub use player_special_reducer::player_special;
 pub use player_stamina_table::*;
 pub use player_stamina_type::PlayerStamina;
 pub use player_strike_reducer::player_strike;
 pub use player_table::*;
 pub use player_type::Player;
 pub use player_vehicle_table::*;
+pub use pray_reducer::pray;
 pub use profession_xp_table::*;
 pub use profession_xp_type::ProfessionXp;
-pub use publish_listing_reducer::publish_listing;
+pub use purifier_table::*;
+pub use purifier_type::Purifier;
+pub use purify_reducer::purify;
 pub use quest_daily_table::*;
 pub use quest_daily_type::QuestDaily;
 pub use quest_line_table::*;
@@ -340,14 +388,14 @@ pub use read_scroll_reducer::read_scroll;
 pub use recipe_known_table::*;
 pub use recipe_known_type::RecipeKnown;
 pub use refresh_quests_reducer::refresh_quests;
-pub use release_escrow_reducer::release_escrow;
 pub use remove_block_reducer::remove_block;
 pub use remove_bots_reducer::remove_bots;
-pub use renew_listing_reducer::renew_listing;
 pub use reroll_daily_reducer::reroll_daily;
+pub use reset_stars_reducer::reset_stars;
 pub use respawn_point_table::*;
 pub use respawn_point_type::RespawnPoint;
 pub use rest_in_bed_reducer::rest_in_bed;
+pub use resume_reducer::resume;
 pub use revive_ally_reducer::revive_ally;
 pub use salvage_gear_reducer::salvage_gear;
 pub use scenery_stump_table::*;
@@ -384,6 +432,10 @@ pub use site_visit_type::SiteVisit;
 pub use skill_loadout_table::*;
 pub use skill_loadout_type::SkillLoadout;
 pub use spawn_bots_reducer::spawn_bots;
+pub use star_chart_table::*;
+pub use star_chart_type::StarChart;
+pub use steam_account_type::SteamAccount;
+pub use steam_session_type::SteamSession;
 pub use teleport_player_reducer::teleport_player;
 pub use territory_table::*;
 pub use territory_type::Territory;
@@ -397,6 +449,8 @@ pub use upgrade_gear_reducer::upgrade_gear;
 pub use use_item_reducer::use_item;
 pub use use_skill_reducer::use_skill;
 pub use vehicle_owned_type::VehicleOwned;
+pub use village_work_table::*;
+pub use village_work_type::VillageWork;
 pub use voice_channel_table::*;
 pub use voice_channel_type::VoiceChannel;
 pub use voice_join_reducer::voice_join;
@@ -404,6 +458,8 @@ pub use voice_leave_reducer::voice_leave;
 pub use water_plot_reducer::water_plot;
 pub use weapon_mastery_table::*;
 pub use weapon_mastery_type::WeaponMastery;
+pub use work_donor_table::*;
+pub use work_donor_type::WorkDonor;
 pub use world_boss_table::*;
 pub use world_boss_type::WorldBoss;
 pub use world_object_table::*;
@@ -422,9 +478,6 @@ pub enum Reducer {
     BuyCosmetic {
         category: String,
         tier: String,
-    },
-    BuyListing {
-        listing_id: u64,
     },
     BuyVehicle {
         vehicle_type: String,
@@ -459,9 +512,6 @@ pub enum Reducer {
         slot: u8,
     },
     ClaimIdleGains,
-    Clean {
-        hex_id: u64,
-    },
     CombineArcane {
         item: String,
     },
@@ -473,8 +523,15 @@ pub enum Reducer {
         recipe_id: String,
         times: u32,
     },
-    DisputeListing {
-        listing_id: u64,
+    DepthEnter {
+        from_checkpoint: bool,
+    },
+    DepthLeave,
+    DepthNext,
+    Donate {
+        work: u8,
+        item: String,
+        qty: u64,
     },
     EquipCosmetic {
         cosmetic_id: u32,
@@ -512,12 +569,17 @@ pub enum Reducer {
         slot_y: i32,
     },
     Heartbeat,
+    LightStar {
+        node: u8,
+    },
     Login {
-        wallet_address: String,
+        name: String,
     },
-    Logout {
-        wallet_address: String,
+    LoginSteam {
+        ticket: String,
+        name: String,
     },
+    Logout,
     MarketBuyScroll {
         listing_id: u64,
     },
@@ -579,48 +641,35 @@ pub enum Reducer {
         slot_x: i32,
         slot_y: i32,
     },
-    PlayerAttack {
-        direction: i32,
-    },
     PlayerDash {
         direction: i32,
-    },
-    PlayerSpecial {
-        angle: f32,
     },
     PlayerStrike {
         angle: f32,
     },
-    PublishListing {
-        title: String,
-        description: String,
-        github_url: String,
-        price_usdt: u64,
-        category: String,
+    Pray,
+    Purify {
+        spot_id: u64,
     },
     ReadScroll {
         item: String,
     },
     RefreshQuests,
-    ReleaseEscrow {
-        listing_id: u64,
-    },
     RemoveBlock {
         slot_x: i32,
         slot_y: i32,
         layer: u8,
     },
     RemoveBots,
-    RenewListing {
-        listing_id: u64,
-    },
     RerollDaily {
         slot: u8,
     },
+    ResetStars,
     RestInBed {
         slot_x: i32,
         slot_y: i32,
     },
+    Resume,
     ReviveAlly {
         target: String,
     },
@@ -690,7 +739,6 @@ impl __sdk::Reducer for Reducer {
         match self {
             Reducer::BackfillHexCoords => "backfill_hex_coords",
             Reducer::BuyCosmetic { .. } => "buy_cosmetic",
-            Reducer::BuyListing { .. } => "buy_listing",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
             Reducer::ChestDeposit { .. } => "chest_deposit",
             Reducer::ChestQuickStack { .. } => "chest_quick_stack",
@@ -701,11 +749,13 @@ impl __sdk::Reducer for Reducer {
             Reducer::ClaimCollection { .. } => "claim_collection",
             Reducer::ClaimDaily { .. } => "claim_daily",
             Reducer::ClaimIdleGains => "claim_idle_gains",
-            Reducer::Clean { .. } => "clean",
             Reducer::CombineArcane { .. } => "combine_arcane",
             Reducer::CraftBatch { .. } => "craft_batch",
             Reducer::CraftRecipe { .. } => "craft_recipe",
-            Reducer::DisputeListing { .. } => "dispute_listing",
+            Reducer::DepthEnter { .. } => "depth_enter",
+            Reducer::DepthLeave => "depth_leave",
+            Reducer::DepthNext => "depth_next",
+            Reducer::Donate { .. } => "donate",
             Reducer::EquipCosmetic { .. } => "equip_cosmetic",
             Reducer::EquipGear { .. } => "equip_gear",
             Reducer::EquipSkill { .. } => "equip_skill",
@@ -718,8 +768,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::Harvest { .. } => "harvest",
             Reducer::HarvestPlot { .. } => "harvest_plot",
             Reducer::Heartbeat => "heartbeat",
+            Reducer::LightStar { .. } => "light_star",
             Reducer::Login { .. } => "login",
-            Reducer::Logout { .. } => "logout",
+            Reducer::LoginSteam { .. } => "login_steam",
+            Reducer::Logout => "logout",
             Reducer::MarketBuyScroll { .. } => "market_buy_scroll",
             Reducer::MarketCancelScroll { .. } => "market_cancel_scroll",
             Reducer::MarketListScroll { .. } => "market_list_scroll",
@@ -736,19 +788,18 @@ impl __sdk::Reducer for Reducer {
             Reducer::PlantGrass { .. } => "plant_grass",
             Reducer::PlantPlot { .. } => "plant_plot",
             Reducer::PlantTree { .. } => "plant_tree",
-            Reducer::PlayerAttack { .. } => "player_attack",
             Reducer::PlayerDash { .. } => "player_dash",
-            Reducer::PlayerSpecial { .. } => "player_special",
             Reducer::PlayerStrike { .. } => "player_strike",
-            Reducer::PublishListing { .. } => "publish_listing",
+            Reducer::Pray => "pray",
+            Reducer::Purify { .. } => "purify",
             Reducer::ReadScroll { .. } => "read_scroll",
             Reducer::RefreshQuests => "refresh_quests",
-            Reducer::ReleaseEscrow { .. } => "release_escrow",
             Reducer::RemoveBlock { .. } => "remove_block",
             Reducer::RemoveBots => "remove_bots",
-            Reducer::RenewListing { .. } => "renew_listing",
             Reducer::RerollDaily { .. } => "reroll_daily",
+            Reducer::ResetStars => "reset_stars",
             Reducer::RestInBed { .. } => "rest_in_bed",
+            Reducer::Resume => "resume",
             Reducer::ReviveAlly { .. } => "revive_ally",
             Reducer::SalvageGear { .. } => "salvage_gear",
             Reducer::SetItemLock { .. } => "set_item_lock",
@@ -778,11 +829,6 @@ impl __sdk::Reducer for Reducer {
                 __sats::bsatn::to_vec(&buy_cosmetic_reducer::BuyCosmeticArgs {
                     category: category.clone(),
                     tier: tier.clone(),
-                })
-            }
-            Reducer::BuyListing { listing_id } => {
-                __sats::bsatn::to_vec(&buy_listing_reducer::BuyListingArgs {
-                    listing_id: listing_id.clone(),
                 })
             }
             Reducer::BuyVehicle { vehicle_type } => {
@@ -840,9 +886,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::ClaimIdleGains => {
                 __sats::bsatn::to_vec(&claim_idle_gains_reducer::ClaimIdleGainsArgs {})
             }
-            Reducer::Clean { hex_id } => __sats::bsatn::to_vec(&clean_reducer::CleanArgs {
-                hex_id: hex_id.clone(),
-            }),
             Reducer::CombineArcane { item } => {
                 __sats::bsatn::to_vec(&combine_arcane_reducer::CombineArcaneArgs {
                     item: item.clone(),
@@ -860,9 +903,18 @@ impl __sdk::Reducer for Reducer {
                     times: times.clone(),
                 })
             }
-            Reducer::DisputeListing { listing_id } => {
-                __sats::bsatn::to_vec(&dispute_listing_reducer::DisputeListingArgs {
-                    listing_id: listing_id.clone(),
+            Reducer::DepthEnter { from_checkpoint } => {
+                __sats::bsatn::to_vec(&depth_enter_reducer::DepthEnterArgs {
+                    from_checkpoint: from_checkpoint.clone(),
+                })
+            }
+            Reducer::DepthLeave => __sats::bsatn::to_vec(&depth_leave_reducer::DepthLeaveArgs {}),
+            Reducer::DepthNext => __sats::bsatn::to_vec(&depth_next_reducer::DepthNextArgs {}),
+            Reducer::Donate { work, item, qty } => {
+                __sats::bsatn::to_vec(&donate_reducer::DonateArgs {
+                    work: work.clone(),
+                    item: item.clone(),
+                    qty: qty.clone(),
                 })
             }
             Reducer::EquipCosmetic { cosmetic_id } => {
@@ -917,14 +969,19 @@ impl __sdk::Reducer for Reducer {
                 slot_y: slot_y.clone(),
             }),
             Reducer::Heartbeat => __sats::bsatn::to_vec(&heartbeat_reducer::HeartbeatArgs {}),
-            Reducer::Login { wallet_address } => __sats::bsatn::to_vec(&login_reducer::LoginArgs {
-                wallet_address: wallet_address.clone(),
-            }),
-            Reducer::Logout { wallet_address } => {
-                __sats::bsatn::to_vec(&logout_reducer::LogoutArgs {
-                    wallet_address: wallet_address.clone(),
+            Reducer::LightStar { node } => {
+                __sats::bsatn::to_vec(&light_star_reducer::LightStarArgs { node: node.clone() })
+            }
+            Reducer::Login { name } => {
+                __sats::bsatn::to_vec(&login_reducer::LoginArgs { name: name.clone() })
+            }
+            Reducer::LoginSteam { ticket, name } => {
+                __sats::bsatn::to_vec(&login_steam_reducer::LoginSteamArgs {
+                    ticket: ticket.clone(),
+                    name: name.clone(),
                 })
             }
+            Reducer::Logout => __sats::bsatn::to_vec(&logout_reducer::LogoutArgs {}),
             Reducer::MarketBuyScroll { listing_id } => {
                 __sats::bsatn::to_vec(&market_buy_scroll_reducer::MarketBuyScrollArgs {
                     listing_id: listing_id.clone(),
@@ -1029,19 +1086,9 @@ impl __sdk::Reducer for Reducer {
                 slot_x: slot_x.clone(),
                 slot_y: slot_y.clone(),
             }),
-            Reducer::PlayerAttack { direction } => {
-                __sats::bsatn::to_vec(&player_attack_reducer::PlayerAttackArgs {
-                    direction: direction.clone(),
-                })
-            }
             Reducer::PlayerDash { direction } => {
                 __sats::bsatn::to_vec(&player_dash_reducer::PlayerDashArgs {
                     direction: direction.clone(),
-                })
-            }
-            Reducer::PlayerSpecial { angle } => {
-                __sats::bsatn::to_vec(&player_special_reducer::PlayerSpecialArgs {
-                    angle: angle.clone(),
                 })
             }
             Reducer::PlayerStrike { angle } => {
@@ -1049,29 +1096,15 @@ impl __sdk::Reducer for Reducer {
                     angle: angle.clone(),
                 })
             }
-            Reducer::PublishListing {
-                title,
-                description,
-                github_url,
-                price_usdt,
-                category,
-            } => __sats::bsatn::to_vec(&publish_listing_reducer::PublishListingArgs {
-                title: title.clone(),
-                description: description.clone(),
-                github_url: github_url.clone(),
-                price_usdt: price_usdt.clone(),
-                category: category.clone(),
+            Reducer::Pray => __sats::bsatn::to_vec(&pray_reducer::PrayArgs {}),
+            Reducer::Purify { spot_id } => __sats::bsatn::to_vec(&purify_reducer::PurifyArgs {
+                spot_id: spot_id.clone(),
             }),
             Reducer::ReadScroll { item } => {
                 __sats::bsatn::to_vec(&read_scroll_reducer::ReadScrollArgs { item: item.clone() })
             }
             Reducer::RefreshQuests => {
                 __sats::bsatn::to_vec(&refresh_quests_reducer::RefreshQuestsArgs {})
-            }
-            Reducer::ReleaseEscrow { listing_id } => {
-                __sats::bsatn::to_vec(&release_escrow_reducer::ReleaseEscrowArgs {
-                    listing_id: listing_id.clone(),
-                })
             }
             Reducer::RemoveBlock {
                 slot_x,
@@ -1083,20 +1116,17 @@ impl __sdk::Reducer for Reducer {
                 layer: layer.clone(),
             }),
             Reducer::RemoveBots => __sats::bsatn::to_vec(&remove_bots_reducer::RemoveBotsArgs {}),
-            Reducer::RenewListing { listing_id } => {
-                __sats::bsatn::to_vec(&renew_listing_reducer::RenewListingArgs {
-                    listing_id: listing_id.clone(),
-                })
-            }
             Reducer::RerollDaily { slot } => {
                 __sats::bsatn::to_vec(&reroll_daily_reducer::RerollDailyArgs { slot: slot.clone() })
             }
+            Reducer::ResetStars => __sats::bsatn::to_vec(&reset_stars_reducer::ResetStarsArgs {}),
             Reducer::RestInBed { slot_x, slot_y } => {
                 __sats::bsatn::to_vec(&rest_in_bed_reducer::RestInBedArgs {
                     slot_x: slot_x.clone(),
                     slot_y: slot_y.clone(),
                 })
             }
+            Reducer::Resume => __sats::bsatn::to_vec(&resume_reducer::ResumeArgs {}),
             Reducer::ReviveAlly { target } => {
                 __sats::bsatn::to_vec(&revive_ally_reducer::ReviveAllyArgs {
                     target: target.clone(),
@@ -1200,6 +1230,8 @@ impl __sdk::Reducer for Reducer {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct DbUpdate {
+    auth_key: __sdk::TableUpdate<AuthKey>,
+    blessing: __sdk::TableUpdate<Blessing>,
     boss_hit: __sdk::TableUpdate<BossHit>,
     bot: __sdk::TableUpdate<Bot>,
     capital: __sdk::TableUpdate<Capital>,
@@ -1207,7 +1239,13 @@ pub struct DbUpdate {
     collection_perk: __sdk::TableUpdate<CollectionPerk>,
     collection_tally: __sdk::TableUpdate<CollectionTally>,
     combat_event: __sdk::TableUpdate<CombatEvent>,
+    corruption: __sdk::TableUpdate<Corruption>,
+    corruption_spot: __sdk::TableUpdate<CorruptionSpot>,
     defense_structure: __sdk::TableUpdate<DefenseStructure>,
+    depth_best: __sdk::TableUpdate<DepthBest>,
+    depth_diver: __sdk::TableUpdate<DepthDiver>,
+    depth_record: __sdk::TableUpdate<DepthRecord>,
+    depth_run: __sdk::TableUpdate<DepthRun>,
     eco_transaction: __sdk::TableUpdate<EcoTransaction>,
     fishing_cast: __sdk::TableUpdate<FishingCast>,
     gear: __sdk::TableUpdate<Gear>,
@@ -1233,6 +1271,7 @@ pub struct DbUpdate {
     player_stamina: __sdk::TableUpdate<PlayerStamina>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     profession_xp: __sdk::TableUpdate<ProfessionXp>,
+    purifier: __sdk::TableUpdate<Purifier>,
     quest_daily: __sdk::TableUpdate<QuestDaily>,
     quest_line: __sdk::TableUpdate<QuestLine>,
     raid_wave: __sdk::TableUpdate<RaidWave>,
@@ -1254,10 +1293,13 @@ pub struct DbUpdate {
     site_state: __sdk::TableUpdate<SiteState>,
     site_visit: __sdk::TableUpdate<SiteVisit>,
     skill_loadout: __sdk::TableUpdate<SkillLoadout>,
+    star_chart: __sdk::TableUpdate<StarChart>,
     territory: __sdk::TableUpdate<Territory>,
     transaction: __sdk::TableUpdate<Transaction>,
+    village_work: __sdk::TableUpdate<VillageWork>,
     voice_channel: __sdk::TableUpdate<VoiceChannel>,
     weapon_mastery: __sdk::TableUpdate<WeaponMastery>,
+    work_donor: __sdk::TableUpdate<WorkDonor>,
     world_boss: __sdk::TableUpdate<WorldBoss>,
     world_object: __sdk::TableUpdate<WorldObject>,
 }
@@ -1268,6 +1310,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_update in __sdk::transaction_update_iter_table_updates(raw) {
             match &table_update.table_name[..] {
+                "auth_key" => db_update
+                    .auth_key
+                    .append(auth_key_table::parse_table_update(table_update)?),
+                "blessing" => db_update
+                    .blessing
+                    .append(blessing_table::parse_table_update(table_update)?),
                 "boss_hit" => db_update
                     .boss_hit
                     .append(boss_hit_table::parse_table_update(table_update)?),
@@ -1289,9 +1337,27 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "combat_event" => db_update
                     .combat_event
                     .append(combat_event_table::parse_table_update(table_update)?),
+                "corruption" => db_update
+                    .corruption
+                    .append(corruption_table::parse_table_update(table_update)?),
+                "corruption_spot" => db_update
+                    .corruption_spot
+                    .append(corruption_spot_table::parse_table_update(table_update)?),
                 "defense_structure" => db_update
                     .defense_structure
                     .append(defense_structure_table::parse_table_update(table_update)?),
+                "depth_best" => db_update
+                    .depth_best
+                    .append(depth_best_table::parse_table_update(table_update)?),
+                "depth_diver" => db_update
+                    .depth_diver
+                    .append(depth_diver_table::parse_table_update(table_update)?),
+                "depth_record" => db_update
+                    .depth_record
+                    .append(depth_record_table::parse_table_update(table_update)?),
+                "depth_run" => db_update
+                    .depth_run
+                    .append(depth_run_table::parse_table_update(table_update)?),
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(eco_transaction_table::parse_table_update(table_update)?),
@@ -1367,6 +1433,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(profession_xp_table::parse_table_update(table_update)?),
+                "purifier" => db_update
+                    .purifier
+                    .append(purifier_table::parse_table_update(table_update)?),
                 "quest_daily" => db_update
                     .quest_daily
                     .append(quest_daily_table::parse_table_update(table_update)?),
@@ -1430,18 +1499,27 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "skill_loadout" => db_update
                     .skill_loadout
                     .append(skill_loadout_table::parse_table_update(table_update)?),
+                "star_chart" => db_update
+                    .star_chart
+                    .append(star_chart_table::parse_table_update(table_update)?),
                 "territory" => db_update
                     .territory
                     .append(territory_table::parse_table_update(table_update)?),
                 "transaction" => db_update
                     .transaction
                     .append(transaction_table::parse_table_update(table_update)?),
+                "village_work" => db_update
+                    .village_work
+                    .append(village_work_table::parse_table_update(table_update)?),
                 "voice_channel" => db_update
                     .voice_channel
                     .append(voice_channel_table::parse_table_update(table_update)?),
                 "weapon_mastery" => db_update
                     .weapon_mastery
                     .append(weapon_mastery_table::parse_table_update(table_update)?),
+                "work_donor" => db_update
+                    .work_donor
+                    .append(work_donor_table::parse_table_update(table_update)?),
                 "world_boss" => db_update
                     .world_boss
                     .append(world_boss_table::parse_table_update(table_update)?),
@@ -1474,6 +1552,12 @@ impl __sdk::DbUpdate for DbUpdate {
     ) -> AppliedDiff<'_> {
         let mut diff = AppliedDiff::default();
 
+        diff.auth_key = cache
+            .apply_diff_to_table::<AuthKey>("auth_key", &self.auth_key)
+            .with_updates_by_pk(|row| &row.id);
+        diff.blessing = cache
+            .apply_diff_to_table::<Blessing>("blessing", &self.blessing)
+            .with_updates_by_pk(|row| &row.player);
         diff.boss_hit = cache
             .apply_diff_to_table::<BossHit>("boss_hit", &self.boss_hit)
             .with_updates_by_pk(|row| &row.key);
@@ -1495,9 +1579,27 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.combat_event = cache
             .apply_diff_to_table::<CombatEvent>("combat_event", &self.combat_event)
             .with_updates_by_pk(|row| &row.event_id);
+        diff.corruption = cache
+            .apply_diff_to_table::<Corruption>("corruption", &self.corruption)
+            .with_updates_by_pk(|row| &row.key);
+        diff.corruption_spot = cache
+            .apply_diff_to_table::<CorruptionSpot>("corruption_spot", &self.corruption_spot)
+            .with_updates_by_pk(|row| &row.spot_id);
         diff.defense_structure = cache
             .apply_diff_to_table::<DefenseStructure>("defense_structure", &self.defense_structure)
             .with_updates_by_pk(|row| &row.structure_id);
+        diff.depth_best = cache
+            .apply_diff_to_table::<DepthBest>("depth_best", &self.depth_best)
+            .with_updates_by_pk(|row| &row.player);
+        diff.depth_diver = cache
+            .apply_diff_to_table::<DepthDiver>("depth_diver", &self.depth_diver)
+            .with_updates_by_pk(|row| &row.player);
+        diff.depth_record = cache
+            .apply_diff_to_table::<DepthRecord>("depth_record", &self.depth_record)
+            .with_updates_by_pk(|row| &row.player);
+        diff.depth_run = cache
+            .apply_diff_to_table::<DepthRun>("depth_run", &self.depth_run)
+            .with_updates_by_pk(|row| &row.run_id);
         diff.eco_transaction = cache
             .apply_diff_to_table::<EcoTransaction>("eco_transaction", &self.eco_transaction)
             .with_updates_by_pk(|row| &row.tx_id);
@@ -1572,6 +1674,9 @@ impl __sdk::DbUpdate for DbUpdate {
             .with_updates_by_pk(|row| &row.vehicle_id);
         diff.profession_xp = cache
             .apply_diff_to_table::<ProfessionXp>("profession_xp", &self.profession_xp)
+            .with_updates_by_pk(|row| &row.key);
+        diff.purifier = cache
+            .apply_diff_to_table::<Purifier>("purifier", &self.purifier)
             .with_updates_by_pk(|row| &row.key);
         diff.quest_daily = cache
             .apply_diff_to_table::<QuestDaily>("quest_daily", &self.quest_daily)
@@ -1660,17 +1765,26 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.skill_loadout = cache
             .apply_diff_to_table::<SkillLoadout>("skill_loadout", &self.skill_loadout)
             .with_updates_by_pk(|row| &row.player);
+        diff.star_chart = cache
+            .apply_diff_to_table::<StarChart>("star_chart", &self.star_chart)
+            .with_updates_by_pk(|row| &row.player);
         diff.territory = cache
             .apply_diff_to_table::<Territory>("territory", &self.territory)
             .with_updates_by_pk(|row| &row.hex_id);
         diff.transaction = cache
             .apply_diff_to_table::<Transaction>("transaction", &self.transaction)
             .with_updates_by_pk(|row| &row.tx_id);
+        diff.village_work = cache
+            .apply_diff_to_table::<VillageWork>("village_work", &self.village_work)
+            .with_updates_by_pk(|row| &row.key);
         diff.voice_channel = cache
             .apply_diff_to_table::<VoiceChannel>("voice_channel", &self.voice_channel)
             .with_updates_by_pk(|row| &row.hex_id);
         diff.weapon_mastery = cache
             .apply_diff_to_table::<WeaponMastery>("weapon_mastery", &self.weapon_mastery)
+            .with_updates_by_pk(|row| &row.key);
+        diff.work_donor = cache
+            .apply_diff_to_table::<WorkDonor>("work_donor", &self.work_donor)
             .with_updates_by_pk(|row| &row.key);
         diff.world_boss = cache
             .apply_diff_to_table::<WorldBoss>("world_boss", &self.world_boss)
@@ -1685,6 +1799,12 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
+                "auth_key" => db_update
+                    .auth_key
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "blessing" => db_update
+                    .blessing
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "boss_hit" => db_update
                     .boss_hit
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1706,8 +1826,26 @@ impl __sdk::DbUpdate for DbUpdate {
                 "combat_event" => db_update
                     .combat_event
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "corruption" => db_update
+                    .corruption
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "corruption_spot" => db_update
+                    .corruption_spot
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "defense_structure" => db_update
                     .defense_structure
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "depth_best" => db_update
+                    .depth_best
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "depth_diver" => db_update
+                    .depth_diver
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "depth_record" => db_update
+                    .depth_record
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "depth_run" => db_update
+                    .depth_run
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "eco_transaction" => db_update
                     .eco_transaction
@@ -1784,6 +1922,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "purifier" => db_update
+                    .purifier
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "quest_daily" => db_update
                     .quest_daily
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1847,17 +1988,26 @@ impl __sdk::DbUpdate for DbUpdate {
                 "skill_loadout" => db_update
                     .skill_loadout
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "star_chart" => db_update
+                    .star_chart
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "territory" => db_update
                     .territory
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "transaction" => db_update
                     .transaction
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "village_work" => db_update
+                    .village_work
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "voice_channel" => db_update
                     .voice_channel
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "weapon_mastery" => db_update
                     .weapon_mastery
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "work_donor" => db_update
+                    .work_donor
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "world_boss" => db_update
                     .world_boss
@@ -1878,6 +2028,12 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
+                "auth_key" => db_update
+                    .auth_key
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "blessing" => db_update
+                    .blessing
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "boss_hit" => db_update
                     .boss_hit
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -1899,8 +2055,26 @@ impl __sdk::DbUpdate for DbUpdate {
                 "combat_event" => db_update
                     .combat_event
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "corruption" => db_update
+                    .corruption
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "corruption_spot" => db_update
+                    .corruption_spot
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "defense_structure" => db_update
                     .defense_structure
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "depth_best" => db_update
+                    .depth_best
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "depth_diver" => db_update
+                    .depth_diver
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "depth_record" => db_update
+                    .depth_record
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "depth_run" => db_update
+                    .depth_run
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "eco_transaction" => db_update
                     .eco_transaction
@@ -1977,6 +2151,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "purifier" => db_update
+                    .purifier
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "quest_daily" => db_update
                     .quest_daily
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2040,17 +2217,26 @@ impl __sdk::DbUpdate for DbUpdate {
                 "skill_loadout" => db_update
                     .skill_loadout
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "star_chart" => db_update
+                    .star_chart
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "territory" => db_update
                     .territory
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "transaction" => db_update
                     .transaction
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "village_work" => db_update
+                    .village_work
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "voice_channel" => db_update
                     .voice_channel
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "weapon_mastery" => db_update
                     .weapon_mastery
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "work_donor" => db_update
+                    .work_donor
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "world_boss" => db_update
                     .world_boss
@@ -2073,6 +2259,8 @@ impl __sdk::DbUpdate for DbUpdate {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct AppliedDiff<'r> {
+    auth_key: __sdk::TableAppliedDiff<'r, AuthKey>,
+    blessing: __sdk::TableAppliedDiff<'r, Blessing>,
     boss_hit: __sdk::TableAppliedDiff<'r, BossHit>,
     bot: __sdk::TableAppliedDiff<'r, Bot>,
     capital: __sdk::TableAppliedDiff<'r, Capital>,
@@ -2080,7 +2268,13 @@ pub struct AppliedDiff<'r> {
     collection_perk: __sdk::TableAppliedDiff<'r, CollectionPerk>,
     collection_tally: __sdk::TableAppliedDiff<'r, CollectionTally>,
     combat_event: __sdk::TableAppliedDiff<'r, CombatEvent>,
+    corruption: __sdk::TableAppliedDiff<'r, Corruption>,
+    corruption_spot: __sdk::TableAppliedDiff<'r, CorruptionSpot>,
     defense_structure: __sdk::TableAppliedDiff<'r, DefenseStructure>,
+    depth_best: __sdk::TableAppliedDiff<'r, DepthBest>,
+    depth_diver: __sdk::TableAppliedDiff<'r, DepthDiver>,
+    depth_record: __sdk::TableAppliedDiff<'r, DepthRecord>,
+    depth_run: __sdk::TableAppliedDiff<'r, DepthRun>,
     eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
     fishing_cast: __sdk::TableAppliedDiff<'r, FishingCast>,
     gear: __sdk::TableAppliedDiff<'r, Gear>,
@@ -2106,6 +2300,7 @@ pub struct AppliedDiff<'r> {
     player_stamina: __sdk::TableAppliedDiff<'r, PlayerStamina>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     profession_xp: __sdk::TableAppliedDiff<'r, ProfessionXp>,
+    purifier: __sdk::TableAppliedDiff<'r, Purifier>,
     quest_daily: __sdk::TableAppliedDiff<'r, QuestDaily>,
     quest_line: __sdk::TableAppliedDiff<'r, QuestLine>,
     raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
@@ -2127,10 +2322,13 @@ pub struct AppliedDiff<'r> {
     site_state: __sdk::TableAppliedDiff<'r, SiteState>,
     site_visit: __sdk::TableAppliedDiff<'r, SiteVisit>,
     skill_loadout: __sdk::TableAppliedDiff<'r, SkillLoadout>,
+    star_chart: __sdk::TableAppliedDiff<'r, StarChart>,
     territory: __sdk::TableAppliedDiff<'r, Territory>,
     transaction: __sdk::TableAppliedDiff<'r, Transaction>,
+    village_work: __sdk::TableAppliedDiff<'r, VillageWork>,
     voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
     weapon_mastery: __sdk::TableAppliedDiff<'r, WeaponMastery>,
+    work_donor: __sdk::TableAppliedDiff<'r, WorkDonor>,
     world_boss: __sdk::TableAppliedDiff<'r, WorldBoss>,
     world_object: __sdk::TableAppliedDiff<'r, WorldObject>,
     __unused: std::marker::PhantomData<&'r ()>,
@@ -2146,6 +2344,8 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         event: &EventContext,
         callbacks: &mut __sdk::DbCallbacks<RemoteModule>,
     ) {
+        callbacks.invoke_table_row_callbacks::<AuthKey>("auth_key", &self.auth_key, event);
+        callbacks.invoke_table_row_callbacks::<Blessing>("blessing", &self.blessing, event);
         callbacks.invoke_table_row_callbacks::<BossHit>("boss_hit", &self.boss_hit, event);
         callbacks.invoke_table_row_callbacks::<Bot>("bot", &self.bot, event);
         callbacks.invoke_table_row_callbacks::<Capital>("capital", &self.capital, event);
@@ -2165,11 +2365,25 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.combat_event,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<Corruption>("corruption", &self.corruption, event);
+        callbacks.invoke_table_row_callbacks::<CorruptionSpot>(
+            "corruption_spot",
+            &self.corruption_spot,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<DefenseStructure>(
             "defense_structure",
             &self.defense_structure,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<DepthBest>("depth_best", &self.depth_best, event);
+        callbacks.invoke_table_row_callbacks::<DepthDiver>("depth_diver", &self.depth_diver, event);
+        callbacks.invoke_table_row_callbacks::<DepthRecord>(
+            "depth_record",
+            &self.depth_record,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<DepthRun>("depth_run", &self.depth_run, event);
         callbacks.invoke_table_row_callbacks::<EcoTransaction>(
             "eco_transaction",
             &self.eco_transaction,
@@ -2239,6 +2453,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.profession_xp,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<Purifier>("purifier", &self.purifier, event);
         callbacks.invoke_table_row_callbacks::<QuestDaily>("quest_daily", &self.quest_daily, event);
         callbacks.invoke_table_row_callbacks::<QuestLine>("quest_line", &self.quest_line, event);
         callbacks.invoke_table_row_callbacks::<RaidWave>("raid_wave", &self.raid_wave, event);
@@ -2320,10 +2535,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.skill_loadout,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<StarChart>("star_chart", &self.star_chart, event);
         callbacks.invoke_table_row_callbacks::<Territory>("territory", &self.territory, event);
         callbacks.invoke_table_row_callbacks::<Transaction>(
             "transaction",
             &self.transaction,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<VillageWork>(
+            "village_work",
+            &self.village_work,
             event,
         );
         callbacks.invoke_table_row_callbacks::<VoiceChannel>(
@@ -2336,6 +2557,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.weapon_mastery,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<WorkDonor>("work_donor", &self.work_donor, event);
         callbacks.invoke_table_row_callbacks::<WorldBoss>("world_boss", &self.world_boss, event);
         callbacks.invoke_table_row_callbacks::<WorldObject>(
             "world_object",
@@ -3066,6 +3288,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
     type QueryBuilder = __sdk::QueryBuilder;
 
     fn register_tables(client_cache: &mut __sdk::ClientCache<Self>) {
+        auth_key_table::register_table(client_cache);
+        blessing_table::register_table(client_cache);
         boss_hit_table::register_table(client_cache);
         bot_table::register_table(client_cache);
         capital_table::register_table(client_cache);
@@ -3073,7 +3297,13 @@ impl __sdk::SpacetimeModule for RemoteModule {
         collection_perk_table::register_table(client_cache);
         collection_tally_table::register_table(client_cache);
         combat_event_table::register_table(client_cache);
+        corruption_table::register_table(client_cache);
+        corruption_spot_table::register_table(client_cache);
         defense_structure_table::register_table(client_cache);
+        depth_best_table::register_table(client_cache);
+        depth_diver_table::register_table(client_cache);
+        depth_record_table::register_table(client_cache);
+        depth_run_table::register_table(client_cache);
         eco_transaction_table::register_table(client_cache);
         fishing_cast_table::register_table(client_cache);
         gear_table::register_table(client_cache);
@@ -3099,6 +3329,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_stamina_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
         profession_xp_table::register_table(client_cache);
+        purifier_table::register_table(client_cache);
         quest_daily_table::register_table(client_cache);
         quest_line_table::register_table(client_cache);
         raid_wave_table::register_table(client_cache);
@@ -3120,14 +3351,19 @@ impl __sdk::SpacetimeModule for RemoteModule {
         site_state_table::register_table(client_cache);
         site_visit_table::register_table(client_cache);
         skill_loadout_table::register_table(client_cache);
+        star_chart_table::register_table(client_cache);
         territory_table::register_table(client_cache);
         transaction_table::register_table(client_cache);
+        village_work_table::register_table(client_cache);
         voice_channel_table::register_table(client_cache);
         weapon_mastery_table::register_table(client_cache);
+        work_donor_table::register_table(client_cache);
         world_boss_table::register_table(client_cache);
         world_object_table::register_table(client_cache);
     }
     const ALL_TABLE_NAMES: &'static [&'static str] = &[
+        "auth_key",
+        "blessing",
         "boss_hit",
         "bot",
         "capital",
@@ -3135,7 +3371,13 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "collection_perk",
         "collection_tally",
         "combat_event",
+        "corruption",
+        "corruption_spot",
         "defense_structure",
+        "depth_best",
+        "depth_diver",
+        "depth_record",
+        "depth_run",
         "eco_transaction",
         "fishing_cast",
         "gear",
@@ -3161,6 +3403,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player_stamina",
         "player_vehicle",
         "profession_xp",
+        "purifier",
         "quest_daily",
         "quest_line",
         "raid_wave",
@@ -3182,10 +3425,13 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "site_state",
         "site_visit",
         "skill_loadout",
+        "star_chart",
         "territory",
         "transaction",
+        "village_work",
         "voice_channel",
         "weapon_mastery",
+        "work_donor",
         "world_boss",
         "world_object",
     ];

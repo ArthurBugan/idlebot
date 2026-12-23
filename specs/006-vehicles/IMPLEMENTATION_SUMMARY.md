@@ -1,3 +1,5 @@
+> Outdated: kept for history only. See [spec.md](spec.md) for the current state (reviewed 2026-12-22).
+
 # Spec 006: Vehicle System - Implementation Summary
 
 ## Status: ✅ COMPLETE

@@ -275,9 +275,9 @@ pub fn check_use(loadout: &Loadout, slot: Slot, weapon_type: u8, levels: &Levels
     Ok(skill)
 }
 
-pub fn after_use(loadout: &Loadout, slot: Slot, skill: &Skill, now_ms: u64) -> Loadout {
+pub fn after_use(loadout: &Loadout, slot: Slot, skill: &Skill, now_ms: u64, cut_pct: u32) -> Loadout {
     let mut next = loadout.clone();
-    next.ready_ms[slot as usize] = now_ms + skill.cooldown_ms;
+    next.ready_ms[slot as usize] = now_ms + crate::constellation::cut(skill.cooldown_ms, cut_pct);
     next
 }
 

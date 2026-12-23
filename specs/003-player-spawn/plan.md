@@ -1,32 +1,28 @@
 # Plan 003: Player Spawn and WASD Movement
 
-> **Implementation Plan**
+> Reviewed against code: 2026-12-22. [spec.md](spec.md) describes the behaviour; this file only outlines the design.
 
 ## Architecture
 
-### Player Spawn
-- Find nearest empty grass hex to spawn location
-- Player spawns at hex center
-- Set player hex_id and position
+### Player spawn
+- The server picks a village and a free plaza spot, then saves position, tile and first respawn point
+- The client places the character at the saved server position after login
 
-### Movement System
-- WASD input handling in Bevy Update systems
-- Base speed: 10 m/s
-- Vehicle multipliers: 2x (Bicycle) to 10x (Airplane)
-- Smooth movement interpolation (no teleportation)
-- Boundary validation (don't walk off grid)
+### Movement system
+- Keyboard, touch and gamepad input handled in a Bevy Update system
+- Base speed: 10 units/s, x vehicle multiplier, x2 when sprinting
+- The client moves first and reports its position; the server saves it and keeps it inside the map
+- Water, trees and buildings block walking
 
-### Data Structures
+## Main files
+- `crates/idlecore-server/src/player.rs`, `movement.rs`, `villages.rs`, `combat/vitals.rs`
+- `crates/idlecore-core/src/villages.rs`, `player.rs`
+- `crates/idlecore-client/src/plugins/player.rs`, `net/plugin/sync.rs`, `net/plugin/remote.rs`
 
-## Files to Create/Modify
-
-## Testing Strategy
-1. Unit test: player spawns at valid hex
-2. Unit test: WASD movement changes position correctly
-3. Unit test: vehicle multiplier applied to speed
-4. Integration test: player moves across multiple hexes
-5. Visual test: movement smooth in Bevy window
+## Testing
+1. Unit tests exist for village choice, free arrival spots, respawn choice, speed easing, sprint cap and report rate
+2. Missing: an automated test of walking across tiles with other players in view
 
 ## Dependencies
-- Depends on 002-hex-grid (needs grid for spawn location)
-- Used by 004-interactions (player needs to be at hex to interact)
+- Depends on 002-hex-grid (world and tiles)
+- Used by 004-interactions (the player must be near what they act on)

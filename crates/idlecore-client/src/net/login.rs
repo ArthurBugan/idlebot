@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
-use super::plugin::{Net, NetStatus, load_last_username};
+use super::plugin::{LoginMode, Net, NetStatus, load_last_username};
 
 #[derive(Component)]
 pub struct LoginPageRoot;
@@ -19,12 +19,57 @@ pub struct LoginButton;
 #[derive(Component)]
 pub struct LoginNameField;
 
+#[derive(Component)]
+pub struct LoginNamePart;
+
 #[derive(Resource, Default)]
 pub struct LoginPage {
     pub buffer: String,
 }
 
 const MAX_NAME: usize = 20;
+
+impl LoginPage {
+    pub fn push(&mut self, c: char) {
+        if (c.is_alphanumeric() || c == '_') && self.buffer.chars().count() < MAX_NAME {
+            self.buffer.push(c);
+        }
+    }
+}
+
+pub fn button_text(mode: LoginMode) -> &'static str {
+    match mode {
+        LoginMode::Steam => "Entrar com a Steam",
+        LoginMode::FirstName => "Começar a aventura",
+        _ => "Entrar no mundo",
+    }
+}
+
+pub fn wants_name(mode: LoginMode) -> bool {
+    mode != LoginMode::Steam
+}
+
+pub fn status_text(mode: LoginMode, status: &NetStatus, pending: Option<&str>, notice: Option<&str>) -> String {
+    match (status, mode) {
+        (NetStatus::Error(e), _) => format!("Problema de conexão, tentando de novo ({e})"),
+        (NetStatus::Connected, LoginMode::Wait) => "Conectado. Preparando o login...".to_string(),
+        (NetStatus::Connected, _) => match (notice, pending, mode) {
+            (Some(n), _, _) => n.to_string(),
+            (_, Some(name), _) => format!("Entrando como {name}..."),
+            (_, _, LoginMode::Steam) => "Sua conta Steam guarda o seu personagem".to_string(),
+            _ => "Conectado. Digite um nome e aperte Enter".to_string(),
+        },
+        _ => "Conectando ao servidor...".to_string(),
+    }
+}
+
+fn submit(net: &mut Net, page: &mut LoginPage) {
+    match net.login_mode() {
+        LoginMode::Steam => net.begin_steam(),
+        LoginMode::FirstName => net.send_ticket(&page.buffer.clone()),
+        _ => net.request_login(std::mem::take(&mut page.buffer)),
+    }
+}
 
 pub struct LoginPlugin;
 
@@ -111,6 +156,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                     });
                     card.spawn((Text::new("Explore, crie e sobreviva\nnum mundo compartilhado"), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
                     card.spawn((
+                        LoginNamePart,
                         Text::new("Nome do aventureiro"),
                         tf(theme::FONT_LABEL),
                         TextColor(panel::MUTED_TEXT),
@@ -120,6 +166,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                         Button,
                         Interaction::default(),
                         LoginNameField,
+                        LoginNamePart,
                         Node {
                             width: Val::Percent(100.0),
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
@@ -163,8 +210,7 @@ fn login_page_input(
         }
         match event.key_code {
             KeyCode::Enter | KeyCode::NumpadEnter => {
-                let name = std::mem::take(&mut page.buffer);
-                net.request_login(name);
+                submit(&mut net, &mut page);
             }
             KeyCode::Backspace => {
                 page.buffer.pop();
@@ -172,11 +218,7 @@ fn login_page_input(
             KeyCode::Escape => page.buffer.clear(),
             _ => {
                 if let Some(text) = &event.text {
-                    for ch in text.chars().filter(|c| c.is_alphanumeric() || *c == '_') {
-                        if page.buffer.chars().count() < MAX_NAME {
-                            page.buffer.push(ch);
-                        }
-                    }
+                    text.chars().for_each(|c| page.push(c));
                 }
             }
         }
@@ -190,8 +232,7 @@ fn login_page_button(
 ) {
     for (interaction, _) in &interactions {
         if *interaction == Interaction::Pressed {
-            let name = std::mem::take(&mut page.buffer);
-            net.request_login(name);
+            submit(&mut net, &mut page);
         }
     }
 }
@@ -202,12 +243,27 @@ fn login_page_sync(
     mut root_q: Query<&mut Visibility, With<LoginPageRoot>>,
     mut name_q: Query<&mut Text, (With<LoginNameText>, Without<LoginStatusText>)>,
     mut status_q: Query<&mut Text, (With<LoginStatusText>, Without<LoginNameText>)>,
+    mut parts: Query<&mut Node, With<LoginNamePart>>,
+    button: Query<&Children, With<LoginButton>>,
+    mut labels: Query<&mut Text, (Without<LoginNameText>, Without<LoginStatusText>)>,
 ) {
     let Ok(mut vis) = root_q.single_mut() else { return };
     let logged_in = net.address.is_some();
     vis.set_if_neq(if logged_in { Visibility::Hidden } else { Visibility::Visible });
     if logged_in {
         return;
+    }
+    let mode = net.login_mode();
+    let show = if wants_name(mode) { Display::Flex } else { Display::None };
+    for mut n in &mut parts {
+        if n.display != show {
+            n.display = show;
+        }
+    }
+    for child in button.iter().flatten() {
+        if let Ok(mut t) = labels.get_mut(*child) {
+            t.set_if_neq(Text::new(button_text(mode)));
+        }
     }
     if let Ok(mut t) = name_q.single_mut() {
         let want = if page.buffer.is_empty() {
@@ -217,14 +273,7 @@ fn login_page_sync(
         };
         t.set_if_neq(Text(want));
     }
-    let status = match (&net.status, &net.pending_name) {
-        (NetStatus::Connected, Some(name)) => format!("Entrando como {name}..."),
-        (NetStatus::Connected, None) => "Conectado. Digite um nome e aperte Enter".to_string(),
-        (NetStatus::Connecting, _) | (NetStatus::Disconnected, _) => "Conectando ao servidor...".to_string(),
-        (NetStatus::Error(e), _) => {
-            format!("Problema de conexão, tentando de novo ({e})")
-        }
-    };
+    let status = status_text(mode, &net.status, net.pending_name.as_deref(), net.notice.as_deref());
     if let Ok(mut t) = status_q.single_mut() {
         t.set_if_neq(Text(status));
     }
@@ -238,6 +287,16 @@ mod tests {
     fn login_page_defaults() {
         let page = LoginPage::default();
         assert!(page.buffer.is_empty());
+    }
+
+    #[test]
+    fn steam_players_type_a_name_only_the_first_time() {
+        assert!(!wants_name(LoginMode::Steam) && wants_name(LoginMode::FirstName) && wants_name(LoginMode::Name));
+        assert!(button_text(LoginMode::Steam).contains("Steam"));
+        let on = NetStatus::Connected;
+        assert_eq!(status_text(LoginMode::FirstName, &on, None, Some("O nome ana já está em uso")), "O nome ana já está em uso");
+        assert!(status_text(LoginMode::Name, &on, Some("ana"), None).contains("ana"));
+        assert!(status_text(LoginMode::Wait, &NetStatus::Connecting, None, None).starts_with("Conectando"));
     }
 }
 
@@ -331,13 +390,14 @@ mod wasm_login {
         mut page: ResMut<LoginPage>,
         mut net: ResMut<Net>,
         name_field_q: Query<&Interaction, With<LoginNameField>>,
+        mut seen: Local<String>,
     ) {
         if net.address.is_some() {
             let _ = hide_html_input();
             return;
         }
         for i in &name_field_q {
-            if *i == Interaction::Pressed {
+            if *i == Interaction::Pressed && !crate::pad::active() {
                 let Some(window) = web_sys::window() else { break };
                 let Some(document) = window.document() else { break };
                 let Some(el) = document.get_element_by_id(INPUT_ID) else { break };
@@ -346,20 +406,23 @@ mod wasm_login {
                 let _ = style.set_property("pointer-events", "auto");
                 let _ = style.set_property("opacity", "1");
                 input.set_value(&page.buffer);
+                seen.clone_from(&page.buffer);
+                bridge.inner.lock().unwrap().value.clone_from(&page.buffer);
                 let _ = input.focus();
             }
         }
 
         let mut b = bridge.inner.lock().unwrap();
-        if b.value != page.buffer {
+        if b.value != *seen {
+            *seen = b.value.clone();
             page.buffer = b.value.clone();
         }
         if b.submit {
             b.submit = false;
-            let name = std::mem::take(&mut page.buffer);
             b.value = String::new();
+            seen.clear();
             let _ = hide_html_input();
-            net.request_login(name);
+            submit(&mut net, &mut page);
         }
     }
 

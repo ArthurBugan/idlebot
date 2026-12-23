@@ -1,73 +1,34 @@
 # Plan 004: Basic Interactions (Plant, Harvest, Clean)
 
-> **Implementation Plan**
+> Reviewed against code on 2026-12-22. Rules, numbers and open questions are in [spec.md](spec.md); this file only records how the work is laid out.
 
 ## Architecture
 
-### Interaction Range
-- 1 hex radius (10 meters)
-- Detect hex in front of or under player
-- Click or key press to interact
+- The client finds the target slot and calls a reducer; the server validates, applies and stores the result.
+- Plots are stored as JSON in `HexTile.plots`, keyed by `slot_x:slot_y`. The older whole-tile plant is in `HexTile.plant`.
+- Ripeness is computed from timestamps. No job advances growth.
 
-### Actions
-```rust
-enum HexAction {
-    Plant(PlantType),   // Cost: 10G, Gain: 5 XP
-    Harvest,            // Free, Gain: 15G + 10 XP
-    CleanPollution,     // Cost: 20G, Gain: 20G + 15 XP
-}
-```
+## Files
 
-### Validation
-- Plant: player has gold, hex is empty
-- Harvest: hex has mature plant
-- Clean: hex is polluted, player has gold
+### Core (`crates/idlecore-core`)
+- `src/farming.rs`: crops, wild seeds, yield (used by server and client)
+- `src/plant.rs` and the plant, harvest and clean functions of `src/actions.rs`: first version, not used by the game
 
-### Plant Growth
-```rust
-struct Plant {
-    plant_type: PlantType,
-    planted_at: u64,    // Unix timestamp
-    growth_duration: Duration,  // Time to mature
-}
+### Server (`crates/idlecore-server`)
+- `src/interactions.rs`: till, plant, water, harvest, clean
+- `src/reducers/farming.rs`, `src/reducers/gathering.rs`: reducers (the planned single `interact_hex` was never built)
+- `src/objects/planting.rs`: trees and grass
+- `src/eco.rs`: re-pollution
 
-enum PlantType {
-    Wheat(Duration::from_secs(3600)),   // 1 hour
-    Corn(Duration::from_secs(5400)),    // 1.5 hours
-    Tree(Duration::from_secs(21600)),   // 6 hours
-    RareHerb(Duration::from_secs(43200)), // 12 hours
-}
-```
+### Client (`crates/idlecore-client`)
+- `src/net/plugin/interact.rs`: T key and touch action
+- `src/world_floor/action_box.rs`, `src/world_floor/plants.rs`: target slot and visuals
 
-## Files to Create/Modify
+## Testing
 
-### Core (idlecore-core)
-- `src/plant.rs` — Plant struct, PlantType enum, growth logic
-- `src/actions.rs` — Action validation, execution
-- `src/economy.rs` — Gold spending, XP gaining
-- `src/lib.rs` — Export new modules
-
-### Server (idlecore-server)
-- `src/world.rs` — interact_hex reducer
-- `src/main.rs` — Register interact_hex reducer
-
-### Client (idlecore-client)
-- `src/input.rs` — Interaction key binding (E or click)
-- `src/player.rs` — Update player state on action
-- `src/main.rs` — Wire interaction system
-
-## Testing Strategy
-1. Unit test: plant validation (no gold = fail)
-2. Unit test: harvest validation (no plant = fail)
-3. Unit test: clean validation (not polluted = fail)
-4. Unit test: plant growth timing
-5. Integration test: full plant → grow → harvest flow
-6. Server test: interaction reducer updates state
+- Existing: range, cooldown and maturity (`interactions.rs`, `types/tests.rs`), crop data (`farming.rs`), sounds (`audio/mod.rs`)
+- Missing: server tests for the plot cycle and for cleaning, and a client test for tilling with a crafted hoe
 
 ## Dependencies
-- Depends on 003-player-spawn (player needs to be at hex)
-- Depends on 002-hex-grid (needs grid for hex location)
 
-## Timeline
-- **Estimate:** 1-2 days
-- **Phase:** MVP Core Loop
+- 002 (world tiles), 003 (player position), 022 (seeds and tools)

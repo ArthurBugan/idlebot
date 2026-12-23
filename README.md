@@ -1,148 +1,79 @@
 # IdleBot
 
-> Idle Tamagotchi × Voice Chat × Code Marketplace on a Hex Grid
+RPG de ação e exploração, online e em mundo compartilhado, com visual em pixel art. Roda no computador e no navegador.
 
-## Overview
+**O que se faz:** explorar, lutar, coletar, fabricar, construir a própria casa e melhorar o mundo junto com os outros jogadores.
 
-IdleBot is a multiplayer idle game where you manage a Tamagotchi-like character that grows XP and Gold even when you're offline. The game world is a shared hex grid (rendered as an isometric 2D world) where players meet, chat by voice, farm, clean pollution, and trade AI agents and code templates on an on-chain marketplace.
+## O jogo
 
-**Core loop:** Idle → Collect → Interact → Trade → Grow.
+- **Mundo:** o mapa da Terra em blocos, com regiões de níveis diferentes, vilas, santuários de viagem, cavernas, ruínas e covis
+- **Combate em tempo real:** armas com estilos próprios, esquiva, habilidades em Q, E e R, elites e chefes
+- **Corrupção:** regiões são tomadas aos poucos e os jogadores as purificam juntos
+- **Profundezas:** cavernas sem fim, mais difíceis a cada andar, com ranking da semana
+- **Constelação:** depois do nível 60, a experiência vira estrelas com bônus permanentes
+- **Vilas que crescem:** todos doam ouro e materiais para as obras de cada vila
+- **Casas:** construção bloco a bloco, com telhado, móveis e baús
+- **Ofícios:** coleta, plantio, pesca, culinária e fabricação por descoberta
+- **Equipamento:** aprimoramento de +1 a +15
+- **Missões, coleção, grupos e mercado de receitas em ouro**
+- **Teclado e mouse, controle e toque**
 
-## Features
+## Tecnologia
 
-- 🎮 **Idle Progression** — XP and Gold accumulate offline (up to 24h, tiered brackets)
-- 🌍 **Hex Grid World** — Shared multiplayer isometric world with terrain types (seeded, deterministic)
-- 🏰 **Tower Defense Layer (Spec 023)** — Found a Capital City, claim land hex by hex,
-  build Arrow Towers/Ballistas/Bone Barricades from gathered resources and mob drops
-  (Metal Parts, Bones), and defend against server-driven raid waves targeting your capital
-- 🎤 **Voice Chat** — Proximity-based voice channels (within hex) — server-side channel management; WebRTC audio layer (str0m) still pending
-- 🌱 **Farming** — Plant, grow, and harvest resources
-- 🚗 **Vehicles** — Bicycle, Scooter, Motorcycle, Boat, Airplane
-- 💰 **Economy** — Gold, USDT, Eco Points (server-enforced ledger with sinks)
-- 🛒 **Marketplace** — Trade AI agents and code templates with USDT escrow (Solidity/Polygon + Solana/Anchor contracts)
-- 🔐 **Wallet Auth** — Wallet-signature login (no passwords); identity binding + rate limits enforced server-side
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Client | Bevy 0.19 (Rust), 2D isometric renderer |
-| Backend | SpacetimeDB 2.7 (server) + 2.8 SDK (client) |
-| Blockchain | Alloy 2.2 + Polygon (Solidity), Anchor (Solana) |
-| Voice | Server-side hex voice channels (str0m 0.21 planned) |
-| Language | Rust 2021 |
-
-## Project Structure
+| Parte | Tecnologia |
+|---|---|
+| Cliente | Bevy 0.20 (Rust), nativo e web (WebGPU) |
+| Servidor | SpacetimeDB 2.19 |
+| Site e login | Bun, com login pela Steam |
 
 ```
-idlebot/
-├── crates/
-│   ├── idlecore-core/          # Shared types: hex math, player, XP, economy, protocol, wallet auth
-│   ├── idlecore-client/        # Bevy 2D isometric client: world, player, minimap, HUD, net, skins
-│   ├── idlecore-server/        # SpacetimeDB server modules (authoritative game state)
-│   └── idlecore-chain/         # Polygon wallet auth + transactions (Alloy)
-├── contracts/
-│   ├── solidity/               # Polygon: TemplateMarket.sol, Subscription.sol, USDTInterface.sol
-│   ├── solana/                 # Anchor port: marketplace + subscriptions (SPL token USDT)
-│   └── token/                  # USDT token interface helpers
-├── assets/                     # (reserved for shared assets)
-└── specs/                      # SDD specifications (001–021) + constitution
+crates/
+├── idlecore-core/      regras compartilhadas, sem depender do cliente nem do servidor
+├── idlecore-server/    módulo do SpacetimeDB; decide tudo o que acontece no jogo
+├── idlecore-client/    o jogo: telas, desenho, som e controles
+└── virtual_joystick/   controle na tela para toque
+docker/                 serve a versão web e faz o login pela Steam
+specs/                  como cada sistema funciona hoje
 ```
 
-Client assets (isometric tile packs, 44 player skin sprites, fonts) live in `crates/idlecore-client/assets/`.
+## Desenvolvimento
 
-## Development
-
-### Prerequisites
-
-- Rust stable (2021 edition)
-- SpacetimeDB CLI 2.x
-- Polygon testnet wallet (chain integration) / Solana toolchain (Anchor contracts)
-
-### Build
+É preciso ter Rust estável, o alvo `wasm32-unknown-unknown` e a CLI do SpacetimeDB 2.x.
 
 ```bash
-cargo build -p idlecore-core
-cargo build -p idlecore-client
-cargo build -p idlecore-server
-```
-
-### Run
-
-```bash
-# Start SpacetimeDB
+# servidor local
 spacetime start
+cargo build -p idlecore-server --release --target wasm32-unknown-unknown
+spacetime publish -s local -b target/wasm32-unknown-unknown/release/idlecore_server.wasm nestfeed
 
-# Run server module
-cd crates/idlecore-server
-cargo run
+# jogo ligado ao servidor local
+IDLEBOT_SERVER=http://127.0.0.1:3000 cargo run -p idlecore-client --bin idlecore-client
 
-# Run client
-cd crates/idlecore-client
-cargo run
+# testes
+cargo test -p idlecore-core
+cargo test -p idlecore-server
+cargo test -p idlecore-client --bins
+bun test docker
 ```
 
-### Headless e2e smoke
+Sem `IDLEBOT_SERVER`, o jogo entra no servidor público.
+
+### Versão web
 
 ```bash
-cargo run -p idlecore-client --bin e2e
+docker compose up -d client   # http://localhost:3012
 ```
 
-Logins, verifies row replication, and exercises teleport against a running module.
+### Login pela Steam
 
-## Documentation
+O servidor aceita entrar só com um nome até receber uma chave. Para ligar a Steam, siga o [spec 038](specs/038-steam-login/spec.md). `STEAM_TICKET_SEED` é segredo e nunca vai para o repositório.
 
-- **[PROPOSAL.md](PROPOSAL.md)** — Complete design specification
-- **[specs/README.md](specs/README.md)** — Spec-driven development rules
-- **[specs/constitution.md](specs/constitution.md)** — Development principles
+## Documentação
 
-## Roadmap
+- [specs/README.md](specs/README.md): estado de cada sistema e dúvidas abertas
+- [specs/constitution.md](specs/constitution.md): princípios do projeto
+- [PROPOSAL.md](PROPOSAL.md): proposta original, só como histórico
 
-### Phase 1: Core Loop (MVP) — mostly done
-
-- [x] Project structure
-- [x] SpacetimeDB tables (11 core + 5 scheduler) + server modules
-- [x] Hex grid generation + isometric rendering
-- [x] Player spawn + WASD movement
-- [x] Idle gains calculation (server scheduler, 5 min tick)
-- [x] Basic interactions (plant/harvest/clean)
-- [ ] Voice chat audio (channel management done; WebRTC/str0m pending)
-- [x] Wallet login (identity binding + rate limits)
-
-### Phase 2: Marketplace — in progress
-
-- [x] Marketplace server module (list, buy, escrow, disputes, renewals)
-- [x] Smart contracts authored (Solidity + Solana/Anchor)
-- [ ] Contract deployment
-- [ ] Marketplace UI polish
-- [ ] USDT integration end-to-end
-
-### Phase 4: Tower Defense (Spec 023) — playable
-
-- [x] Capital City place/re-place, land claim (adjacency + radius + cost)
-- [x] Defense structures (Arrow Tower / Ballista / Bone Barricade) with costs in
-      Wood/Stone + mob drops (Metal Part / Bone)
-- [x] Raid waves: pressure-scaled, border spawns, mob simulation on 1s ticks,
-      tower auto-fire, drops + capital XP/level-ups
-- [x] Destruction cascade (territory freed, Capital Core refunded, 24h grace)
-- [x] Client: TD world layer (mobs/structures/capitals with HP bars),
-      ownership overlays, minimap tints, raid banner + capital HUD
-- [ ] Tower upgrade tiers, offline-raid balance pass, dedicated TD art pass
-- [ ] PvP raiding between player capitals (post-MVP)
-
-### Phase 3: Content & Polish
-
-- [x] Vehicle system (buy, equip, speed)
-- [x] Cosmetics (hat + aura layers)
-- [x] Minimap
-- [x] Teleport (with VFX + latency HUD)
-- [ ] Asset polish (beyond isometric packs + skin sprites)
-
-## License
+## Licença
 
 MIT
-
----
-
-**Status:** MVP Development
-**Last Updated:** 2026-08-17

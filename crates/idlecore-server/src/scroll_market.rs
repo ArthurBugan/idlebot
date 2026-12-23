@@ -38,7 +38,7 @@ pub fn buy(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), Str
     ctx.db.scroll_listing().listing_id().delete(listing_id);
     add_item(ctx, buyer, &l.item, 1);
     if let Some(mut s) = find_player(ctx, &l.seller) {
-        add_gold(ctx, &mut s, sm::seller_gets(l.price), "market_sale");
+        add_gold(ctx, &mut s, sm::seller_gets(l.price, crate::works::market_fee_pct(ctx)), "market_sale");
     }
     Ok(())
 }
