@@ -1,8 +1,0 @@
-# Godot
-.godot/
-*.translation
-export_web/
-
-# actual asset binaries live in crates/idlecore-client/assets (symlinked in)
-assets/models
-assets/fonts
