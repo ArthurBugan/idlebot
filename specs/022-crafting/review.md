@@ -1,3 +1,5 @@
+> Outdated (reviewed 2026-12-22): this describes the first version, which was later replaced. See [spec.md](spec.md) for today's behaviour.
+
 # Review 022: Grass Regrowth, Logs, Craft Bench & Discovery Crafting
 
 > Implementation report for Spec 022 (`specs/022-crafting/spec.md`).

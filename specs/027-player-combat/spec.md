@@ -1,272 +1,242 @@
 # Spec 027 — Player combat: weapons, attacks, dashes
 
-> **Objective:** The player becomes a fighter. Early game you kill roaming
-> hostiles **while you gather** — construction materials for towers must be
-> collected with a weapon in hand, not idle-watched. Ships: an equipped
-> **weapon** (campaign of craftable tiers), a server-authoritative
-> **attack**, and a **dash** with a short invulnerability window. Resolves
-> Spec 025 §15 (D7 "player threat") into design — the schema it needed
-> (`player_hp`, respawn rules) lands here, not in 025.
->
-> **Status:** built 2026-11-02 (see §13 deviations). Numbering: the
-> pending farming/wildlife spec takes **028**.
+> **Objective:** the player is a fighter: an equipped weapon, a
+> server-decided attack, a dodge with a short invulnerability window, a life
+> total, and a clear rule for dying and coming back.
 
-## 1. Problem
+**Status:** Partially implemented (combat, dodge, death and respawn work; the
+two weapon-switch keys do not do what they say)
+**Reviewed against code:** 2026-12-22
 
-- The game has no player-vs-enemy mechanic at all (Spec 023 §Non-goals
-  wrote it off; REV4 changed the balance). Until the capital can fund
-  towers, the *only* defense is walls, and the only enemy source is a
-  full raid wave. Walking to a Wood deposit on a fresh account is riskless
-  and dull; the tower escalation starts too late to feel earned.
-- Kills during raids credit the capital (`CAPITAL_XP_PER_MOB = 10`), so
-  the player is a bystander in every fight: mobs ignore the character,
-  the character cannot shoot, and the best "active" play is pressing U
-  next to a tower.
-- Spec 025 §15 deferred the player-threat decision with the outline
-  already drafted (HP meter, adjacency dps, capital respawn). This spec
-  is that decision, expanded with offense and mobility rather than
-  threat-only.
+This spec owns the player's **life, death, respawn and combat state**. Exact
+swing shapes, combo timing, dodge and stamina numbers belong to
+[Spec 037](../037-combat-rebuild/spec.md); the weapon and armour list to
+[Spec 033](../033-weapons-armor-matrix/spec.md); enemies to
+[Spec 025](../025-enemy-overhaul/spec.md); XP to
+[Spec 017](../017-level-progression/spec.md); gold to
+[Spec 010](../010-economy/spec.md).
 
-## 2. Design principles (constitution-bound)
+## Current behaviour
 
-- **Server-authoritative on the 1s tick + integer math.** Player combat
-  runs through the same `tick` family as raids: `player_attack` is a
-  reducer, the damage lives in the tick pipeline, `combat_event` rows
-  carry fx. No per-frame combat simulation.
-- **Client predicts, server validates.** Movement already works this way
-  (`move_player` + `displacement_cap`); attack/dash follow the same shape.
-- **Idle base-defense stays the answer to sieges.** Player combat power
-  is capped: it fights *roaming* hostiles reliably and raiders at a
-  penalty — the player is a skirmisher, not a wall replacement.
+### Attacking
 
-## 3. Player combat state (schema)
+- Left click aims at the enemy near the cursor (or at the cursor); `F` attacks
+  the way the character faces. Gamepad: X or RT. One press is one strike; there
+  is no hold-to-attack. A press made during recovery is buffered for up to 0.5 s.
+- The client sends `player_strike(angle)`. The server picks who is hit using
+  the shape of the swing (cone, line or bow line), checks that no house wall is
+  in the way, applies the damage at once and starts the recovery time.
+- Three consecutive strikes form a combo whose third hit is stronger, pushes
+  harder and can interrupt an enemy that is preparing an attack.
+- Damage uses weapon + equipped gear, combo step, critical chance, weapon
+  mastery, a bonus while the enemy is recovering, and a penalty against enemies
+  more than 2 levels above the player. Striking with no stamina still works but
+  is weaker.
+- The bow spends 1 Arrow per shot, whether or not it hits. With no arrows the
+  shot is refused with a message.
+- `Q`, `E` and `R` (or right click) use the equipped skills through
+  `use_skill`. These are separate from the basic attack.
+- Players cannot damage each other.
 
-`Player` gains columns (all `#[default]`-seeded, bindings regen + publish):
+### Weapons
 
-| Column | Type | Meaning |
-|---|---|---|
-| `player_hp` | `u32` | current HP; max from `player_max_hp(level)` (§6) |
-| `weapon` | `u8` | `0 = unarmed`, else craft tier id (§4) |
-| `attack_cd_until` | `u64` | server-secs gates the `player_attack` reducer |
-| `dash_cd_until` | `u64` | gates `player_dash` (per §5) |
-| `dash_until` | `u64` | 0 = grounded; while set, dash speed + i-frames |
-| `hostile_until` | `u64` | out-of-combat HP regen pauses until this tick |
-| `death_until` | `u64` | > now ⇒ dead: client shows corpse timer, reducers reject |
+- There are 71 weapon entries: Fists plus 7 families in 10 materials (Spec 033).
+- A weapon is a `gear` item with its own rarity and stats, crafted at a station
+  or dropped by an enemy. One is equipped at a time. Switching is free and
+  instant, but gear more than 2 levels above the player is refused.
+- Weapons are equipped from the backpack or by selecting their hotbar slot.
+- `C` ("Trocar de arma", also L3 on the gamepad) and `V` ("Arma do próximo
+  nível") still use an old five-weapon list. Today `C` only **unequips** the
+  current weapon. `V` asks for the weapon whose number is one higher, only up to
+  number 5 (the swords from Wood to Platinum), and works only if the player
+  already owns it.
+- Arrows are crafted at the Workbench: "Flechas" gives 6, "Flechas de osso"
+  gives 8 (recipes in [Spec 022](../022-crafting/spec.md)). Picking up a bow from
+  the ground also gives 20 arrows.
 
-`ClientPlayer` mirrors `hp`, cooldowns (same pattern the 5 s action
-cooldown timer already established: `last_seen` + `until` timestamps,
-HUD drains locally).
+### Dodge
 
-## 4. Weapons
+- `Space` (gamepad B) calls `player_dash`. The character bursts for 0.2 s at
+  5× base speed (about 10 world units) in the walking direction, or the facing
+  direction when standing still. It cancels the current swing and leaves a
+  trail of ghost images.
+- The dodge costs stamina and has its own cooldown. During the invulnerability
+  window every enemy hit is ignored. Numbers in Spec 037.
 
-Equipped from inventory; stance is an inventory-slot item that grants
-offense. All tiers cost only existing items (SlimeGel falls out of
-roaming-slime kills — the loop closes).
+### Life
 
-| Tier id | Weapon | cost | dmg/hit | cd (s) | range (hex) | notes |
-|---|---|---|---|---|---|---|
-| 0 | Fists | — | 4 | 1 | 1 | never unarmed-capable of dueling Bear packs alone |
-| 1 | Wooden Club | 6 Wood | 7 | 1 | 1 | first craft after the starter depot |
-| 2 | Bone Spear | 4 Bone + 2 Wood | 9 | 1 | **2** | reach — kite tool, less damage |
-| 3 | Stone Sword | 5 Stone + 3 Bone | 14 | 1 | 1 | strong, close |
-| 4 | Iron Blade | 3 MetalPart + 4 Bone | 20 | 1 | 1 | endgame skirmisher |
+- Maximum HP = `80 + 10 × level + HP from equipped gear and quest perks`
+  (level 1 = 90 before gear).
+- Damage taken = enemy damage, raised when the enemy is more than 2 levels
+  above the player, minus total defense, never below 1.
+- Being hit marks the player as in combat for 20 s. Outside combat the player
+  recovers 2 HP per second, or 6 HP per second while rested.
+- At login, a living player also recovers HP for the time away, calculated at
+  8 HP per second.
+- Poison lasts 6 s after a hit from a poisonous enemy. It stops regeneration
+  and drains 2% of maximum HP each second (at least 1), but never below 1 HP.
+- Inside a village the player takes no damage from enemies and is not targeted.
+- HP is shown as hearts, which beat at 30% or less and turn green when poisoned.
 
-- dmg/hit is the per-attack burst (reducer-level), *not* a dps constant:
-  server applies `dmg` to the chosen target, per 025-style damage model
-  (`kill_or_wound`-equivalent for players), integer only.
-- One weapon equipped at a time (`player.weapon`); swapping is free
-  (reducer `equip_weapon(u8)`), switching consumes nothing. Weapon items
-  are **not consumed** on craft — one purchase, permanent (matches the
-  buildable model, not the trap model).
-- Ranged weapons (slingshot/bow with Arrow item ammo) are **non-goal §8**.
+### Death and respawn
 
-## 5. Attacks and dash
+- At 0 HP the screen darkens, shows "Você caiu." and counts down. The wait is
+  **10 s**, or **25 s** when the player is in a party.
+- During those 25 s a party member within 2.6 units can revive the player with
+  35% of maximum HP and 5 s of protection.
+- Death drops **half of every stack of materials and consumables** (rounded
+  down, so a single unit is never lost) on the ground. Only the player and their
+  party can collect it for 120 s, then anyone can; it disappears after 600 s.
+  Gear, gold and XP are not lost.
+- The player returns with full HP and 60 s of protection, at the first place
+  that applies:
+  1. beside their bed, if it is the last place they rested and its room is still
+     a valid home;
+  2. at the campfire where they last rested, if it still exists;
+  3. at the last safe place remembered by the server, or at a village when that
+     place is inside one, or when a village is within 64 tiles of the death and
+     closer than the remembered place.
+- A place is remembered automatically when the zone suits the player's level
+  and 8 s have passed since the combat mark ended. It is not updated while a
+  campfire is bound.
+- During protection enemies do not target or hit the player. It ends early when
+  the player attacks, dodges or uses a skill.
 
-### 5.1 `player_attack(direction: i32)`
+### Enemies met while exploring
 
-- Reduced-cost reducer (no cooldown-tick reliance for input latency):
-  rejects while `attack_cd_until > now`, `death_until > now`, or while the
-  5 s action cooldown runs (same gauntlet build uses).
-- Face the 8-way `direction` (mirrors movement headings), pick the
-  nearest *hostile* mob within `range` hexes of the player in the
-  120° arc facing that heading (integer heading test on axial coords).
-- Apply `dmg`; write `combat_event { kind: "player_hit", attacker_mob: 0,
-  target: mob }` → client renders a weapon-swing arc + impact bloom.
-- **Aggro transition:** any mob the player damages becomes `aggro_toward
-  player` for 20 s (roaming hostiles always aggroe on taking damage; see
-  §7). Aggroed mobs march at the player instead of the capital, and their
-  engagement resolves against the player's HP, not a structure's.
-- Server publishes the keepalive side of cooldowns so the HUD drains
-  locally (§3 pattern).
+- Enemies appear 45 to 85 units from living online players, with kinds chosen
+  by biome and level by zone, in groups of 1 to 3. Elites and Big Slimes are
+  rare. Rules and behaviour are in Spec 025.
+- An enemy that is hit turns on its attacker for 20 s, renewed by each hit.
+- Loot falls on the ground, reserved for the killer and their party for 20 s,
+  and lasts 180 s. XP and gold go directly to the killer and are shared with
+  party members within 40 units.
 
-### 5.2 `player_dash(direction: i32)`
+## Where it lives
 
-- Cooldown **6 s** (`dash_cd_until`); duration **0.4 s**; while active:
-  - Movement speed ×3 through `displacement_cap` (server validates the
-    burst exactly as it validates normal travel).
-  - **i-frames vs. attacks only:** aggroed mob dps targeting the player
-    is skipped while `dash_until > now` (terrain/tower fire unaffected).
-- Dash is the answer to "surrounded while gathering": lunge *through*
-  the pack, eat 0 burst damage, keep the loot.
-- Client vfx: short after-image trail, dust puff on the hex, HUD dash
-  icon drains (`Spec 025` cooldown-timer `CooldownFill/Text` components
-  reused with a dash tag).
+- `crates/idlecore-core/src/player_combat.rs`: `player_max_hp`, `weapons`,
+  `heading_index`, respawn, protection and dash constants.
+- `crates/idlecore-core/src/action_combat.rs`: `combo_swing`, `hit_damage`,
+  `shape_hits`.
+- `crates/idlecore-server/src/combat/attack.rs`: `player_strike`,
+  `resolve_swing_at`, `player_dash`, `equip_weapon`.
+- `crates/idlecore-server/src/combat/vitals.rs`: `player_pass`,
+  `remember_safe_spot`, `respawn_tile`, `offline_regen`.
+- `crates/idlecore-server/src/roam.rs`: `hurt_player`, `on_player_hit`,
+  `spawner_pass`.
+- `crates/idlecore-server/src/loot.rs`: `equip`, `refresh_stats`,
+  `drop_on_death`, `on_roamer_kill`.
+- `crates/idlecore-server/src/party.rs`: `revive`.
+- `crates/idlecore-server/src/reducers/combat.rs`: reducers.
+- `crates/idlecore-client/src/net/td/combat_hud.rs`: `td_combat_input`,
+  `fire_player_strike`, death screen.
+- `crates/idlecore-client/src/plugins/player.rs`: dodge input and movement.
+- `crates/idlecore-client/src/inventory/equip.rs`:
+  `auto_equip_weapon_on_select`.
+- `crates/idlecore-client/src/status_hud.rs` (hearts) and
+  `crates/idlecore-client/src/pad/bindings.rs` (gamepad).
 
-## 6. Player HP and death
+Left in code but not used by this game client:
 
-- `player_max_hp(level) = 80 + 10·level` (idle level, reused — combat
-  scales with the same progression as everything else).
-- Out of combat (`hostile_until < now`): +2 HP per tick (full from 0 in
-  ~2 min at L1), capped at max. In combat: no regen.
-- **Grace (fresh-spawn rule):** 60 s protection on capital respawn — mobs
-  cannot target the player; protection drops the moment the player
-  attacks first.
-- **Death:** `player_hp → 0` sets `death_until = now + 10`; client shows
-  a death veil + countdown; respawn places the player at the **capital
-  hex** with full HP. No inventory drop, no XP loss (early-accidental-
-  death floor); this may be revisited when PvP exists.
+- `Player.weapons_owned`, always 0. The `gear` table replaced it.
+- The `ROAMER_*` constants, `roamer_wander_dir`, `ARROW_COST` and
+  `ARROW_BATCH_CAP` in `player_combat.rs`: rules exist in core, not wired.
 
-## 7. Roaming hostiles (the early-game enemy)
+## Differences from the original spec
 
-Raids alone can't put an enemy on a Wood deposit. The world spawns
-lightweight roaming packs on the existing 1s scheduler:
+| Original | Today |
+|---|---|
+| 5 weapons (Club, Spear, Stone Sword, Iron Blade, later Bow) | Replaced by 71 entries, with rarity and stats per item |
+| First equip buys the weapon; ownership kept in a bitmask | Replaced by crafted or dropped `gear` items |
+| `C` cycles owned weapons, `V` buys the next | Keys remain on the old list; `C` only unequips |
+| `craft_arrows`, batches up to 32, 2 Wood + 1 Stone each | Dropped; arrows are normal Workbench recipes |
+| 8-direction attack on the nearest enemy, 1 to 3 hexes | Replaced by free aim with swing shapes and a combo |
+| An empty bow shot does not spend an arrow | Changed: every shot spends one |
+| Dash: 6 s cooldown, 0.4 s, 3× speed, no stamina | Changed: 0.2 s, 5× speed, costs stamina, short cooldown |
+| 2 HP per second out of combat | Kept; rested, offline and poison rules added |
+| Death: 10 s, return to the capital, nothing lost | 10 s or 25 s, return to bed, campfire, safe place or village, lose half of each stack |
+| Slime packs of 2–4, at most 6 packs, 300 s lifetime | Replaced by enemies chosen by biome and level |
+| Drops go straight to the inventory, fixed 50 XP | Ground loot; XP by level, shared with the party |
+| Raiders, towers, traps and capital XP | Removed with the Capital system |
+| Stamina for the dash and ranged weapons were non-goals | Both exist |
+| PvP out of scope | Still not built |
+| A bow draw and release pose tuned to its range | No dedicated work found; the bow uses its attack sheet and a projectile effect |
 
-- **Slime packs:** 2–4 Slimes (the 22 HP fodder from 025 §3 — no new mob
-  kind) spawn wander points sampled in grass biomes away from capitals
-  (`tile_distance ≥ 3` from every capital, ≤ 20 hexes from the spawning
-  node cluster so gathering stays local). Cap: max 6 live roaming packs
-  globally per spawn tick; despawn after 300 s unpicked.
-- Roaming mobs use the existing `mob` table with `capital_id = 0`,
-  `wave_id = 0` guarded by a `roaming` derived check (`capital_id == 0`);
-  their idle AI is a slow random walk (one step per `step_interval ×4`).
-- Drops on kill: the standard Slime drop (SlimeGel 35%) PLUS Bone 25% —
-  give the starter player a path to Bone Spear before waves exist.
-- Player kills roamers: **drops go directly to the killer's inventory**
-  (not the capital), +50 player XP each (idle-level table, 017).
-- Roamers never siege, never attack structures; they attack the player
-  only once aggroed (§5.1) or if the player walks into their hex.
+## Acceptance criteria
 
-## 8. Raids vs. the player (D7 resolution, penalty model)
+Tests are named where they exist; they were not run in this review.
 
-- Raider waves keep tower/structure priorities: **aggression toward the
-  player is opt-in-by-aggro** — a raider the player damaged (arrow of the
-  melee swing) turns on the player for 20 s exactly like roamers.
-- An aggroed raider's dps applies to `player_hp` per tick (adjacency ≤ 1
-  for melee; ranged kinds keep their `range_hexes`).
-- Player melee dmg vs. raid-kind HP is deliberately bad economy: Slime 22
-  HP dies in 2 club hits, but BoneWalker-class HP takes ~4 Iron Blade
-  hits — viable skirmishing, hopeless tanking. Towers still carry raids.
-- `capital_hit` event queue, encircle rings, splash etc. are untouched —
-  the player threat rides the same event stream with new kinds
-  `"player_hit"` (player deals damage) and `"player_hurt"` (player takes
-  it) so the client fx plan gets two exhaustive-test arms like 025 §16.
+- [x] Maximum HP follows `80 + 10 × level` (`max_hp_grows_ten_per_level`) plus
+      gear HP (`max_hp_of`).
+- [x] The server refuses attacks from a dead player or during recovery.
+- [x] The bow needs and spends arrows.
+- [x] The dodge ignores enemy hits during its window (`hurt_player`).
+- [x] A death wait ends in a respawn
+      (`respawn_due_only_after_death_timer_runs_out`).
+- [x] Protected players and players in a village are not targeted
+      (`crowd_finds_players_across_bucket_edges`,
+      `enemies_never_target_someone_inside_a_village`).
+- [x] Death drops half of each stack and keeps gear (no test found for
+      `drop_on_death`).
+- [x] A party member can revive a fallen player.
+- [ ] The weapon-switch keys go through the weapons the player owns.
+- [ ] HP recovers at the same rate online and offline (today 2 and 8 per
+      second).
 
-## 9. Client feel
+## Dúvidas
 
-- Attack: 8-way facing cursor already exists (025 §13 attack pose);
-  attacks reuse it + weapon swing arc sprite frames (32×32 sheets, crop
-  verified before coding — the REV4 verified-crop rule applies here).
-- Dash: after-image trail + HUD (§5.2); dash key `Shift` (held direction
-  = last heading) — spacebar reserved for jump cosmetics later.
-- HUD: **weapon slot** on the hotbar far-right; hp bar above it
-  (player wellness chip style), regen shimmer when out of combat.
-- Death veil: full-screen dim + `Respawning in 7…` countdown + camera
-  eases back over the capital hex on respawn.
+**D1. O que as teclas de trocar de arma devem fazer?**
+Hoje a tecla `C` ("Trocar de arma") só desequipa a arma e deixa você de mãos
+vazias. A `V` ("Arma do próximo nível") só funciona com as cinco primeiras
+espadas, e só se você já tiver a próxima.
+- a) (recomendado) `C` alterna entre as armas que estão na barra rápida, e a `V` deixa de existir.
+- b) `C` alterna entre todas as armas da mochila, e a `V` equipa a mais forte.
+- c) Remover as duas teclas e trocar de arma só pela barra rápida.
 
-## 10. Non-goals
+**Resposta:** _(aguardando)_
 
-- PvP damage (auth identity + PVE cap rules first; revisit after market).
-- Ranged player weapons / ammo item chain (022 crafting extension).
-- Stamina economy for dash (cooldown-only, one knob).
-- New hostile mob kinds (roamers reuse 025 Slime art/stats).
-- Mounts, defensive turrets controlled by the player.
-- Balance pass for boss-class (Big Slime) threats to the player.
+**D2. A perda ao morrer está no ponto certo?**
+Hoje metade de cada pilha de materiais e consumíveis cai no chão. Você tem
+2 minutos para buscar antes que outros possam pegar, e tudo some em 10 minutos.
+Equipamento, ouro e XP ficam com você.
+- a) (recomendado) Manter como está.
+- b) Perder menos (por exemplo, um quarto) nos primeiros níveis e metade depois.
+- c) Não perder nada, como era na ideia original.
 
-## 11. Tests (integer-only)
+**Resposta:** _(aguardando)_
 
-- Core: `player_max_hp` curve; weapon table bounds (cd ≥ action-cooldown
-  floor? n/a — independent), heading-arc math for 8 directions × edge
-  cases; dash displacement formula ×3 within cap.
-- Server: `player_attack` rejections (cooldown/dead/grace-protected
-  target? mobs can't be protected — reject only on cd + death + no arc
-  hit); aggro transition mutates target; roaming pack spawn respects cap
-  + distance window; death → `death_until` respawn at capital; i-frame
-  skip while `dash_until > now`.
-- Client: fx plan exhaustive for the two new event kinds (025 §16
-  pattern); HUD dash cooldown mirror B01-free (one `Without` matrix note).
+**D3. Quanta vida o jogador deve recuperar enquanto está desconectado?**
+Hoje a recuperação é de 2 pontos por segundo jogando e de 8 por segundo
+desconectado. Sair e voltar cura quatro vezes mais rápido, mesmo se você sair no
+meio de uma luta.
+- a) (recomendado) Usar 2 por segundo nos dois casos e só começar a contar depois que o combate terminaria.
+- b) Manter a cura rápida desconectado, mas não para quem saiu em combate.
+- c) Manter como está.
 
-## 12. Rollout order
+**Resposta:** _(aguardando)_
 
-1. Schema cols + `player_attack` vs. roamers + kill/drop pipeline.
-2. Dash + i-frames + HUD timer.
-3. Roaming spawner + wander AI.
-4. Weapon crafting tiers + equip reducer + hotbar slot.
-5. Death/respawn + raid-side player threat (§8) — last, so world-heavy
-   combat ships before touches the raid pipeline again.
-Server publish per phase (schema columns accrue by 025 pattern: additive
-columns with `#[default]`).
+**D4. Quem está em grupo deve sempre esperar 25 segundos ao morrer?**
+Hoje basta estar em um grupo para a espera passar de 10 para 25 segundos, mesmo
+que os colegas estejam longe ou desconectados e ninguém possa reviver você.
+- a) (recomendado) Esperar 25 segundos só se houver um colega vivo por perto; senão, 10.
+- b) Manter 25 segundos, com um botão para desistir e voltar antes.
+- c) Manter como está.
 
-## 13. Deviations (as built, 2026-11-02)
+**Resposta:** _(aguardando)_
 
-- **Extra Player columns:** `grace_until` (the 60 s respawn protection
-  needed its own timestamp; spec folded it conceptually into spawn) and
-  `weapons_owned: u16` bitmask (bit *i* = tier *i* permanently owned —
-  weapon items are permanent, but the server needs a slot to remember
-  the purchase; first equip consumes materials, switching free).
-  Spec's 7 columns + these 2 = 9 total.
-- **Mob table +4 columns:** `aggro_target: String` (default `""`),
-  `aggro_until_secs`, `pack_id`, `born_at_secs` — roamers and the 20 s
-  aggro window need durable state; raiders reuse `aggro_target`.
-- **Dash key is Space, not Shift** (§9): the client's `player_movement`
-  owns the speed burst and spacebar was free; jump cosmetics postponed.
-- **Server dash = 1 tick:** server `DASH_TICKS = 1` (0.4 s rounds up at
-  the 1 s tick resolution); the client runs the real 0.4 s local burst
-  (`dash_burst_secs`) and the server validates ×3 travel in
-  `move_player` while `dash_until > now`.
-- **Contact aggro distance:** "walks into their hex" reads as
-  `tile_distance ≤ 1` (adjacent hexes included), not the exact hex.
-- **Roamer wander cadence:** one step per `step_interval × 4`; pack
-  jitter 2–4 via `pack_tag(q, r)`; lifetime 300 s regardless of aggro;
-  spawner attempts every 60 s, ≤ 6 live packs, needs an online living
-  player, spawn hex = materialized Grass ≥ 3 from every capital and
-  ≤ 20 from an online player, hash-picked by `now`.
-- **Kill credit split (§7):** roamer kills pay drops (SlimeGel 35% +
-  Bone 25%) + `ROAMER_XP = 50` directly to the credited player, no
-  capital XP; raiders keep drop + `CAPITAL_XP_PER_MOB = 10`. Tower /
-  burn-trap roamer kills credit the tower/trap owner via a
-  `damage_credit` map. `kill_or_wound` moved to `combat.rs` with a
-  `credit_fallback: Option<&str>` for the credited player.
-- **`player_hp == 0` without a death stamp = unseeded:** reads FULL on
-  both server (`hp_of`) and client (`update_combat_hud`), so legacy rows
-  (pre-027 players) don't render as dead.
-- **Aggroed raiders skip structure/capital engagement** and the ring
-  pass, march + strike the player hex directly; frost aura still doubles
-  their cadence; walled-in chase = no dps.
+**D5. Segurar o botão deve continuar atacando?**
+Hoje cada ataque exige um novo clique ou aperto. Repetir ao segurar já foi testado e retirado porque parecia
+uma metralhadora, mas o combate mudou desde então: há combo, fôlego e uma pequena parada a cada golpe.
+- a) (recomendado) Manter um clique por golpe e oferecer "segurar para atacar" como opção desligada, útil para quem cansa a mão.
+- b) Manter só o clique.
+- c) Ligar para todos, no ritmo da arma.
 
-## 14. Addendum — Bow + weapon forge panel (2026-11-02, same day)
+**Resposta:** _(aguardando)_
 
-Lifted the §10 "ranged / ammo" non-goal by request (approved in-chat):
-ammo item model, 3-hex reach medium bow, data-driven forge UI.
+**D6. Vai existir combate entre jogadores?**
+Hoje um jogador não consegue ferir outro em nenhum lugar.
+- a) (recomendado) Não; o jogo segue cooperativo.
+- b) Sim, só em duelos aceitos pelos dois.
+- c) Sim, em áreas específicas do mapa.
 
-- **Tier 5 "Bow"** — cost 5 Wood + 3 Bone + 2 Grass (string), dmg 12,
-  cd **2 s** (the only 2 s cadence; §11's "1s cadence" pin now asserts
-  `≥ 1` + per-tier sheet pins), range **3** hexes, consumes **one Arrow
-  per real strike** (empty arc costs cd only, never an arrow — you
-  didn't release). `weapons_owned` bit 5; `u16` already holds it.
-- **Arrow item** — new `player_item` "Arrow"; one costs 2 Wood +
-  1 Stone. `craft_arrows(count)` reducer crafts 1..=32 at once from the
-  stacks (all-or-nothing with exact refund on race-fail); bench-free,
-  same purchase model as `equip_weapon`. Reentries via KeyV `weapon+1`
-  ladder now caps at 5 and KeyC cycles include the bow.
-- **Dry-stack shots reject:** `player_attack` errors
-  `"No Arrow — craft more in the forge"` before the arc pick.
-- **Weapon Forge panel (KeyG):** data-driven off the core `WEAPONS`
-  const — per-tier stat line, one-time cost line, owned/equipped/
-  affordable row tints, Buy/Equip buttons (server re-validates), and
-  an Arrow batch row (×10 per press, capped by affordability display).
-  Same open/close-audit trail as the craft-bench menu; E/B/F/C/V keys
-  untouched. Status line shows the equipped tier's Arrow stack count.
-- **HUD:** the weapon chip appends `· N Arrow` when a bow is equipped —
-  firing dry becomes visible before you try.
-- Client Arrow icon reuses the ArrowTower arrow art (no new sheet, so
-  the REV4 crop rule isn't triggered; swing sprites stay deferred).
+**Resposta:** _(aguardando)_

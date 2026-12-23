@@ -1,12 +1,14 @@
 # IdleBot — Design Specification
 
-> **Idle Tamagotchi × Voice Chat × Code Marketplace on a Hex Grid**
+> **Histórico.** Esta é a proposta original e não descreve o jogo atual: veja o [README](README.md) e os [specs](specs/README.md). As partes sobre criptomoedas, contratos e carteira foram retiradas em 2026-12-23.
+
+> **Idle Tamagotchi × Voice Chat on a Hex Grid**
 
 ---
 
 ## 1. Concept
 
-IdleBot is a multiplayer idle game where you manage a Tamagotchi-like character that grows XP and Gold even when you're offline. The game world is a shared hex grid (rendered isometrically) where players meet, chat by voice, farm, clean pollution, and trade AI agents and code templates on an on-chain marketplace.
+IdleBot is a multiplayer idle game where you manage a Tamagotchi-like character that grows XP and Gold even when you're offline. The game world is a shared hex grid (rendered isometrically) where players meet, chat by voice, farm, clean pollution.
 
 **Core loop:** Idle → Collect → Interact → Trade → Grow.
 
@@ -19,7 +21,7 @@ IdleBot is a multiplayer idle game where you manage a Tamagotchi-like character 
 - Represented on the client as a skin sprite (44 options in `crates/idlecore-client/assets/skins/`); the server stores the Phase-1 primitive avatar name (`Tetrahedron | Cube | Sphere | Cylinder | Cone`)
 - Has: XP, Gold, Level, Eco Points, Position
 - Progression: `level = calculate_level(total_xp)` — formula `100 * level²`
-- Cosmetics: Hat, Aura, Trail, Vehicle Skin (purchased with Gold or USDT)
+- Cosmetics: Hat, Aura, Trail, Vehicle Skin (purchased with Gold)
 - Vehicle: Bicycle, Scooter, Motorcycle, Boat, or Airplane
 
 ### 2.2 Idle Gains
@@ -52,7 +54,6 @@ Offline XP and Gold accumulate based on elapsed time:
 | Harvest         | 0           | 15 Gold      | 10  | Requires mature plant           |
 | Clean Pollution | 20          | 20 Gold      | 15  | Requires polluted hex           |
 | Clear Terrain   | 15          | —            | 5   | Removes obstacle                |
-| Publish Template| 50          | Listing on market | — | Requires GitHub URL            |
 
 **Economy note:** Planting costs 10G, harvesting returns 15G — a net +5G per cycle plus 15 XP. Planting drives the idle loop forward.
 
@@ -155,13 +156,11 @@ All vehicles are electric (thematic consistency with conservation). Speed affect
 
 ### 3.5 Economy
 
-- **Gold:** Earned via idle gains + harvesting. Spent on planting, cleaning, publishing templates, vehicles, cosmetics, teleport.
-- **USDT:** Premium currency. Used for marketplace template purchases via smart contract.
+- **Gold:** Earned via idle gains + harvesting. Spent on planting, cleaning, vehicles, cosmetics, teleport.
 - **Eco Points:** Earned by cleaning pollution and planting trees. Affects eco rating of hexes.
 
 **Economy Sinks (Inflation Control):**
 - **Vehicle Maintenance:** 5 Gold/hour while owned (applied every 24h at midnight server time)
-- **Template Listing Renewal:** 10 Gold every 7 days to keep a marketplace listing active
 - **Teleport Cost Increase:** 100G base, scales by level: `100 * level^0.5` (diminishing returns on wealth)
 - **Idle Gain Decay:** After 7 consecutive days without spending, gain multiplier reduces by 10%
 - **Pollution Spread:** Neglected hexes (no player interaction for 48h) revert to Polluted state, requiring re-cleaning costs
@@ -172,70 +171,15 @@ Faucet (Sources):
 ├── Idle gains (max 75G/24h)
 ├── Harvesting (+15G per cycle, 5min cooldown)
 ├── Cleaning (+20G per hex)
-└── Marketplace sales (variable, seller price)
 
 Sinks (Removal):
 ├── Vehicle maintenance (5G/h)
-├── Listing renewals (10G/7d)
 ├── Teleport costs (100-500G+ depending on level)
 ├── Planting costs (10G per plant)
 └── Cosmetic purchases (50-500G)
 ```
 
 **Inflation Target:** < 5% annual growth rate. Economy audited quarterly with sink adjustments.
-
----
-
-## 4. Marketplace
-
-### 4.1 Concept
-
-A decentralized marketplace for AI agents, code templates, and content snippets.
-
-### 4.2 How It Works
-
-1. **Publish:** Player creates a listing with title, description, GitHub URL, and USDT price. Costs 50 Gold to publish.
-2. **Listed:** Listing appears on the public marketplace.
-3. **Purchase:** Buyer pays USDT via Polygon smart contract. Funds held in **escrow** (not released to seller immediately).
-4. **Escrow Period:** 48-hour dispute window begins. Buyer has time to review the delivered content.
-5. **Delivery:** Seller's GitHub repo becomes available to buyer. Listing marked as "pending delivery".
-6. **Confirmation or Dispute:**
-   - **No disputes:** After 48 hours, funds release to seller minus 5% platform fee. Listing marked as sold.
-   - **Dispute filed:** Buyer reports issue (malicious code, misleading description, non-functional repo). Funds frozen in escrow.
-7. **Dispute Resolution:**
-   - **Automatic resolution:** If seller does not respond within 24 hours of dispute notification, buyer wins — funds returned minus 2% penalty fee.
-   - **Manual resolution:** If both parties respond, community voting or admin intervention required. 3-day resolution window.
-8. **Resolution Outcomes:**
-   - **Buyer wins:** Full refund minus 2% platform fee. Listing removed.
-   - **Seller wins:** Funds released minus 5% platform fee. Buyer banned from purchases for 7 days.
-   - **Both penalized:** If both parties file counter-claims, both receive 50% refund minus 3% fee each.
-
-**Dispute Triggers:**
-- Malicious code detected (automated scan)
-- Description mismatch with actual content
-- Repository becomes private after sale
-- Repository is empty or doesn't exist
-- Seller fails to respond to dispute
-
-**Automated Protection:**
-- GitHub repo scanned for known malware signatures before delivery
-- Warning system for repeat offenders (3 strikes → marketplace ban)
-- Insurance pool: 2% of all marketplace transactions fund a dispute resolution pool
-
-### 4.3 Smart Contracts
-
-- **Polygon (Solidity):** `TemplateMarket.sol` (marketplace logic: list, buy, sell, transfer), `Subscription.sol` (player subscriptions), `USDTInterface.sol` (USDT token interaction)
-- **Solana (Anchor, `contracts/solana/`):** Port of the same marketplace + subscription logic with SPL-token USDT (`marketplace.rs`, `subscription.rs`, `token_utils.rs`)
-
-### 4.4 Content Types
-
-- GitHub repositories (any content: agents, code, templates, snippets)
-- Authors can customize description and price
-- Listings expire after 30 days if not sold
-
-### 4.5 Fees
-
-- Platform fee: 5% of sale price (configurable in GameConfig)
 
 ---
 
@@ -247,7 +191,6 @@ A decentralized marketplace for AI agents, code templates, and content snippets.
 |---------------|------------------------|--------------------------------|
 | Client        | Bevy 0.19 (Rust)       | 2D isometric rendering, input, UI |
 | Backend       | SpacetimeDB 2.7 (server) + 2.8 SDK (client) | Real-time multiplayer, world state, logic |
-| Blockchain    | Alloy 2.2 + Polygon, Anchor (Solana) | Wallet auth, marketplace, USDT |
 | Voice         | str0m 0.21 + datachannel (planned) | WebRTC voice chat — server-side channel management is live, audio layer pending |
 | Language      | Rust (2021 edition)    | All crates |
 
@@ -266,36 +209,7 @@ A decentralized marketplace for AI agents, code templates, and content snippets.
 - Minimap (2D overlay) and global map view
 - Voice chat UI (proximity indicator)
 - Interaction UI (plant, harvest, clean buttons)
-- Marketplace UI (browse, list, buy)
 - Teleport UI (map click → confirm → pay Gold)
-
-### 5.4 Wallet Authentication
-
-- Player connects a wallet (Polygon network; Solana-native ed25519 keys per Spec 013)
-- Signature-based login to SpacetimeDB — the connection identity is bound to the wallet address at login, with rate limits and rapid-login penalties enforced server-side
-- No password — wallet is identity
-
-**Wallet Recovery:**
-- **Seed phrase backup:** 24-word BIP39 seed phrase generated on wallet creation (exported to secure storage)
-- **Social recovery:** 3-of-5 guardian system — players select 3 trusted friends as recovery guardians. Each guardian can sign a recovery transaction on behalf of lost wallet
-- **Recovery timeline:** 48-hour waiting period after initiating social recovery (prevents quick exploits)
-- **Loss scenarios handled:**
-  - Lost private key → social recovery with guardians
-  - Lost seed phrase → same as lost private key
-  - Compromised wallet → immediate key rotation via guardians, funds transferred to new wallet
-  - Hacked wallet → emergency freeze via admin panel (24h window), then key rotation
-
-**Security measures:**
-- Wallet connection signed with timestamp + nonce (prevents replay attacks)
-- Session tokens expire after 24 hours of inactivity
-- Multi-signature for large transactions (>1000 USDT requires 2/3 guardian approval)
-- Transaction limits: 10,000 USDT per day without additional verification
-
-**Wallet provider support:**
-- MetaMask (primary)
-- WalletConnect (mobile)
-- Rabby (alternative desktop)
-- Hardware wallets (Ledger/Trezor) via WalletConnect
 
 ### 5.5 Asset Strategy
 
@@ -315,14 +229,6 @@ A decentralized marketplace for AI agents, code templates, and content snippets.
 - [x] Idle gains calculation (offline)
 - [x] Basic interaction (plant/harvest/clean)
 - [ ] Voice chat within hex (proximity) — server channel management done, WebRTC audio pending
-- [x] Wallet login
-
-### Phase 2: Marketplace
-
-- [ ] Smart contract deployment (Polygon)
-- [ ] Marketplace UI (list, browse, buy)
-- [ ] USDT integration
-- [ ] Template delivery via GitHub
 
 ### Phase 3: Content & Polish
 
@@ -332,7 +238,6 @@ A decentralized marketplace for AI agents, code templates, and content snippets.
 - [ ] Teleport mechanic
 - [ ] Low-poly asset import
 - [ ] Animation + VFX
-- [ ] Subscription tier system
 
 ---
 
@@ -342,7 +247,6 @@ A decentralized marketplace for AI agents, code templates, and content snippets.
 |----------|----------|
 | Concurrency | 100 concurrent players (SpacetimeDB single-node is enough) |
 | Voice fallback | Voice only — no text in voice channels |
-| Template moderation | None — free publishing |
 | Level cap | None — infinite progression |
 | Daily login rewards | Yes — MVP scope |
 | Seasonal events | Backlog |
@@ -353,9 +257,7 @@ A decentralized marketplace for AI agents, code templates, and content snippets.
 ## 8. Backlog (Future)
 
 - Seasonal events (e.g. "Spring Cleanup" with double XP)
-- Subscription tiers
 - Text fallback in voice chat
-- Template quality verification / community voting
 - Public testnet deployment
 
 ---
@@ -395,7 +297,6 @@ pub fn calculate_level(total_xp: u64) -> u32 {
 | Plant         | 10        | 0           | -10   | 5   |
 | Harvest       | 0         | 15          | +15   | 10  |
 | Clean         | 20        | 20          | 0     | 15  |
-| Publish       | 50        | 0           | -50   | 0   |
 | Teleport      | 100       | 0           | -100  | 0   |
 
 **Net per plant cycle:** +5 Gold, +15 XP (after planting + harvesting)
@@ -404,4 +305,4 @@ pub fn calculate_level(total_xp: u64) -> u32 {
 
 | Last updated: 2026-08-17 |
 | Status: MVP in development (Phase 1 largely implemented; see README roadmap) |
-| **Software versions in use:** Bevy 0.19, SpacetimeDB 2.7 (SDK 2.8), Alloy 2.2, str0m 0.21 (planned) |
+| **Software versions in use:** Bevy 0.19, SpacetimeDB 2.7 (SDK 2.8), str0m 0.21 (planned) |

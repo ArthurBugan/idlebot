@@ -1,55 +1,32 @@
 # Plan 022: Grass Regrowth, Craft Bench & Discovery Crafting
 
-> **Implementation Plan**
+> Corrected on 2026-12-22 to match the code. [spec.md](spec.md) has the rules and numbers.
 
 ## Architecture
 
-Server-authoritative, slot-anchored. All new mechanics reuse the existing
-`world_object` row (kind + mature_at + slot offsets) and the `player_item`
-inventory. The client routes E-presses by held item + selected-slot contents;
-the craft menu is a pure UI layer over one new reducer.
+Server-authoritative. Placed and natural objects are `world_object` rows; items are `player_item` rows; crafted tools, weapons and armour are `gear` rows. Pure rules live in `idlecore-core`, and the server and client both use them.
 
-### Server (idlecore-server)
-- `objects.rs`:
-  - `plant_grass(ctx, address, hex_id, slot_x, slot_y)` — consumes 1 Grass,
-    inserts `Grass` object with `mature_at = now + GRASS_GROWTH_SECS`.
-  - `place_craft_bench(ctx, address, hex_id, slot_x, slot_y)` — consumes 1
-    CraftBench item, inserts `CraftBench` object.
-  - `craft(ctx, address, hex_id, slot_x, slot_y, ingredients)` — requires a
-    CraftBench object at that exact slot; multiset-matches 4 ingredients;
-    consumes + grants.
-  - `gather_object`: Grass branch rejects immature (`mature_at`), same as trees.
-  - Shared helper `require_empty_cell(hex_id, slot_x, slot_y)` — cell free of
-    existing objects (used by plant_grass / place_craft_bench).
-- `types.rs`: `GRASS_GROWTH_SECS = 75`, `OBJ_CRAFT_BENCH`, item consts
-  (`ITEM_PICKAXE`…), recipe table + matcher.
-- `lib.rs`: reducers `plant_grass`, `place_craft_bench`, `craft`.
+### Core (`crates/idlecore-core/src`)
+- `crafting.rs`: recipes, stations, yields, drops, level requirements.
+- `blueprints.rs`: inspiration and scrolls.
+- `gather.rs`: payment plan from bag and chests.
+- `professions.rs`, `scenery.rs`, `world_deco.rs`, `fishing.rs`.
 
-### Bindings
-- Regenerate `crates/idlecore-client/src/net/gen` via spacetime CLI.
+### Server (`crates/idlecore-server/src`)
+- `objects/`: `gather_object`, `plant_grass`, `plant_tree`, `place_object_from_item`, natural spawn and respawn.
+- `crafting.rs`: discovery, scrolls, station range, `chop_scenery`, `gather_deco`, campfire, `use_item`.
+- `storage.rs`: `craft_many` and `pay`.
+- Reducers in `reducers/gathering.rs` and `reducers/storage.rs`. The old `place_craft_bench` and `craft` reducers no longer exist; `place_station` and `craft_batch` replaced them.
 
-### Client (idlecore-client)
-- `net/plugin.rs` `interact_key_press` — routing on the selected slot:
-  1. Tool held → tool action (Pickaxe→Rock, Axe→Tree, Shovel→Grass, Hoe→plant
-     Wheat via the crop reducer), nearest matching node to the slot.
-  2. CraftBench on the slot → open the craft menu (no reducer).
-  3. Existing: gather node → harvest crop → clean.
-  4. Held Grass → `plant_grass`; held CraftBench → `place_craft_bench`; held
-     Seed → `plant_tree`.
-- `net/craft.rs` (new) — craft menu UI: 2×2 grid, cell cycling through
-  available ingredients (inventory-count-limited), Craft button, result line,
-  ESC/E closes. No recipe hints.
+### Client (`crates/idlecore-client/src`)
+- `net/plugin/interact.rs`: what the T key does.
+- `net/forge.rs`: the Receitas tab. It replaced `net/craft.rs` and the 2×2 grid.
+- `inventory/interact.rs`: placing stations and picking up the workbench.
 
-## Deliveries
-- **D1** — Server: grass regrowth (`plant_grass`, immature-gather rejection).
-- **D2** — Server: bench + crafting (`place_craft_bench`, `craft`, recipes).
-- **D3** — Bindings regeneration.
-- **D4** — Client: selected-slot E routing (tools, grass, bench).
-- **D5** — Client: craft menu UI + wiring; tests; build green.
+## Open work
 
-## Testing Strategy
-- Server unit tests: recipe matcher (known/unknown/order-insensitive),
-  immature-grass rejection, cell-occupied rejection.
-- Client tests: E-routing priority helpers (pure functions), craft-grid
-  cycling logic.
-- Manual: plant → wait → harvest loop; bench place → craft pickaxe.
+Waiting for the answers in spec.md: decoration regrowth, station ownership and pickup, and tool rules.
+
+## Testing
+
+Unit tests sit next to the core rules and in `objects/tests.rs`; `crates/idlecore-core/tests/progression.rs` simulates bare hands to gold gear. The reducers themselves have no direct tests.

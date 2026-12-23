@@ -1,41 +1,85 @@
 # Spec 032 — Retire art-less weapon tiers
 
-> **Objective:** Remove from crafting/inventory every weapon tier without
-> dedicated sprite + animation art in the asset pack.
+> **Objective:** No weapon in the game may exist without its own icon and an
+> attack animation for its type.
 >
-> **Status:** built + published to `nestfeed` 2026-11-02.
+> **Status:** Superseded by [033 — Weapons & armor matrix](../033-weapons-armor-matrix/spec.md)
+>
+> **Reviewed against code:** 2026-12-22
 
-## 1. Art audit (Pre-made + Icons)
+## Current behaviour
 
-| tier | attack sheet? | icon? | verdict |
-|---|---|---|---|
-| Fists | sword sheet shared | (hidden) | keep |
-| Wooden Club (1) | none — reused Sword | re-crop of Wood Sword | **RETIRE** |
-| Bone Spear (2) | none — reused Sword | Bones crop, no spear anim | **RETIRE** |
-| Stone Sword (3) | Sword.png ✓ | 3. Iron Sword ✓ | keep |
-| Iron Blade (4) | Sword.png ✓ | 5. Platinum Sword ✓ | keep |
-| Bow (5) | Bow and Arrow.png ✓ | 1. Wood Bow ✓ | keep |
-| Iron Axe (6) | Axe.png ✓ | 3. Iron Axe ✓ | keep |
-| Frost Sickle (7) | Sickle.png ✓ | 7. Frost Sickle ✓ | keep |
+- Wooden Club and Bone Spear, the two weapons this spec retired, do not exist.
+  The short sparse list it left behind (ids 0, 3, 4, 5, 6, 7) is gone too: spec
+  033 replaced it with Fists (id 0) plus 7 weapon types × 10 materials, ids
+  1–70 without gaps. Names, stats and costs are in 033.
+- **Ids 1 and 2 are in use again.** They now mean Wood Sword and Copper Sword.
+  Any id above 70 is unknown and `equip_weapon` refuses it.
+- The art rule still holds for the whole list:
+  - **Icon:** each of the 70 weapons has its own image, one per material and type.
+  - **Attack animation:** one sheet per *type* (Sword, Axe, Pickaxe, Hoe,
+    Shovel, Sickle, Bow) for each of the 5 playable characters. Fists use the
+    `Throwing_items` sheet, no longer the sword sheet.
+  - The material does not change the attack animation: a Wood Sword and an
+    Obsidian Sword swing with the same drawing. Only the icon differs.
+- The word "club" survives in the first weapon recipe: recipe id `club`, shown
+  in the crafting window and in the onboarding hint as "Porrete" (club), but the
+  item it creates is a `Wood Sword`, with the sword icon and sword animation.
+  The recipe itself belongs to [022](../022-crafting/spec.md).
+- "Spear Goblin" is an enemy, unrelated to the retired Bone Spear.
 
-## 2. Implementation
-- Core: tiers 1/2 removed; `WEAPONS` = `[Weapon; 6]` with **sparse ids**
-  (0, 3, 4, 5, 6, 7). Retired ids stay unallocated so any legacy
-  `player.weapon` integer resolves to `weapon(id) == None` → `player_attack`
-  refuses, a stale equip can never pick a wrong tier.
-- Client: `ICON_WOOD_CLUB` / `ICON_BONE_SPEAR` atlas keys, crops,
-  `PropTextures` fields and hotbar `by_item` mappings deleted; the forge
-  loop auto-drops both rows. Forge tests re-keyed by `id` (array order ≠ id
-  now): by_id(4) blade, by_id(5) bow.
-- Server: no code change; republished so `equip_weapon(1|2)` now errors
-  "Unknown weapon tier".
+## Where it lives
 
-## 3. Verification
-- Core 363 / server 87 / client 84 tests green.
-- Live client run: no panics; forge lists Fists + 5 weapons.
-- Debug note: the client test harness first reported
-  `failed to initiate panic, error 5` — that was an ASSERT failure whose
-  message was mangled by stale incremental artifacts. A full
-  `cargo clean -p idlecore-client` + rebuild restored normal panic output;
-  only then re-key the tests. If a panic message ever prints garbled after
-  core changes, clean the client package first.
+- `crates/idlecore-core/src/player_combat.rs` — `WEA_KINDS`, `WEA_MATERIALS`,
+  `build_weapons`, `weapons`, `weapon`
+- `crates/idlecore-core/src/crafting.rs` — `RECIPES` (recipe `club`)
+- `crates/idlecore-server/src/combat/attack.rs` — `equip_weapon`
+- `crates/idlecore-client/src/world_floor/props.rs` — icon loading
+  (`wae_{material}_{type}`), `weapon_icons`
+- `crates/idlecore-client/src/skins/mod.rs` — `sheet_paths`;
+  `skins/action.rs` — `AttackAnim::of_weapon`, `frames_of`
+- `crates/idlecore-client/src/onboarding.rs` — `STEPS` ("Porrete" hint)
+
+## Differences from the original spec
+
+| Original | Today |
+|---|---|
+| Remove Wooden Club and Bone Spear | Still removed |
+| Six weapons with sparse ids 0, 3, 4, 5, 6, 7 | Changed: 71 entries, ids 0–70 (033) |
+| Ids 1 and 2 stay unallocated, so an old saved id never picks another weapon | Dropped: ids 1–7 were reused by 033 for the first seven swords (Wood to Frost) |
+| `equip_weapon(1)` and `(2)` answer "Unknown weapon tier" | Changed: both are valid ids; the player must own the weapon |
+| Fists share the sword sheet | Changed: Fists use `Throwing_items` |
+| Club and spear icons and hotbar entries deleted | Still true |
+
+## Acceptance criteria
+
+- [x] No Wooden Club or Bone Spear in the weapon list, recipes or icons.
+- [x] Every weapon has an icon file (test
+  `every_literal_model_path_exists_with_exact_case`).
+- [x] Every weapon type has an attack sheet for all 5 characters (test
+  `every_character_sheet_exists_with_exact_case`).
+- [x] Every weapon a recipe creates exists in the list with the same name (test
+  `weapon_outputs_exist`).
+- [ ] Ids 1 and 2 stay unused — no longer true, replaced by 033.
+
+## Dúvidas
+
+**D1. A primeira arma do jogo é um porrete ou uma espada?**
+Hoje a receita se chama "Porrete de madeira", mas o jogador recebe uma "Wood
+Sword", com ícone e golpe de espada.
+- a) *(recomendado)* Chamar de "Espada de madeira" na receita e na dica inicial.
+  Só muda texto.
+- b) Manter o porrete e criar uma arma própria, com ícone e animação novos.
+- c) Deixar como está.
+
+**Resposta:** _(aguardando)_
+
+**D2. O material da arma deve aparecer na mão do personagem?**
+Hoje todas as espadas têm o mesmo desenho no ataque, da madeira à obsidiana; o
+material só aparece no ícone.
+- a) *(recomendado)* Colorir a arma ou o rastro do golpe conforme o material,
+  sem desenhar tudo de novo.
+- b) Desenhar uma animação para cada material (muito mais arte).
+- c) Deixar como está.
+
+**Resposta:** _(aguardando)_

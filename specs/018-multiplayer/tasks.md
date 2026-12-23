@@ -1,46 +1,44 @@
 # Tasks 018: Multiplayer Architecture
 
-> **Implementation Checklist**
+> **Implementation Checklist**, corrected against the code on 2026-12-22. A tick means the code exists, not that tests were run.
 
 ## Phase 1: Connection Flow
-- [x] **T1.1** connect_to_spacetimedb — DEMO_WALLET login flow in Net::connect
-- [x] **T1.2** player subscription — subscribe_to_all_tables
-- [x] **T1.3** hex_tiles subscription — subscribe_to_all_tables
-- [x] **T1.4** voice_channels subscription — subscribe_to_all_tables
-- [x] **T1.5** market_listings subscription — subscribe_to_all_tables
+- [x] **T1.1** Connect and log in by character name (`Net::connect`, `request_login`)
+- [x] **T1.2** Player subscription: own row, party and area (`net/region.rs`)
+- [x] **T1.3** `hex_tile` subscription by area
+- [x] **T1.4** `voice_channel` subscription (global; the client does not use the data)
+- [ ] **T1.5** `market_listing` subscription: not subscribed; scroll sales use `scroll_listing`
 
 ## Phase 2: Player State Sync
-- [x] **T2.1** player row carries all listed fields (address, hex_id, position_x/y, vehicle, status, last_login)
-- [x] **T2.2** handle_player_state_update — sync_remote_players mirrors rows into Net.players + markers
-- [x] **T2.3** Position broadcast — move_player_then sent while moving (0.75s throttle)
-- [x] **T2.4** View radius filtering — player rows beyond 3 hexes skipped (markers + minimap dots)
+- [x] **T2.1** Player row carries address, tile, position, vehicle, status and last login
+- [x] **T2.2** `sync_remote_players` creates and moves other characters
+- [x] **T2.3** `move_player` sent at most every 0.1 s while moving
+- [ ] **T2.4** 3-tile view: limits creation only; existing characters are not removed beyond it
 
 ## Phase 3: Movement Prediction
-- [x] **T3.1** Local player moves immediately (local physics body = predicted state)
-- [x] **T3.2** Frame-driven local movement; sync throttled to 0.75 s
-- [x] **T3.3** sync_movement → move_player_then with intended speed
-- [x] **T3.4** Server caps displacement/speed (SPEED_TOLERANCE) and recomputes hex; hex reconcile on hex flip
+- [x] **T3.1** Local player moves immediately
+- [x] **T3.2** Sending is limited to one update per 0.1 s
+- [x] **T3.3** `sync_player_position` sends `move_player` with the intended speed
+- [ ] **T3.4** Server limits distance and recomputes the tile, but the client is corrected only after large jumps
 
-## Phase 4: Conflict Resolution
-- [x] **T4.1** check_conflict — occupancy scan on hex flip in move_player
-- [x] **T4.2** occupancy_resolution: closer-to-center wins
-- [x] **T4.3** Tie-break by earlier last_login + unit tests
+## Phase 4: Conflict Resolution (not in the code; tiles are shared)
+- [ ] **T4.1** Occupancy check in `move_player`
+- [ ] **T4.2** Closest to centre wins
+- [ ] **T4.3** Tie-break by earlier login
 
 ## Phase 5: Disconnect Handling
-- [x] **T5.1** Disconnect — logout reducer flips player status; markers go grey/despawn
-- [x] **T5.2** voice_cleanup_tick destroys stale channels (empty > 5 min)
-- [x] **T5.3** leave() removes player; empty channels destroyed by cleanup tick
-- [x] **T5.4** Reconnect — login restores the row incl. stored position/vehicle
+- [x] **T5.1** `client_disconnected` and `logout` mark the player offline
+- [x] **T5.2** Voice cleanup removes rooms empty for 5 minutes
+- [ ] **T5.3** Leave the voice room on disconnect
+- [x] **T5.4** Login restores stored position and vehicle
+- [ ] **T5.5** Automatic reconnection with growing delay
+- [ ] **T5.6** Remove the character on screen when its player goes offline
 
 ## Phase 6: Testing
-- [x] **T6.1** Wallet auth via login reducer binding identity (JWT layer omitted — SpacetimeDB identity token used instead)
-- [x] **T6.2** Position updates arrive at server within 100ms — teleport echo RTT measured end-to-end (ServerLatency windowed avg, HUD "Net: X ms") AND live acceptance via e2e bin: teleport RTT 30 ms <= 100 ms
-- [x] **T6.3** Speed-cap/displacement validation + hex recompute are authoritative
-- [x] **T6.4** Occupancy rule enforced on hex entry (denied move → error)
-- [x] **T6.5** voice cleanup tick destroys stale channels
-- [x] **T6.6** Position/hex persisted on the row; restored at login
-- [x] **T6.7** sync_remote_players culls > 3 hex away
-
-## Verification
-- [✓] PlayerState struct matches spec
-- [✓] Conflict resolution resolves with proximity rule
+- [ ] **T6.1** Wallet authentication (login is by character name)
+- [ ] **T6.2** 100 ms position latency: `e2e` measures a teleport round trip, not movement; no recorded result
+- [x] **T6.3** Movement limit unit tests
+- [ ] **T6.4** Occupancy rule (rule does not exist)
+- [ ] **T6.5** Voice cleanup on disconnect
+- [x] **T6.6** Position persists on the player row
+- [ ] **T6.7** 100-player run with a recorded result

@@ -1,53 +1,24 @@
 # Plan 010: Economy System
 
-> **Implementation Plan**
+> Corrected on 2026-12-22 to match the code. Values and rules are in [spec.md](spec.md).
 
 ## Architecture
+- Gold is the currency in use. USDT and Eco Points exist as balances but cannot be obtained in normal play.
+- The server decides every amount. Each feature charges or pays through `crates/idlecore-server/src/economy.rs`.
+- Ledger: `transaction` table. Vehicle upkeep is not recorded in it.
+- Spends check the balance first, so no balance goes negative.
 
-### Currency System
-- Gold: Primary currency (idle gains, harvesting, actions)
-- USDT: Premium currency (marketplace purchases)
-- Eco Points: Environmental currency (cleaning, planting)
-- Server-authoritative all calculations
-
-### Economy Ledger
-- Transaction table for audit trail
-- Player economy state in database
-- No negative balance enforcement
-
-### Economy Actions
-- Plant: spend 10G, gain 5XP
-- Harvest: earn 15G + 10XP
-- Clean: spend 20G, earn 15G + 15XP + 10EcoPoints
-- Teleport: spend 100G
-- Purchase vehicle/cosmetic: spend gold or USDT
-
-## Files to Create/Modify
-
-### Core (idlecore-core)
-- `src/economy.rs` — Full rewrite: PlayerEconomy struct, EconomyAction enum, execute_action, EconomyLedger
-
-### Server (idlecore-server)
-- Modify `src/types.rs` — Add CurrencyType enum, EconomyAction
-- Modify `src/main.rs` — Wire economy actions to reducers
-
-### Client (idlecore-client)
-- Modify `src/player.rs` — Display all three currencies
+## Files
+- Core formulas: `zones.rs`, `landmarks.rs`, `quests.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `party.rs`, `idle_config.rs` in `crates/idlecore-core/src/`
+- Server: `economy.rs`, the feature modules that pay or charge, and `types/economy_tables.rs` in `crates/idlecore-server/src/`
+- Client: `ui/panel.rs`, `market_ui.rs`, `upgrade_ui.rs`, `net/hud.rs` in `crates/idlecore-client/src/`
+- `crates/idlecore-core/src/economy.rs` (`PlayerEconomy`, `EconomyLedger`) and `actions.rs` are not used by the server.
 
 ## Dependencies
-- Requires 001-idle-gains (gold earning)
-- Requires 004-interactions (action gold costs)
-- Requires 014-player-identity (player state)
+- 001-idle-gains, 004-interactions, 014-player-identity
 
-## Testing Strategy
-1. Unit test: Gold add/spend correctly
-2. Unit test: No negative balance allowed
-3. Integration test: All action types cost/earn correctly
-4. Edge case: Insufficient funds handled gracefully
-
-## Timeline
-- **Estimate:** 2-3 days
-- **Phase:** Core loop (FR1 is blocked until 004)
-
-## Blocked Until
-- 004-interactions must be complete first (actions need economy validation)
+## Not built
+- Transaction history for the player
+- A way to obtain USDT
+- Inflation monitoring
+- Integration tests for the full earn and spend cycle

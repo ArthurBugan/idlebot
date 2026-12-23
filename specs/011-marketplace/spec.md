@@ -1,162 +1,111 @@
 # Spec 011: Marketplace System
 
-> **Objective:** Implement marketplace for publishing, browsing, and purchasing AI agents and code templates
+> **Objective:** Let players trade with each other. Today that means selling recipe scrolls for gold; the original market for AI agents and code templates was removed.
 
-## Problem Statement
+**Status:** Partially implemented
+**Reviewed against code:** 2026-12-22
 
-Players need a way to trade AI agents and code templates using USDT. The marketplace should support publishing listings, browsing available items, and completing purchases.
+There are two separate markets in the code. Only the first can be used by a player.
 
-## Proposed Solution
+## Current behaviour
 
-- Publish: Create listing with title, description, GitHub URL, USDT price (costs 50G)
-- Browse: View all public listings
-- Purchase: Pay USDT via smart contract
-- Delivery: Listing marked as sold, buyer gets GitHub access
+### 1. Scroll market (what players use)
 
-## Requirements
+**What can be sold:** recipe scrolls only (items `Scroll:<recipe id>`). Resources, food, weapons, armour and building blocks are refused. Scrolls drop from monsters, elites and bosses, come from ruin and lair chests and story chapters, or are written by a player who already knows the recipe, for 3 Fiber + 1 Stick (see [022](../022-crafting/spec.md)).
 
-### Functional Requirements
-1. FR1: Publish template listing
-2. FR2: Set price in USDT
-3. FR3: Browse all public listings
-4. Figure out pricing tier
-5. FR5: Purchase listing with USDT
-6. FR6: Mark listing as sold after purchase
-7. FR7: Seller receives USDT (minus platform fee)
-8. FR8: Listings expire after 30 days
+**Opening it:** the "Mercado" tab, with `K` (default key), from any place in the world once logged in, or with the interact key (`T`) at the "Quadro do mercado" in a village. The gamepad reaches it by cycling the panel tabs. The village board opens the same global market.
 
-### Non-Functional Requirements
-1. NFR1: Server-authoritative marketplace
-2. NFR2: Smart contract handles USDT transfers
-3. NFR3: Listing search/filter by category
-4. NFR4: Platform fee: 5% of sale price
+**Selling**
+- One scroll per listing. The scroll leaves the bag when listed; listing is free.
+- Price: 1 to 1,000,000 gold. The window starts at the suggested price and changes it in steps of 10 (never below 1); there is no typed price.
+- Suggested price: `20 + 6 x recipe level`, times 3 for recipes that use Gold Ingot. Examples: level 1 = 26, iron gear (level 18) = 128, gold gear (level 30) = 600.
+- At most 10 active listings per player.
+- A scroll locked in the bag cannot be listed.
 
-## Design
+**Buying**
+- The buyer pays the full price in gold and receives the scroll at once. The listing is deleted.
+- You cannot buy your own listing or buy without enough gold. The buy button acts immediately, without a confirmation step.
+- The seller receives the price minus a 5% fee rounded up, even while offline: 100 gives 95, 21 gives 19, 1 gives 0. The fee goes to nobody, so it removes gold from the game.
+- The seller gets no message about the sale.
 
-### Marketplace Data Model
-```rust
-struct MarketplaceListing {
-    id: Uuid,
-    seller_id: UUID,
-    title: String,
-    description: String,
-    github_url: String,
-    price_usdt: u64,
-    category: ListingCategory,
-    published_at: Instant,
-    expires_at: Instant,
-    is_sold: bool,
-    buyer_id: Option<UUID>,
-}
+**Cancelling and expiry**
+- The seller can cancel at any time and gets the scroll back, at no cost.
+- A listing expires after 48 hours and the scroll returns to the seller. This is checked every second by the `mob_tick` job (see [015](../015-scheduler-security/spec.md)).
 
-enum ListingCategory {
-    Agent,
-    Code,
-    Template,
-    Snippet,
-}
+**The window** lists all offers from cheapest to dearest, with recipe name, level, where the scroll drops and the seller's address, then the player's own scrolls with the amount they would receive. It has no search, filter, pages or price history. Server refusals appear as a toast.
 
-impl MarketplaceListing {
-    fn is_expired(&self) -> bool {
-        self.published_at.elapsed() > Duration::from_secs(30 * 24 * 3600)
-    }
-}
-```
+Purchases and sales are written to the `transaction` table as `market_buy` and `market_sale`. Gold flow is owned by [010](../010-economy/spec.md).
 
-### Marketplace System
-```rust
-struct MarketplaceSystem {
-    listings: Vec<MarketplaceListing>,
-    platform_fee_percent: f64, // 5%
-}
+### 2. Template market in USDT (removed)
 
-impl MarketplaceSystem {
-    fn publish_listing(&mut self, seller: &mut Player, listing: NewListing) -> Result<MarketplaceListing> {
-        if seller.gold < 50 {
-            return Err(MarketplaceError::InsufficientGold);
-        }
-        
-        seller.gold -= 50;
-        
-        let listing = MarketplaceListing {
-            id: Uuid::new_v4(),
-            seller_id: seller.id,
-            title: listing.title,
-            description: listing.description,
-            github_url: listing.github_url,
-            price_usdt: listing.price_usdt,
-            category: listing.category,
-            published_at: Instant::now(),
-            expires_at: Instant::now() + Duration::from_secs(30 * 24 * 3600),
-            is_sold: false,
-            buyer_id: None,
-        };
-        
-        self.listings.push(listing);
-        Ok(listing)
-    }
-    
-    fn buy_listing(&mut self, buyer: &mut Player, listing_id: Uuid) -> Result<()> {
-        let listing = self.get_listing_mut(listing_id)?;
-        
-        if listing.is_sold {
-            return Err(MarketplaceError::AlreadySold);
-        }
-        
-        if buyer.usdt < listing.price_usdt {
-            return Err(MarketplaceError::InsufficientUSDT);
-        }
-        
-        // Transfer USDT to seller (minus platform fee)
-        let platform_fee = listing.price_usdt as f64 * self.platform_fee_percent / 100.0;
-        let seller_receives = listing.price_usdt as f64 - platform_fee;
-        
-        buyer.usdt -= listing.price_usdt;
-        self.update_seller_balance(listing.seller_id, seller_receives as u64);
-        
-        listing.is_sold = true;
-        listing.buyer_id = Some(buyer.id);
-        
-        Ok(())
-    }
-}
-```
+The original market for GitHub links, paid in USDT, was removed on 2026-12-23 with the rest of the crypto part. Only the empty `market_listing` table remains.
 
-### Smart Contract Integration
-```solidity
-contract TemplateMarket {
-    struct Listing {
-        address seller;
-        string githubUrl;
-        uint256 priceUSDT;
-        bool isSold;
-        address buyer;
-    }
-    
-    mapping(bytes32 => Listing) public listings;
-    
-    function buyListing(bytes32 listingId) external payable {
-        require(!listings[listingId].isSold, "Already sold");
-        // Transfer USDT, mark as sold
-    }
-}
-```
+## Where it lives
 
-## Acceptance Criteria
-- [ ] Can publish listing with 50G cost
-- [ ] Listing appears in public browse
-- [ ] Can purchase listing with USDT
-- [ ] Platform fee deducted correctly
-- [ ] Listing marked as sold after purchase
-- [ ] Listings expire after 30 days
-- [ ] Search/filter by category works
+- Scroll market rules: `crates/idlecore-core/src/scroll_market.rs`
+- Scroll market server: `crates/idlecore-server/src/scroll_market.rs`; reducers `market_list_scroll`, `market_buy_scroll`, `market_cancel_scroll` in `crates/idlecore-server/src/reducers/market.rs`
+- Expiry call: `tick` in `crates/idlecore-server/src/combat/tick.rs`
+- Window: `MarketUiPlugin` in `crates/idlecore-client/src/market_ui.rs`; village board: `Spot::Market` in `crates/idlecore-client/src/places/mod.rs`
+- Template market server: `crates/idlecore-server/src/market.rs`; reducers `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing` in `crates/idlecore-server/src/reducers/economy.rs`; constants in `crates/idlecore-server/src/types/mod.rs`
+- Tables `scroll_listing` and `market_listing`: `crates/idlecore-server/src/types/economy_tables.rs`
+- Unused leftover: `MarketplaceManager` in `crates/idlecore-core/src/marketplace.rs`, called only by its own tests
 
-## Risks
-- R1: Malicious GitHub URLs
-- R2: USDT price fluctuation (stablecoin)
-- R3: Dispute resolution for listings
+## Differences from the original spec
 
-## Open Questions
-- Q1: Should there be listing reviews/ratings?
-- Q2: Platform fee adjustable per deployment?
-- Q3: Featured listings (premium)?
+| Original requirement | Today |
+|---|---|
+| Trade AI agents and code templates | Server rules only; players trade recipe scrolls instead |
+| FR1 Publish a template for 50 gold | Reducer exists, no screen |
+| FR2 Price in USDT | Dropped; scrolls are priced in gold |
+| FR3 Browse all listings | Works for scrolls; never shown for templates |
+| "Figure out pricing tier" | Never defined; scrolls have a suggested price |
+| FR5 Purchase with USDT | Dropped |
+| FR6 Mark as sold | Templates: yes. Scrolls: the listing is deleted |
+| FR7 Seller receives USDT minus fee | Dropped |
+| FR8 Expire after 30 days | Templates: 30 days. Scrolls: 48 hours |
+| NFR2 Smart contract moves USDT | Dropped |
+| NFR3 Search and filter by category | Never built in the game; title and price filters exist only in unused core code |
+| NFR4 5% platform fee | Yes in both; scroll fee is rounded up, template fee is rounded down |
+| Buyer gets GitHub access | Only the link is stored; no access is granted |
+| Ratings, featured listings | Never built |
+
+## Acceptance criteria
+
+Scroll market:
+- [x] Only scrolls can be listed (`only_scrolls_trade`)
+- [x] Price limits and the 10-listing cap are enforced (`prices_are_bounded_and_listing_count_capped`)
+- [x] 5% fee is taken from the seller (`fee_is_a_small_gold_sink`)
+- [x] Rarer scrolls get a higher suggested price (`rare_scrolls_suggest_higher_prices`)
+- [x] Listings expire after 48 hours (`listings_expire_after_two_days_and_price_steps_clamp`) and the scroll returns to the seller (code only, no test)
+- [x] Buying moves gold and scroll, and cancelling returns the scroll (code only, no test)
+- [x] The village board opens the market tab (confirmed in code; `boards_open_their_panels` skips that check when the village is far from the render origin, which is the test's default)
+- [ ] Search or filter in the window
+- [ ] Seller is told about a sale
+
+Template market:
+- [x] Server validates a publication (`publish_validation_rules`) and charges 50 gold (code only, no test)
+- [x] Server rejects sold, expired, own or unaffordable purchases (`sold_or_expired_or_own_rejected`, `buy_with_insufficient_usdt_fails`)
+- [ ] A player can publish, browse and buy in the game
+- [ ] Payment uses real USDT (dropped)
+
+## Dúvidas
+
+**D1. O que fazer com o mercado antigo de agentes de IA e códigos em USDT?**
+Hoje ele existe só no servidor: não há tela e nenhum jogador tem como conseguir USDT. Opções: (a) aposentar de vez, já que o jogo virou um RPG de exploração (recomendado); (b) deixar parado como está; (c) terminar, com tela e pagamento real.
+**Resposta:** a). Aposentado junto com a parte de criptomoedas. _(2026-12-23)_
+
+**D2. O mercado deve vender mais do que pergaminhos?**
+Hoje só pergaminhos de receita podem ser vendidos. Opções: (a) liberar também materiais, em pilhas, e deixar equipamentos para depois (recomendado); (b) liberar tudo, inclusive armas e armaduras melhoradas; (c) manter só pergaminhos.
+**Resposta:** _(aguardando)_
+
+**D3. Quem já sabe uma receita rara deve poder copiar o pergaminho sem limite?**
+Hoje quem conhece a receita escreve quantos pergaminhos quiser por 3 Fibras e 1 Graveto, inclusive os de equipamento de ouro, que só vêm de chefes, baús de ruínas e covis e capítulos da história, e têm preço sugerido de 600 de ouro. Isso tende a derrubar o preço dos raros. Opções: (a) cobrar materiais mais caros conforme o nível da receita (recomendado); (b) proibir a cópia dos pergaminhos de chefe; (c) deixar como está.
+**Resposta:** _(aguardando)_
+
+**D4. O mercado deve abrir em qualquer lugar ou só na vila?**
+Hoje a tecla K abre o mercado em qualquer lugar, então o quadro da vila é só um atalho. Opções: (a) ver as ofertas em qualquer lugar, mas comprar e vender só no quadro da vila, para dar motivo de voltar lá (recomendado); (b) deixar tudo em qualquer lugar; (c) abrir só na vila.
+**Resposta:** _(aguardando)_
+
+**D5. O vendedor deve ser avisado quando vender?**
+Hoje o ouro entra na conta sem nenhuma mensagem, mesmo se ele estiver fora do jogo. Opções: (a) avisar na hora e mostrar um resumo das vendas ao entrar (recomendado); (b) avisar só quem está jogando; (c) não avisar.
+**Resposta:** _(aguardando)_

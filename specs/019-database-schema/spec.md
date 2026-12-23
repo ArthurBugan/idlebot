@@ -1,317 +1,180 @@
 # Spec 019: Database Schema Design
 
-> **Objective:** Define all SpacetimeDB tables, indexes, and relationships for IdleBot
+> **Objective:** Describe every table of the game server: what it stores, its key, how clients receive it and how long rows live.
 
-## Problem Statement
+**Status:** Implemented (with a schema that grew well beyond the 9 tables first planned)
+**Reviewed against code:** 2026-12-22
 
-IdleBot requires a unified database schema across all game systems: players, hex tiles, vehicles, cosmetics, marketplace, voice channels, idle gains, and scheduler state. Tables must support real-time replication via SpacetimeDB and efficient queries for the core loop.
+This spec owns the list of tables. Rules and numbers of each feature belong to its own spec: scheduled jobs 015, reducers 021, gold 010, accounts 014, planting 004, crafting 022, enemies 025.
 
-## Proposed Solution
+## Current behaviour
 
-- Single SpacetimeDB instance (self-hosted on Pi/VPS)
-- 9 tables covering all game systems
-- Indexes on frequently queried fields (address, hex_id, player_id)
-- Replication filters for client-side data (view radius, active channels)
+The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72 declared `public` (a client can subscribe to them) and 5 private (`mob_brain`, `boss_clock`, `deco_hex`, `steam_account`, `steam_session`).
 
-## Requirements
+### General rules
+- **A player is identified by `address`**, a lowercase string, and other tables refer to the player by that same string (`player` or `owner` column). There is no UUID.
+- **Keys.** Either an auto-increment number, or the player address, or a computed key. Tables with several rows per player mostly use a text key `address|thing`, for example `ana|Wood` in `player_item`. A map square uses `hex_id`, computed from its two coordinates.
+- **Types.** Kinds, terrain, status and categories are stored as text, not as database enums; the accepted words come from `idlecore-core`. Times are integers since the Unix epoch, in seconds, or in milliseconds when the name ends in `_ms`.
+- **No foreign keys.** SpacetimeDB does not enforce links between tables; reducers check ownership and existence themselves.
+- **Atomic changes.** Every reducer, scheduled ones included, runs as one transaction.
+- **Adding columns.** `player`, `mob`, `world_object`, `defense_structure` and a few others use `#[default(...)]` for columns added later; newer features were added as separate tables instead of widening `player`.
+- **Names.** The word "hex" in names is historical; the map is made of squares (spec 002).
 
-### Functional Requirements
-1. FR1: Define all 9 core tables with field types and constraints
-2. FR2: Index on `address` for wallet auth lookups
-3. FR3: Index on `hex_id` for hex occupancy queries
-4. FR4: Index on `player_id` for player state updates
-5. FR5: Replication filters limit client data to visible area
-6. FR6: Scheduled functions can read/write tables atomically
-7. FR7: Foreign key relationships enforced where applicable
+### Player tables (13)
+| Table | Key | Stores |
+|---|---|---|
+| `player` | `address` | Profile, level, XP, gold and purification points (`eco_points`), an unused `usdt` column, position, health, timers, totals of equipped gear, counters. Indexed by `identity` and `status` |
+| `player_item` | `address\|item` | Stackable bag items and their count; the row is deleted at 0 |
+| `item_lock` | `address\|item` | Items the player locked (gear is locked as `gear:<id>`) |
+| `item_known` | `address\|item` | Items the player has already held |
+| `recipe_known` | `address\|recipe` | Recipes learned |
+| `gear` | `gear_id` | Each weapon, armour or tool: stats, rarity, item level, equipped or not |
+| `gear_upgrade` | `gear_id` | Upgrade level and progress of one gear piece |
+| `profession_xp` | `address\|profession` | XP per profession |
+| `weapon_mastery` | text key per player and weapon type | XP per weapon type |
+| `player_stamina` | `player` | Stamina, exhaustion, vigor XP |
+| `skill_loadout` | `player` | Skills on Q, E and R and when each is ready |
+| `player_vehicle` | `vehicle_id` | Vehicles owned, durability, equipped |
+| `player_cosmetic` | `cosmetic_id` | Cosmetics owned, equipped |
 
-### Non-Functional Requirements
-1. NFR1: All tables support SpacetimeDB replication
-2. NFR2: Query latency < 10ms for core operations
-3. NFR3: Support 100+ concurrent connections
+### World and housing tables (15)
+| Table | Key | Stores |
+|---|---|---|
+| `hex_tile` | `hex_id` | Terrain, elevation, eco rating, pollution, the old single plant (JSON) and the farm plots (JSON) |
+| `world_object` | `object_id` | Trees, rocks, logs, grass, placed benches and stations |
+| `object_removed` | text key | Objects taken and when they may return |
+| `ground_deco` | `deco_id` | Decoration that can be gathered |
+| `deco_hex` (private) | `hex_id` | Marks squares whose decoration was already created |
+| `scenery_stump` | computed from slot | Scenery trees being cut or regrowing |
+| `ground_item` | `drop_id` | Loot on the ground, who has priority, when it expires |
+| `fishing_cast` | `address` | Current fishing cast |
+| `house_block` | computed from slot and layer | Every placed building block and its owner |
+| `player_home` | `player` | Bed used as home, its tier, rest bonus |
+| `defense_structure` | `structure_id` | **Only house chests today**; the name is left from the removed Capital system |
+| `chest_item` | `chest\|item` | Items inside chests |
+| `site_state` | computed from site | Exploration places cleared, until the guards return |
+| `site_boss` | `mob_id` | Boss guarding a place |
+| `site_visit` | `site\|address` | Places a player found, cleared or looted |
 
-## Design
+### Enemies and combat (9)
+`mob` (enemies alive), `mob_brain` (private AI memory), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).
 
-### Core Tables
+### Quests, party, market and others (14)
+- Quests: `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`.
+- Party: `party_member`, `party_invitation`.
+- Trade: `scroll_listing` (recipe scrolls for gold, in use); `market_listing` (unused since the template market was removed).
+- Idle: `idle_gain` (pending XP and gold).
+- Voice: `voice_channel` (the game client never joins one, spec 005).
+- Test players: `bot`.
+- History: `transaction`, `eco_transaction`, `scheduled_log`.
 
-#### 1. players
-```rust
-#[spacetimedb(table)]
-pub struct Player {
-    pub player_id: UUID,
-    pub address: String,       // wallet address (unique)
-    pub display_name: Option<String>,
-    pub avatar: String,        // 'tetrahedron', 'cube', etc.
-    pub bio: Option<String>,
-    pub level: u32,
-    pub total_xp: u64,
-    pub gold: u64,
-    pub eco_points: u32,
-    pub position_x: f32,
-    pub position_y: f32,
-    pub hex_q: i32,
-    pub hex_r: i32,
-    pub vehicle_id: Option<u32>,
-    pub cosmetics_hash: u64,
-    pub status: PlayerStatus,
-    pub last_login: Instant,
-    pub created_at: Instant,
-    // Derived for fast queries
-    pub hex_id: u64,           // = (q << 32) | r
-}
+### Corruption, stars, villages, Depths and Steam (14)
+`corruption`, `corruption_spot`, `purifier`, `blessing` ([039](../039-corruption/spec.md)); `star_chart` ([040](../040-constellation/spec.md)); `village_work`, `work_donor` ([041](../041-village-works/spec.md)); `depth_run`, `depth_diver`, `depth_best`, `depth_record` ([042](../042-depths/spec.md)); `auth_key`, and the private `steam_account` and `steam_session` ([038](../038-steam-login/spec.md)).
 
-pub mod players_index {
-    use super::*;
-    pub fn get_player_by_address(db: &spacetimedb::DatabaseIndex, address: &str) -> spacetimedb::response::GetColumn<UUID, String> {
-        db.players()
-            .filter(|p| p.address == address)
-            .column()
-            .send_result()
-    }
-    pub fn get_player_by_hex(db: &spacetimedb::DatabaseIndex, hex_q: i32, hex_r: i32) -> spacetimedb::response::GetColumn<UUID, i32, i32> {
-        db.players()
-            .filter(|p| p.hex_q == hex_q && p.hex_r == hex_r)
-            .column()
-            .send_result()
-    }
-}
-```
+### Scheduled tables (9)
+`scheduled_idle_gains`, `scheduled_plant_growth`, `scheduled_voice_cleanup`, `scheduled_market_cleanup`, `scheduled_eco_maintenance`, `scheduled_combat_cleanup`, `scheduled_mob_tick`, `scheduled_combat_tick`, `scheduled_raid_tick`. Intervals are in spec 015. A new database creates rows for the first eight only.
 
-#### 2. hex_tiles
-```rust
-#[spacetimedb(table)]
-pub struct HexTile {
-    pub hex_q: i32,
-    pub hex_r: i32,
-    pub hex_s: i32,            // = -(q + r)
-    pub hex_id: u64,           // = (q << 32) | r (unique)
-    pub terrain: TerrainType,
-    pub eco_rating: u32,
-    pub has_plant: bool,
-    pub has_pollution: bool,
-    pub plant_type: Option<PlantType>,
-    pub plant_planted_at: Option<Instant>,
-    pub elevation: f32,
-    pub eco_rating_changes: Vec<EcoChange>,  // for audit
-}
-
-pub enum TerrainType {
-    Grass,
-    Forest,
-    Water,
-    City,
-    Desert,
-    Polluted,
-}
-
-pub enum PlantType {
-    Wheat,
-    Tree,
-    RareHerb,
-}
-```
-
-#### 3. vehicles
-```rust
-#[spacetimedb(table)]
-pub struct Vehicle {
-    pub vehicle_id: u32,
-    pub player_id: UUID,
-    pub vehicle_type: VehicleType,
-    pub purchased_at: Instant,
-    pub equipped: bool,
-}
-
-pub enum VehicleType {
-    Bicycle,
-    Scooter,
-    Motorcycle,
-    Boat,
-    Airplane,
-}
-```
-
-#### 4. cosmetics
-```rust
-#[spacetimedb(table)]
-pub struct Cosmetic {
-    pub cosmetic_id: u32,
-    pub player_id: UUID,
-    pub category: CosmeticCategory,
-    pub cosmetic_type: CosmeticType,
-    pub purchased_at: Instant,
-    pub equipped: bool,
-}
-
-pub enum CosmeticCategory {
-    Hat,
-    Aura,
-    Trail,
-}
-
-pub enum CosmeticType {
-    Basic,
-    Premium,
-}
-```
-
-#### 5. voice_channels
-```rust
-#[spacetimedb(table)]
-pub struct VoiceChannel {
-    pub channel_id: UUID,
-    pub hex_q: i32,
-    pub hex_r: i32,
-    pub hex_id: u64,
-    pub players: Vec<UUID>,
-    pub created_at: Instant,
-    pub last_occupied: Instant,
-    pub is_empty: bool,
-    pub peer_data: Vec<u8>,      // SDP data for WebRTC
-}
-```
-
-#### 6. market_listings
-```rust
-#[spacetimedb(table)]
-pub struct MarketListing {
-    pub listing_id: UUID,
-    pub seller_id: UUID,
-    pub title: String,
-    pub description: String,
-    pub github_url: String,
-    pub price_usdt: u64,
-    pub category: ListingCategory,
-    pub published_at: Instant,
-    pub expires_at: Instant,
-    pub is_sold: bool,
-    pub buyer_id: Option<UUID>,
-}
-
-pub enum ListingCategory {
-    Agent,
-    Code,
-    Template,
-    Snippet,
-}
-```
-
-#### 7. idle_gains
-```rust
-#[spacetimedb(table)]
-pub struct IdleGain {
-    pub player_id: UUID,
-    pub pending_xp: u64,
-    pub pending_gold: u64,
-    pub last_calculated_at: Instant,
-    pub claimed_at: Option<Instant>,
-}
-```
-
-#### 8. transactions
-```rust
-#[spacetimedb(table)]
-pub struct Transaction {
-    pub transaction_id: UUID,
-    pub player_id: UUID,
-    pub timestamp: Instant,
-    pub action_type: ActionType,
-    pub gold_change: i64,
-    pub xp_change: i32,
-    pub eco_points_change: i32,
-    pub balance_after: u64,
-}
-
-pub enum ActionType {
-    Plant,
-    Harvest,
-    Clean,
-    Teleport,
-    PublishListing,
-    BuyListing,
-    PurchaseVehicle,
-    PurchaseCosmetic,
-    IdleGain,
-}
-```
-
-#### 9. scheduled_functions_state
-```rust
-#[spacetimedb(table)]
-pub struct ScheduledFunctionState {
-    pub function_name: String,
-    pub last_run_at: Instant,
-    pub next_run_at: Instant,
-    pub status: FunctionStatus,
-    pub error_count: u32,
-}
-
-pub enum FunctionStatus {
-    Running,
-    Idle,
-    Error,
-}
-```
+### Left over from the removed Capital system
+- `capital`, `territory` and `raid_wave` are never filled. The only code that uses them is `retire::run`, which compensates players and empties them.
+- `retire::run` starts only from `raid_tick`, so only on an older database that still has a `scheduled_raid_tick` row. It pays the players, turns old chests into house chests and then deletes that row, so it runs once.
+- `mob` and `combat_event` still carry `capital_id` and `wave_id`, always 0 for new enemies. In `mob`, `step_accum_secs`, `path_idx` and `next_strike_at` are also written as 0 and never read.
 
 ### Indexes
-```sql
--- Automatically created by SpacetimeDB for:
--- primary keys (player_id, hex_id, etc.)
--- Foreign keys (player_id in vehicles, cosmetics, etc.)
+Besides primary keys there are 35 B-tree indexes: 2 on `player` columns and 33 declared on tables, mostly "by player/owner" and "by hex". `house_block` is the only table indexed by the pair (`hex_q`, `hex_r`). Twelve declared indexes are not used by server code: `capital_by_owner`, `territory_by_owner`, `structure_by_capital`, `wave_by_capital`, `event_by_capital`, `event_by_tick`, `listing_by_seller`, `eco_tx_by_player`, `vehicle_by_player`, `cosmetic_by_player`, `mastery_by_player`, `professions_by_player`. The last four are on columns that client subscriptions filter by.
 
--- Explicit indexes for performance:
-CREATE INDEX idx_players_address ON players(address);
-CREATE INDEX idx_hex_tiles_hex_id ON hex_tiles(hex_id);
-CREATE INDEX idx_vehicles_player_id ON vehicles(player_id);
-CREATE INDEX idx_cosmetics_player_id ON cosmetics(player_id);
-CREATE INDEX idx_market_listings_seller_id ON market_listings(seller_id);
-CREATE INDEX idx_idle_gains_player_id ON idle_gains(player_id);
-```
+### What each client receives
+There is no server-side visibility filter; each client chooses its subscriptions.
 
-### Replication Filters
-```rust
-// Only send nearby hex tiles to client
-pub fn hex_tile_filter(
-    db: &spacetimedb::DatabaseIndex,
-    player_hex_q: i32,
-    player_hex_r: i32,
-) -> spacetimedb::response::GetColumn<i32, i32> {
-    db.hex_tiles()
-        .filter(|h| {
-            manhattan_distance(h.hex_q, h.hex_r, player_hex_q, player_hex_r) <= 5
-        })
-        .column()
-        .send_result()
-}
+**Bevy client**, 42 tables:
+- **Near the player:** `player`, `mob`, `world_object`, `ground_deco`, `defense_structure`, `house_block`, `site_boss` and `hex_tile` within `REGION_RADIUS` = 14 squares in each direction; stumps, casts, ground items, hazards and blasts over a matching area. The area is requested again after moving more than `RESUBSCRIBE_AFTER` = 5 squares from its centre.
+- **Own rows only:** bag, locks, known items and recipes, vehicles, cosmetics, visits, quests, collections, home, idle gains, respawn point, mastery, professions, stamina, skills. For gear and upgrades it also receives equipped gear, and gear upgrades, of nearby players.
+- **Party members** at any distance.
+- **Whole table:** `combat_event`, `chest_item`, `voice_channel`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing`.
 
-// Only send active voice channels
-pub fn voice_channel_filter(
-    db: &spacetimedb::DatabaseIndex,
-    player_hex_q: i32,
-    player_hex_r: i32,
-) -> spacetimedb::response::GetColumn<UUID> {
-    db.voice_channels()
-        .filter(|v| {
-            v.is_empty == false
-            && manhattan_distance(v.hex_q, v.hex_r, player_hex_q, player_hex_r) <= 3
-        })
-        .column()
-        .send_result()
-}
-```
+### How long rows live
+| Data | Removed when |
+|---|---|
+| `combat_event` | More than 30 s old |
+| `ground_item` | 180 s after dropping; 600 s for items dropped on death |
+| `party_invitation`, `scroll_listing`, `site_state` | Expired; an unsold scroll goes back to the seller |
+| `market_listing` | Unsold and 24 h past expiry; sold rows stay |
+| `voice_channel` | Empty for 300 s |
+| `object_removed` | Return time passed and someone comes near again |
+| `scenery_stump` | The tree has regrown (checked every 10 s); a tree only partly cut keeps its row until someone fells it |
+| `transaction`, `eco_transaction`, `scheduled_log` | **Never** |
+| `hex_tile`, `world_object`, `ground_deco`, `deco_hex` | No age limit. Created when a player first comes near (tiles radius 3, decoration radius 6); objects and decoration go only when gathered or cleared |
+| `player` and everything a player owns | Never by age, and there is no account deletion. `remove_bots` deletes test players |
 
-## Acceptance Criteria
-- [ ] All 9 tables defined with correct field types
-- [ ] Indexes created on address, hex_id, player_id
-- [ ] Replication filters limit data to view radius
-- [ ] Scheduled functions can read/write tables atomically
-- [ ] Foreign keys enforced (vehicle.cosmetic → player_id)
+`transaction` gets one row for every gold, XP, eco or USDT change; USDT rows do not store the amount, and the XP paid by `retire::run` is not recorded. `scheduled_log` gets about 13,300 rows a day at the default intervals even with nobody online, 8,640 of them from the 10-second plant job. No server rule and no Bevy screen reads the three history tables.
 
-## Risks
-- R1: Large table size (hex_tiles grows with map)
-- R2: Replication overhead for many small updates
-- R3: Scheduled function contention
+## Where it lives
+- Tables: `crates/idlecore-server/src/types/` (`player_tables.rs`, `world_tables.rs`, `economy_tables.rs`, `social_tables.rs`, `hunt_tables.rs`, `quest_tables.rs`, `storage_tables.rs`, `capital_tables.rs`; scheduled tables and shared constants in `mod.rs`)
+- First-run rows: `init` in `crates/idlecore-server/src/lib.rs`; cleanup jobs in `scheduler.rs`
+- History writers: `record` and `record_eco_tx` in `economy.rs`; `audit` in `scheduler.rs`
+- Compensation for the old system: `retire.rs`; chest conversion: `adopt_chest` in `housing.rs`
+- Map rows on demand: `ensure_tiles_around`, `ensure_deco_around` in `world.rs`
+- Subscriptions: `region_queries`, `own_queries`, `party_queries`, `GLOBAL_QUERIES` in `crates/idlecore-client/src/net/region.rs`
+- Generated client code: `crates/idlecore-client/src/net/gen/`
 
-## Open Questions
-- Q1: Should hex_tiles store elevation or derive from terrain?
-- Q2: How often to archive transactions table?
-- Q3: Should voice channels persist for reconnection?
+## Differences from the original spec
+| Original | Today |
+|---|---|
+| 9 tables | 63 tables |
+| Player keyed by UUID with a wallet index | Changed: key is `address`; `identity` is indexed |
+| `vehicles`, `cosmetics`, `market_listings`... | Renamed: `player_vehicle`, `player_cosmetic`, `market_listing`, `transaction`, `idle_gain` |
+| `scheduled_functions_state` with status and error count | Never built; one schedule table per job plus `scheduled_log`, which has no status or errors |
+| Database enums for terrain, plant, vehicle, action | Changed: text |
+| `eco_rating_changes` list inside each tile | Changed: `eco_transaction` table |
+| `hex_s` and `peer_data` (WebRTC) columns | Dropped |
+| Enforced foreign keys | Not available; checked in reducers |
+| Server-side filters (5 squares for tiles, 3 for voice) | Changed: the client asks for 14 squares around it; `voice_channel` comes whole |
+| Queries under 10 ms, 100+ connections | Not confirmed by this review. A load tool exists (`crates/idlecore-client/src/bin/stress/`) but no test enforces a limit |
+| Archiving of transactions (open question) | Never built |
+
+## Acceptance criteria
+- [x] Every table is declared in `crates/idlecore-server/src/types/` with a primary key.
+- [x] A player is found directly by `address`, `identity` or `status`.
+- [x] Nearby data is limited to 14 squares and to the player's own rows (tests `region_queries_bound_space_and_owner`, `players_are_region_bounded_not_global`).
+- [x] Every table on the test's list of HUD tables is subscribed (test `every_table_the_hud_reads_is_subscribed`).
+- [x] The area is requested again only after moving more than 5 squares (test `resubscribes_only_after_leaving_the_core`).
+- [x] Scheduled jobs read and write tables in the same transaction.
+- [x] Compensation amounts of the old Capital system are covered by tests in `retire.rs`.
+- [ ] History tables have a retention limit.
+- [ ] Tables of the removed Capital system are gone from the schema.
+- [ ] Query time and 100+ connections are measured against a target.
+
+## Dúvidas
+
+**D1. Por quanto tempo guardar os históricos?**
+Hoje o jogo anota para sempre cada ganho e gasto de ouro e XP, e também cada execução das tarefas automáticas (cerca de 13 mil linhas por dia, mesmo sem ninguém jogando). Nenhuma tela usa isso, e o banco só cresce.
+- a) (recomendado) Guardar ouro, XP e eco por 90 dias, e as tarefas automáticas por 7 dias, anotando só quando algo aconteceu de fato.
+- b) Guardar ouro para sempre e apagar o resto depois de 7 dias.
+- c) Deixar como está.
+
+**Resposta:** _(aguardando)_
+
+**D2. O que fazer quando um jogador some ou quer apagar a conta?**
+Hoje não existe apagar conta: personagem, itens e casa ficam para sempre, e os blocos de quem parou de jogar continuam ocupando o mapa.
+- a) (recomendado) Criar o botão "apagar conta" e, após 6 meses sem entrar, desmontar a casa e devolver os materiais ao dono, mantendo o personagem.
+- b) Só criar o botão "apagar conta".
+- c) Deixar tudo para sempre.
+
+**Resposta:** _(aguardando)_
+
+**D3. Podemos apagar as tabelas do antigo sistema de Capital?**
+Mesma decisão do spec 023: responda em [023, D3](../023-tower-defense-pivot/spec.md).
+
+**D4. As tabelas que nenhuma tela usa devem ficar restritas ao servidor?**
+Hoje 72 das 77 tabelas são públicas, inclusive históricos e controles internos. O cliente Bevy usa pouco mais da metade.
+- a) (recomendado) Restringir históricos e controles internos ao servidor.
+- b) Manter públicas, para criar no futuro telas como "extrato de ouro".
+
+**Resposta:** _(aguardando)_
+
+**D5. Como será o backup do banco?**
+No repositório não há rotina de cópia de segurança. Como a progressão leva meses, perder o banco seria perder tudo. Se você já faz backup por fora, basta dizer como.
+- a) (recomendado) Cópia automática diária, guardando os últimos 14 dias em outra máquina.
+- b) Cópia manual antes de cada atualização do servidor.
+- c) Sem backup por enquanto.
+
+**Resposta:** _(aguardando)_

@@ -1,36 +1,28 @@
 # Tasks 001: Idle Gains Calculation
 
-> **Implementation Checklist**
+> Checked against the code on 2026-12-22. A tick means the code exists and is in use; tests were not run. See [spec.md](spec.md).
 
 ## Phase 1: Core Logic
-- [x] **T1.1** Create `IdleGains` struct in idlecore-core (`idle_config.rs:8`, `new()`, `gains_for_time()`)
-- [x] **T1.2** Implement `idle_hours()` function (`idle_config.rs:59`)
-- [x] **T1.3** Implement `is_idle_eligible()` function (`idle_config.rs:64`)
-- [x] **T1.4** Implement `validate_idle_duration()` function (`idle_config.rs:70`)
-- [x] **T1.5** Implement `format_offline_duration()` function (`idle_config.rs:89`)
-- [x] **T1.6** Unit tests for idle_config (tests in economy.rs `test_idle_gains`)
+- [x] **T1.1** `IdleGains` and `gains_for_time()` (`crates/idlecore-core/src/idle_config.rs`)
+- [ ] **T1.2** `idle_hours()`: exists in core, not wired
+- [ ] **T1.3** `is_idle_eligible()`: exists in core, not wired
+- [ ] **T1.4** `validate_idle_duration()`: exists in core, not wired
+- [ ] **T1.5** `format_offline_duration()`: exists in core, not wired
+- [x] **T1.6** Unit tests for the brackets (`idle_config.rs`)
 
 ## Phase 2: Server Integration
-- [x] **T2.1** Define `idle_gains` table schema in types.rs
-- [x] **T2.2** Implement `process_idle_gains(now: u64)` — full logic (`scheduler/idle.rs:16`)
-- [x] **T2.3** Wired — idle_gains_tick scheduled table → scheduler::idle_gains_tick_body.rs:186`)
-- [x] **T2.4** 8 unit tests in `scheduler/idle.rs` (`test_capped_elapsed*`, `test_check_idle_notification*`)
+- [x] **T2.1** `idle_gain` table (`crates/idlecore-server/src/types/economy_tables.rs`)
+- [x] **T2.2** Accumulation and claim (`accrue`, `claim` in `crates/idlecore-server/src/idle.rs`)
+- [x] **T2.3** Schedule: `idle_gains_tick` calls `idle_gains_tick_body` (`crates/idlecore-server/src/scheduler.rs`)
+- [ ] **T2.4** Server unit tests: none exist for `idle.rs`
+- [ ] **T2.5** Limit on the total accumulated in one absence
 
 ## Phase 3: Client Integration
-- [x] **T3.1** IdleGainsPanel wired — spawn_idle_panel + update_idle_gains_panel registered in main.rs
-- [x] **T3.2** Gain display — HUD stats show pending idle gains from idle_gain row
-- [x] **T3.3** Gain application on login — update_idle_gains_panel applies offline gains; HUD Claim Idle Gains button claims
-- [x] **T3.4** Claim after application — stats show Idle pending cleared after claim
+- [ ] **T3.1** Pending gains window: not in the code
+- [x] **T3.2** Pending line, technical panel only (`crates/idlecore-client/src/net/hud.rs`)
+- [ ] **T3.3** Gains applied at login: not built
+- [x] **T3.4** Claim button, technical panel only (`HudAction::ClaimIdle`)
 
 ## Phase 4: Testing & Polish
-- [x] **T4.1** Integration tests — Core tests pass
-- [x] **T4.2** N/A — engine renders at 60fps (Bevy); no rAF layer exists
-- [x] **T4.3** Error handling — format_offline_duration exists and is wired
-- [x] **T4.4** Performance — core gains_for_time math covered by idle_config tests
-
-## Verification
-- [x] All core unit tests pass (idle_config tests exist in economy.rs)
-- [x] Gains calculated correctly for all time brackets (verified in tests)
-- [x] UI wired — HUD "Idle pending: +XG +YXP" reads idle_gain row, Claim key invoked
-- [x] Claim works — C-bound HudAction::ClaimIdle → claim_idle_gains reducer
-- [x] No race conditions (idle gains are computed locally based on last_seen)
+- [ ] **T4.1** Tests for repeated runs, reductions and claim
+- [ ] **T4.2** Claim key: not built (`C` changes weapon)

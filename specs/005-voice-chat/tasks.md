@@ -1,34 +1,32 @@
 # Tasks 005: Voice Chat System
 
-> **Implementation Checklist**
+> Reviewed against code on 2026-12-22. A tick means the code exists; "not wired" means the game does not use it. See [spec.md](spec.md).
 
-## Phase 1: Core Voice Channel (SERVER)
-- [x] **T1.1** Create VoiceChannel struct in idlecore-core/src/voice.rs
-- [x] **T1.2** Detect players in same hex (VoiceChatManager tracks positions)
-- [x] **T1.3** Create voice channel on hex occupancy (only when 2+ players)
-- [x] **T1.4** Join/leave channel automatically on hex change (init_player, process_move)
-- [x] **T1.5** Write unit tests for voice channel lifecycle (5 tests in voice.rs)
+## Phase 1: Core Voice Channel
+- [x] **T1.1** `VoiceChannel` struct in `crates/idlecore-core/src/voice.rs` (not wired)
+- [ ] **T1.2** Detect players in same hex (only in core `VoiceChatManager`, not wired)
+- [ ] **T1.3** Create the channel automatically at 2+ players (the server creates it on the first explicit join)
+- [ ] **T1.4** Join/leave automatically on hex change (only in core `init_player`, `process_move`, not wired)
+- [x] **T1.5** Unit tests for the core manager (5 tests in core `voice.rs`)
 
 ## Phase 2: Server Integration
-- [x] **T2.1** Register voice_join_hex reducer in server main.rs
-- [x] **T2.2** Register voice_leave_hex reducer in server main.rs
-- [x] **T2.3** Implement cleanup schedule (every 1 minute)
-- [x] **T2.4** Register cleanup_voice_channels reducer in server main.rs
+- [x] **T2.1** `voice_join` reducer in `crates/idlecore-server/src/reducers/social.rs`
+- [x] **T2.2** `voice_leave` reducer in the same file
+- [x] **T2.3** Cleanup schedule (every 1 minute)
+- [x] **T2.4** `voice_cleanup_tick` reducer in `crates/idlecore-server/src/types/mod.rs`
 
 ## Phase 3: Client Integration
-- [x] **T3.1** Subscribe to hex occupancy events on client
-- [x] **T3.2** Visual proximity indicator (voice wave icon)
-- [x] **T3.3** N/A — WebRTC audio out of scope; voice_channel tables/reducers exist as state layer
+- [ ] **T3.1** Use channel data on the client (the table is subscribed but never read)
+- [ ] **T3.2** Visual voice indicator
+- [ ] **T3.3** Voice audio (WebRTC), microphone and mute button
 
 ## Phase 4: Testing & Polish
-- [x] **T4.1** Voice channel created when 2+ players in same hex
-- [x] **T4.2** Voice channel NOT created when 1 player alone in hex
-- [x] **T4.3** Edge case: player disconnects mid-conversation
+- [ ] **T4.1** Active server test: channel becomes active with 2 players
+- [ ] **T4.2** Active server test: channel stays inactive with 1 player
+- [ ] **T4.3** Player who disconnects leaves the channel (not wired)
 
 ## Verification
-- [x] 2 players in same hex creates 1 voice channel (inactive until 2nd joins)
-- [x] Players are tracked in channel via JSON player list
-- [x] Channel destroyed when last player leaves
-- [x] Inactive channels cleaned up after 5 min
-- [x] Latency N/A — no voice transport (state-only channels)
-- [x] Streaming N/A — out of scope (would need WebRTC/library)
+- [x] Server marks the channel active on the second join
+- [x] Players are tracked in a JSON list
+- [x] Empty channels are deleted after 5 min, not at the moment the last player leaves
+- [ ] Audio latency < 100 ms (no audio exists)

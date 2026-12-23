@@ -1,58 +1,36 @@
 # Plan 021: Server-Client Protocol
 
-> **Implementation Plan**
+> Reviewed against code on 2026-12-22. `spec.md` is the reference; this file only summarises the approach.
 
-## Architecture
+## Architecture in use
+- Client to server: SpacetimeDB reducers, one per action
+- Server to client: SpacetimeDB table subscriptions, selected by client queries (global, own rows, party, area of 14 tiles)
+- Wire format and compression: SpacetimeDB SDK defaults (BSATN, Brotli from server to client)
+- Short combat effects: rows in `combat_event`, removed after about 30 s
 
-### Protocol Design
-- SpacetimeDB replication as primary protocol
-- Custom message types for actions (move, plant, harvest, clean, teleport, etc.)
-- Pub/Sub events for level-ups, voice, marketplace
-- Borsh serialization for wire format
-- Optional lz4 compression for large messages
+## Message flow
+1. The client calls a reducer (`move_player` at most every 0.1 s; others when triggered)
+2. The server applies it in one transaction and replies "ok" or an error text
+3. Changed rows reach every client subscribed to them
+4. The client calls `heartbeat` every 30 s and `ping` every 3 s
 
-### Message Flow
-1. Client → Server: InputMessage (move 100ms, actions on trigger)
-2. Server → Client: ActionResult (validated result)
-3. Server → Client: StateUpdate (replication, filtered by view radius)
-4. Server → Client: Event (level-up, voice, marketplace)
-5. Client → Server: Heartbeat (every 10s)
+## Files
+- Server: `crates/idlecore-server/src/reducers/`, `lib.rs`, `buildings.rs`
+- Client: `crates/idlecore-client/src/net/plugin/`, `net/region.rs`, `net/hud.rs`, `ping.rs`, generated `net/gen/`
+- Not wired: `crates/idlecore-core/src/protocol.rs`
 
-### Sequence Numbering
-- Client tracks sequence for ordering
-- Server validates sequence (allow 1 skip)
-- Prevents replay attacks
+## Dropped from the original plan
+- Custom Borsh messages and `protocol/handlers.rs`: replaced by reducers
+- lz4 compression: replaced by the SDK default
 
-## Files to Create
+## Never built
+- Sequence checks (types exist in core only)
+- Event broadcast for level-up, voice and market
+- Protocol version check
 
-### Core (idlecore-core)
-- Create `src/protocol/messages.rs` — InputMessage, ActionResult, ServerEvent enums with Borsh serialization
-
-### Server (idlecore-server)
-- Modify `src/main.rs` — Wire message handlers, sequence tracking
-- Create `src/protocol/handlers.rs` — Action validation and response generation
-
-### Client (idlecore-client)
-- Modify `src/input.rs` — Serialize input messages, handle responses
-- Create `src/protocol/event_handler.rs` — Process server events
-- Modify `src/lib.rs` — Add protocol version, heartbeat
-
-## Dependencies
-- Requires 013-wallet-auth (connection flow)
-- Requires 009-minimap (position updates)
-- Requires 010-economy (action validation)
-- Requires 005-voice-chat (voice events)
-- Requires 011-marketplace (marketplace events)
-
-## Testing Strategy
-1. Unit test: Borsh serialization/deserialization roundtrip
-2. Unit test: InputMessage contains all action variants
-3. Integration test: Client sends move → server corrects position
-4. Integration test: Level-up event broadcasts to all clients
-5. Edge case: Message compression reduces size > 50%
-6. Edge case: Sequence number wraparound (u32 max)
-
-## Timeline
-- **Estimate:** 2-3 days
-- **Phase:** Phase 3 (Protocol)
-- **Blocked Until:** Core protocol types (after 010-economy, 013-wallet-auth are complete)
+## Tests that exist
+- `net/region.rs`: subscription queries
+- `net/plugin/sync.rs`: movement sending rules
+- `ping.rs`: smoothing and label
+- `idlecore-core/src/protocol.rs`: the unwired messages
+- `src/bin/e2e.rs` and `src/bin/stress/`: tools run by hand against a server

@@ -1,21 +1,16 @@
 # Spec 030 tasks — click-to-strike polish
 
-- [x] T1 minimap.rs: delete the world-floor LMB select / double-click
-  teleport; minimap-only select stays; `cursor_on_minimap` helper exported
-- [x] T2 td.rs `td_combat_input`: world click = strike (mob hit or ground
-  facing), structure clicks skip to the 026 pick; minimap rect + panel +
-  build-mode guards; facing update + attack clip on strike; KeyF triggers
-  the clip too
-- [x] T3 skins.rs: slice `Sword.png` (10f) + `Bow and Arrow.png` (7f)
-  per character; one-shot `attack` clip overriding idle/walk/run;
-  `start_attack`
-- [x] T4 weapon-in-hand overlay 14 → 10 wu (offsets ~0.7×)
-- [x] T5 world labels: level pip 14 → 4 ru, hover nameplate 12 → 4.5 ru
-- [x] T6 structure pick: remove the stale `rows.is_changed()` gate
-- [x] T7 verify: build clean, 84 tests green, live run no panics / sheets
-  sliced
-- [ ] T8 (open) remote players play the attack clip via `combat_event` fx
-- [ ] T9 (open) fist-tier punch-only clip (no sword art)
-- [x] T10 playtest round 1: remove the weapon-in-hand overlay sprite;
-  hotbar weapon select sends `equip_weapon(tier)`; restyle name+level
-  labels (pip 2.2 ru, two-line chip nameplate 2.6 ru); 84 tests green
+Reviewed against code: 2026-12-22. See `spec.md` for current behaviour. Paths are under `crates/idlecore-client/src/`.
+
+- [x] T1 `minimap.rs`: world-floor click select / double-click teleport deleted; `cursor_on_minimap` helper exported
+- [x] T2 `net/td/combat_hud.rs` `td_combat_input`: world click = strike; minimap, panel and build-mode guards; `F` strikes too. (The rule that skipped buildings was removed with them.)
+- [x] T3 `skins/`: one-shot attack clip and `start_attack`; now one sheet per weapon kind, not only sword and bow
+- [x] T4 weapon-in-hand overlay: superseded by T10, the sprite was removed
+- T5 building level pip and nameplate: removed with the tower-defence buildings
+- T6 building selection click: removed with the tower-defence buildings
+- [x] T8 other players play the attack clip (driven by `attack_cd_until_ms`, not by `combat_event`)
+- [x] T9 fists have their own clip (`Throwing_items.png`)
+- [x] T10 weapon-in-hand sprite removed; hotbar weapon selection equips. (The building label restyle was removed with the buildings.)
+- [ ] T11 stop clicks on the open world map from striking
+- [ ] T12 other players' attack clip faces the strike direction (depends on D5)
+- [ ] T13 `C` / `V` weapon keys follow the current gear system (depends on D3)

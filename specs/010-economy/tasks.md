@@ -1,37 +1,32 @@
 # Tasks 010: Economy System
 
-> **Implementation Checklist**
+> Corrected on 2026-12-22. A tick means it works in the running game, not only that code exists. Details in [spec.md](spec.md).
 
 ## Phase 1: Data Model
-- [x] **T1.1** Define CurrencyType enum (Gold, USDT) in economy.rs
-- [x] **T1.2** Define PlayerEconomy struct (gold, usdt, eco_points, lifetime stats) in economy.rs
-- [x] **T1.3** Implement add_gold(), spend_gold() with negative balance prevention (saturating_sub)
-- [x] **T1.4** Implement add_eco_points() method
+- [x] **T1.1** Gold, USDT and Eco Point balances on `Player` (server `types/player_tables.rs`)
+- [x] **T1.2** Lifetime gold earned and spent
+- [x] **T1.3** `add_gold()` and `spend_gold()` with balance check (server `economy.rs`)
+- [x] **T1.4** `add_eco_points()` (server `economy.rs`)
 
 ## Phase 2: Economy Actions
-- [x] **T1.5** Define EconomyAction enum (Plant, Harvest, Clean, Teleport, Publish, etc.)
-- [x] **T1.6** Implement execute_action() with gold deduction/validation in actions.rs
-- [x] **T1.7** Implement harvest action with gold reward + XP (execute_harvest)
-- [x] **T1.8** Implement clean action with eco point reward (execute_clean)
+- [ ] **T1.5** `EconomyAction` enum: dropped, each feature pays or charges directly
+- [ ] **T1.6** `execute_action()`: dropped; the version in core `actions.rs` is not used by the server
+- [x] **T1.7** Harvest pays gold and XP (server `interactions.rs`)
+- [ ] **T1.8** Clean pays Eco Points: rule wired, but pollution does not appear in normal play
 
 ## Phase 3: Economy Ledger
-- [x] **T1.9** Define Transaction struct (id, player_id, timestamp, action, gold_change, etc.)
-- [x] **T1.10** Create EconomyLedger for transaction recording
-- [x] **T1.11** Add transaction creation — spend_gold/add_gold/add_xp/add_eco all append Transaction rows
+- [x] **T1.9** `Transaction` table (server `types/economy_tables.rs`)
+- [ ] **T1.10** `EconomyLedger`: core only, not used; the server writes the table directly
+- [ ] **T1.11** Every change recorded: vehicle upkeep and USDT amounts are missing
 
 ## Phase 4: Integration
-- [x] **T2.1** Wire idle gains to gold earning (calculate_idle_gains in economy.rs)
-- [x] **T2.2** Wire action costs to economy (actions.rs, teleport.rs)
-- [x] **T2.3** Wire vehicle/cosmetic purchases to economy (partial — vehicle speed applied)
-- [x] **T2.4** Display currencies in client UI — Gold/USDT/Eco in HUD stats
+- [ ] **T2.1** Idle gains to gold: paid once per absence, but claimed only in the debug panel
+- [x] **T2.2** Action costs charged by the server
+- [ ] **T2.3** Vehicle and cosmetic purchases: horse in the debug panel only; the rest has no button
+- [ ] **T2.4** Show the three currencies: gold in the game window; USDT and Eco Points in the debug panel only
 
 ## Phase 5: Testing
-- [x] **T3.1** Gold earned/spent correctly on all actions (test_idle_gains, test_execute_harvest_success)
-- [x] **T3.2** Eco Points earned on clean actions (execute_clean updates eco_rating)
-- [x] **T3.3** No negative balances allowed (saturating_sub)
-- [x] **T3.4** Transaction history accessible (EconomyLedger::player_transactions, EconomyLedger::recent)
-
-## Verification
-- [x] PlayerEconomy struct has all currency fields
-- [x] spend_gold() prevents negative balance
-- [x] All action types have execute_action implementation
+- [ ] **T3.1** Tests for gold on all server actions: only the shared formulas have tests
+- [ ] **T3.2** Test for Eco Points on the server clean action
+- [ ] **T3.3** Test for the server balance check: the existing test covers the unused core version
+- [ ] **T3.4** Transaction history accessible to the player

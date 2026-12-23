@@ -1,277 +1,139 @@
 # Spec 018: Multiplayer Architecture
 
-> **Objective:** Implement connection, state synchronization, and conflict resolution for up to 100 concurrent players
+> **Objective:** Let players share one persistent world: connect, see each other move, and play together, with the server holding the official state.
 
-## Problem Statement
+**Status:** Partially implemented
+**Reviewed against code:** 2026-12-22
 
-IdleBot is a multiplayer idle game where 100 players share a single hex grid world. Player positions, hex states, voice channels, and economy actions must be synchronized in real-time via SpacetimeDB, with reliable reconnect and graceful degradation on network issues.
+Shared world, movement sync and parties work. Automatic reconnection, tile occupancy rules, the 5-second disconnect grace period and a proven 100-player capacity do not exist.
 
-## Proposed Solution
+## Current behaviour
 
-- Wallet-authenticated session tokens for connection
-- SpacetimeDB replication tables for player state (position, hex, status)
-- 100ms client-side movement prediction + server correction
-- Server-authoritative hex occupancy rules
-- Automatic voice channel management on disconnect
-- View radius filtering (clients only receive nearby player updates)
+### Connection and presence
+- The client connects by itself at start-up, reusing the SpacetimeDB token saved on the device. If that token is rejected it is erased and one anonymous retry is made.
+- The player then enters a character name and the client calls `login`. There is no wallet signature or JWT step (accounts: [014](../014-player-identity/spec.md), wallet: [013](../013-wallet-auth/spec.md)).
+- `player.status` is `online` or `offline`. `login` sets it online; `logout` or a closed connection sets it offline **immediately**, with no grace period. Enemies only consider online players.
+- The client sends `heartbeat` every 30 s. Each heartbeat marks its sender online and marks offline anyone whose `last_seen` is more than 90 s old.
+- The character row is never deleted. Position, vehicle, items and party membership survive disconnection. At login the character returns to the stored position; if that point is not on land it moves to the default spawn tile.
+- **There is no automatic reconnection.** After a drop the game stays on screen with no dedicated warning. The debug panel (F1 or Z) shows "Disconnected" and has a "Connect & Login" button, but that button does not repeat the login or renew the subscriptions around the player. After a connection *error* the button does nothing. Restarting the client is the reliable way back.
 
-## Requirements
+### Movement sync
+- The local character moves immediately. The client sends `move_player` at most every 0.1 s while moving (more than 0.02 units), and every 0.5 s or so when still.
+- The server limits distance by elapsed time and allowed speed: base speed 10 units/s × vehicle multiplier, ×2 when sprinting with stamina, ×5 during a dash. An excessive move is shortened, not refused. The position is also kept inside the world bounds. Stamina: [037](../037-combat-rebuild/spec.md).
+- The server's position is applied to the local character only on first load and after a jump of more than 30 units, or when waking after death. Smaller differences are not corrected on screen. There are no sequence numbers or input replay.
+- Other players are moved smoothly to each new position over 0.05 to 0.25 s.
+- Players do not block one another and any number may stand on the same tile.
 
-### Functional Requirements
-1. FR1: Connection flow — wallet signature → JWT → SpacetimeDB client connection
-2. FR2: Player state sync (position, hex, vehicle, cosmetics) at 100ms intervals
-3. FR3: Hex occupancy tracking — server tracks which players occupy which hex
-4. FR4: Conflict resolution — two players on same hex: use proximity (within hex radius)
-5. FR5: Disconnect handling — server marks player offline, waits 5s, then cleans up
-6. FR6: Client visibility — only receive updates for players within 3-hex radius
-6. FR7: All state changes validated server-side before applying
+### What each client receives
+- Players, enemies, objects, houses and similar rows within **14 tiles** on each axis (a tile is about 17.3 units). The area is requested again after moving more than 5 tiles from its centre.
+- Always: the player's own row and party members' rows, at any distance.
+- Globally: combat events, chest contents, voice channels, parties and invitations, world boss and its hits, site states, scroll listings.
+- The area is chosen by the client's subscription queries.
 
-### Non-Functional Requirements
-1. NFR1: Support 100 concurrent connections on single SpacetimeDB node
-2. NFR2: State sync latency < 200ms under normal load
-3. NFR3: Graceful degradation — predict movement client-side, correct on server reply
-4. NFR4: Reconnect with backoff (1s → 2s → 4s, max 30s) without losing position state
+### Seeing other players
+- A character with name, skin, armour look and attack animation is created when an online player is within **3 tiles** (less toward the north-east and south-west, because the check still uses the old hexagon formula). The distance is measured from the tile where you logged in, respawned or last jumped, not from where you are now, so after walking away nearby players may not appear ([003](../003-player-spawn/spec.md)).
+- Once created, it is not removed when that player goes past that range or offline. It stays frozen until the player's row leaves the 14-tile area. The debug panel's "jogadores por perto" count has the same delay.
+- The minimap shows every received player who is not dead, offline ones included: party members green, others blue ([009](../009-minimap/spec.md)).
 
-## Design
+### Parties
+| Rule | Value |
+|---|---|
+| Size | up to 4 |
+| Invite | nearest online player within 6 units; `P` |
+| Answer | `Y` accepts, `Shift+Y` declines; expires after 60 s |
+| Leave | `Shift+P`; a party left with one member is dissolved |
+| Shared kills | living, online members within 40 units of the killer |
+| XP and gold | the reward pool grows 15% per extra member, then is divided equally |
+| Revive | within 2.6 units with the interact key (`T`), restoring 35% health and 5 s of protection |
+| Downed time | 25 s before respawn when in a party |
 
-### Connection Flow
-```rust
-// 1. Wallet auth (spec 013) — returns JWT
-let token = wallet_auth.sign_and_get_token();
+Members also share access to locked ground loot and may edit each other's house blocks. The party frame shows name, level, health and downed state. Keys are the defaults and can be changed.
 
-// 2. Connect to SpacetimeDB
-let client = spacetimedb::connect(
-    endpoint,       // self-hosted Pi/VPS
-    token,          // JWT from wallet auth
-    max_connections: 100,
-)?;
+### Other shared play
+- World bosses reward every player who dealt enough damage ([025](../025-enemy-overhaul/spec.md)).
+- Players can sell recipe scrolls to each other ([011](../011-marketplace/spec.md)).
+- Players cannot damage each other.
+- There is no text chat, friends list, guild or online-player list. Voice has server-side room records only: the client never joins a room and no audio is sent ([005](../005-voice-chat/spec.md)).
+- Test companions: `F9` adds 4 bots, `F10` removes all bots, up to 12 in the world.
 
-// 3. Subscribe to relevant tables
-client.subscribe::<PlayerState>("players");
-client.subscribe::<HexTile>("hex_tiles");
-client.subscribe::<VoiceChannel>("voice_channels");
-client.subscribe::<MarketListing>("market_listings");
-```
+### Capacity and latency
+- The game sets no player limit. The `stress` tool simulates 10, 25, 50, 100, 200, 300 and 500 clients by default, but no result is recorded in the repository, so support for 100 players is unproven.
+- Ping is measured every 3 s and shown on screen: green up to 80 ms, yellow up to 160 ms, red above.
 
-### Player State Replication Table
-```rust
-#[spacetimedb(table)]
-struct PlayerState {
-    pub player_id: UUID,
-    pub address: String,       // wallet address
-    pub hex_id: u64,           // current hex (computed from q,r)
-    pub position_x: f32,
-    pub position_y: f32,
-    pub velocity: Vec2,        // client-predicted velocity
-    pub vehicle_id: Option<u32>,
-    pub cosmetics_hash: u64,
-    pub status: PlayerStatus,  // online / disconnected / reconnecting
-    pub view_timestamp: u64,   // last sent timestamp for client
-    pub connected_at: Instant,
-}
+## Where it lives
+- Server connection: `crates/idlecore-server/src/lib.rs` (`login`, `logout`, `client_connected`, `client_disconnected`), `player.rs` (`resolve_login`, `online_players`, `update_hex`).
+- Server movement: `movement.rs` (`move_player`, `heartbeat`, `ONLINE_WINDOW_SECS`), `reducers/session.rs`.
+- Parties: `crates/idlecore-core/src/party.rs`, server `party.rs` and `reducers/social.rs`, client `party_hud.rs`.
+- Client connection: `crates/idlecore-client/src/net/plugin/mod.rs` (`Net::connect`, `send_heartbeat`), `token.rs`, `callbacks.rs`, and `net/login.rs`.
+- Client sync: `net/plugin/sync.rs` (`sync_player_position`), `net/plugin/remote.rs` (`sync_remote_players`), `places/travel.rs` (`snap_after_jump`).
+- Subscriptions: `net/region.rs` (`GLOBAL_QUERIES`, `region_queries`, `REGION_RADIUS`, `RESUBSCRIBE_AFTER`).
+- Ping: `ping.rs`. Bots: server `bots.rs`. Tools: client `src/bin/e2e.rs`, `src/bin/stress/`.
+- Tables: [019](../019-database-schema/spec.md). Reducers: [021](../021-server-protocol/spec.md).
 
-enum PlayerStatus {
-    Online,
-    Disconnecting,
-    Reconnecting { wait_seconds: u32 },
-}
-```
+## Differences from the original spec
+| Original | Today |
+|---|---|
+| Wallet signature → JWT → connection | Changed: SpacetimeDB token plus login by character name |
+| Position sync every 100 ms | Built: at most every 0.1 s while moving |
+| Correct the client whenever the server disagrees | Partial: only for large jumps; no sequence numbers |
+| Server tracks who occupies each hex | Partial: each player row stores its tile; there is no occupancy list |
+| Two players on a hex: closest to centre wins | Not in the code: tiles are shared freely |
+| Disconnecting / Reconnecting states, cleanup after 5 s | Never built: offline at once, data kept |
+| Leave voice on disconnect | Never built |
+| Receive only players within 3 hexes | Changed: 14 tiles received; 3 tiles is only the distance at which a character first appears |
+| All state changes validated by the server | Partial: gameplay goes through server reducers and distance is limited, but the client is not told when a move was shortened |
+| 100 simultaneous players | Unproven: a stress tool exists, no recorded result |
+| State sync under 200 ms | Unproven: ping is displayed, not enforced |
+| Reconnect after 1, 2, 4 ... 30 s | Never built |
+| (not in original) | Added: parties, revive, bots |
 
-### Server Correction Protocol
-```rust
-// Client-side movement prediction
-struct PredictedMovement {
-    local_position: Vec2,
-    local_hex: HexCoord,
-    server_confirmations: Vec<ServerConfirmation>,
-}
+## Acceptance criteria
+- [ ] Player connects through wallet signature and JWT
+- [x] Client connects automatically and reuses its saved token
+- [x] Position is sent every 0.1 s while moving (`move_due_waits_for_interval_and_real_motion`)
+- [x] Server limits movement by speed and time (`sprint_cap_doubles_only_with_stamina`, `displacement_cap_monotonic`)
+- [ ] Client is corrected whenever its position differs from the server's
+- [ ] Two players on the same tile are resolved by proximity
+- [ ] Voice room is left on disconnect
+- [x] Logging in again restores the last position on land
+- [ ] A dropped connection is restored automatically
+- [x] Players are received by area, not globally (`players_are_region_bounded_not_global`)
+- [ ] Characters disappear when their player leaves view or goes offline
+- [x] Silent players become offline after 90 s, when another player's heartbeat arrives (`stale_after_online_window` covers the time rule)
+- [x] Party kills share a bonus reward pool (`sharing_gives_group_a_bonus_pool`)
+- [ ] 100 simultaneous players without degradation
 
-struct ServerConfirmation {
-    sequence: u32,
-    position: Vec2,
-    hex: HexCoord,
-    timestamp: Instant,
-}
+## Dúvidas
 
-// Every 100ms:
-// 1. Client predicts next position from input
-// 2. Client sends input + predicted position to server
-// 3. Server validates (within grid, no conflict, speed limit)
-// 4. Server replies with authoritative state
-// 5. Client applies correction if server disagrees
+**D1. O que deve acontecer quando a internet do jogador cai?**
+Hoje o jogo não reconecta sozinho nem mostra um aviso claro; na prática é preciso reabrir.
+- a) *(recomendado)* Mostrar "Reconectando..." e tentar sozinho após 1, 2, 4... até 30 segundos, voltando ao mesmo lugar.
+- b) Mostrar um aviso com um botão "Reconectar".
+- c) Voltar para a tela de entrada.
 
-fn handle_server_correction(
-    &mut self,
-    confirmation: ServerConfirmation,
-) {
-    if confirmation.position != self.predicted_position {
-        // Server correction — snap to authoritative position
-        self.predicted_position = confirmation.position;
-        self.predicted_hex = confirmation.hex;
-    }
-    self.server_confirmations.push(confirmation);
-    // Remove old confirmations (>100ms ago)
-    self.server_confirmations.retain(|c| {
-        c.timestamp.elapsed() < Duration::from_millis(200)
-    });
-}
-```
+**Resposta:** _(aguardando)_
 
-### Hex Occupancy & Conflict Resolution
-```rust
-fn check_conflict(
-    server: &mut Server,
-    player_a: &PlayerState,
-    player_b: &PlayerState,
-) -> Option<ConflictResolution> {
-    let dist = distance(player_a.position, player_b.position);
-    let hex_radius = 10.0; // meters
+**D2. O que acontece com o personagem se a conexão cair no meio de uma luta?**
+Hoje ele fica offline na hora e os inimigos param de atacá-lo. Fechar o jogo serve, portanto, para escapar da morte.
+- a) *(recomendado)* Se estiver em combate, continua no mundo e pode apanhar por cerca de 10 segundos; fora de combate, sai na hora.
+- b) Continua sempre por 5 segundos, como no plano original.
+- c) Manter como está.
 
-    if dist <= hex_radius {
-        // Same hex — use proximity rule:
-        // Closer to hex center wins; if equal, earlier connected wins
-        let dist_a = distance(player_a.position, HexCoord::center());
-        let dist_b = distance(player_b.position, HexCoord::center());
+**Resposta:** _(aguardando)_
 
-        if dist_a < dist_b {
-            Some(ConflictResolution::PlayerA_KeepsPosition)
-        } else if dist_b < dist_a {
-            Some(ConflictResolution::PlayerB_KeepsPosition)
-        } else {
-            Some(ConflictResolution::ConnectedFirst_Wins)
-        }
-    } else {
-        None // No conflict
-    }
-}
-```
+**D3. Até que distância devemos ver os outros jogadores?**
+Mesma decisão do spec 003: responda em [003, D3](../003-player-spawn/spec.md).
 
-### View Radius Filtering
-```rust
-fn get_visible_players(
-    &self,
-    player_id: UUID,
-    my_hex: HexCoord,
-    all_players: &[PlayerState],
-) -> Vec<PlayerState> {
-    // Only show players within 3 hex radius
-    all_players
-        .iter()
-        .filter(|p| {
-            p.player_id != player_id
-            && p.status == PlayerStatus::Online
-            && manhattan_distance(my_hex, p.hex) <= 3
-        })
-        .collect()
-}
-```
+**D4. Jogadores poderão lutar entre si?**
+Mesma decisão do spec 027: responda em [027, D6](../027-player-combat/spec.md).
 
-### Disconnect & Reconnect
-```rust
-fn handle_player_disconnect(server: &mut Server, player_id: UUID) {
-    // 1. Mark as Disconnecting
-    server.set_player_status(player_id, PlayerStatus::Disconnecting);
+**D5. Como os jogadores vão conversar?**
+Mesma decisão do spec 005: responda em [005, D2](../005-voice-chat/spec.md).
 
-    // 2. Schedule cleanup in 5 seconds
-    server.schedule_cleanup(player_id, Duration::from_secs(5));
+**D6. Quantos jogadores ao mesmo tempo queremos garantir?**
+O plano dizia 100. Existe uma ferramenta de teste, mas nenhum resultado guardado, e o jogo não limita as entradas.
+- a) *(recomendado)* Manter a meta de 100, medir e registrar o resultado antes de abrir ao público.
+- b) Meta menor no começo, por exemplo 30.
+- c) Meta maior, de 300 ou mais, com mais trabalho no servidor.
 
-    // 3. Close voice channel if in one
-    if let Some(channel_id) = server.get_player_voice_channel(player_id) {
-        server.remove_player_from_voice(channel_id, player_id);
-        if server.get_channel_players(channel_id).is_empty() {
-            server.destroy_voice_channel(channel_id);
-        }
-    }
-}
-
-fn handle_player_reconnect(server: &mut Server, player_id: UUID, token: &str) {
-    // 1. Validate JWT
-    let address = verify_jwt(token)?;
-
-    // 2. Check if player still exists
-    let player = server.get_player_by_address(address)?;
-    if player.is_none() {
-        return Err(ReconnectError::PlayerGone);
-    }
-
-    // 3. Restore position from last known state
-    server.restore_player_state(player_id, player.last_position);
-
-    // 4. Mark Online
-    server.set_player_status(player_id, PlayerStatus::Online);
-
-    Ok(())
-}
-```
-
-### SpacetimeDB Subscriptions (Client)
-```rust
-// Client subscribes only to relevant slices
-// SpacetimeDB filters on server-side
-pub mod player_slice {
-    pub struct PlayerSlice {
-        pub player_id: UUID,
-        pub hex_q: i32,
-        pub hex_r: i32,
-        pub position_x: f32,
-        pub position_y: f32,
-        pub vehicle_id: Option<u32>,
-    }
-}
-
-// Server module: returns only players within view radius
-#[spacetimedb(table)]
-pub mod player_views {
-    pub struct PlayerView {
-        pub target_player_id: UUID,
-        pub visible_player: PlayerSlice,
-    }
-
-    pub fn get_visible_players(
-        db: &spacetimedb::DatabaseIndex,
-        target: UUID,
-        target_hex_q: i32,
-        target_hex_r: i32,
-    ) -> spacetimedb::response::SendSubscriberResults {
-        let target_hex = db.hex_slice(target_hex_q, target_hex_r).unwrap();
-        let nearby = db.player_states()
-            .filter(|p| {
-                p.status == PlayerStatus::Online
-                && manhattan_distance_hex(p.hex_q, p.hex_r, target_hex_q, target_hex_r) <= 3
-            })
-            .collect::<Vec<_>>();
-        // Send each nearby player as a PlayerView for the target
-        nearby.into_iter().map(|p| PlayerView {
-            target_player_id: target,
-            visible_player: PlayerSlice {
-                player_id: p.player_id,
-                hex_q: p.hex_q,
-                hex_r: p.hex_r,
-                position_x: p.position_x,
-                position_y: p.position_y,
-                vehicle_id: p.vehicle_id,
-            },
-        }).send_results()
-    }
-}
-```
-
-## Acceptance Criteria
-- [ ] Player connects via wallet auth → JWT → SpacetimeDB
-- [ ] Position updates arrive at server within 100ms of client input
-- [ ] Server correction happens on next tick if client position diverges
-- [ ] Two players on same hex resolved via proximity rule
-- [ ] Voice channels auto-destroy on disconnect
-- [ ] Reconnect restores last known position
-- [ ] Client only receives nearby player updates (≤3 hex radius)
-- [ ] 100 players can connect simultaneously without performance degradation
-
-## Risks
-- R1: SpacetimeDB single-node bottleneck at 100+ players
-- R2: Client prediction desync on high-latency connections
-- R3: Stale state on rapid reconnect/disconnect cycles
-
-## Open Questions
-- Q1: Should there be a ping/priority system for hex occupancy?
-- Q2: What's the maximum packet size for state sync?
-- Q3: Should disconnected players' data persist for a configurable time?
+**Resposta:** _(aguardando)_

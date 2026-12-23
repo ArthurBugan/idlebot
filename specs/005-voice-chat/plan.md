@@ -1,42 +1,30 @@
 # Plan 005: Voice Chat System
 
-> **Implementation Plan**
+> Reviewed against code on 2026-12-22. Only the server channel list exists; see [spec.md](spec.md) for the current state.
 
 ## Architecture
 
-### Voice Channel Management
-- Voice channel auto-created when 2+ players enter same hex
-- Non-positional audio within hex (like a room)
-- str0m WebRTC for voice transmission (future phase)
-- Channel destroyed after 5 min of emptiness
+### Built (server)
+- `voice_channel` table, one row per hex
+- `voice_join` / `voice_leave` reducers, called explicitly; no client calls them
+- Cleanup every 60 s, deleting channels empty for 5 min
 
-### Client Integration
-- Audio context initialized on startup
-- Microphone permission request
-- str0m WebRTC peer added/removed based on channel membership
+### Not built
+- Automatic join/leave when a player enters or leaves a hex, or disconnects
+- Voice transport (str0m WebRTC was the original idea; it is not a dependency)
+- Microphone permission, capture, playback, mute button and voice indicator
 
-## Files to Create/Modify
+## Files
 
-### Core (idlecore-core)
-- `src/voice.rs` — VoiceChannel struct, channel creation logic, empty tracking
+- `crates/idlecore-core/src/voice.rs`: in-memory `VoiceChatManager`, not wired
+- `crates/idlecore-server/src/voice.rs`: join, leave, cleanup
+- `crates/idlecore-server/src/reducers/social.rs`: reducers
+- `crates/idlecore-server/src/scheduler.rs`: cleanup job body
+- Client: only the table subscription in `crates/idlecore-client/src/net/region.rs`; no voice module exists
 
-### Server (idlecore-server)
-- `src/scheduler/voice.rs` — Scheduled cleanup (every 1 min, destroy empty channels)
-- `src/voice.rs` — Voice system initialization, reduction logic
+## Testing
+- Core unit tests exist in `crates/idlecore-core/src/voice.rs`; they cover the unwired manager
+- The server logic has no active tests (`tests/unused/voice_flow_test.rs` is not built)
 
-### Client (idlecore-client)
-- `src/voice/voice_system.rs` — str0m WebRTC integration, audio capture/playback
-
-## Testing Strategy
-1. Unit test: VoiceChannel creation on hex occupancy
-2. Unit test: Channel destruction after 5 min emptiness
-3. Integration test: 2+ players in same hex creates channel
-4. Edge case: Player disconnects mid-conversation
-
-## Dependencies
-- Requires 003-player-spawn (player needs hex_id tracking)
-- Requires 018-multiplayer (connection management)
-
-## Timeline
-- **Estimate:** 2-3 days
-- **Phase:** Post-MVP Quality of Life
+## Next step
+Waiting for the owner's answers in the "Dúvidas" section of spec.md. The original 2-3 day estimate did not account for the missing audio work.

@@ -1,45 +1,19 @@
 # Plan 016: Assets (Placeholder → Low-Poly → Polish)
 
-> **Implementation Plan**
+> The 3D low-poly plan was replaced by 2D pixel art. [spec.md](spec.md) describes what exists today.
 
-## Architecture
+## Architecture today
+- Sprite sheets under `crates/idlecore-client/assets/models/`, cropped at startup by `src/slice.rs` or read as atlases by `src/net/mob_anim.rs`.
+- Ground, water and housing blocks drawn in code (`src/ground_art.rs`, `src/housing/art.rs`).
+- Particles in `src/particles/`, light in `src/lighting.rs`, sound in `src/audio/`.
 
-### Three-Phase Strategy
-**Phase 1 (MVP):** Bevy primitive meshes (cubes, cones, tetrahedrons) for gameplay
-**Phase 2:** Import low-poly glTF assets (vehicles, cosmetics, plants, terrain)
-**Phase 3:** Add animations and particle effects (VFX)
+## Phases
+- **Phase 1 (placeholders):** superseded by sprites.
+- **Phase 2 (low-poly glTF):** dropped. No `.glb` file exists; the path lists in `crates/idlecore-core/src/assets.rs` are unused.
+- **Phase 3 (animation and effects):** done for characters, enemies, the Horse and particles. Not built for the other 4 vehicles or for cosmetics.
 
-### Asset Pipeline
-- Procedural generation → glTF conversion → Bevy asset server
-- Texture optimization: 256x256 or 512x512 max
-- Mesh optimization: < 500 triangles per model
-- PBR materials (metallic, roughness)
+## Still open
+- Art for the 4 other vehicles and for cosmetics, other players shown riding, a credits screen, loading feedback. These depend on the answers in spec.md.
 
-## Files to Create/Modify
-
-### Client (idlecore-client)
-- `src/assets/procedural.rs` — Already exists, procedural placeholder assets
-- `src/world/hex_renderer.rs` — Add terrain material colors
-- `src/world/map_generator.rs` — Modify to use low-poly assets
-
-### New Files
-- `src/assets/models.rs` — Asset loading for glTF models
-- `src/assets/animations.rs` — Vehicle animations, particle effects
-
-## Dependencies
-- Requires Phase 1 (MVP) to be complete and verified
-- Low-poly assets to be created externally (Blender, etc.)
-
-## Testing Strategy
-1. Unit test: Procedural placeholder meshes render
-2. Integration test: Terrain colors display correctly
-3. Unit test: glTF loading (once assets exist)
-4. Performance test: Asset loading < 100ms per asset
-
-## Timeline
-- **Phase 1:** Already partially done (procedural.rs exists)
-- **Phase 2:** 2-3 days (asset creation + import)
-- **Phase 3:** 3-5 days (animations + VFX)
-
-## Ponytail Note
-ponytail: Skipping low-poly asset creation (external Blender work). Focus on procedural placeholders that work for MVP.
+## Testing
+- Tests check that files exist, that paths are web-safe, sprite grids, audio size and particle limits. Nothing measures loading time.

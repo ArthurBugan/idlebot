@@ -1,52 +1,51 @@
 # Tasks 021: Server-Client Protocol
 
-> **Implementation Checklist**
+> Reviewed against code on 2026-12-22. Ticked means confirmed in the code. See `spec.md` for the current protocol.
 
 ## Phase 1: Data Model
-- [ ] **T1.1** Define InputMessage enum (MoveInput, PlantAction, HarvestAction, CleanAction, TeleportAction, ListTemplateAction, BuyListingAction, EquipVehicleAction, EquipCosmeticAction, VoiceJoinAction, VoiceLeaveAction, Heartbeat)
-- [ ] **T1.2** Define ActionResult enum (MoveConfirmed, PlantResult, HarvestResult, CleanResult, TeleportResult, MarketResult, VehicleResult, CosmeticResult, HeartbeatAck)
-- [ ] **T1.3** Define ServerEvent enum (PlayerJoined, PlayerLeft, PlayerPositionUpdate, LevelUp, VoiceChannelCreated, VoiceChannelDestroyed, VoiceParticipantJoined, VoiceParticipantLeft, ListingPublished, ListingSold, ListingExpired, EcoPointsEarned, HexEcoRatingUpdated, IdleGainsClaimed)
-- [ ] **T1.4** Implement Borsh serialization for all message types
+- [ ] **T1.1** `InputMessage`: defined in `idlecore-core/src/protocol.rs`, not wired (replaced by reducers)
+- [ ] **T1.2** `ActionResult`: defined there, not wired (replaced by "ok" or error text)
+- [ ] **T1.3** `ServerEvent`: defined there, not wired
+- [ ] **T1.4** Borsh serialization: dropped (the unwired types use JSON; the real wire format is BSATN)
 
 ## Phase 2: Sequence Numbering
-- [ ] **T2.1** Define MessageSequence struct (client_sequence, server_sequence)
-- [ ] **T2.2** Implement next_client() — increment and return
-- [ ] **T2.3** Implement check_order() — allow 1 skip (received == expected || received == expected + 1)
+- [ ] **T2.1** `MessageSequence`: defined in core, not wired
+- [ ] **T2.2** `next_client()`: defined in core, not wired
+- [ ] **T2.3** `check_order()`: defined in core, not wired
 
 ## Phase 3: Server Handlers
-- [ ] **T3.1** Implement handle_input_message() — route to action handlers
-- [ ] **T3.2** Implement validate_input() — check sequence, permissions
-- [ ] **T3.3** Implement validate_move() — within grid, no conflict, speed limit
-- [ ] **T3.4** Implement validate_action() — check economy (gold, USDT)
-- [ ] **T3.5** Implement handle_heartbeat() — check connection alive, return ack
+- [x] **T3.1** Route actions to handlers: done with `reducers/`
+- [ ] **T3.2** Check message sequence
+- [x] **T3.3** Limit movement by speed and world bounds (`movement.rs`); tile conflicts are not checked
+- [x] **T3.4** Check costs before an action (`economy.rs`: `spend_gold`, `spend_usdt`)
+- [x] **T3.5** `heartbeat` reducer; no acknowledgement is used
+- [ ] **T3.6** Return an error from every reducer that can refuse an action
 
-## Phase 4: Client-Side Serialization
-- [ ] **T4.1** Implement serialize_input_message() in client
-- [ ] **T4.2** Implement deserialize_action_result() in client
-- [ ] **T4.3** Implement deserialize_server_event() in client
+## Phase 4: Client Side
+- [x] **T4.1** Send actions: done with generated bindings and `send_reducer`
+- [x] **T4.2** Read results: done with `reducer_report`
+- [ ] **T4.3** Read server events: no event channel exists
 - [ ] **T4.4** Handle protocol version mismatch
 
 ## Phase 5: Message Compression
-- [ ] **T5.1** Implement serialize_compressed() using lz4
-- [ ] **T5.2** Implement decompress_prepend_len() for deserialization
-- [ ] **T5.3** Measure compression ratio (target > 50%)
+- [ ] **T5.1** lz4 compression: dropped (SDK default is used)
+- [ ] **T5.2** lz4 decompression: dropped
+- [ ] **T5.3** Measure compression ratio
 
 ## Phase 6: Replication Filter
-- [ ] **T6.1** Implement player_state_filter() — manhattan_distance ≤ 3
-- [ ] **T6.2** Implement hex_tile_filter() — manhattan_distance ≤ 5
-- [ ] **T6.3** Implement voice_channel_filter() — active only, distance ≤ 3
+- [x] **T6.1** Players by area: 14 tiles, not 3 (`net/region.rs`)
+- [x] **T6.2** Map tiles by area: 14 tiles, not 5
+- [ ] **T6.3** Voice channels by area: the whole table is subscribed
 
 ## Phase 7: Testing
-- [ ] **T7.1** Client sends input messages with correct format
-- [ ] **T7.2** Server validates and returns action results
-- [ ] **T7.3** State updates replicate to subscribed clients
-- [ ] **T7.4** Events broadcast correctly
-- [ ] **T7.5** Client predicts movement, corrects on server reply
-- [ ] **T7.6** Heartbeat every 10 seconds with ack
-- [ ] **T7.7** Message compression reduces size by > 50%
-- [ ] **T7.8** Protocol supports versioning
+- [x] **T7.1** Subscription queries have unit tests (`net/region.rs`)
+- [x] **T7.2** Movement sending rules have unit tests (`net/plugin/sync.rs`)
+- [ ] **T7.3** Event broadcast
+- [ ] **T7.4** Correction of small position differences
+- [ ] **T7.5** Compression above 50%
+- [ ] **T7.6** Versioning
 
 ## Verification
-- [✓] All message types defined with Borsh serialization
-- [✓] Sequence numbering prevents replay attacks
-- [✓] Heartbeat mechanism keeps connections alive
+- [ ] Message types use Borsh: dropped
+- [ ] Sequence numbers order messages: not wired
+- [x] Heartbeat keeps the player marked online

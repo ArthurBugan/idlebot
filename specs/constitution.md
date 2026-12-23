@@ -14,18 +14,19 @@
 
 ## Regras do IdleBot
 
-7. **Econômia balanceada** — Net per plant cycle: +5 Gold, +15 XP (verificar após cada mudança)
-8. **Offline gains seguros** — SpacetimeDB scheduled function, 5min interval, max 24h
-9. **Proximidade de voz** — 50m radius, within-hex, non-positional audio
-10. **Wallet como identidade** — Polygon signature auth, no password
+7. **Economia balanceada** — verificar após cada mudança (valores no spec 010)
+8. **Ganho offline no servidor** — calculado a cada 5 minutos pelo servidor (spec 001)
+9. **Proximidade de voz** — princípio original, não construído (ver D2)
+10. **Identidade** — a conta é a da Steam (spec 038); sem a chave configurada no servidor, ainda se entra digitando um nome
 
-## Stack Imutável (MVP)
+## Stack em uso
 
-- **Client:** Bevy 0.15 (Rust)
-- **Backend:** SpacetimeDB 2.7 (self-hosted)
-- **Blockchain:** Alloy + Polygon
-- **Voice:** str0m 0.21 + datachannel
-- **Language:** Rust 2021 edition
+- **Cliente:** Bevy 0.20.1 (Rust), nativo e web (WebGPU)
+- **Servidor:** SpacetimeDB 2.19 (self-hosted)
+- **Som:** bevy_kira_audio 0.27
+- **Linguagem:** Rust, edição 2021
+- **Login:** serviço web em Bun (`docker/`), com OpenID da Steam
+- **Voz:** não existe (spec 005)
 
 ## Fluxo SDD
 
@@ -47,11 +48,9 @@
 
 | Preciso de... | Arquivo |
 |---|---|
-| Escopo completo | `PROPOSAL.md` |
-| Progresso | `KANBAN.md` |
-| Status do projeto | `feature_list.json` |
-| Decisões arquiteturais | `specs/decisions/` |
-| Exemplo de spec | `specs/001-example/` (quando criado) |
+| Proposta original (histórico, não descreve o jogo atual) | `PROPOSAL.md` |
+| Estado de cada spec e dúvidas abertas | `specs/README.md` |
+| Economia e progressão, em resumo | `specs/ECOSYSTEM_SPEC.md` |
 
 ## O Que NÃO Fazer
 
@@ -63,5 +62,21 @@
 
 ---
 
-**Última atualização:** 2026-07-25  
-**Status:** Vigente para MVP
+## Dúvidas
+
+**D1. A carteira cripto continua sendo a identidade do jogador (regra 10)?**
+**Resposta:** não. O login planejado é pela Steam ([013, D2](013-wallet-auth/spec.md)). _(2026-12-22)_
+
+**D2. A voz por proximidade continua sendo um princípio (regra 9)?**
+Mesma decisão do spec 005: responda em [005, D1](005-voice-chat/spec.md).
+
+**D3. Quais regras de processo valem de verdade?**
+Hoje as regras pedem spec aprovado antes de qualquer código, plano, tarefas, revisão e CHANGELOG. Na prática, vários sistemas foram feitos sem spec e não existe CHANGELOG.
+- a) (recomendado) Simplificar: atualizar o `spec.md` junto com o código e manter os testes obrigatórios; plano e tarefas só para trabalhos grandes.
+- b) Manter tudo e passar a seguir à risca.
+
+**Resposta:** _(aguardando)_
+
+---
+
+**Última atualização:** 2026-12-22

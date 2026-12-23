@@ -1,270 +1,203 @@
 # IdleBot — Ecosystem Mechanics Specification
 
-**Version:** 1.0  
-**Last Updated:** 2026-07-26  
-**Status:** Active
+> **Objective:** one-page map of the game loops: how gold and XP enter and leave the game, how long progression takes, and which spec owns each detail.
+
+**Status:** Partially implemented
+**Reviewed against code:** 2026-12-22
+
+The game is an exploration action RPG with months-long progression. This file is a summary. When a number here disagrees with the owner spec, check the code and fix both.
 
 ---
 
-## 1. Overview
+## Current behaviour
 
-This document defines the complete ecosystem mechanics for IdleBot's economy, progression, and player engagement loops. It supplements the main PROPOSAL.md with specific formulas, sink mechanisms, and pacing requirements.
+### 1. Engagement loops
 
----
+| Loop | What the player does today |
+|------|----------------------------|
+| Minutes | Fight roaming enemies, gather, chop, mine, fish, farm, cook; pick up drops. |
+| Day | 3 daily tasks (one free swap; the day turns at 00:00 Brasília time); ancient places (cave, ruin, lair) with guards, a chest per player every 20 h and lair bosses; a world boss, next one 30 min after a kill. |
+| Weeks to months | Level 1 to 60 through regions of rising level; 8 story chapters, one per region; gear +1 to +15; 6 professions (level 50); weapon mastery (level 30); stamina training (level 50); house comfort; collections with permanent bonuses. |
 
-## 2. Economy Sinks (Detailed)
+Playing together: parties of up to 4 share kill gold and XP. The pool gains 15% per extra member and is split equally within 40 units.
 
-### 2.1 Vehicle Maintenance Cost
+There is no Capital, territory, tower defence or raid. See "Differences".
 
-**Formula:** `5 Gold/hour` (applied every 24 hours at server midnight)
+### 2. Where gold comes from
 
-| Vehicle Type | Hourly Cost | Daily Cost | Weekly Cost | Monthly Cost |
-|--------------|-------------|------------|-------------|--------------|
-| Bicycle      | 5G          | 120G       | 840G        | 3,600G       |
-| Scooter      | 5G          | 120G       | 840G        | 3,600G       |
-| Motorcycle   | 5G          | 120G       | 840G        | 3,600G       |
-| Boat         | 5G          | 120G       | 840G        | 3,600G       |
-| Airplane     | 5G          | 120G       | 840G        | 3,600G       |
+A new player starts with **100 G**. Owner of prices and flow: [010-economy](010-economy/spec.md).
 
-**Note:** Cost is identical across all vehicles (thematic: electric vehicles cost the same to maintain).
+| Source | Gold |
+|--------|------|
+| Killing an enemy | `(2 + mob_level / 2) × m`; m = 1 normal, 3 elite, 6 Big Slime. Shared in a party. |
+| Lair boss / world boss | Same formula, m = 6 / 8, for each player with at least 2% of the damage |
+| Chest of an ancient place | `15 + 4 × place level`; double in a lair |
+| Daily task | `(2 + level / 2) × 12` |
+| Story chapter | `(2 + top level of the region / 2) × 40` |
+| Harvesting a tilled plot | 15 G per plot, plus the crop |
+| Selling a recipe scroll to another player | Price set by the seller, minus 5% (rounded up) |
+| Offline gains | See section 5 |
 
-### 2.2 Idle Gain Decay
+Divisions are whole-number. There is no shop that buys items: materials, crops, fish and gear cannot be sold for gold. Only recipe scrolls can be traded between players.
 
-**Trigger:** 7 consecutive days without any Gold spending activity
+### 3. Where gold goes
 
-**Formula:** 
-- Day 8+: `-10%` per day
-- Day 15+: `-25%` per day
-- Day 30+: `-50%` per day
+| Sink | Gold |
+|------|------|
+| Gear upgrade attempt, +N to +N+1 | `25 × (N + 1)²`: 25 G for +1, 5,625 G for +15. Paid on failure too, with one Arcane item. The level never drops. |
+| Shrine travel | `5 + 4 per km`, capped at `30 + 6 × player level` |
+| Map teleport to a chosen tile | `floor(100 × √level)`: 100 G at level 1, 316 at 10, 707 at 50, 774 at 60. Needs 60 s since the last action. Not usable in the game: the technical panel has a button, but nothing in the client sets the destination ([008](008-teleport/spec.md)). |
+| Horse | 100 G once. The buy button is only in the technical panel. |
+| Vehicle upkeep | 120 G per owned vehicle per day, mounted or not |
+| Scroll market fee | 5% of the sale leaves the game |
 
-**Recovery:** Spending at least 1 Gold resets decay counter.
+- Upkeep is charged by the hourly job, once per UTC day, so the first charge comes within about an hour of buying. If the player cannot pay, the vehicle loses 10 durability; durability has no effect on anything yet.
+- Crafting, cooking, building and planting cost items, not gold.
+- Dying costs no gold. It drops half of each item stack on the ground (locked to the owner for 2 min, gone after 10 min).
 
-### 2.3 Teleport Cost Scaling
+### 4. XP and pacing
 
-**Formula:** `Cost = 100 * level^0.5` (rounded down)
+Owner: [017-level-progression](017-level-progression/spec.md).
 
-| Level | Teleport Cost |
-|-------|---------------|
-| 1     | 100G          |
-| 5     | 223G          |
-| 10    | 316G          |
-| 25    | 500G          |
-| 50    | 707G          |
-| 100   | 1,000G        |
-| 200   | 1,414G        |
+- XP from level L to L+1: `100 × L²`. Level cap: **60**.
+- Kill XP: `(12 + 6 × mob_level) × level-gap factor × m`. The factor goes from 0.05 (mob 8+ levels below) to 1.5 (5+ above). A level 60 player gets no kill XP.
+- Being rested adds +10% XP by a campfire, or +10/12/15/20% by house tier. It applies to all XP.
 
-### 2.4 Listing Renewal Cost
+| Level | Total XP | Same-level normal kills, if kills were the only source |
+|-------|----------|--------------------------------------------------------|
+| 5 | 3,000 | about 100 |
+| 10 | 28,500 | about 550 |
+| 20 | 247,000 | about 2,700 |
+| 30 | 855,500 | about 6,500 |
+| 50 | 4,042,500 | about 19,000 |
+| 60 | 7,021,000 | about 27,700 |
 
-**Formula:** `10 Gold per 7 days` (auto-renewal or manual renewal)
+The kill column is arithmetic from the formulas, not a measurement of real play.
 
-**Grace period:** 24 hours after expiration before listing goes inactive.
+Other XP:
 
-### 2.5 Planting Costs
+| Action | XP |
+|--------|----|
+| Till / plant / water / harvest a plot | 2 / 5 / 1 / 10 |
+| Craft one item | 3 |
+| Forage / chop a scenery tree | 1 / 2 |
+| Gather, mine, cut a tree object | 1 to 5 |
+| Catch a fish | 3 to 30, by species |
+| Discover an ancient place | `30 + 10 × place level` |
+| Daily task | XP of 12 same-level kills (0 at level 60) |
+| Story chapter | 25% of `100 × (top level of the region)²` |
 
-| Plant Type    | Cost (Gold) | Growth Time |
-|---------------|-------------|-------------|
-| Wheat         | 10G         | 1 hour      |
-| Corn          | 15G         | 1.5 hours   |
-| Sunflower     | 20G         | 2 hours     |
-| Tree          | 50G         | 6 hours     |
-| RareHerb      | 100G        | 12 hours    |
+There are no diminishing returns by player level, apart from the level-gap factor.
 
----
+### 5. Offline gains
 
-## 3. Progression Pacing
+Owner: [001-idle-gains](001-idle-gains/spec.md).
 
-### 3.1 Level Formula
+- Every 5 min the server looks at each offline player. One absence pays one row by time away: over 1 min 10 XP / 5 G; 1 h 60 / 30; 6 h 100 / 50; 12 h or more 150 / 75. It never pays more than that, however long the absence.
+- The balance waits until the player presses "Claim Idle Gains", which exists only in the technical panel. Login does not pay it.
+- Without spending gold the gain is multiplied by 0.9 (from the 8th full day), 0.75 (from the 16th) or 0.5 (from the 31st). Any gold spent through a purchase resets this; vehicle upkeep does not.
+- Three logins in a row, each within 5 min of the previous one, block offline gains for 90 days.
 
-```rust
-pub fn xp_for_next_level(level: u32) -> u64 {
-    100 * (level as u64).pow(2)
-}
+### 6. Corruption, stars, village works and Depths
 
-pub fn calculate_level(total_xp: u64) -> u32 {
-    let mut level = 1u32;
-    let mut xp_needed = 100u64;
-    let mut remaining = total_xp;
-    while remaining >= xp_needed {
-        remaining -= xp_needed;
-        level += 1;
-        xp_needed = Self::xp_for_next_level(level);
-    }
-    level
-}
-```
+Pollution left the game on 2026-12-23. In its place: the corruption ([039](039-corruption/spec.md)) raises gold and XP by up to 50% in taken areas; XP past level 60 becomes stars ([040](040-constellation/spec.md)); village works are the shared gold sink ([041](041-village-works/spec.md)); the Depths give gold and upgrade stones per floor ([042](042-depths/spec.md)).
 
-### 3.2 XP Gains (Active Gameplay)
+### 7. Controls on inflation
 
-| Action            | XP | Gold |
-|-------------------|----|------|
-| Plant             | 5  | -10  |
-| Harvest           | 10 | +15  |
-| Clean Pollution   | 15 | +20  |
-| Clear Terrain     | 5  | -15  |
-| Publish Template  | 0  | -50  |
-
-**Net per plant-harvest cycle:** +15 XP, +5 Gold
-
-### 3.3 Idle Gains (Offline)
-
-| Offline Duration | XP Gained | Gold Gained |
-|-----------------|-----------|-------------|
-| < 1 hour        | 10        | 5           |
-| 1–6 hours       | 60        | 30          |
-| 6–12 hours      | 100       | 50          |
-| 12–24 hours     | 150       | 75          |
-| Max: 24 hours   | 150       | 75          |
-
-**Anti-Cheat:** Server validates with ±2s tolerance. Repeated rapid logins (within 5min of last logout) trigger 90-day "new player" state (no idle gains).
-
-### 3.4 Level Milestones
-
-| Level | Total XP  | Time to Reach (Active Play) | Time to Reach (Idle Play) |
-|-------|-----------|-----------------------------|---------------------------|
-| 5     | 1,000     | 67 actions                  | 13 days                   |
-| 10    | 5,500     | 367 actions                 | 73 days                   |
-| 25    | 40,625    | 2,708 actions               | ~5 years                  |
-| 50    | 151,250   | 10,083 actions              | ~13 years                 |
-
-**Note:** Level 100+ requires active engagement + marketplace income.
-
-### 3.5 Diminishing Returns
-
-**Formula:** XP gains decrease by 5% per 10 levels above level 50.
-
-- Level 51-60: 5% reduction
-- Level 61-70: 10% reduction
-- Level 71-80: 15% reduction
-- ...continues linearly
-
-**Max reduction:** 50% at level 200+ (ensures progression continues but slower)
+Every gold change made through `spend_gold` / `add_gold` is written to the `transaction` table (vehicle upkeep is not). Nothing measures total gold, inflation or inequality, and no price adjusts itself.
 
 ---
 
-## 4. Inflation Control
+## Where it lives
 
-### 4.1 Economy Flow
+| Topic | Code | Owner spec |
+|-------|------|------------|
+| Gold and XP entry points | `crates/idlecore-server/src/economy.rs` (`spend_gold`, `add_gold`, `add_xp`) | 010, 017 |
+| Kill rewards, zone levels, cap | `crates/idlecore-core/src/zones.rs`; `crates/idlecore-server/src/loot.rs` (`on_roamer_kill`, `boss_rewards`) | 025, 017 |
+| Level curve | `crates/idlecore-core/src/progression.rs` | 017 |
+| Ancient places | `crates/idlecore-core/src/landmarks.rs`, `crates/idlecore-server/src/sites.rs` | none |
+| Quests, dailies, collections | `crates/idlecore-core/src/quests.rs`, `collection.rs`; `crates/idlecore-server/src/quests.rs` | none |
+| Gear upgrade | `crates/idlecore-core/src/upgrade.rs`, `crates/idlecore-server/src/upgrade.rs` | none |
+| Shrines / map teleport | `shrines.rs` (core and server) / `crates/idlecore-server/src/teleport.rs` | 008 |
+| Vehicles | `crates/idlecore-server/src/vehicles.rs` (`charge_daily_maintenance`) | 006 |
+| Scroll market | `scroll_market.rs` (core and server), `crates/idlecore-client/src/market_ui.rs` | 011 |
+| Farming | `crates/idlecore-server/src/interactions.rs`, `crates/idlecore-core/src/farming.rs` | 004 |
+| Offline gains | `crates/idlecore-server/src/idle.rs`, `crates/idlecore-core/src/idle_config.rs` | 001 |
+| Professions, mastery, party, housing | `professions.rs`, `mastery.rs`, `party.rs`, `housing.rs` (core and server) | none |
+| Scheduled jobs | `crates/idlecore-server/src/scheduler.rs`, `lib.rs` (`init`) | 015 |
+| Technical panel | `crates/idlecore-client/src/net/hud.rs` (`HudAction`) | 029 |
 
-```
-Faucet (Sources):
-├── Idle gains (max 75G/24h)
-├── Harvesting (+15G per cycle, 5min cooldown)
-├── Cleaning (+20G per hex)
-└── Marketplace sales (variable, seller price)
-
-Sinks (Removal):
-├── Vehicle maintenance (5G/h)
-├── Listing renewals (10G/7d)
-├── Teleport costs (100-500G+ depending on level)
-├── Planting costs (10G per plant)
-└── Cosmetic purchases (50-500G)
-```
-
-### 4.2 Inflation Target
-
-- **Annual growth rate:** < 5%
-- **Audits:** Quarterly
-- **Adjustment mechanism:** Increase sink costs by 10% if growth exceeds 7% for 2 consecutive quarters
-
-### 4.3 Gold Value Anchors
-
-| Item/Service      | Cost (Gold) | Time Required (Active) | Time Required (Idle) |
-|-------------------|-------------|------------------------|----------------------|
-| Plant (Wheat)     | 10G         | 1 hour                 | 8 hours              |
-| Harvest           | 0G          | 0 minutes              | 0 minutes            |
-| Vehicle (Bicycle) | 500G        | 33 days                | 6.7 years            |
-| Vehicle (Airplane)| 10,000G     | 667 days               | 133 years            |
-| Teleport (Level 1)| 100G        | 6.7 days               | 1.3 years            |
+`crates/idlecore-core/src/economy.rs` holds an older economy model (`PlayerEconomy`, `calculate_idle_gains`, `apply_vehicle_maintenance`). The server does not use it for the rules above.
 
 ---
 
-## 5. Player Engagement Loops
+## Differences from the original spec
 
-### 5.1 Short-Term Loop (Minutes to Hours)
-
-1. Enter hex with others
-2. Interact with plants (plant/harvest)
-3. Chat via voice
-4. Move to next hex
-5. Repeat
-
-**Cycle time:** 5-15 minutes
-
-### 5.2 Medium-Term Loop (Hours to Days)
-
-1. Farm plants for gold
-2. Buy vehicle
-3. Use vehicle to travel faster
-4. Visit high-traffic areas for voice chat
-5. Publish templates to marketplace
-
-**Cycle time:** 1-7 days
-
-### 5.3 Long-Term Loop (Weeks to Months)
-
-1. Build wealth through idle gains + marketplace
-2. Upgrade cosmetics/vehicles
-3. Grow level for lower teleport costs
-4. Participate in seasonal events (future)
-5. Build reputation in community
-
-**Cycle time:** 1-6 months
+| Original | Today |
+|----------|-------|
+| Upkeep of 5 G/h for five vehicles | Same rate (120 G/day), but the client only sells the horse. Scooter, motorcycle, boat and airplane exist on the server only. |
+| Bicycle 500 G | Became the horse, 100 G |
+| Idle decay of 10/25/50% per day | A fixed reduction by range, not accumulating per day |
+| Offline gains limited to 75 G per 24 h | Not limited per day; see section 5 |
+| Teleport cost by level | Kept on the server, but the client cannot choose a destination, so it cannot be used. Shrines are the way to travel. |
+| Listing renewal of 10 G per 7 days, 24 h grace | Server reducers exist for template listings, with no screen. The scroll market has no renewal: a listing returns to the seller after 48 h. |
+| Planting costs of 10 to 100 G and growth of 1 to 12 h | Replaced by plots: a seed item, no gold, 15 to 60 min after watering. The old `plant` reducer remains, unused by the game client. |
+| Clear terrain (5 XP, -15 G) | Never built as an action; constants only |
+| Publish template (-50 G) | Server only, no screen |
+| Level milestones (level 10 = 5,500 XP, level 50 = 151,250) | Did not match the formula; corrected in section 4 |
+| Level 100+ and diminishing returns above 50 | Dropped: cap of 60 |
+| Cosmetics as a sink (50 to 500 G) | Server catalogue only, no buy screen |
+| Voice chat and visiting busy hexes as the main loop | Server reducers only; the client never calls them. The main loop is combat and exploration. |
+| Inflation under 5% a year, quarterly audit, automatic price changes | Never built. `weekly_audit` exists and is never called. |
+| Simulation in `scripts/sim_economy.py`, Gini under 0.6 | Never built; the file does not exist |
+| 7-day notice and player vote on prices | Never built |
+| Spring Cleanup and Summer Sale events | Never built |
+| Reputation in the community | Never built |
+| Capital, territory and raids (added later by specs 023 to 026) | Removed, with compensation. `retire.rs` and the old tables remain only for that. |
 
 ---
 
-## 6. Balance Testing Requirements
+## Acceptance criteria
 
-### 6.1 Simulation Model
+Confirmed by reading the code; the tests named were not run in this review.
 
-**Tool:** Python simulation engine (see `scripts/sim_economy.py`)
-
-**Inputs:**
-- Player count (100, 500, 1000, 5000)
-- Activity rates (active players, idle players)
-- Marketplace activity (listings, sales)
-
-**Outputs:**
-- Gold in circulation over time
-- Player wealth distribution (Gini coefficient)
-- Time to reach level milestones
-- Inflation rate
-
-### 6.2 Acceptance Criteria
-
-- **Stability:** Gold in circulation grows < 5% annually
-- **Fairness:** Gini coefficient < 0.6 at year 1
-- **Progression:** Level 10 reachable in < 3 months for active player
-- **Engagement:** Average session length > 15 minutes
+- [x] Kill gold and XP follow the formulas above (`zones.rs`)
+- [x] Farming enemies far below the player's level gives little XP (`zones.rs`, `farming_far_below_your_level_is_pointless`)
+- [x] Levels follow `100 × L²` (`progression.rs`, `test_calculate_level`) and stop at 60 (`add_xp`)
+- [x] Gear upgrade costs gold on every attempt (`upgrade.rs`, `gold_cost_scales`)
+- [x] The scroll market removes 5% of each sale (`scroll_market.rs`, `fee_is_a_small_gold_sink`)
+- [x] Shrine travel is capped by level (`shrines.rs`, `short_trips_are_cheap_and_long_ones_are_capped`)
+- [x] Vehicle upkeep is charged once per UTC day (`charge_daily_maintenance`)
+- [ ] Offline gains stay within 150 XP / 75 G per absence
+- [ ] Gold growth stays under 5% a year (nothing measures it)
+- [ ] Gini coefficient under 0.6 at year 1 (nothing measures it)
+- [ ] Level 10 in under 3 months for an active player (likely from the numbers above, not measured)
+- [ ] Average session over 15 minutes (nothing measures it)
+- [ ] Seasonal events
 
 ---
 
-## 7. Future Adjustments
+## Dúvidas
 
-### 7.1 Dynamic Sink Adjustment
+**D1. Quanto o jogador deve ganhar ficando fora do jogo?**
+Mesma decisão do spec 001: responda em [001, D1](001-idle-gains/spec.md).
 
-**Trigger:** Quarterly economy audit
+**D2. O que deve ser o grande gasto de ouro do jogo?**
+Mesma decisão do spec 010: responda em [010, D3](010-economy/spec.md).
 
-**Adjustments:**
-- Vehicle maintenance costs: +5-15%
-- Listing renewal costs: +5-10%
-- Teleport costs: +5-20%
-- Planting costs: +5-10%
+**D3. Quanto tempo um jogador ativo deve levar até o nível 60?**
+Mesma decisão do spec 017: responda em [017, D6](017-level-progression/spec.md).
 
-**Consent mechanism:** 7-day announcement window before changes take effect. Players can vote on adjustments via in-game referendum (future feature).
+**D4. A poluição e os pontos ecológicos continuam no jogo?**
+**Resposta:** não. A Corrupção entrou no lugar ([039](039-corruption/spec.md)). _(2026-12-23)_
 
-### 7.2 Seasonal Events
+**D5. O cavalo deve continuar custando 120 de ouro por dia?**
+Mesma decisão do spec 006: responda em [006, D3](006-vehicles/spec.md).
 
-**Spring Cleanup Event:**
-- Double XP for 1 week
-- Planting costs reduced by 50%
-- Pollution spread paused for 1 week
+**D6. Queremos acompanhar a economia e fazer eventos de temporada?**
+Hoje nada mede quanto ouro existe no jogo, e os eventos do plano original (primavera e verão) nunca foram feitos.
+- (a) Recomendado: primeiro um relatório semanal simples do ouro que entra e sai; eventos depois.
+- (b) Fazer logo um evento, como uma semana de XP em dobro.
+- (c) Deixar os dois fora por enquanto.
 
-**Summer Sale Event:**
-- Cosmetics 30% discount
-- Marketplace fees reduced by 50%
-- Vehicle maintenance paused for 3 days
-
----
-
-**Last Updated:** 2026-07-26  
-**Next Audit:** 2026-10-26
+**Resposta:** _(aguardando)_

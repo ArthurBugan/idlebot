@@ -1,49 +1,41 @@
 # Plan 018: Multiplayer Architecture
 
-> **Implementation Plan**
+> **Implementation Plan**, corrected against the code on 2026-12-22. Behaviour and values are in [spec.md](spec.md).
 
 ## Architecture
 
-### Connection Flow
-1. Wallet auth → JWT → SpacetimeDB client connection
-2. Subscribe to replication tables (players, hex_tiles, voice_channels, market_listings)
-3. Server-side view radius filtering (3-hex radius)
+### Connection flow
+1. Client connects with the saved SpacetimeDB token, or anonymously.
+2. Client subscribes to the global tables, then calls `login` with the character name.
+3. After login it subscribes to its own row, its party and the area around it.
 
-### State Sync
-- Position updates at 100ms intervals
-- Client-side movement prediction + server correction
-- Conflict resolution: proximity rule (within hex radius)
+### State sync
+- `move_player` at most every 0.1 s while moving; the server limits distance.
+- The local character moves immediately and is repositioned only after large jumps.
+- There is no tile occupancy or conflict resolution.
 
-### Disconnect/Reconnect
-- Server marks Disconnecting on disconnect
-- 5-second grace period, then cleanup
-- Reconnect: validate JWT, restore position, mark Online
+### Disconnect / reconnect
+- Disconnect marks the player offline at once; the row is kept.
+- A new login restores the position.
+- Not built: grace period, reconnecting state, automatic reconnection.
 
-## Files to Create/Modify
+## Files
 
-### Server (idlecore-server)
-- Modify `src/main.rs` — Connection flow, subscription management
-- Create `src/multiplayer.rs` — State sync, conflict resolution
-- Modify `src/voice.rs` — Voice channel management on disconnect
+### Server (`crates/idlecore-server/src`)
+- `lib.rs`, `player.rs`: connection and presence
+- `movement.rs`, `reducers/session.rs`: movement and heartbeat
+- `party.rs`, `reducers/social.rs`: parties
+- `voice.rs`: voice room records (not used by the client)
 
-### Client (idlecore-client)
-- Modify `src/lib.rs` — Subscribe to replication tables
-- Modify `src/player.rs` — Movement prediction system
-- Modify `src/world/hex_renderer.rs` — Show other players
+### Client (`crates/idlecore-client/src`)
+- `net/plugin/`: connection, movement sync, other players
+- `net/region.rs`: subscriptions
+- `net/login.rs`, `party_hud.rs`, `ping.rs`
 
 ## Dependencies
-- Requires 013-wallet-auth (connection flow)
-- Requires 014-player-identity (player state)
-- Requires 005-voice-chat (voice channels)
-- Requires 009-minimap (player positions)
+- 014 (accounts), 013 (wallet), 005 (voice), 009 (minimap), 021 (protocol)
 
-## Testing Strategy
-1. Unit test: Hex occupancy conflict resolution
-2. Unit test: View radius filtering (3-hex radius)
-3. Integration test: 2+ players in same hex
-4. Edge case: Rapid disconnect/reconnect cycles
-
-## Timeline
-- **Estimate:** 3-5 days
-- **Phase:** Phase 3 (Multiplayer)
-- **Blocked Until:** Most specs already have core code (player, hex grid, voice)
+## Testing
+- Unit tests exist for movement limits, send timing, subscriptions, login and party sharing.
+- `src/bin/e2e.rs` and `src/bin/stress/` need a running server.
+- Missing: reconnect tests and a recorded 100-player run.

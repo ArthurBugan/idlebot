@@ -1,55 +1,48 @@
 # Tasks 011: Marketplace System
 
-> **Implementation Checklist**
+> **Implementation Checklist.** Corrected on 2026-12-22 to match the code. A tick means the code exists; "server only" means no player can reach it.
 
-## Phase 1: Data Model
-- [x] **T1.1** Define ListingCategory enum - Simplified to MarketListing struct
-- [x] **T1.2** Define MarketplaceListing struct (id, seller_id, title, description, github_url, price_usdt, category, published_at, expires_at, is_sold, buyer_id)
-- [x] **T1.3** Implement is_expired() method (30-day expiry)
-- [x] **T1.4** Create MarketplaceSystem struct (listings vec, platform_fee_percent) - MarketplaceManager
+## Scroll market (in use)
+- [x] Rules: tradeable items, price limits, fee, listing cap, expiry (`scroll_market.rs` in core)
+- [x] `scroll_listing` table
+- [x] List, buy and cancel reducers
+- [x] Return of expired scrolls to the seller
+- [x] "Mercado" tab (`K`) and village board
+- [ ] Search or filter
+- [ ] Sale notice to the seller
 
-## Phase 2: Publish Listing
-- [x] **T2.1** Implement publish_listing() — validate inputs, deduct 50G - list_item()
-- [x] **T2.2** Deduct 50G from player gold
-- [x] **T2.3** Generate unique listing ID (incrementing counter) - next_listing_id
-- [x] **T2.4** Set expires_at to 30 days from published_at - is_expired() uses 30-day check
-- [x] **T2.5** Return created listing
+## Template market: data model (server only)
+- [x] **T1.1** Categories, checked as text by `valid_category` (no enum)
+- [x] **T1.2** `MarketListing` table row
+- [x] **T1.3** 30-day expiry
+- [x] **T1.4** `MarketplaceManager` in core; unused outside its tests
 
-## Phase 3: Browse Listings
-- [x] **T2.6** Implement get_all_listings() — filter expired, unsold - active_listings()
-- [x] **T2.7** Implement search/filter by category, title, price - search_by_title(), filter_by_max_price()
-- [x] **T2.8** Listings exposed — subscribe_to_all_tables caches market_listing rows client-side
+## Template market: publish and browse
+- [x] **T2.1-T2.5** `publish_listing` validates, charges 50 gold and sets the expiry (server only)
+- [ ] **T2.6** Browse listings in the game
+- [ ] **T2.7** Search and filter in the game (title and price filters exist only in unused core code; no category filter)
+- [ ] **T2.8** Client subscription to `market_listing` (removed)
 
-## Phase 4: Purchase Listing
-- [x] **T2.9** Implement buy_listing() — validate not sold, check USDT - sell_listing()
-- [x] **T2.10** Calculate platform fee (5% of price_usdt) - platform_fee()
-- [x] **T2.11** Deduct full price from buyer USDT - mock
-- [x] **T2.12** Credit seller with (price - fee) — via smart contract - mock
-- [x] **T2.13** Mark listing as sold, set buyer_id
-- [x] **T2.14** Transaction records — spend_usdt/spend_gold ledger rows on buy/publish
+## Template market: purchase
+- [x] **T2.9-T2.11** `buy_listing` checks and takes the internal USDT balance (server only)
+- [ ] **T2.12** Pay the seller through a smart contract (today an internal balance after 48 hours)
+- [x] **T2.13** Mark as sold and store the buyer (server only)
+- [x] **T2.14** `transaction` rows for gold and USDT actions (USDT rows do not store the amount)
 
-## Phase 5: Smart Contract Integration
-- [x] **T3.1** N/A — chain layer replaced by the SpacetimeDB module (server-authoritative)
-- [x] **T3.2** publish reducer + validate_publish pure rules
-- [x] **T3.3** buy reducer + resolve_buy (fee/escrow) pure rules
-- [x] **T3.4** release_escrow + dispute refund paths
-- [x] **T3.5** scheduled_market_cleanup (hourly)
-- [x] **T3.6** Table replication + tracing events mirror ListingCreated/ListingSold
+## Template market: server jobs and contracts
+- [ ] **T3.1** Connect the smart contracts to the game (not connected)
+- [x] **T3.2-T3.4** Publish, buy, escrow release and dispute rules (server only)
+- [x] **T3.5** Hourly cleanup job
 
-## Phase 6: Client Integration
-- [x] **T4.1** Marketplace UI — K toggles listing grid (net/market.rs)
-- [x] **T4.2** Publish form — preset category buttons (Agent/Code/Template/Snippet), 10 USDT
-- [x] **T4.3** Buy button per row — buy_listing reducer with result log
-- [x] **T4.4** Fee display — 5% fee + 48h escrow noted on buy
+## Template market: client
+- [ ] **T4.1** Listing screen (`K` now opens the scroll market)
+- [ ] **T4.2** Publish form
+- [ ] **T4.3** Buy button
+- [ ] **T4.4** Fee and escrow notice
 
-## Phase 7: Testing
-- [x] **T5.1** Publish with insufficient gold fails - test_marketplace_manager_list_insufficient_gold
-- [x] **T5.2** tests_buy::buy_with_insufficient_usdt_fails
-- [x] **T5.3** Platform fee calculated correctly (5%) - test_platform_fee
-- [x] **T5.4** buy sets is_sold/buyer (resolve_buy gate + reducer mutation)
-- [x] **T5.5** Expired listings handled correctly - test_listing_expired
-
-## Verification
-- [✓] MarketplaceListing struct matches spec
-- [✓] publish_listing deducts 50G
-- [✓] buy_listing marks listing as sold
+## Tests present in the code
+- [x] **T5.1** `test_marketplace_manager_list_insufficient_gold` (unused core code)
+- [x] **T5.2** `buy_with_insufficient_usdt_fails`
+- [x] **T5.3** `fee_is_five_permiumille`, `payout_is_price_minus_fee`
+- [x] **T5.5** `sold_or_expired_or_own_rejected`
+- [ ] **T5.4** Database test of a complete purchase
