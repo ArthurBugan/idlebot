@@ -47,6 +47,12 @@ impl HouseBuild {
         self.pick[self.group as usize] = i;
     }
 
+    pub fn step(&mut self, by: i32) {
+        let mine: Vec<usize> = (0..PIECES.len()).filter(|i| PIECES[*i].group() == self.group).collect();
+        let at = mine.iter().position(|i| *i == self.pick[self.group as usize]).unwrap_or(0) as i32;
+        self.pick[self.group as usize] = mine[(at + by).rem_euclid(mine.len() as i32) as usize];
+    }
+
     pub fn turn(&mut self, step: i32) {
         let n = Group::ALL.len() as i32;
         self.group = Group::ALL[(self.group as i32 + step).rem_euclid(n) as usize];
@@ -108,6 +114,7 @@ fn text(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(s.into()), TextFont { font: panel::ui_font().into(), font_size: FontSize::Px(size), ..default() }, TextColor(color))
 }
 
+pub const PANEL_SPAN: f32 = 342.0;
 const CHIP_TOP: f32 = 62.0;
 
 pub fn chip_top(boss: Option<(f32, f32)>) -> f32 {
@@ -124,7 +131,7 @@ pub fn spawn_house_ui(mut commands: Commands) {
                 position_type: PositionType::Absolute,
                 right: Val::Px(12.0),
                 top: Val::Px(70.0),
-                width: Val::Px(330.0),
+                width: Val::Px(PANEL_SPAN - 12.0),
                 max_height: Val::Percent(86.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(theme::SPACE_3),
@@ -392,12 +399,13 @@ pub fn update_house_status(
     map: Res<HouseMap>,
     reveal: Res<Reveal>,
     sites: Res<super::sites::SiteLog>,
+    themes: Res<crate::themes::Themes>,
     me: Res<PlayerTransform>,
     mut chip: Query<&mut Node, With<RoomChip>>,
     boss: Query<(&Node, &ComputedNode), (With<crate::boss_hud::BossBar>, Without<RoomChip>)>,
     mut label: Query<&mut Text, With<RoomChipText>>,
 ) {
-    let line = crate::places::hint(me.translation.truncate()).or_else(|| sites.line.clone()).or_else(|| room_line(&map, &reveal, build.active)).map(|l| crate::settings::hint(&l));
+    let line = crate::places::hint(me.translation.truncate()).or_else(|| themes.line.clone()).or_else(|| sites.line.clone()).or_else(|| room_line(&map, &reveal, build.active)).map(|l| crate::settings::hint(&l));
     if let Ok(mut n) = chip.single_mut() {
         let want = if line.is_some() { Display::Flex } else { Display::None };
         if n.display != want {

@@ -13,6 +13,9 @@ pub(super) fn player_pass(ctx: &ReducerContext, now: u64) {
             continue;
         }
         if respawn_due(p.death_until, now) {
+            if crate::depths::wake_outside(ctx, &p, now) {
+                continue;
+            }
             if let Some((x, y)) = crate::housing::home_spawn(ctx, &p.address) {
                 wake_at_home(ctx, &p, x, y, now);
                 continue;

@@ -26,8 +26,8 @@ fn main() {
         .get(1)
         .cloned()
         .unwrap_or_else(|| format!("e2e-{}", std::process::id()));
-    let wallet_a = format!("0x{tag}");
-    let wallet_b = format!("0x{tag}-b");
+    let hero_a = format!("0x{tag}");
+    let hero_b = format!("0x{tag}-b");
 
     let mut failures: Vec<String> = Vec::new();
 
@@ -41,14 +41,14 @@ fn main() {
     }
     println!("[1] PASS: handshake complete");
 
-    login_phase(&conn, &wallet_a, "2", &mut failures);
+    login_phase(&conn, &hero_a, "2", &mut failures);
 
     println!("[3] waiting for replicated player row (gold, level)");
     let replicated = wait_until(&conn, TIMEOUT, || {
         conn.db
             .player()
             .iter()
-            .any(|p| p.address == wallet_a && p.gold == 100 && p.level == 1)
+            .any(|p| p.address == hero_a && p.gold == 100 && p.level == 1)
     });
     if !replicated {
         failures.push("replication: player row never appeared".to_string());
@@ -56,7 +56,7 @@ fn main() {
         println!("[3] PASS: player row replicated (gold=100, level=1)");
     }
 
-    let (tq, tr) = unique_teleport_target(&wallet_a);
+    let (tq, tr) = unique_teleport_target(&hero_a);
     println!("[4] teleport({tq},{tr}) round trip");
     let sent = Instant::now();
     let mut rtt: Option<Duration> = None;
@@ -70,7 +70,7 @@ fn main() {
             conn.db
                 .player()
                 .iter()
-                .find(|p| p.address == wallet_a)
+                .find(|p| p.address == hero_a)
                 .map(|p| p.hex_q == tq && p.hex_r == tr)
                 .unwrap_or(false)
         });
@@ -89,7 +89,7 @@ fn main() {
         }
     }
 
-    println!("[5] opening wallet B connection");
+    println!("[5] opening hero B connection");
     let token_b = Arc::new(Mutex::new(None::<String>));
     let conn_b = {
         let token_b = token_b.clone();
@@ -105,18 +105,18 @@ fn main() {
         {
             Ok(c) => c,
             Err(e) => {
-                println!("FAIL: cannot open wallet B connection ({e})");
+                println!("FAIL: cannot open hero B connection ({e})");
                 std::process::exit(1);
             }
         }
     };
     conn_b.subscription_builder().subscribe_to_all_tables();
     if !await_active(&conn_b) {
-        failures.push("wallet B handshake did not complete".to_string());
+        failures.push("hero B handshake did not complete".to_string());
     }
-    let (planted_hex, avatar, (x, y)) = economy_phases(&conn_b, &wallet_b, &mut failures);
+    let (planted_hex, avatar, (x, y)) = economy_phases(&conn_b, &hero_b, &mut failures);
 
-    println!("[9] reconnecting with wallet B's saved token");
+    println!("[9] reconnecting with hero B's saved token");
     let token_b = token_b.lock().unwrap().clone();
     if let Some(token) = token_b {
         let conn2 = match gen::DbConnection::builder()
@@ -132,7 +132,7 @@ fn main() {
             }
         };
         conn2.subscription_builder().subscribe_to_all_tables();
-        let ok = connect_and_login(&conn2, &wallet_b);
+        let ok = connect_and_login(&conn2, &hero_b);
         if !ok {
             failures.push("reconnect: login on second connection failed".to_string());
         } else {
@@ -141,7 +141,7 @@ fn main() {
                     .db
                     .player()
                     .iter()
-                    .any(|p| p.address == wallet_b && p.avatar == avatar)
+                    .any(|p| p.address == hero_b && p.avatar == avatar)
             });
             if avatar_ok {
                 println!("[9] PASS: avatar persisted across reconnect");
@@ -151,7 +151,7 @@ fn main() {
 
             let pos_ok = wait_until(&conn2, TIMEOUT, || {
                 conn2.db.player().iter().any(|p| {
-                    p.address == wallet_b
+                    p.address == hero_b
                         && (p.position_x - x).abs() < 0.01
                         && (p.position_y - y).abs() < 0.01
                 })
@@ -178,7 +178,7 @@ fn main() {
             }
         }
     } else {
-        failures.push("reconnect: no token captured from wallet B connection".to_string());
+        failures.push("reconnect: no token captured from hero B connection".to_string());
     }
 
     if failures.is_empty() {
@@ -233,28 +233,28 @@ fn await_active(conn: &gen::DbConnection) -> bool {
 
 fn economy_phases(
     conn: &gen::DbConnection,
-    wallet: &str,
+    hero: &str,
     failures: &mut Vec<String>,
 ) -> (Option<u64>, String, (f64, f64)) {
-    login_phase(conn, wallet, "5", failures);
+    login_phase(conn, hero, "5", failures);
     let replicated = wait_until(conn, TIMEOUT, || {
         conn.db
             .player()
             .iter()
-            .any(|p| p.address == wallet && p.gold == 100 && p.level == 1)
+            .any(|p| p.address == hero && p.gold == 100 && p.level == 1)
     });
     if !replicated {
-        failures.push("replication: wallet B player row never appeared".to_string());
+        failures.push("replication: hero B player row never appeared".to_string());
         return (None, String::new(), (0.0, 0.0));
     }
-    println!("[5] PASS: wallet B row replicated (gold=100)");
+    println!("[5] PASS: hero B row replicated (gold=100)");
 
     println!("[6] move_player(1,0) at speed 5");
     let prev = conn
         .db
         .player()
         .iter()
-        .find(|p| p.address == wallet)
+        .find(|p| p.address == hero)
         .map(|p| (p.position_x, p.position_y))
         .unwrap_or((0.0, 0.0));
     if let Err(e) = conn.reducers().move_player_then(
@@ -272,7 +272,7 @@ fn economy_phases(
         conn.db
             .player()
             .iter()
-            .find(|p| p.address == wallet)
+            .find(|p| p.address == hero)
             .map(|p| {
                 let dx = p.position_x - prev.0;
                 let dy = p.position_y - prev.1;
@@ -284,7 +284,7 @@ fn economy_phases(
         .db
         .player()
         .iter()
-        .find(|p| p.address == wallet)
+        .find(|p| p.address == hero)
         .map(|p| (p.position_x, p.position_y))
         .unwrap_or(prev);
     if moved {
@@ -305,7 +305,7 @@ fn economy_phases(
             .db
             .player()
             .iter()
-            .find(|p| p.address == wallet)
+            .find(|p| p.address == hero)
             .map(|p| (p.hex_id, (p.position_x, p.position_y)))
             .unwrap_or((0, (0.0, 0.0)));
         let free = conn
@@ -358,7 +358,7 @@ fn economy_phases(
                 conn.db
                     .player()
                     .iter()
-                    .any(|p| p.address == wallet && p.hex_id != hex_id)
+                    .any(|p| p.address == hero && p.hex_id != hex_id)
             });
             continue;
         }
@@ -396,7 +396,7 @@ fn economy_phases(
                 conn.db
                     .player()
                     .iter()
-                    .any(|p| p.address == wallet && p.hex_id != hex_id)
+                    .any(|p| p.address == hero && p.hex_id != hex_id)
             });
             continue;
         }
@@ -436,7 +436,7 @@ fn economy_phases(
             conn.db
                 .player()
                 .iter()
-                .any(|p| p.address == wallet && p.gold == 90)
+                .any(|p| p.address == hero && p.gold == 90)
         });
         if hex_ok && gold_ok {
             planted = Some(hex_id);
@@ -471,7 +471,7 @@ fn economy_phases(
         conn.db
             .player()
             .iter()
-            .any(|p| p.address == wallet && p.avatar == avatar)
+            .any(|p| p.address == hero && p.avatar == avatar)
     });
     if av_ok {
         println!("[8] PASS: avatar replicated as '{avatar}'");
@@ -483,21 +483,21 @@ fn economy_phases(
         .db
         .player()
         .iter()
-        .find(|p| p.address == wallet)
+        .find(|p| p.address == hero)
         .map(|p| (p.position_x, p.position_y))
         .unwrap_or(prev);
     (planted, avatar, final_pos)
 }
 
-fn login_phase(conn: &gen::DbConnection, wallet: &str, label: &str, failures: &mut Vec<String>) {
-    println!("[{label}] login({wallet}) via reducer");
+fn login_phase(conn: &gen::DbConnection, hero: &str, label: &str, failures: &mut Vec<String>) {
+    println!("[{label}] login({hero}) via reducer");
     let reducer_acked = std::sync::Arc::new(AtomicBool::new(false));
     let reducer_ok = std::sync::Arc::new(AtomicBool::new(false));
     let acked = reducer_acked.clone();
     let ok = reducer_ok.clone();
     if let Err(e) = conn
         .reducers()
-        .login_then(wallet.to_string(), move |_ctx, res| {
+        .login_then(hero.to_string(), move |_ctx, res| {
             acked.store(true, Ordering::Relaxed);
             ok.store(matches!(res, Ok(Ok(_))), Ordering::Relaxed);
         })
@@ -529,7 +529,7 @@ fn wait_until_fine(conn: &gen::DbConnection, timeout: Duration, cond: impl Fn() 
     false
 }
 
-fn connect_and_login(conn: &gen::DbConnection, wallet: &str) -> bool {
+fn connect_and_login(conn: &gen::DbConnection, hero: &str) -> bool {
     if !await_active(conn) {
         return false;
     }
@@ -539,7 +539,7 @@ fn connect_and_login(conn: &gen::DbConnection, wallet: &str) -> bool {
     let o = ok.clone();
     if conn
         .reducers()
-        .login_then(wallet.to_string(), move |_ctx, res| {
+        .login_then(hero.to_string(), move |_ctx, res| {
             a.store(true, Ordering::Relaxed);
             o.store(matches!(res, Ok(Ok(_))), Ordering::Relaxed);
         })

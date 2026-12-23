@@ -1,5 +1,6 @@
 use spacetimedb::{ReducerContext, Table};
 
+use idlecore_core::constellation as cs;
 use idlecore_core::stamina::{self as st, Stamina, Strike, Use};
 
 use crate::types::{now_secs, player, player_stamina, PlayerStamina};
@@ -18,7 +19,7 @@ pub fn fresh_row(addr: &str, now: u64) -> PlayerStamina {
 }
 
 pub fn state_of(r: &PlayerStamina) -> Stamina {
-    Stamina { value: r.stamina, updated_ms: r.updated_ms, exhausted: r.exhausted }
+    Stamina { value: r.stamina, updated_ms: r.updated_ms, exhausted: r.exhausted, extra: 0.0 }
 }
 
 pub fn with_state(mut r: PlayerStamina, s: Stamina, spent: f32) -> PlayerStamina {
@@ -27,6 +28,10 @@ pub fn with_state(mut r: PlayerStamina, s: Stamina, spent: f32) -> PlayerStamina
     r.exhausted = s.exhausted;
     r.vigor_xp = st::bumped_xp(r.vigor_xp, st::xp_for_spent(spent));
     r
+}
+
+fn live(ctx: &ReducerContext, r: &PlayerStamina) -> Stamina {
+    Stamina { extra: crate::constellation::bonus(ctx, &r.player, cs::BREATH) as f32, ..state_of(r) }
 }
 
 fn save(ctx: &ReducerContext, r: PlayerStamina) {
@@ -43,13 +48,13 @@ pub fn level_of(ctx: &ReducerContext, addr: &str) -> u32 {
 
 pub fn current(ctx: &ReducerContext, addr: &str, now: u64) -> f32 {
     let r = row(ctx, addr, now);
-    state_of(&r).current(now, st::level_for(r.vigor_xp), rested(ctx, addr))
+    live(ctx, &r).current(now, st::level_for(r.vigor_xp), rested(ctx, addr))
 }
 
 pub fn try_spend(ctx: &ReducerContext, addr: &str, kind: Use, now: u64) -> Result<(), String> {
     let r = row(ctx, addr, now);
     let level = st::level_for(r.vigor_xp);
-    let (next, spent) = state_of(&r).try_spend(kind, st::cost_of(kind, level), now, level, rested(ctx, addr)).map_err(str::to_string)?;
+    let (next, spent) = live(ctx, &r).try_spend(kind, st::cost_of(kind, level), now, level, rested(ctx, addr)).map_err(str::to_string)?;
     save(ctx, with_state(r, next, spent));
     Ok(())
 }
@@ -57,7 +62,7 @@ pub fn try_spend(ctx: &ReducerContext, addr: &str, kind: Use, now: u64) -> Resul
 pub fn try_spend_cost(ctx: &ReducerContext, addr: &str, kind: Use, base_cost: f32, now: u64) -> Result<(), String> {
     let r = row(ctx, addr, now);
     let level = st::level_for(r.vigor_xp);
-    let (next, spent) = state_of(&r).try_spend(kind, st::skill_cost(base_cost, level), now, level, rested(ctx, addr)).map_err(str::to_string)?;
+    let (next, spent) = live(ctx, &r).try_spend(kind, st::skill_cost(base_cost, level), now, level, rested(ctx, addr)).map_err(str::to_string)?;
     save(ctx, with_state(r, next, spent));
     Ok(())
 }
@@ -65,7 +70,7 @@ pub fn try_spend_cost(ctx: &ReducerContext, addr: &str, kind: Use, base_cost: f3
 pub fn spend_or_weaken(ctx: &ReducerContext, addr: &str, now: u64) -> f32 {
     let r = row(ctx, addr, now);
     let level = st::level_for(r.vigor_xp);
-    match state_of(&r).spend_or_weaken(st::cost_of(Use::Strike, level), now, level, rested(ctx, addr)) {
+    match live(ctx, &r).spend_or_weaken(st::cost_of(Use::Strike, level), now, level, rested(ctx, addr)) {
         Strike::Full(next, spent) => {
             save(ctx, with_state(r, next, spent));
             1.0
@@ -76,7 +81,7 @@ pub fn spend_or_weaken(ctx: &ReducerContext, addr: &str, now: u64) -> f32 {
 
 pub fn sprint_allowed(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
     let r = row(ctx, addr, now);
-    state_of(&r).allows(Use::Sprint, now, st::level_for(r.vigor_xp), rested(ctx, addr))
+    live(ctx, &r).allows(Use::Sprint, now, st::level_for(r.vigor_xp), rested(ctx, addr))
 }
 
 pub fn drain_sprint(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
@@ -85,12 +90,12 @@ pub fn drain_sprint(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
     let rest = rested(ctx, addr);
     let elapsed = sprint_elapsed(r.moved_ms, now);
     r.moved_ms = now;
-    let s = state_of(&r);
+    let s = live(ctx, &r);
     if !s.allows(Use::Sprint, now, level, rest) {
         save(ctx, r);
         return false;
     }
-    let (next, spent) = s.drained(st::sprint_cost(elapsed, level), now, level, rest);
+    let (next, spent) = s.drained(st::sprint_cost(elapsed, level) * (100 - crate::constellation::bonus(ctx, addr, cs::STRIDE)) as f32 / 100.0, now, level, rest);
     save(ctx, with_state(r, next, spent));
     true
 }
@@ -115,8 +120,8 @@ pub fn restore(ctx: &ReducerContext, addr: &str, amount: f32, now: u64) -> bool 
     let r = row(ctx, addr, now);
     let level = st::level_for(r.vigor_xp);
     let rest = rested(ctx, addr);
-    let s = state_of(&r);
-    if s.current(now, level, rest) >= st::max_stamina(level) {
+    let s = live(ctx, &r);
+    if s.current(now, level, rest) >= s.max(level) {
         return false;
     }
     let next = s.restored(amount, now, level, rest);
@@ -140,7 +145,7 @@ mod tests {
     #[test]
     fn with_state_copies_and_grants_vigor_xp() {
         let r = fresh_row("a", 0);
-        let s = Stamina { value: 40.0, updated_ms: 9_000, exhausted: true };
+        let s = Stamina { value: 40.0, updated_ms: 9_000, exhausted: true, extra: 0.0 };
         let out = with_state(r, s, 6.0);
         assert_eq!(state_of(&out), s);
         assert_eq!(out.vigor_xp, 6);

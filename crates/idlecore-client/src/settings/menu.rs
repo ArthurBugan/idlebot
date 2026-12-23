@@ -16,6 +16,7 @@ pub enum Page {
     #[default]
     General,
     Keys,
+    Pad,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,6 +39,15 @@ pub struct SettingsMenu {
 impl SettingsMenu {
     pub fn toggle(&mut self) {
         *self = SettingsMenu { open: !self.open, page: self.page, capture: Capture::Idle, swallow: true };
+    }
+
+    pub fn turn_page(&mut self) {
+        self.capture = Capture::Idle;
+        self.page = match self.page {
+            Page::General => Page::Keys,
+            Page::Keys => Page::Pad,
+            Page::Pad => Page::General,
+        };
     }
 
     pub(super) fn take_swallow(&mut self) -> bool {
@@ -136,8 +146,9 @@ pub fn menu_keys(
     mut menu: ResMut<SettingsMenu>,
     mut settings: ResMut<Settings>,
     mut things: OpenThings,
+    pad: Res<crate::pad::Pad>,
 ) {
-    let tapped = std::mem::take(&mut touch.menu);
+    let tapped = std::mem::take(&mut touch.menu) || pad.menu;
     if net.address.is_none() {
         if menu.open {
             menu.toggle();
@@ -148,7 +159,7 @@ pub fn menu_keys(
         return;
     }
     let real = &real.0;
-    let escape = real.just_pressed(KeyCode::Escape);
+    let escape = real.just_pressed(KeyCode::Escape) || pad.back;
     let capturing = menu.capture != Capture::Idle;
     if menu.open && !escape && matches!(menu.capture, Capture::Waiting(_) | Capture::Refused(_)) {
         if let Some(key) = real.get_just_pressed().next().copied() {
@@ -167,8 +178,7 @@ pub fn menu_keys(
             EscapeStep::LeaveToOthers => {}
         }
     } else if menu.open && real.just_pressed(KeyCode::Tab) {
-        menu.capture = Capture::Idle;
-        menu.page = if menu.page == Page::General { Page::Keys } else { Page::General };
+        menu.turn_page();
     } else if tapped || real.just_pressed(settings.keys.physical(OPTIONS_KEY)) {
         flip(&mut menu, &mut things);
     }
@@ -295,7 +305,7 @@ fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut menu: ResM
 }
 
 #[derive(Component)]
-struct MenuRoot;
+pub struct MenuRoot;
 
 #[derive(Component)]
 struct Body(Page);
@@ -446,6 +456,7 @@ fn card(card: &mut ChildSpawnerCommands) {
         h.spawn(Node { flex_grow: 1.0, ..default() });
         button(h, "Geral", ButtonKind::Secondary, Click::Page(Page::General));
         button(h, "Teclas", ButtonKind::Secondary, Click::Page(Page::Keys));
+        button(h, "Controle", ButtonKind::Secondary, Click::Page(Page::Pad));
         button(h, "X", ButtonKind::Danger, Click::Close);
     });
     card.spawn(body_node(Page::General)).with_children(|b| {
@@ -481,6 +492,16 @@ fn card(card: &mut ChildSpawnerCommands) {
                     children![(KeyText(i), theme::button_label("", ButtonKind::Secondary, true))],
                 ));
             });
+        }
+    });
+    card.spawn(body_node(Page::Pad)).with_children(|b| {
+        for (group, rows) in crate::pad::HELP.iter().copied() {
+            b.spawn(theme::section_header_in(Node { flex_shrink: 0.0, ..theme::section_header_node() }, group));
+            for (what, how) in rows.iter().copied() {
+                row(b, what, |r| {
+                    r.spawn((crate::pad::PadText(how), theme::text("", theme::FONT_BODY, theme::TEXT_GOLD)));
+                });
+            }
         }
     });
     card.spawn((Body(Page::Keys), Node { min_height: Val::Px(30.0), ..footer_node() })).with_children(|f| {
@@ -599,6 +620,13 @@ mod tests {
         assert!(m.take_swallow() && m.take_swallow());
         m.toggle();
         assert!(m.take_swallow() && !m.take_swallow());
+    }
+
+    #[test]
+    fn turning_pages_visits_all_and_drops_a_pending_key() {
+        let mut m = SettingsMenu { open: true, capture: Capture::Waiting(0), ..default() };
+        let seen: Vec<Page> = (0..3).map(|_| { m.turn_page(); m.page }).collect();
+        assert_eq!((seen, m.capture), (vec![Page::Keys, Page::Pad, Page::General], Capture::Idle));
     }
 
     #[test]

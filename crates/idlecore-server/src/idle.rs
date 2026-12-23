@@ -1,8 +1,7 @@
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_gold, add_xp};
 use crate::types::{idle_gain, now_secs, player, IdleGain};
-use idlecore_core::idle_config::{gains_for_time, MAX_IDLE_SECONDS};
-use std::time::Duration;
+use idlecore_core::idle_config::accrued_since;
 
 pub fn accrue(ctx: &ReducerContext, address: &str) {
     let now = now_secs(ctx);
@@ -21,8 +20,8 @@ pub fn accrue(ctx: &ReducerContext, address: &str) {
         },
     };
 
-    let elapsed = now.saturating_sub(p.last_seen).min(MAX_IDLE_SECONDS);
-    let raw = gains_for_time(Duration::from_secs(elapsed));
+    let elapsed = now.saturating_sub(p.last_seen);
+    let raw = accrued_since(p.last_seen, gain.last_calculated_at, now);
 
     let mut gained_xp = raw.xp;
     let mut gained_gold = raw.gold;

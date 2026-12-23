@@ -21,16 +21,6 @@ pub fn harvest(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
 }
 
 #[reducer]
-pub fn clean(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    let result = crate::interactions::clean(ctx, &address, hex_id);
-    crate::player::log_outcome(ctx, &address, "clean", result.clone());
-    result.into_result()
-}
-
-#[reducer]
 pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());

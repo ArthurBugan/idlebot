@@ -168,6 +168,7 @@ pub fn update_world_floor(
         }
     }
 
+    let deep_row = idlecore_core::depths::first_row() - 40;
     let mut wanted: Vec<(f32, i32, i32, TerrainType, WaterClass)> = Vec::new();
     for sx in (psx - spawn_slots)..=(psx + spawn_slots) {
         for sy in (psy - spawn_slots)..=(psy + spawn_slots) {
@@ -179,6 +180,9 @@ pub fn update_world_floor(
                 continue;
             }
             let (hq, hr) = slot_tile(sx, sy);
+            if hr >= deep_row {
+                continue;
+            }
             let Some(&(terrain, wat)) =
                 terrain_of.get(&idlecore_core::grid::TileCoord::new(hq, hr).to_id())
             else {

@@ -44,6 +44,8 @@ pub enum MapButton {
     Close,
 }
 
+const MAP_HELP: &str = "Clique marca um lugar · botão direito arrasta · roda aproxima";
+
 pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::minimap::MinimapRoot>>) {
     let button = |b: MapButton, label: &'static str, kind| {
         (Interaction::default(), b, theme::button_node(), theme::button_paint(kind, true), children![theme::button_label(label, kind, true)])
@@ -119,7 +121,7 @@ pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::m
                     c.spawn(Node { column_gap: Val::Px(theme::SPACE_4), align_items: AlignItems::Center, padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_2)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() })
                         .insert((theme::vgrad(theme::HUD_PLATE_TOP, theme::HUD_PLATE_BOTTOM), Pickable::IGNORE))
                         .with_children(|h| {
-                            h.spawn(theme::text("Clique marca um lugar · botão direito arrasta · roda aproxima", theme::FONT_LABEL, theme::TEXT_BODY));
+                            h.spawn((crate::settings::HintText(MAP_HELP), theme::text(MAP_HELP, theme::FONT_LABEL, theme::TEXT_BODY)));
                             h.spawn(button(MapButton::Back, "Voltar", ButtonKind::Secondary));
                         });
                 });

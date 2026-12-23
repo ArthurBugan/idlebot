@@ -27,6 +27,12 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM boss_hit",
     "SELECT * FROM site_state",
     "SELECT * FROM scroll_listing",
+    "SELECT * FROM corruption",
+    "SELECT * FROM village_work",
+    "SELECT * FROM work_donor",
+    "SELECT * FROM depth_run",
+    "SELECT * FROM depth_diver",
+    "SELECT * FROM depth_record",
 ];
 
 pub fn safe_address(address: &str) -> String {
@@ -58,6 +64,7 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         hex("defense_structure"),
         hex("house_block"),
         hex("site_boss"),
+        hex("corruption_spot"),
         hex("hex_tile"),
         format!(
             "SELECT * FROM scenery_stump WHERE slot_x >= {} AND slot_x <= {} AND slot_y >= {} AND slot_y <= {}",
@@ -96,6 +103,9 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM collection_tally WHERE player = '{addr}'"),
         format!("SELECT * FROM collection_perk WHERE player = '{addr}'"),
         format!("SELECT * FROM player_home WHERE player = '{addr}'"),
+        format!("SELECT * FROM blessing WHERE player = '{addr}'"),
+        format!("SELECT * FROM star_chart WHERE player = '{addr}'"),
+        format!("SELECT * FROM depth_best WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
         format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
         format!("SELECT * FROM weapon_mastery WHERE player = '{addr}'"),
@@ -254,7 +264,8 @@ mod tests {
             "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast", "mob_hazard", "weapon_mastery", "profession_xp", "player_stamina", "skill_loadout",
             "house_block", "site_boss", "site_state", "site_visit", "item_lock", "chest_item", "defense_structure",
             "quest_line", "quest_daily", "collection_tally", "collection_perk",
-            "player_home",
+            "player_home", "corruption", "corruption_spot", "village_work", "work_donor", "depth_run", "depth_diver", "depth_record", "depth_best",
+            "blessing", "star_chart",
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }

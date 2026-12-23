@@ -26,6 +26,9 @@ fn globe_cover_zoom(width: f32, height: f32) -> f32 {
 
 fn clamp_to_map(center: (f64, f64), width: f32, height: f32, zoom: f32) -> (f64, f64) {
     use idlecore_core::earth::{EARTH_HALF_H_UNITS, EARTH_HALF_W_UNITS};
+    if idlecore_core::depths::inside(center.0, center.1) {
+        return center;
+    }
     let z = zoom.max(1e-9) as f64;
     let half_w = (width as f64 * 0.5 / z).min(EARTH_HALF_W_UNITS);
     let half_h = (height as f64 * 0.5 / z).min(EARTH_HALF_H_UNITS);
@@ -137,6 +140,14 @@ fn pan_step(center: (f64, f64), cursor_delta: Vec2, zoom: f32) -> (f64, f64) {
         (center.0 - cursor_delta.x as f64 / z).clamp(-EARTH_HALF_W_UNITS, EARTH_HALF_W_UNITS),
         (center.1 + cursor_delta.y as f64 / z).clamp(-EARTH_HALF_H_UNITS, EARTH_HALF_H_UNITS),
     )
+}
+
+pub fn push_map(pan: &mut MapPan, camera: Vec2, drag: Vec2, zoom: f32) {
+    if !map_pan_allowed(zoom) {
+        return;
+    }
+    let from = pan.center.unwrap_or_else(|| idlecore_core::grid::local_to_global(camera.x, camera.y));
+    *pan = MapPan { center: Some(pan_step(from, drag, zoom)), anchor_zoom: zoom, gliding: false };
 }
 
 fn handle_map_pan(
@@ -377,6 +388,14 @@ mod tests {
         assert!(h as f64 * 0.5 / z as f64 <= EARTH_HALF_H_UNITS * 1.0001);
         let inside = clamp_to_map((10.0, 20.0), w, h, 30.0);
         assert_eq!(inside, (10.0, 20.0));
+    }
+
+    #[test]
+    fn camera_follows_the_player_into_the_depths() {
+        let a = idlecore_core::depths::Arena::of_floor(3, 5);
+        for p in [a.entry(0), a.stairs()] {
+            assert_eq!(clamp_to_map(p, 1600.0, 900.0, 14.0), p);
+        }
     }
 
     #[test]

@@ -92,7 +92,7 @@ fn object_world_pos(hex_id: u64, ox: f32, oy: f32) -> (f64, f64) {
 }
 
 pub fn station_near(ctx: &ReducerContext, p: &Player, station: Station) -> bool {
-    if station.object_kind().is_none() || crate::villages::has_station(p, station) {
+    if station.object_kind().is_none() || crate::villages::has_station(p, station) || crate::works::has_station(ctx, p, station) {
         return true;
     }
     for dq in -1..=1 {
@@ -212,8 +212,9 @@ pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<
         return Err("Longe demais".to_string());
     }
     ctx.db.ground_deco().deco_id().delete(deco_id);
+    let plenty = crate::constellation::harvest_mult(ctx, &address);
     for (item, n) in yields {
-        add_item(ctx, &address, item, *n as u64);
+        add_item(ctx, &address, item, *n as u64 * plenty);
     }
     add_xp(ctx, &mut p, 1, "forage");
     crate::quests::record(ctx, &address, idlecore_core::quests::Event::Foraged);
@@ -262,8 +263,9 @@ pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i3
         ctx.db.scenery_stump().insert(row);
     }
     let extra = crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Woodcutting);
+    let plenty = crate::constellation::harvest_mult(ctx, &address);
     for (i, (item, n)) in sc::CHOP_YIELD.iter().enumerate() {
-        add_item(ctx, &address, item, *n as u64 + u64::from(extra && i == 0));
+        add_item(ctx, &address, item, (*n as u64 + u64::from(extra && i == 0)) * plenty);
     }
     if ctx.random::<u64>() % 100 < sc::SEED_CHANCE_PCT {
         add_item(ctx, &address, cr::SEED, 1);

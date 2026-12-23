@@ -116,6 +116,7 @@ pub const SITE_PIECES: &[Piece] = &[
     piece("ruin_floor", "Piso antigo", Role::Floor, &[], 0),
     piece("pillar", "Coluna antiga", Role::Furniture, &[], 0),
     piece(OLD_CHEST, "Baú antigo", Role::Furniture, &[], 0),
+    piece(crate::depths::STAIRS, "Escadaria", Role::Furniture, &[], 0),
 ];
 
 pub fn get(id: &str) -> Option<&'static Piece> {

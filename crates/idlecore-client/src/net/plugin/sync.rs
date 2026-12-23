@@ -1,6 +1,9 @@
 use super::*;
 
 pub(super) fn auto_connect(mut net: ResMut<Net>) {
+    if let Some(answer) = super::steam::answer_in_page() {
+        net.steam_answer(answer);
+    }
     net.log_line("auto-connecting...");
     net.connect();
 }

@@ -143,12 +143,13 @@ pub fn forget_boss(ctx: &ReducerContext, mob_id: u64) {
     }
 }
 
-pub fn on_guard_down(ctx: &ReducerContext, m: &Mob, now: u64) {
+pub fn on_guard_down(ctx: &ReducerContext, m: &Mob, killer: &str, now: u64) {
     let Some(s) = lm::site_of_pack(m.pack_id) else { return };
     if ctx.db.mob().iter().any(|o| o.pack_id == m.pack_id && o.mob_id != m.mob_id) {
         return;
     }
     crate::shrines::mark_cleared(ctx, &s, now);
+    crate::corruption::deed(ctx, (m.hex_q, m.hex_r), killer, idlecore_core::corruption::Deed::Site, now);
     let row = SiteState { key: s.key(), cleared_until: now + lm::GUARD_RETURN_SECS };
     if ctx.db.site_state().key().find(row.key).is_some() {
         ctx.db.site_state().key().update(row);

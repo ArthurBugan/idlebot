@@ -15,7 +15,6 @@ pub struct ClientPlayer {
     pub velocity: Vec2,
     pub current_hex: Option<CurrentHex>,
     pub gold: u64,
-    pub usdt: u64,
     pub xp: u64,
     pub level: u32,
     pub eco_points: u64,

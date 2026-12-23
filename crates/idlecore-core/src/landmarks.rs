@@ -168,6 +168,9 @@ pub fn piece_at(sx: i32, sy: i32, layer: Layer) -> Option<&'static Piece> {
     if crate::villages::at(sx, sy, 0).is_some() {
         return crate::villages::piece_at(sx, sy, layer);
     }
+    if let Some(p) = crate::depths::piece_at(sx, sy, layer) {
+        return Some(p);
+    }
     let s = site_at(sx, sy, 1)?;
     if s.shrine() == (sx, sy) {
         return crate::housing::get(crate::villages::SHRINE).filter(|p| p.layer() == layer);

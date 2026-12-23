@@ -26,12 +26,14 @@ mod token;
 mod interact;
 mod sync;
 mod latency;
+mod steam;
 use callbacks::*;
 pub use remote::*;
 pub use token::*;
 pub use interact::*;
 pub(crate) use sync::*;
 pub use latency::*;
+pub use steam::LoginMode;
 
 pub const SERVER_URI: &str = "https://db.nestfeed.app";
 pub const MODULE_NAME: &str = "nestfeed";
@@ -48,6 +50,9 @@ pub enum NetEvent {
     ConnectError(String),
     Disconnected(String),
     StaleToken,
+    AuthMode(Option<String>),
+    SteamAnswer(Result<String, String>),
+    Entered(String),
     ReducerResult {
         name: &'static str,
         ok: bool,
@@ -89,6 +94,10 @@ pub struct Net {
     pub log: VecDeque<String>,
     pub log_times: VecDeque<u64>,
     pub results: Vec<(&'static str, bool)>,
+    pub auth: Option<Option<String>>,
+    pub ticket: Option<String>,
+    pub needs_name: bool,
+    pub notice: Option<String>,
     auth_retried: bool,
     players_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
     players_dirty_last: u64,
@@ -111,6 +120,10 @@ impl Default for Net {
             log: VecDeque::new(),
             log_times: VecDeque::new(),
             results: Vec::new(),
+            auth: None,
+            ticket: None,
+            needs_name: false,
+            notice: None,
             auth_retried: false,
             players_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             players_dirty_last: 0,
@@ -146,10 +159,8 @@ impl Net {
                     self.identity = identity;
                     self.status = NetStatus::Connected;
                     self.log_line("Connected to SpacetimeDB");
-                    match self.pending_name.clone() {
-                        Some(name) => self.send_login(&name),
-                        None => self.log_line("enter a name to join the world"),
-                    }
+                    self.auth = None;
+                    self.ask_auth_mode();
                 }
                 NetEvent::ConnectError(msg) => {
                     self.status = NetStatus::Error(msg.clone());
@@ -170,6 +181,13 @@ impl Net {
                     self.status = NetStatus::Disconnected;
                     self.log_line(&format!("Disconnected: {reason}"));
                 }
+                NetEvent::AuthMode(url) => self.auth_mode(url),
+                NetEvent::SteamAnswer(answer) => self.steam_answer(answer),
+                NetEvent::Entered(address) => {
+                    save_last_username(&address);
+                    self.address = Some(address);
+                }
+                NetEvent::ReducerResult { name: "steam", ok, msg } => self.steam_result(ok, msg),
                 NetEvent::ReducerResult { name, ok, msg } => {
                     if name == "login" {
                         if ok {
@@ -183,6 +201,7 @@ impl Net {
                             self.log_line(&format!("login: {msg}"));
                         } else {
                             self.pending_name = None;
+                            self.notice = Some(msg.clone());
                             self.log_line(&format!("login FAILED: {msg}"));
                         }
                         continue;
@@ -226,7 +245,8 @@ impl Net {
             return;
         }
         self.pending_name = Some(name.clone());
-        if matches!(self.status, NetStatus::Connected) {
+        self.notice = None;
+        if self.login_mode() == LoginMode::Name {
             self.send_login(&name);
         } else {
             self.log_line(&format!("connecting as {name}…"));

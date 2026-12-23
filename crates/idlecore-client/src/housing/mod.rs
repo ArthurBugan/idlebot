@@ -10,7 +10,7 @@ mod build;
 pub mod sites;
 mod view;
 
-pub use build::HouseBuild;
+pub use build::{HouseBuild, PANEL_SPAN};
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);
 
@@ -25,7 +25,8 @@ pub struct HouseMap {
     cells: HashMap<Slot, [Option<&'static Piece>; 3]>,
     pub version: u64,
     pub sites: Vec<Site>,
-    seen: Option<(u64, Slot)>,
+    pub arena: Option<idlecore_core::depths::Arena>,
+    seen: Option<(u64, Slot, Option<idlecore_core::depths::Arena>)>,
 }
 
 impl HouseMap {
@@ -115,7 +116,8 @@ impl Reveal {
 
 fn sync_blocks(net: Res<crate::net::plugin::Net>, me: Res<crate::player::PlayerTransform>, mut map: ResMut<HouseMap>) {
     let here = slot_of(me.translation.truncate());
-    let now = (CHANGES.load(Ordering::Relaxed), lm::cell_of(here.0, here.1));
+    let arena = idlecore_core::depths::arena_at(here.0, here.1).map(|a| a.0);
+    let now = (CHANGES.load(Ordering::Relaxed), lm::cell_of(here.0, here.1), arena);
     if map.seen == Some(now) {
         return;
     }
@@ -127,6 +129,13 @@ fn sync_blocks(net: Res<crate::net::plugin::Net>, me: Res<crate::player::PlayerT
     map.version += 1;
     map.cells.clear();
     map.sites.clear();
+    map.arena = arena;
+    if let Some(a) = arena {
+        for (at, p) in a.cells() {
+            map.put(at, p);
+        }
+        return;
+    }
     for s in lm::sites_near(here.0, here.1, 1) {
         map.put_site(s);
     }

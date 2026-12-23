@@ -1,6 +1,6 @@
 use spacetimedb::{ReducerContext, Table};
 use crate::types::{
-    eco_transaction, now_secs, player, transaction, Player, Transaction,
+    now_secs, player, transaction, Player, Transaction,
 };
 
 pub fn spend_gold(
@@ -54,60 +54,9 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     leveled
 }
 
-pub fn record_eco_tx(
-    ctx: &ReducerContext,
-    player: &str,
-    hex_id: u64,
-    action: &str,
-    points: i64,
-    rating_before: i32,
-    rating_after: i32,
-) {
-    if points == 0 {
-        return;
-    }
-    ctx.db.eco_transaction().insert(crate::types::EcoTransaction {
-        tx_id: 0,
-        player: player.to_string(),
-        hex_id,
-        action: action.to_string(),
-        points_earned: points,
-        rating_before,
-        rating_after,
-    });
-}
-
-pub fn add_eco_points(ctx: &ReducerContext, p: &mut Player, amount: i64, action: &str) {
-    let before = p.eco_points as i64;
-    let after = (before + amount).clamp(0, i32::MAX as i64) as u32;
-    p.eco_points = after;
-    record(ctx, p, action, 0, 0, amount);
-    ctx.db.player().address().update(p.clone());
-}
-
-pub fn spend_eco_points(ctx: &ReducerContext, p: &mut Player, amount: u32) -> Result<(), String> {
-    if p.eco_points < amount {
-        return Err("Insufficient eco points".to_string());
-    }
-    p.eco_points -= amount;
-    record(ctx, p, "spend_eco", 0, 0, -(amount as i64));
-    ctx.db.player().address().update(p.clone());
-    Ok(())
-}
-
-pub fn spend_usdt(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> Result<(), String> {
-    if p.usdt < amount {
-        return Err(format!("Insufficient USDT (need {amount}, have {})", p.usdt));
-    }
-    p.usdt -= amount;
-    record(ctx, p, action, 0, 0, 0);
-    ctx.db.player().address().update(p.clone());
-    Ok(())
-}
-
-pub fn add_usdt(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) {
-    p.usdt = p.usdt.saturating_add(amount);
-    record(ctx, p, action, 0, 0, 0);
+pub fn add_purity(ctx: &ReducerContext, p: &mut Player, amount: u32) {
+    p.eco_points = p.eco_points.saturating_add(amount);
+    record(ctx, p, "purify", 0, 0, i64::from(amount));
     ctx.db.player().address().update(p.clone());
 }
 

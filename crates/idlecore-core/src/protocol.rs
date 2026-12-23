@@ -54,17 +54,6 @@ pub enum InputMessage {
         sequence: u64,
         target_hex: TileCoord,
     },
-    ListTemplateAction {
-        sequence: u64,
-        title: String,
-        description: String,
-        github_url: String,
-        price_usdt: f64,
-    },
-    BuyListingAction {
-        sequence: u64,
-        listing_id: u64,
-    },
     EquipVehicleAction {
         sequence: u64,
         vehicle_type: u8,
@@ -94,8 +83,6 @@ impl InputMessage {
             InputMessage::HarvestAction { sequence, .. } => *sequence,
             InputMessage::CleanAction { sequence, .. } => *sequence,
             InputMessage::TeleportAction { sequence, .. } => *sequence,
-            InputMessage::ListTemplateAction { sequence, .. } => *sequence,
-            InputMessage::BuyListingAction { sequence, .. } => *sequence,
             InputMessage::EquipVehicleAction { sequence, .. } => *sequence,
             InputMessage::EquipCosmeticAction { sequence, .. } => *sequence,
             InputMessage::VoiceJoinAction { sequence, .. } => *sequence,
@@ -194,19 +181,6 @@ pub enum ServerEvent {
     VoiceParticipantLeft {
         hex_id: u64,
         player_address: String,
-    },
-    ListingPublished {
-        listing_id: u64,
-        seller: String,
-        title: String,
-        price_usdt: f64,
-    },
-    ListingSold {
-        listing_id: u64,
-        buyer: String,
-    },
-    ListingExpired {
-        listing_id: u64,
     },
     EcoPointsEarned {
         player_address: String,

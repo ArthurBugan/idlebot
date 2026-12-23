@@ -1,27 +1,11 @@
 use super::*;
 
 #[reducer]
-pub fn player_attack(ctx: &ReducerContext, direction: i32) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    crate::combat::player_attack(ctx, &address, direction)
-}
-
-#[reducer]
 pub fn player_strike(ctx: &ReducerContext, angle: f32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
     };
     crate::combat::player_strike(ctx, &address, angle)
-}
-
-#[reducer]
-pub fn player_special(ctx: &ReducerContext, angle: f32) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    crate::combat::player_special(ctx, &address, angle)
 }
 
 #[reducer]

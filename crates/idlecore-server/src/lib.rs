@@ -18,10 +18,8 @@ pub mod bots;
 pub mod teleport;
 pub mod vehicles;
 pub mod cosmetics;
-pub mod market;
 pub mod voice;
 pub mod idle;
-pub mod eco;
 pub mod scheduler;
 pub mod party;
 pub mod world_boss;
@@ -36,6 +34,11 @@ pub mod sites;
 pub mod quests;
 pub mod villages;
 pub mod shrines;
+pub mod corruption;
+pub mod constellation;
+pub mod works;
+pub mod depths;
+pub mod steam;
 mod reducers;
 
 use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
@@ -43,7 +46,11 @@ use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice
 use std::time::Duration;
 
 fn address_of(ctx: &ReducerContext) -> Option<String> {
-    crate::player::address_of_identity(ctx, &ctx.sender().to_string())
+    let me = ctx.sender().to_string();
+    if crate::steam::required(ctx) {
+        return crate::steam::session_address(ctx, &me);
+    }
+    crate::player::address_of_identity(ctx, &me)
 }
 
 #[reducer(init)]
@@ -115,28 +122,43 @@ pub fn init(ctx: &ReducerContext) {
     tracing::info!("IdleBot schedulers registered");
 }
 
-#[reducer]
-pub fn login(ctx: &ReducerContext, wallet_address: String) {
-    let address = wallet_address.to_lowercase();
-    match crate::player::login(ctx, &address, &ctx.sender().to_string()) {
-        Ok(_) => {
-            tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
-            crate::loot::migrate_legacy(ctx, &address);
-            crate::skills::ensure_row(ctx, &address);
-            let _ = crate::quests::sync(ctx, &address);
-            if let Some(p) = crate::economy::find_player(ctx, &address) {
-                let count = crate::world::ensure_tiles_around(ctx, p.hex_q, p.hex_r);
-                crate::world::ensure_deco_around(ctx, p.hex_q, p.hex_r);
-                tracing::info!("LOGIN ensured {count} tiles around ({},{})", p.hex_q, p.hex_r);
-            }
-        }
-        Err(e) => tracing::warn!("LOGIN-REJECTED {address}: {e}"),
+fn enter_world(ctx: &ReducerContext, address: &str) -> Result<(), String> {
+    crate::player::login(ctx, address, &ctx.sender().to_string())?;
+    tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
+    crate::loot::migrate_legacy(ctx, address);
+    crate::skills::ensure_row(ctx, address);
+    let _ = crate::quests::sync(ctx, address);
+    if let Some(p) = crate::economy::find_player(ctx, address) {
+        crate::world::ensure_tiles_around(ctx, p.hex_q, p.hex_r);
+        crate::world::ensure_deco_around(ctx, p.hex_q, p.hex_r);
     }
+    Ok(())
 }
 
 #[reducer]
-pub fn logout(ctx: &ReducerContext, wallet_address: String) {
-    crate::player::logout(ctx, &wallet_address.to_lowercase());
+pub fn login(ctx: &ReducerContext, name: String) -> Result<(), String> {
+    if crate::steam::required(ctx) {
+        return Err("Entre com a Steam para jogar".to_string());
+    }
+    enter_world(ctx, &name.trim().to_lowercase())
+}
+
+#[reducer]
+pub fn login_steam(ctx: &ReducerContext, ticket: String, name: String) -> Result<(), String> {
+    crate::steam::login(ctx, &ticket, &name)
+}
+
+#[reducer]
+pub fn resume(ctx: &ReducerContext) -> Result<(), String> {
+    crate::steam::resume(ctx)
+}
+
+#[reducer]
+pub fn logout(ctx: &ReducerContext) {
+    if let Some(address) = address_of(ctx) {
+        crate::player::logout(ctx, &address);
+    }
+    crate::steam::forget(ctx);
 }
 
 #[reducer(client_connected)]
@@ -146,8 +168,7 @@ pub fn client_connected(ctx: &ReducerContext) {
 
 #[reducer(client_disconnected)]
 pub fn client_disconnected(ctx: &ReducerContext) {
-    let sender = ctx.sender().to_string();
-    if let Some(address) = crate::player::address_of_identity(ctx, &sender) {
+    if let Some(address) = address_of(ctx) {
         crate::player::logout(ctx, &address);
         tracing::info!("DISCONNECT: {address}");
     }

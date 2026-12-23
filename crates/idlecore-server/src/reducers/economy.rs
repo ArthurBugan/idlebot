@@ -41,57 +41,6 @@ pub fn equip_cosmetic(ctx: &ReducerContext, cosmetic_id: u32) {
 }
 
 #[reducer]
-pub fn publish_listing(
-    ctx: &ReducerContext,
-    title: String,
-    description: String,
-    github_url: String,
-    price_usdt: u64,
-    category: String,
-) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::market::publish(ctx, &address, title, description, github_url, price_usdt, category) {
-        Ok(id) => tracing::info!("LISTING-PUBLISHED: {address} #{id}"),
-        Err(e) => tracing::warn!("LISTING-REJECTED {address}: {e}"),
-    }
-}
-
-#[reducer]
-pub fn buy_listing(ctx: &ReducerContext, listing_id: u64) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::market::buy(ctx, &address, listing_id) {
-        Ok(()) => tracing::info!("LISTING-BOUGHT: {address} #{listing_id}"),
-        Err(e) => tracing::warn!("LISTING-BUY-REJECTED {address}: {e}"),
-    }
-}
-
-#[reducer]
-pub fn renew_listing(ctx: &ReducerContext, listing_id: u64) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::market::renew(ctx, &address, listing_id) {
-        Ok(()) => tracing::info!("LISTING-RENEWED: {address} #{listing_id}"),
-        Err(e) => tracing::warn!("LISTING-RENEW-REJECTED {address}: {e}"),
-    }
-}
-
-#[reducer]
-pub fn release_escrow(ctx: &ReducerContext, listing_id: u64) {
-    match crate::market::release_escrow(ctx, listing_id) {
-        Ok(()) => tracing::info!("ESCROW-RELEASED #{listing_id}"),
-        Err(e) => tracing::warn!("ESCROW-REJECTED #{listing_id}: {e}"),
-    }
-}
-
-#[reducer]
-pub fn dispute_listing(ctx: &ReducerContext, listing_id: u64) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::market::dispute(ctx, &address, listing_id) {
-        Ok(()) => tracing::info!("DISPUTE: {address} #{listing_id}"),
-        Err(e) => tracing::warn!("DISPUTE-REJECTED {address}: {e}"),
-    }
-}
-
-#[reducer]
 pub fn claim_idle_gains(ctx: &ReducerContext) {
     let Some(address) = address_of(ctx) else { return };
     match crate::idle::claim(ctx, &address) {

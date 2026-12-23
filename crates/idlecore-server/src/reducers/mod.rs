@@ -13,3 +13,4 @@ mod sites;
 mod storage;
 mod quests;
 mod shrines;
+mod themes;

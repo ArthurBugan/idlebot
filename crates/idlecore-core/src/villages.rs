@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 
 use crate::housing::{self as hs, Layer, Piece, Role};
+use crate::works;
 
 pub const W: i32 = 36;
 pub const H: i32 = 30;
@@ -40,6 +41,11 @@ pub const PIECES: &[Piece] = &[
     piece(BARREL, "Barril", Role::Furniture),
     piece(SIGN, "Placa", Role::Furniture),
     piece(SHRINE, "Santuário", Role::Furniture),
+    piece(works::FORGE_SPOT, "Forja da vila", Role::Furniture),
+    piece(works::MARKET_SPOT, "Mercado da vila", Role::Furniture),
+    piece(works::GREENHOUSE_SPOT, "Estufa da vila", Role::Furniture),
+    piece(works::WALL_SPOT, "Muralha da vila", Role::Furniture),
+    piece(works::MONUMENT_SPOT, "Monumento da vila", Role::Furniture),
 ];
 
 #[derive(Debug, PartialEq)]
@@ -97,6 +103,11 @@ const PROPS: &[(i32, i32, &str)] = &[
     (15, 17, SHRINE),
     (20, 17, QUESTS),
     (22, 16, MARKET),
+    (10, 16, works::FORGE_SPOT),
+    (25, 16, works::MARKET_SPOT),
+    (22, 6, works::GREENHOUSE_SPOT),
+    (21, 2, works::WALL_SPOT),
+    (13, 7, works::MONUMENT_SPOT),
     (13, 11, BENCH),
     (21, 12, FIRE),
     (20, 11, "chair"),
@@ -257,7 +268,7 @@ pub fn covers(sx: i32, sy: i32) -> bool {
 }
 
 pub fn no_building(sx: i32, sy: i32) -> bool {
-    at(sx, sy, BUILD_GAP).is_some()
+    at(sx, sy, BUILD_GAP).is_some() || crate::depths::arena_at(sx, sy).is_some()
 }
 
 pub fn safe_slot(sx: i32, sy: i32) -> bool {

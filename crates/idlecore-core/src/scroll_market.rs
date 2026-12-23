@@ -25,12 +25,12 @@ pub fn suggested_price(item: &str) -> u64 {
     }
 }
 
-pub fn fee(price: u64) -> u64 {
-    (price * FEE_PCT).div_ceil(100)
+pub fn fee(price: u64, pct: u64) -> u64 {
+    (price * pct).div_ceil(100)
 }
 
-pub fn seller_gets(price: u64) -> u64 {
-    price - fee(price)
+pub fn seller_gets(price: u64, pct: u64) -> u64 {
+    price - fee(price, pct)
 }
 
 pub fn validate(item: &str, price: u64, active: usize) -> Result<(), &'static str> {
@@ -80,11 +80,11 @@ mod tests {
 
     #[test]
     fn fee_is_a_small_gold_sink() {
-        assert_eq!(fee(100), 5);
-        assert_eq!(seller_gets(100), 95);
-        assert_eq!(fee(1), 1);
-        assert_eq!(seller_gets(1), 0);
-        assert_eq!(seller_gets(21), 19);
+        assert_eq!(fee(100, FEE_PCT), 5);
+        assert_eq!(seller_gets(100, FEE_PCT), 95);
+        assert_eq!(fee(1, FEE_PCT), 1);
+        assert_eq!(seller_gets(1, FEE_PCT), 0);
+        assert_eq!(seller_gets(21, FEE_PCT), 19);
     }
 
     #[test]

@@ -32,6 +32,7 @@ pub struct StaminaPrediction {
     pub vigor_xp: u64,
     pub rested: bool,
     pub known: bool,
+    pub stride_pct: u32,
     last_server: Option<ServerStamina>,
 }
 
@@ -42,6 +43,7 @@ impl Default for StaminaPrediction {
             vigor_xp: 0,
             rested: false,
             known: false,
+            stride_pct: 0,
             last_server: None,
         }
     }
@@ -53,7 +55,7 @@ impl StaminaPrediction {
     }
 
     pub fn max(&self) -> f32 {
-        st::max_stamina(self.level())
+        self.state.max(self.level())
     }
 
     pub fn current(&self, now_ms: u64) -> f32 {
@@ -84,7 +86,7 @@ impl StaminaPrediction {
     }
 
     pub fn sprint(&mut self, dt_ms: u64, now_ms: u64) -> bool {
-        self.spend_amount(Use::Sprint, st::sprint_cost(dt_ms, self.level()), now_ms)
+        self.spend_amount(Use::Sprint, st::sprint_cost(dt_ms, self.level()) * (100 - self.stride_pct) as f32 / 100.0, now_ms)
     }
 
     fn spend_amount(&mut self, kind: Use, cost: f32, now_ms: u64) -> bool {
@@ -106,7 +108,7 @@ impl StaminaPrediction {
         }
         self.last_server = Some(row);
         self.vigor_xp = row.vigor_xp;
-        let server = Stamina { value: row.stamina, updated_ms: row.updated_ms, exhausted: row.exhausted };
+        let server = Stamina { value: row.stamina, updated_ms: row.updated_ms, exhausted: row.exhausted, extra: self.state.extra };
         if !self.known {
             self.known = true;
             self.state = server;

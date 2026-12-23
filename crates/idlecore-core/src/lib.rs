@@ -9,7 +9,6 @@ pub mod world;
 pub mod scenery;
 pub mod slots;
 pub mod hex_tile;
-pub mod marketplace;
 pub mod plant;
 pub mod cosmetic;
 pub mod player;
@@ -35,6 +34,11 @@ pub mod quests;
 pub mod collection;
 pub mod villages;
 pub mod shrines;
+pub mod corruption;
+pub mod constellation;
+pub mod works;
+pub mod depths;
+pub mod ticket;
 pub mod professions;
 pub mod combat_clock;
 pub mod daylight;
@@ -67,8 +71,6 @@ pub mod world_nav;
 pub mod protocol;
 pub mod mob_config;
 pub mod retired;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod wallet_auth;
 pub mod player_identity;
 pub mod scheduler;
 #[cfg(feature = "bevy")]
@@ -92,8 +94,6 @@ impl Color {
         bevy::color::Color::srgb(self.r, self.g, self.b)
     }
 }
-
-pub type WalletAddress = String;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Position {
@@ -131,7 +131,7 @@ pub struct Plant {
     pub stage: PlantStage,
     pub planted_at: u64,
     pub grow_duration: std::time::Duration,
-    pub owner: Option<WalletAddress>,
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -206,18 +206,8 @@ pub struct Cosmetic {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Template {
-    pub listing_id: u64,
-    pub title: String,
-    pub github_url: String,
-    pub author: WalletAddress,
-    pub price_paid_usdt: f64,
-    pub purchased_at: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Player {
-    pub address: WalletAddress,
+    pub address: String,
     pub position: Position,
     pub hex_id: u64,
     pub vehicle: Vehicle,
@@ -228,12 +218,10 @@ pub struct Player {
     pub last_seen: u64,
     pub is_online: bool,
     pub cosmetics: Vec<Cosmetic>,
-    pub templates: Vec<Template>,
-    pub templates_limit: u32,
 }
 
 impl Player {
-    pub fn new(address: WalletAddress, spawn_position: Position) -> Self {
+    pub fn new(address: String, spawn_position: Position) -> Self {
         Self {
             address,
             position: spawn_position,
@@ -249,8 +237,6 @@ impl Player {
                 .as_secs(),
             is_online: false,
             cosmetics: Vec::new(),
-            templates: Vec::new(),
-            templates_limit: 50,
         }
     }
 
@@ -321,43 +307,11 @@ impl BuyableItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MarketListing {
-    pub listing_id: u64,
-    pub seller: WalletAddress,
-    pub title: String,
-    pub github_url: String,
-    pub description: String,
-    pub price_usdt: f64,
-    pub published_at: u64,
-    pub sold: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MarketEvent {
-    pub listing_id: u64,
-    pub buyer: WalletAddress,
-    pub seller: WalletAddress,
-    pub price_usdt: f64,
-    pub tx_hash: String,
-    pub timestamp: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SubscriptionEvent {
-    pub user: WalletAddress,
-    pub active: bool,
-    pub expires_at: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameConfig {
     pub hex_radius_meters: f32,
     pub max_players_per_hex: u32,
     pub voice_channel_timeout: std::time::Duration,
     pub idle_max_hours: u32,
-    pub market_fee_percent: f64,
-    pub min_template_price_usdt: f64,
-    pub template_inventory_limit: u32,
 }
 
 impl Default for GameConfig {
@@ -367,9 +321,6 @@ impl Default for GameConfig {
             max_players_per_hex: 20,
             voice_channel_timeout: std::time::Duration::from_secs(300),
             idle_max_hours: 24,
-            market_fee_percent: 0.05,
-            min_template_price_usdt: 0.01,
-            template_inventory_limit: 50,
         }
     }
 }
@@ -471,7 +422,6 @@ mod tests {
         assert_eq!(cfg.hex_radius_meters, 10.0);
         assert_eq!(cfg.max_players_per_hex, 20);
         assert_eq!(cfg.idle_max_hours, 24);
-        assert!((cfg.market_fee_percent - 0.05).abs() < 0.001);
     }
 
     #[test]

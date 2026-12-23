@@ -6,15 +6,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct LogoutArgs {
-    pub wallet_address: String,
-}
+pub(super) struct LogoutArgs {}
 
 impl From<LogoutArgs> for super::Reducer {
     fn from(args: LogoutArgs) -> Self {
-        Self::Logout {
-            wallet_address: args.wallet_address,
-        }
+        Self::Logout
     }
 }
 
@@ -33,8 +29,8 @@ pub trait logout {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`logout:logout_then`] to run a callback after the reducer completes.
-    fn logout(&self, wallet_address: String) -> __sdk::Result<()> {
-        self.logout_then(wallet_address, |_, _| {})
+    fn logout(&self) -> __sdk::Result<()> {
+        self.logout_then(|_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `logout` to run as soon as possible,
@@ -45,7 +41,6 @@ pub trait logout {
     ///  and its status can be observed with the `callback`.
     fn logout_then(
         &self,
-        wallet_address: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,13 +51,12 @@ pub trait logout {
 impl logout for super::RemoteReducers {
     fn logout_then(
         &self,
-        wallet_address: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(LogoutArgs { wallet_address }, callback)
+            .invoke_reducer_with_callback(LogoutArgs {}, callback)
     }
 }

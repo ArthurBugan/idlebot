@@ -5,7 +5,7 @@ use idlecore_core::player_combat as combat;
 use idlecore_core::mob_config as cfg;
 
 use crate::types::{
-    combat_event, hex_tile, mob, mob_blast, now_ms, now_secs, player, tile_center, tile_distance, tile_id_of, Mob,
+    combat_event, mob, mob_blast, now_ms, now_secs, player, tile_center, tile_id_of, Mob,
     Player, CE_PLAYER_HIT,
 };
 use idlecore_core::combat_clock as clock;
@@ -42,48 +42,6 @@ pub fn is_alive(p: &Player, now: u64) -> bool {
 
 pub fn respawn_due(death_until: u64, now: u64) -> bool {
     death_until != 0 && death_until <= now
-}
-
-pub fn pick_arc_target(
-    candidates: &[(u64, i32, f32, f32)],
-    dir: i32,
-    range: i32,
-) -> Option<u64> {
-    candidates
-        .iter()
-        .copied()
-        .filter(|(_, d, vx, vy)| {
-            *d <= range && combat::heading_allows(*vx, *vy, dir)
-        })
-        .min_by_key(|id_general| (id_general.1, id_general.0))
-        .map(|(id, _, _, _)| id)
-}
-
-pub fn pick_arc_victims(
-    candidates: &[(u64, i32, f32, f32)],
-    dir: i32,
-    range: i32,
-    ranged: bool,
-) -> Vec<(u64, u32)> {
-    let mut in_arc: Vec<(u64, i32, f32, f32)> = candidates
-        .iter()
-        .copied()
-        .filter(|(_, d, vx, vy)| *d <= range && combat::heading_allows(*vx, *vy, dir))
-        .collect();
-    in_arc.sort_unstable_by_key(|&(id, d, _, _)| (d, id));
-    if ranged {
-        return in_arc
-            .first()
-            .map(|(id, _, _, _)| (*id, 0))
-            .into_iter()
-            .collect();
-    }
-    in_arc
-        .into_iter()
-        .take(3)
-        .enumerate()
-        .map(|(rank, (id, _, _, _))| (id, if rank == 0 { 0 } else { 1 }))
-        .collect()
 }
 
 pub(crate) fn kill_or_wound(

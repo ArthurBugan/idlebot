@@ -144,7 +144,7 @@ pub fn in_cave(map: &HouseMap, reveal: &Reveal) -> bool {
 }
 
 pub fn cave_gloom(time: Res<Time>, map: Res<HouseMap>, reveal: Res<Reveal>, mut log: ResMut<SiteLog>) {
-    let want = if in_cave(&map, &reveal) { 1.0 } else { 0.0 };
+    let want = if map.arena.is_some() || in_cave(&map, &reveal) { 1.0 } else { 0.0 };
     if log.gloom != want {
         let step = time.delta_secs() * CAVE_FADE_PER_SEC;
         log.gloom += (want - log.gloom).clamp(-step, step);
@@ -174,6 +174,9 @@ pub fn marker(s: &Site, p: Progress, now: u64) -> [u8; 4] {
 }
 
 pub fn site_slot_tint(s: Slot) -> usize {
+    if let Some((a, x, y)) = idlecore_core::depths::arena_at(s.0, s.1) {
+        return (a.layout + x + y).rem_euclid(RELIC_COLUMN.len() as i32) as usize;
+    }
     lm::site_at(s.0, s.1, 0).map_or(0, |s| relic_art(s.region.relic))
 }
 

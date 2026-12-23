@@ -16,7 +16,7 @@ fn is_open(ctx: &ReducerContext, address: &str, s: &Shrine) -> bool {
     }
 }
 
-fn hunted(ctx: &ReducerContext, p: &Player, now: u64) -> bool {
+pub fn hunted(ctx: &ReducerContext, p: &Player, now: u64) -> bool {
     p.hostile_until > now
         || ctx.db.mob().iter().any(|m| {
             m.aggro_target == p.address && m.aggro_until_secs > now && (m.position_x - p.position_x).hypot(m.position_y - p.position_y) < CHASE_RANGE

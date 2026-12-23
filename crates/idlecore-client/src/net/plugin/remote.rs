@@ -114,9 +114,9 @@ pub(super) fn sync_remote_players(
                         + idlecore_core::actions::ACTION_COOLDOWN_SECS;
                 }
                 p.gold = row.gold;
-                p.usdt = row.usdt;
                 p.xp = row.total_xp;
-                p.level = row.level;                p.eco_points = row.eco_points as u64;
+                p.level = row.level;
+                p.eco_points = row.eco_points as u64;
                 p.hp = row.player_hp;
                 p.weapon = row.weapon;
                 p.weapons_owned = row.weapons_owned;

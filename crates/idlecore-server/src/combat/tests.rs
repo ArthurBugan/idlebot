@@ -34,47 +34,6 @@ fn bosses_enrage_at_a_third_of_their_life() {
 }
 
 #[test]
-fn pick_arc_victims_caps_and_scales() {
-    let cand: Vec<(u64, i32, f32, f32)> = vec![
-        (5, 3, 10.0, 0.0),
-        (2, 1, 10.0, 0.0),
-        (7, 2, 10.0, 0.0),
-        (9, 1, 10.0, 0.0),
-        (11, 1, -10.0, 0.0),
-    ];
-    let victims = pick_arc_victims(&cand, 0, 4, false);
-    assert_eq!(victims.len(), 3, "cap 3");
-    assert_eq!(victims[0], (2, 0), "primary = nearest, full");
-    assert_eq!(victims[1], (9, 1), "tie broken by lower id");
-    assert_eq!(victims[2], (7, 1), "third victim half");
-    assert!(victims.iter().all(|(id, _)| *id != 11), "behind-out");
-    let far = pick_arc_victims(&[(3, 9, 10.0, 0.0)], 0, 4, false);
-    assert!(far.is_empty());
-    let solo = pick_arc_victims(&cand, 0, 4, true);
-    assert_eq!(solo, vec![(2, 0)]);
-    assert!(pick_arc_victims(&[], 0, 4, false).is_empty());
-}
-
-#[test]
-fn weapon_shoves_follow_the_family_map() {
-    use combat::WeaponAnim::*;
-    assert!(combat::weapon_shoves(Axe));
-    assert!(combat::weapon_shoves(Pickaxe));
-    assert!(combat::weapon_shoves(Shovel));
-    for light in [Sword, Sickle, Hoe, Bow, Fists] {
-        assert!(!combat::weapon_shoves(light));
-    }
-    for w in combat::weapons() {
-        let is_heavy = matches!(
-            w.anim,
-            Axe | Pickaxe | Shovel
-        );
-        assert_eq!(combat::weapon_shoves(w.anim), is_heavy, "{}", w.name);
-    }
-    assert_eq!(combat::weapons().len(), 71);
-}
-
-#[test]
 fn ms_damage_gate_respects_the_fine_dodge() {
     let frame = clock::COMBAT_TICK_MS;
     let dodge_until = 10_000 * frame;
@@ -97,25 +56,6 @@ fn fine_windows_never_desync_from_the_tick_grid() {
         300,
         "the 300 ms seam IS the dodge skill check"
     );
-}
-
-#[test]
-fn arc_pick_nearest_in_cone() {
-    let cand = vec![
-        (7u64, 1, 0.0, 10.0),
-        (9u64, 2, 1.0, 1.0),
-    ];
-    assert_eq!(pick_arc_target(&cand, 0, 2), Some(9));
-    assert_eq!(
-        pick_arc_target(&[(7u64, 1, -10.0, 0.0)], 0, 2),
-        None,
-        "behind you never takes the hit"
-    );
-    let two = vec![
-        (12u64, 1, 10.0, 0.0),
-        (3u64, 2, 7.0, 7.0),
-    ];
-    assert_eq!(pick_arc_target(&two, 0, 2), Some(12));
 }
 
 #[test]

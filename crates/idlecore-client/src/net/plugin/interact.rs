@@ -11,6 +11,7 @@ pub(super) fn interact_key_press(
     inventory: Res<crate::inventory::Inventory>,
     mut touch: ResMut<crate::touch::TouchControls>,
     mut places: ResMut<crate::places::Places>,
+    themes: Res<crate::themes::Themes>,
 ) {
     let e_pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY) || touch.interact;
     let touch_used = touch.interact;
@@ -37,6 +38,9 @@ pub(super) fn interact_key_press(
         if crate::housing::sites::chest_near(me.position.truncate()) {
             use crate::net::gen::open_site_chest_reducer::open_site_chest;
             crate::net::hud::send_reducer(&mut net, |r| r.open_site_chest_then(crate::net::hud::reducer_report("site_chest", tx.clone(), 0)));
+            return;
+        }
+        if crate::themes::interact(&themes, me.position.truncate(), &mut net, &mut panel) {
             return;
         }
         if places.interact(me.position.truncate(), &mut panel) {
@@ -345,15 +349,6 @@ pub(super) fn interact_key_press(
                 }
                 Err(_) => net.push(NetEvent::ServerMessage("[T] corrupt plant data".to_string())),
             }
-            return;
-        }
-        if hex.is_polluted {
-            crate::net::hud::send_reducer(&mut net, |r| {
-                r.clean_then(
-                    hex_id,
-                    crate::net::hud::reducer_report("clean", tx.clone(), hex_id),
-                )
-            });
             return;
         }
         let (slot_x, slot_y) = (target.slot_x, target.slot_y);

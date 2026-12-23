@@ -76,6 +76,8 @@ pub enum Tab {
     Skills,
     Journal,
     Collection,
+    Stars,
+    World,
 }
 
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,7 +118,7 @@ pub fn on_key(panel: &mut CommandPanel, tab: Tab) -> bool {
 }
 
 #[derive(Component)]
-struct PanelFrame;
+pub struct PanelFrame;
 
 #[derive(Component)]
 struct PanelBody;
@@ -211,6 +213,8 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Name::new("command-panel-rail"),
             Node {
                 flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(theme::SPACE_1),
                 padding: UiRect::new(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3), Val::Px(0.0)),
@@ -222,7 +226,7 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
 
-    let per_tab: [(Tab, &str, &str); 8] = [
+    let per_tab: [(Tab, &str, &str); 10] = [
         (Tab::Inventory, "Mochila", "Tab"),
         (Tab::Forge, "Receitas", "G"),
         (Tab::Build, "Construir", "B"),
@@ -231,6 +235,8 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         (Tab::Skills, "Habilidades", "H"),
         (Tab::Journal, "Diário", "N"),
         (Tab::Collection, "Coleção", "L"),
+        (Tab::Stars, "Estrelas", "U"),
+        (Tab::World, "Mundo", "X"),
     ];
     let mut chips = Vec::new();
     for (tab, label, key) in per_tab {

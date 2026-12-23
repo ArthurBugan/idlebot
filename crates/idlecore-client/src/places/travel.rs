@@ -16,8 +16,12 @@ pub fn movement_held() -> bool {
     now_unix_ms() < HOLD_UNTIL.load(Ordering::Relaxed)
 }
 
-pub fn go(net: &mut Net, shrine: u64) {
+pub fn hold() {
     HOLD_UNTIL.store(now_unix_ms() + HOLD_MS, Ordering::Relaxed);
+}
+
+pub fn go(net: &mut Net, shrine: u64) {
+    hold();
     let tx = net.sender();
     crate::net::hud::send_reducer(net, |r| r.travel_to_shrine_then(shrine, crate::net::hud::reducer_report("shrine", tx, 0)));
 }

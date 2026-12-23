@@ -16,6 +16,9 @@ use crate::ui::theme;
 #[derive(Component)]
 struct MarketList;
 
+#[derive(Component)]
+struct MarketFee;
+
 #[derive(Component, Clone)]
 enum MarketBtn {
     Buy(u64),
@@ -41,7 +44,7 @@ impl Plugin for MarketUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AskPrices>()
             .add_systems(Startup, spawn_market_tab)
-            .add_systems(Update, (market_key, rebuild_market, market_buttons));
+            .add_systems(Update, (market_key, rebuild_market, market_buttons, show_fee));
     }
 }
 
@@ -79,7 +82,7 @@ fn spawn_market_tab(mut commands: Commands) {
         ))
         .with_children(|c| {
             c.spawn(theme::text("Mercado de pergaminhos", theme::FONT_TITLE, panel::HEAD_TEXT));
-            c.spawn(theme::text(format!("Os jogadores definem o preço. Taxa de {}% sobre a venda.", sm::FEE_PCT), theme::FONT_LABEL, panel::MUTED_TEXT));
+            c.spawn((MarketFee, theme::text("", theme::FONT_LABEL, panel::MUTED_TEXT)));
             c.spawn((
                 MarketList,
                 Node {
@@ -97,6 +100,12 @@ fn spawn_market_tab(mut commands: Commands) {
 fn market_key(keys: Res<ButtonInput<KeyCode>>, mut panel: ResMut<CommandPanel>, net: Res<Net>) {
     if net.address.is_some() && keys.just_pressed(KeyCode::KeyK) {
         panel::on_key(&mut panel, Tab::Market);
+    }
+}
+
+fn show_fee(themes: Res<crate::themes::Themes>, mut q: Query<&mut Text, With<MarketFee>>) {
+    for mut t in &mut q {
+        t.set_if_neq(Text(format!("Os jogadores definem o preço. Taxa de {}% sobre a venda.", themes.market_fee_pct())));
     }
 }
 
@@ -181,6 +190,7 @@ fn rebuild_market(
     net: Res<Net>,
     inv: Res<crate::inventory::Inventory>,
     prices: Res<AskPrices>,
+    themes: Res<crate::themes::Themes>,
     list: Query<Entity, With<MarketList>>,
     time: Res<Time>,
     mut tick: Local<f32>,
@@ -239,7 +249,7 @@ fn rebuild_market(
             col.spawn(row_node()).with_children(|r| {
                 r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
                     t.spawn(label(&font, format!("{} ×{n}", crate::net::forge::display_label(item)), theme::FONT_BODY, panel::HEAD_TEXT));
-                    t.spawn(label(&font, format!("{} · você recebe {}", scroll_subtitle(item), sm::seller_gets(*price)), 11.0, panel::MUTED_TEXT));
+                    t.spawn(label(&font, format!("{} · você recebe {}", scroll_subtitle(item), sm::seller_gets(*price, themes.market_fee_pct())), 11.0, panel::MUTED_TEXT));
                 });
                 r.spawn(step_button("-", MarketBtn::Price(item.clone(), false)));
                 r.spawn(price_pill(&font, *price));

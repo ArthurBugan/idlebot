@@ -13,14 +13,14 @@ pub fn queue_action_for(label: &str) {
         "mine" | "salvage" => AttackAnim::Pickaxe,
         "chop" => AttackAnim::Axe,
         "gather" => AttackAnim::Shovel,
-        "till" | "clean" => AttackAnim::Hoe,
+        "till" => AttackAnim::Hoe,
         "harvest" => AttackAnim::Sickle,
         "water" => AttackAnim::Watering,
         "use" => AttackAnim::Heal,
         "read_scroll" => AttackAnim::Learn,
         "cast" => AttackAnim::Cast,
         "forage" | "harvest_tree" | "plant" | "plant_tree" | "plant_grass" | "craft" | "scroll" | "place_station" | "place_block" | "remove_block"
-        | "pickup_bench" | "chest_deposit" | "chest_withdraw" | "site_chest" => AttackAnim::PickUp,
+        | "pickup_bench" | "chest_deposit" | "chest_withdraw" | "site_chest" | "purify" | "donate" => AttackAnim::PickUp,
         _ => return,
     };
     queue_action(anim);

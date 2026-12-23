@@ -59,7 +59,7 @@ fn player_movement(
     streaming_world: Option<Res<StreamingWorldResource>>,
     net: Option<ResMut<crate::net::plugin::Net>>,
     name_edit: Option<Res<crate::net::hud::NameEdit>>,
-    touch: Res<crate::touch::TouchControls>,
+    (touch, pad): (Res<crate::touch::TouchControls>, Res<crate::pad::Pad>),
     trunk_q: Query<(&Transform, &Visibility), (With<crate::world_floor::SceneryTrunk>, Without<PhysicsBody>)>,
     mut stamina: Option<ResMut<crate::stamina_hud::StaminaPrediction>>,
     house: Res<crate::housing::HouseMap>,
@@ -83,7 +83,7 @@ fn player_movement(
         if down { input.y -= 1.0; }
         if left { input.x -= 1.0; }
         if right { input.x += 1.0; }
-        input += touch.move_vec;
+        input += touch.move_vec + pad.walk;
     }
 
     let dir = input.normalize_or_zero();
@@ -91,7 +91,7 @@ fn player_movement(
     if let Some(v) = &player.owned_vehicle {
         speed *= v.speed_multiplier();
     }
-    let sprint_held = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint;
+    let sprint_held = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint || pad.sprint;
     if sprint_held && input != Vec2::ZERO {
         let dt_ms = (time.delta_secs().min(MAX_FRAME_DT) * 1000.0) as u64;
         let now_ms = crate::time_ext::now_unix_ms();
@@ -372,12 +372,17 @@ pub struct AuraLight {
     pub entity: Option<Entity>,
 }
 
+const RANK_POINTS: [u64; 4] = {
+    let r = idlecore_core::corruption::RANKS;
+    [r[0].0 as u64, r[1].0 as u64, r[2].0 as u64, r[3].0 as u64]
+};
+
 pub fn aura_config(ep: u64) -> Option<(Color, f32)> {
-    if ep >= 1000 {
+    if ep >= RANK_POINTS[3] {
         Some((Color::srgb(1.0, 0.85, 0.3), 0.35))
-    } else if ep >= 500 {
+    } else if ep >= RANK_POINTS[2] {
         Some((Color::srgb(0.25, 1.0, 0.45), 0.3))
-    } else if ep >= 100 {
+    } else if ep >= RANK_POINTS[1] {
         Some((Color::srgb(0.3, 0.9, 1.0), 0.25))
     } else {
         None
@@ -395,7 +400,7 @@ fn update_aura_light(
         light.entity = Some(
             commands
                 .spawn((
-                    Name::new("eco-aura"),
+                    Name::new("purity-aura"),
                     Sprite {
                         custom_size: Some(Vec2::splat(8.0)),
                         ..default()
