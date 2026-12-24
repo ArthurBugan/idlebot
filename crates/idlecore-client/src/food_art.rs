@@ -7,7 +7,12 @@ pub struct Slice {
     pub rect: (u32, u32, u32, u32),
 }
 
-pub const FOODS: [(&str, &str); 13] = [
+pub const FOODS: [(&str, &str); 18] = [
+    ("Fried Egg", "Fried_Egg.png"),
+    ("Cake", "Cake.png"),
+    ("Egg", "Chicken_Egg.png"),
+    ("Milk", "Large_Cow_Milk.png"),
+    ("Animal Feed", "Animal_Feed.png"),
     ("Bread", "Bread.png"),
     ("Baked Potato", "Baked_Potato.png"),
     ("Corn on the Cob", "Corn_on_the_Cob.png"),
@@ -22,6 +27,29 @@ pub const FOODS: [(&str, &str); 13] = [
     ("Tarte aux fraises", "Tarte_aux_fraises.png"),
     ("Tarte aux myrtilles", "Tarte_aux_myrtilles.png"),
 ];
+
+pub const GOODS: [(&str, &str, (u32, u32, u32, u32)); 7] = [
+    ("Wool", "models/Icons/Farm_Animals/Wool.png", (0, 0, 16, 16)),
+    ("Bait", "models/Icons/Fish/Worm_bait.png", (0, 0, 16, 16)),
+    ("Great Healing Potion", "models/Icons/RPG_icons/Extras/Potions.png", (32, 80, 16, 16)),
+    ("Stamina Tonic", "models/Icons/RPG_icons/Extras/Potions.png", (16, 48, 16, 16)),
+    ("Chicken", "models/Animals/Farm/Chicken/Chicken_White.png", (0, 0, 16, 16)),
+    ("Sheep", "models/Animals/Farm/Sheep/Sheep_Female.png", (0, 0, 32, 32)),
+    ("Cow", "models/Animals/Farm/Cow/Common_Cow/Female_Cow_Black.png", (0, 0, 32, 32)),
+];
+
+pub const PET_SHEETS: [&str; 6] = [
+    "models/Animals/Pets/Cats/1/Ginger.png",
+    "models/Animals/Pets/Cats/1/Black.png",
+    "models/Animals/Pets/Cats/1/White.png",
+    "models/Animals/Pets/Dogs/1/2.png",
+    "models/Animals/Pets/Dogs/4/1.png",
+    "models/Animals/Pets/Dogs/2/1.png",
+];
+
+pub fn pet_icon(look: u8) -> String {
+    format!("Pet {look}")
+}
 
 pub const POT_FRAMES: u32 = 5;
 pub const SCROLL_ICON: &str = "Scroll";
@@ -78,6 +106,12 @@ pub fn slices() -> Vec<Slice> {
     for (item, file) in FOODS {
         push(item_key(item), format!("models/Icons/Food_Icons/{file}"), (0, 0, 16, 16));
     }
+    for (item, path, rect) in GOODS {
+        push(item_key(item), path.to_string(), rect);
+    }
+    for (i, path) in PET_SHEETS.iter().enumerate() {
+        push(item_key(&pet_icon(i as u8)), path.to_string(), (0, 0, 32, 32));
+    }
     for f in FISH {
         push(item_key(f.name), fish_path(f.name, f.water), (0, 0, 16, 16));
     }
@@ -104,6 +138,8 @@ pub fn slices() -> Vec<Slice> {
 pub fn icon_items() -> Vec<String> {
     let mut items: Vec<String> = CROPS.iter().flat_map(|c| [c.seed.to_string(), c.name.to_string()]).collect();
     items.extend(FOODS.iter().map(|(i, _)| i.to_string()));
+    items.extend(GOODS.iter().map(|g| g.0.to_string()));
+    items.extend((0..PET_SHEETS.len()).map(|i| pet_icon(i as u8)));
     items.extend(FISH.iter().map(|f| f.name.to_string()));
     items.push(idlecore_core::crafting::FISHING_ROD.to_string());
     items.push(idlecore_core::crafting::COOKING_POT.to_string());

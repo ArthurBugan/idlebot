@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use idlecore_core::folk::Folk;
 use idlecore_core::housing::{self as hs, Layer, Piece, Role};
 use idlecore_core::slots::{slot_center, SLOT_SIZE};
 use idlecore_core::villages as vl;
@@ -34,7 +35,7 @@ struct Look {
 pub struct RoofTile(Slot);
 
 #[derive(Component)]
-pub struct LampFlame(f32, &'static str);
+pub struct LampFlame(f32, &'static str, u8);
 
 pub fn load_art(assets: Res<AssetServer>, mut art: ResMut<HouseArt>) {
     art.load(&assets);
@@ -85,9 +86,14 @@ pub fn art_key(map: &HouseMap, s: Slot, piece: &'static Piece, low: bool, open: 
         }
         Role::Furniture if piece.id == hs::OLD_CHEST => k.flags = if open { art::OPEN } else { 0 },
         Role::Furniture if piece.id == hs::CRYSTAL => k.frame = super::sites::site_slot_tint(s) as u8,
+        Role::Furniture if Folk::of_spot(piece.id).is_some() => k.mask = village_variant(s),
         Role::Furniture => {}
     }
     k
+}
+
+fn village_variant(s: Slot) -> u8 {
+    vl::at(s.0, s.1, 0).map_or(0, |v| v.id % 2)
 }
 
 fn with_stage(k: ArtKey, themes: &crate::themes::Themes, s: Slot) -> ArtKey {
@@ -206,8 +212,8 @@ pub fn sync_sprites(
         if piece.role == Role::Roof {
             e.insert(RoofTile(s));
         }
-        if [hs::LAMP, vl::FIRE, vl::VENDOR].contains(&piece.id) {
-            e.insert(LampFlame((s.0.rem_euclid(5)) as f32 * 0.21, piece.id));
+        if [hs::LAMP, vl::FIRE].contains(&piece.id) || Folk::of_spot(piece.id).is_some() {
+            e.insert(LampFlame((s.0.rem_euclid(5)) as f32 * 0.21, piece.id, look.art.mask));
         }
         if let Some(light) = light_of(piece, look.art.frame).filter(|_| look.lit) {
             e.insert(light);
@@ -252,12 +258,14 @@ pub fn fade_roofs(time: Res<Time>, reveal: Res<Reveal>, build: Res<HouseBuild>, 
     }
 }
 
-pub fn flicker_lamps(time: Res<Time>, mut art: ResMut<HouseArt>, mut images: ResMut<Assets<Image>>, mut lamps: Query<(&LampFlame, &mut Sprite)>) {
-    for (flame, mut sprite) in &mut lamps {
+pub fn flicker_lamps(time: Res<Time>, mut art: ResMut<HouseArt>, mut images: ResMut<Assets<Image>>, me: Res<crate::player::PlayerTransform>, mut lamps: Query<(&LampFlame, &Transform, &mut Sprite)>) {
+    for (flame, at, mut sprite) in &mut lamps {
         let Some(piece) = hs::get(flame.1) else { return };
-        let (fps, frames) = if flame.1 == vl::VENDOR { (4.0, 4) } else { (8.0, u32::from(LAMP_FRAMES)) };
-        let frame = ((time.elapsed_secs() + flame.0) * fps) as u32 % frames;
-        let Some((image, _)) = art.get(ArtKey { frame: frame as u8, ..ArtKey::plain(piece) }, &mut images) else { return };
+        let folk = Folk::of_spot(flame.1).is_some();
+        let (fps, frames) = if folk { (4.0, u32::from(crate::folk_art::FRAMES)) } else { (8.0, u32::from(LAMP_FRAMES)) };
+        let turned = if folk { crate::folk_art::turn((me.translation - at.translation).truncate()) * crate::folk_art::FRAMES } else { 0 };
+        let frame = ((time.elapsed_secs() + flame.0) * fps) as u32 % frames + u32::from(turned);
+        let Some((image, _)) = art.get(ArtKey { frame: frame as u8, mask: flame.2, ..ArtKey::plain(piece) }, &mut images) else { return };
         if sprite.image != image {
             sprite.image = image;
         }

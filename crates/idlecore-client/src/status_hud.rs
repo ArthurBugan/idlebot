@@ -155,7 +155,6 @@ pub fn spawn_status_row(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, 
         Node { width: Val::Px(width), height: Val::Px(STAMINA_SLOT_H), ..default() },
         Pickable::IGNORE,
     ));
-    crate::skills_ui::spawn_skill_dock(parent, font);
     parent
         .spawn((
             Name::new("status-row"),

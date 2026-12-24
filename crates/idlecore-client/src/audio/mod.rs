@@ -20,6 +20,7 @@ use crate::skins::{AttackAnim, PlayerSkins};
 use crate::ui::panel::CommandPanel;
 use crate::ui::theme::ThemedButton;
 
+mod ambience;
 mod cues;
 mod events;
 mod music;
@@ -36,6 +37,10 @@ pub const MUSIC_FADE_SECS: f32 = 2.5;
 pub const ZONE_SETTLE_SECS: f32 = 4.0;
 pub const SFX_DIR: &str = "audio/sfx";
 pub const SWING_GAP_SECS: f32 = 0.1;
+pub const VOICE_SECS: f32 = 0.35;
+pub const SAME_CUE_GAP_SECS: f32 = 0.045;
+pub const MIX_BUDGET: f32 = 1.1;
+pub const MIN_SHARE: f32 = 0.2;
 pub const INV_QUIET_SECS: f32 = 0.9;
 pub const FELL_WINDOW_SECS: f32 = 2.5;
 pub const WATCH_OBJECT_SECS: f32 = 3.0;
@@ -47,6 +52,8 @@ impl Plugin for GameAudioPlugin {
         app.add_plugins(AudioPlugin)
             .add_audio_channel::<SfxChannel>()
             .add_audio_channel::<MusicChannel>()
+            .add_audio_channel::<ambience::RainChannel>()
+            .add_audio_channel::<ambience::FallChannel>()
             .init_resource::<Sfx>()
             .init_resource::<AudioWatch>()
             .init_resource::<MusicState>()
@@ -65,6 +72,7 @@ impl Plugin for GameAudioPlugin {
                     hud_sfx,
                     play_scheduled,
                     zone_music,
+                    ambience::play_ambience,
                     silence_sfx,
                 )
                     .chain(),
@@ -100,13 +108,13 @@ macro_rules! cues {
 cues! {
     StepGrass => "step_grass", 5;
     StepDirt => "step_dirt", 6;
-    StepSand => "step_sand", 6;
+    StepSand => "step_sand", 5;
     StepSnow => "step_snow", 5;
-    StepStone => "step_stone", 6;
+    StepStone => "step_stone", 5;
     SwingBlade => "swing_blade", 5;
     SwingHeavy => "swing_heavy", 5;
     SwingLight => "swing_light", 5;
-    BowShot => "bow_shot", 1;
+    BowShot => "bow_shot", 3;
     Dash => "dash", 4;
     Dodge => "dodge", 3;
     Hit => "hit", 5;
@@ -123,7 +131,7 @@ cues! {
     TreeFall => "tree_fall", 3;
     Mine => "mine", 5;
     RockBreak => "rock_break", 3;
-    Dig => "dig", 2;
+    Dig => "dig", 3;
     Plant => "plant", 5;
     Harvest => "harvest", 5;
     Forage => "forage", 3;
@@ -168,6 +176,8 @@ cues! {
     UpgradeFail => "upgrade_fail", 2;
     Exhausted => "exhausted", 2;
     PartyInvite => "party_invite", 2;
+    Splash => "splash", 2;
+    Stroke => "stroke", 3;
 }
 
 impl Cue {
@@ -197,7 +207,7 @@ mod tests {
     #[test]
     fn music_volume_follows_the_setting() {
         for t in [Track::Campos, Track::Floresta, Track::Neve, Track::Ermos] {
-            assert!((t.volume(1.0).0 - linear_to_db(MUSIC_VOLUME).0 - t.gain_db()).abs() < 1e-4);
+            assert!((t.volume(1.0).0 - linear_to_db(MUSIC_VOLUME).0 - TRACK_GAIN_DB).abs() < 1e-4);
             assert!(t.volume(0.5).0 < t.volume(1.0).0);
             assert_eq!(t.volume(0.0), Decibels::SILENCE);
         }
@@ -460,6 +470,26 @@ mod tests {
         let run: Vec<_> = (0..8).filter(|f| is_footfall(*f, 8)).collect();
         assert_eq!(walk, vec![1, 4]);
         assert_eq!(run, vec![1, 5]);
+    }
+
+    #[test]
+    fn a_crowded_fight_never_goes_over_the_mix_budget() {
+        let mut mix = Voices::default();
+        for i in 0..600 {
+            let clock = i as f32 / 60.0;
+            for (cue, v) in [(Cue::Crit, 0.8), (Cue::Hit, 0.65), (Cue::Hurt, 0.65), (Cue::MobDeath, 0.55), (Cue::BossRoar, 0.7)] {
+                mix.admit(cue, v, clock);
+                assert!(mix.load(clock) <= MIX_BUDGET + 1e-4);
+            }
+        }
+    }
+
+    #[test]
+    fn a_lone_sound_keeps_its_volume_and_an_echo_is_dropped() {
+        let mut mix = Voices::default();
+        assert_eq!(mix.admit(Cue::Crit, 0.8, 1.0), Some(0.8));
+        assert_eq!(mix.admit(Cue::Crit, 0.8, 1.01), None);
+        assert_eq!(mix.admit(Cue::Crit, 0.8, 2.0), Some(0.8));
     }
 
     #[test]

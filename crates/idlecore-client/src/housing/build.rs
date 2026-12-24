@@ -400,12 +400,14 @@ pub fn update_house_status(
     reveal: Res<Reveal>,
     sites: Res<super::sites::SiteLog>,
     themes: Res<crate::themes::Themes>,
+    herd: Res<crate::beasts::Herd>,
+    rivers: Res<crate::world_floor::Rivers>,
     me: Res<PlayerTransform>,
     mut chip: Query<&mut Node, With<RoomChip>>,
     boss: Query<(&Node, &ComputedNode), (With<crate::boss_hud::BossBar>, Without<RoomChip>)>,
     mut label: Query<&mut Text, With<RoomChipText>>,
 ) {
-    let line = crate::places::hint(me.translation.truncate()).or_else(|| themes.line.clone()).or_else(|| sites.line.clone()).or_else(|| room_line(&map, &reveal, build.active)).map(|l| crate::settings::hint(&l));
+    let line = crate::places::hint(me.translation.truncate()).or_else(|| herd.line.clone()).or_else(|| rivers.near.map(|f| f.name().to_string())).or_else(|| themes.line.clone()).or_else(|| sites.line.clone()).or_else(|| room_line(&map, &reveal, build.active)).map(|l| crate::settings::hint(&l));
     if let Ok(mut n) = chip.single_mut() {
         let want = if line.is_some() { Display::Flex } else { Display::None };
         if n.display != want {

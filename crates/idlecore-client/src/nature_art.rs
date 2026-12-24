@@ -145,7 +145,7 @@ pub struct SceneryTree {
 }
 
 pub fn scenery_tree(sx: i32, sy: i32, terrain: TerrainType) -> Option<SceneryTree> {
-    let spot = idlecore_core::scenery::tree_spot(sx, sy, terrain)?;
+    let spot = idlecore_core::scenery::tree_spot(sx, sy, terrain).filter(|_| !idlecore_core::bridges::landing(sx, sy))?;
     let style = tree_style(terrain_biome(terrain), spot.salt);
     Some(SceneryTree { style, salt: spot.salt, offset: Vec2::new(spot.offset.0, spot.offset.1) })
 }

@@ -31,6 +31,9 @@ pub const SHOVEL: &str = "Shovel";
 pub const HOE: &str = "Hoe";
 pub const BANDAGE: &str = "Bandage";
 pub const POTION: &str = "Healing Potion";
+pub const GREAT_POTION: &str = "Great Healing Potion";
+pub const TONIC: &str = "Stamina Tonic";
+pub const BAIT: &str = "Bait";
 pub const WORKBENCH: &str = "Workbench";
 pub const FURNACE: &str = "Furnace";
 pub const ANVIL: &str = "Anvil";
@@ -189,10 +192,21 @@ pub fn missing(recipe: &Recipe, have: impl Fn(&str) -> u64, times: u32) -> Vec<(
         .collect()
 }
 
+pub const TONIC_STAMINA: f32 = 150.0;
+
+pub fn usable(item: &str) -> bool {
+    item == TONIC || heal_of(item).is_some()
+}
+
 pub fn heal_of(item: &str) -> Option<u32> {
     match item {
         BANDAGE => Some(25),
         POTION => Some(60),
+        GREAT_POTION => Some(150),
+        crate::livestock::EGG => Some(4),
+        crate::livestock::MILK => Some(14),
+        "Fried Egg" => Some(26),
+        "Cake" => Some(85),
         MUSHROOM => Some(6),
         "Bread" => Some(22),
         "Baked Potato" => Some(18),
@@ -361,6 +375,7 @@ mod tests {
             obtainable.insert(c.name);
         }
         obtainable.insert(ANY_FISH);
+        obtainable.extend(crate::livestock::BREEDS.iter().map(|b| b.product));
         obtainable.extend(crate::landmarks::REGIONS.iter().map(|r| r.relic));
         let mut changed = true;
         while changed {

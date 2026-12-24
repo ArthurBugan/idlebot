@@ -29,6 +29,8 @@ pub struct Places {
     pub personal: Option<(f64, f64)>,
     pub chosen: Option<Mark>,
     pub open_map: bool,
+    pub talk: Option<(idlecore_core::folk::Folk, u8)>,
+    pub chats: usize,
     pub arrived: bool,
     pub me: (f64, f64),
     pub level: u32,
@@ -136,6 +138,10 @@ pub fn refresh_marks(time: Res<Time>, net: Res<Net>, mut places: ResMut<Places>)
         marks.push(plain(Icon::Camp, at, "Sua fogueira", "Você volta aqui quando cai".to_string()));
     }
     for v in conn.db.site_visit().iter().filter(|v| v.player == me) {
+        if v.kind == idlecore_core::falls::KIND {
+            marks.extend(idlecore_core::falls::in_area((v.cell_x, v.cell_y)).map(|f| plain(Icon::Fall, f.center(), f.name(), "Cachoeira".to_string())));
+            continue;
+        }
         let cell = (v.cell_x, v.cell_y);
         if let Some(s) = *places.sites.entry(cell).or_insert_with(|| lm::site_in(cell)) {
             marks.push(site_mark(&s, v.opened_at, v.cleared_at, now));

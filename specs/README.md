@@ -1,7 +1,7 @@
 # IdleBot: specs
 
 Cada spec descreve como o jogo funciona **hoje**. O código é a referência: se os dois discordarem, o spec está errado.
-Última revisão geral contra o código: 2026-12-22. Specs 038 a 043 escritos em 2026-12-23, quando os specs de sistemas que saíram do jogo foram apagados (o histórico do git guarda tudo).
+Última revisão geral contra o código: 2026-12-22. Specs 038 a 043 escritos em 2026-12-23 e 044 em 2026-12-24, quando os specs de sistemas que saíram do jogo foram apagados (o histórico do git guarda tudo).
 
 ## Como responder às dúvidas
 
@@ -60,6 +60,7 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 | [002](002-world-map/spec.md) World map | Parcial | 3 |
 | [003](003-player-spawn/spec.md) Player Spawn and WASD Movement | Implementado | 0 |
 | [043](043-housing/spec.md) Housing | Implementado | 7 |
+| [044](044-living-world/spec.md) Living world | Implementado | 0 |
 | [008](008-teleport/spec.md) Teleport Mechanic | Implementado | 6 |
 | [009](009-minimap/spec.md) Minimap and Global Map | Parcial | 5 |
 | [016](016-assets/spec.md) Assets (Placeholder → Low-Poly → Polish) | Parcial | 4 |
@@ -81,7 +82,7 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 | [021](021-server-protocol/spec.md) Server-Client Protocol | Parcial | 4 |
 | [015](015-scheduler-security/spec.md) Scheduler Security | Parcial | 4 |
 
-Números que faltam (005, 012, 013, 020, 023, 024, 026, 028, 032, 035, 036) não são reutilizados. O próximo livre é o 044.
+Números que faltam (005, 012, 013, 020, 023, 024, 026, 028, 032, 035, 036) não são reutilizados. O próximo livre é o 045.
 
 ## Sistemas que existem e ainda não têm spec próprio
 

@@ -1,14 +1,21 @@
 use bevy::prelude::*;
 use idlecore_core::crafting as cr;
+use idlecore_core::folk::{self as fk, Folk};
+use idlecore_core::pets as pt;
 use idlecore_core::mounts::{self as mt, Mount, MOUNTS};
 use idlecore_core::shop::{self as sh, Good};
 use spacetimedb_sdk::Table;
 
 use crate::inventory::ItemIcons;
+use crate::folk_art::{self, Mood};
 use crate::market_ui::{button_with, label, price_pill, row_node};
 use crate::net::gen::buy_vehicle_reducer::buy_vehicle;
 use crate::net::gen::care_vehicle_reducer::care_vehicle;
+use crate::net::gen::adopt_pet_reducer::adopt_pet;
+use crate::net::gen::call_pet_reducer::call_pet;
+use crate::net::gen::folk_sell_reducer::folk_sell;
 use crate::net::gen::shop_buy_reducer::shop_buy;
+use crate::net::gen::PetTableAccess;
 use crate::net::gen::PlayerVehicleTableAccess;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
@@ -25,6 +32,27 @@ enum ShopBtn {
     Mount(&'static str),
     Care(&'static str),
     Good(&'static str, u32),
+    Sell(&'static str, u32),
+    Adopt(u8),
+    CallPet(bool),
+    Go(Tab),
+}
+
+#[derive(Component)]
+struct Face;
+
+#[derive(Component)]
+struct WhoName;
+
+#[derive(Component)]
+struct WhoLine;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Offer {
+    item: &'static str,
+    have: u64,
+    pays: u64,
+    wanted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -32,6 +60,7 @@ struct Purse {
     gold: u64,
     level: u32,
     kept: [Option<u32>; MOUNTS.len()],
+    pet: Option<(u8, bool)>,
 }
 
 pub struct ShopUiPlugin;
@@ -50,11 +79,20 @@ fn spawn_shop_tab(mut commands: Commands) {
             Node { width: Val::Px(452.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), display: Display::None, ..default() },
         ))
         .with_children(|c| {
-            c.spawn(theme::text("Mercador da vila", theme::FONT_TITLE, panel::HEAD_TEXT));
-            c.spawn(theme::text("Preços fixos, iguais em todas as vilas.", theme::FONT_LABEL, panel::MUTED_TEXT));
+            c.spawn(Node { column_gap: Val::Px(theme::SPACE_3), align_items: AlignItems::Center, ..default() }).with_children(|r| {
+                r.spawn((Face, Node { width: Val::Px(88.0), height: Val::Px(88.0), flex_shrink: 0.0, ..default() }, ImageNode::default()));
+                r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
+                    t.spawn((WhoName, theme::text("", theme::FONT_TITLE, panel::HEAD_TEXT)));
+                    t.spawn((
+                        Node { padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2)), border_radius: BorderRadius::all(Val::Px(8.0)), ..default() },
+                        BackgroundColor(Color::srgb(1.0, 0.85, 0.64)),
+                    ))
+                    .with_child((WhoLine, label(&panel::ui_font(), String::new(), theme::FONT_BODY, Color::srgb(0.22, 0.12, 0.10))));
+                });
+            });
             c.spawn((
                 ShopList,
-                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(panel::list_height(52.0)), overflow: Overflow::scroll_y(), ..default() },
+                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(panel::list_height(172.0)), overflow: Overflow::scroll_y(), ..default() },
                 panel::scroll_area(),
             ));
         });
@@ -81,6 +119,10 @@ fn use_of(item: &str) -> &'static str {
         cr::SEED => "Planta o que nasce na região, ou uma árvore em terra não arada",
         cr::ARROW => "Munição de arco",
         cr::ROPE => "Usada para fabricar ferramentas e arcos",
+        cr::BAIT => "Gasta uma por pesca: o peixe raro aparece mais",
+        cr::TONIC => "Recupera o fôlego na hora",
+        cr::COAL | cr::COPPER_INGOT | cr::IRON_INGOT => "Material de forja",
+        idlecore_core::livestock::FEED => "Alimenta galinha, ovelha e vaca",
         cr::FISHING_ROD => "Segure perto da água e use [T]",
         _ => "",
     }
@@ -94,6 +136,10 @@ fn good_line(g: &Good, purse: &Purse) -> (String, bool) {
         (.., Some(c)) => format!("Cresce em {} min · colheita paga {} de ouro", c.growth_secs / 60, idlecore_core::farming::reward(c).0),
         _ => use_of(g.item).to_string(),
     };
+    let about = match idlecore_core::livestock::breed(g.item) {
+        Some(b) => format!("Dá {} a cada {} h · coloque perto da sua casa", crate::net::forge::item_label(b.product).to_lowercase(), b.made_secs / 3_600),
+        None => about,
+    };
     let ok = why.is_none();
     (why.unwrap_or(about), ok)
 }
@@ -104,7 +150,23 @@ fn read_purse(net: &Net, player: Option<&crate::player::ClientPlayer>) -> Purse 
         let conn = guard.as_ref()?;
         conn.db.player_vehicle().iter().find(|v| Some(&v.player) == net.address.as_ref() && mt::get(&v.vehicle_type) == Some(m)).map(|v| v.durability)
     });
-    Purse { gold: player.map_or(0, |p| p.gold), level: player.map_or(1, |p| p.level), kept }
+    let pet = guard.as_ref().zip(net.address.as_ref()).and_then(|(c, a)| c.db.pet().owner().find(a)).map(|p| (p.look, p.out));
+    Purse { pet, gold: player.map_or(0, |p| p.gold), level: player.map_or(1, |p| p.level), kept }
+}
+
+fn offers(who: Folk, village: u8, now: u64, counts: &std::collections::HashMap<String, u64>) -> Vec<Offer> {
+    let known = idlecore_core::fishing::FISH.iter().map(|f| f.name).chain(cr::RECIPES.iter().map(|r| r.name)).chain(idlecore_core::livestock::BREEDS.iter().map(|b| b.product));
+    let wanted = who.wanted(village, now);
+    let mut all: Vec<Offer> = known
+        .filter_map(|item| Some(Offer { item, have: counts.get(item).copied().unwrap_or(0), pays: who.pays(item, village, now)?, wanted: wanted == Some(item) }))
+        .filter(|o| o.have > 0 || o.wanted)
+        .collect();
+    all.sort_by_key(|o| (!o.wanted, std::cmp::Reverse(o.pays)));
+    all
+}
+
+fn mood_of(who: Folk, chats: usize, sold: bool) -> Mood {
+    if sold { Mood::Happy } else if chats % 3 == 2 && who != Folk::Mayor { Mood::Unsure } else { Mood::Calm }
 }
 
 fn icon(icons: Option<&ItemIcons>, item: &str) -> impl Bundle {
@@ -136,6 +198,9 @@ fn heading(text: &'static str, first: bool) -> impl Bundle {
     theme::section_header_in(Node { margin: UiRect::top(Val::Px(gap)), ..theme::section_header_node() }, text)
 }
 
+type Shown = (Purse, bool, (Folk, u8), usize, Vec<Offer>);
+
+#[allow(clippy::too_many_arguments)]
 fn rebuild_shop(
     mut commands: Commands,
     state: Res<CommandPanel>,
@@ -143,52 +208,127 @@ fn rebuild_shop(
     icons: Option<Res<ItemIcons>>,
     player: Query<&crate::player::ClientPlayer>,
     list: Query<Entity, With<ShopList>>,
-    mut shown: Local<Option<(Purse, bool)>>,
+    places: Res<crate::places::Places>,
+    inventory: Res<crate::inventory::Inventory>,
+    assets: Res<AssetServer>,
+    mut face: Query<&mut ImageNode, With<Face>>,
+    mut texts: ParamSet<(Query<&mut Text, With<WhoName>>, Query<&mut Text, With<WhoLine>>)>,
+    mut shown: Local<Option<Shown>>,
 ) {
     if !state.is_open(Tab::Shop) {
         *shown = None;
         return;
     }
     let purse = read_purse(&net, player.single().ok());
-    let now = Some((purse, icons.is_some()));
-    if *shown == now {
+    let (who, village) = places.talk.unwrap_or((Folk::Merchant, 0));
+    let offers = offers(who, village, crate::time_ext::now_unix_secs(), &inventory.counts);
+    let now = (purse, icons.is_some(), (who, village), places.chats, offers.clone());
+    if shown.as_ref() == Some(&now) {
         return;
     }
-    *shown = now;
+    let sold = shown.as_ref().is_some_and(|s| s.2 == now.2 && s.0.gold != purse.gold);
+    if let Ok(mut f) = face.single_mut() {
+        f.image = assets.load(folk_art::portrait(who, village));
+        f.rect = Some(folk_art::face(mood_of(who, places.chats, sold)));
+    }
+    if let Ok(mut t) = texts.p0().single_mut() {
+        t.0 = format!("{} · {}", who.name(village), who.title());
+    }
+    if let Ok(mut t) = texts.p1().single_mut() {
+        t.0 = who.lines()[places.chats % 3].to_string();
+    }
+    *shown = Some(now);
     let Ok(list) = list.single() else { return };
     let icons = icons.as_deref();
     commands.entity(list).despawn_children();
     commands.entity(list).with_children(|col| {
-        col.spawn(heading("Montarias", true));
-        for (m, kept) in MOUNTS.iter().zip(purse.kept) {
-            let (line, act) = mount_line(m, kept, &purse);
-            let ok = act.is_none_or(|a| a.2);
-            let buttons: Vec<_> = act.iter().map(|(b, _, on)| (if matches!(b, ShopBtn::Care(_)) { "Cuidar" } else { "Comprar" }.to_string(), *b, *on)).collect();
-            row(col, icons, m.name, m.label.to_string(), line, ok, act.map(|a| a.1), &buttons);
+        let mut first = true;
+        let mut head = |col: &mut ChildSpawnerCommands, title: &'static str| {
+            col.spawn(heading(title, first));
+            first = false;
+        };
+        for (text, line, tab) in errands(who) {
+            row(col, icons, crate::ui::mobile::picture(*tab), text.to_string(), line.to_string(), true, None, &[("Abrir".to_string(), ShopBtn::Go(*tab), true)]);
         }
-        for (title, goods) in [("Itens básicos", sh::BASICS), ("Decoração rara", sh::DECOR)] {
-            col.spawn(heading(title, false));
+        if !offers.is_empty() {
+            head(col, "Compra de você");
+        }
+        for o in &offers {
+            let line = if o.wanted { format!("Pedido do dia: paga o dobro · você tem {}", o.have) } else { format!("Você tem {}", o.have) };
+            let all = o.have.min(u64::from(fk::SELL_MAX)) as u32;
+            let mut buttons = vec![("Vender".to_string(), ShopBtn::Sell(o.item, 1), o.have > 0)];
+            if all > 1 {
+                buttons.push((format!("×{all}"), ShopBtn::Sell(o.item, all), true));
+            }
+            row(col, icons, o.item, crate::net::forge::item_label(o.item).to_string(), line, true, Some(o.pays), &buttons);
+        }
+        if who == Folk::Merchant {
+            head(col, "Montarias");
+            for (m, kept) in MOUNTS.iter().zip(purse.kept) {
+                let (line, act) = mount_line(m, kept, &purse);
+                let ok = act.is_none_or(|a| a.2);
+                let buttons: Vec<_> = act.iter().map(|(b, _, on)| (if matches!(b, ShopBtn::Care(_)) { "Cuidar" } else { "Comprar" }.to_string(), *b, *on)).collect();
+                row(col, icons, m.name, m.label.to_string(), line, ok, act.map(|a| a.1), &buttons);
+            }
+        }
+        let decor: &[Good] = if who == Folk::Merchant { sh::DECOR } else { &[] };
+        for (title, goods) in [("Vende para você", who.goods()), ("Decoração rara", decor)] {
+            if goods.is_empty() {
+                continue;
+            }
+            head(col, title);
             for g in goods {
                 let (line, ok) = good_line(g, &purse);
                 let name = crate::net::forge::item_label(g.item);
                 let name = if g.qty > 1 { format!("{name} ×{}", g.qty) } else { name.to_string() };
                 let mut buttons = vec![("Comprar".to_string(), ShopBtn::Good(g.item, 1), ok)];
-                if sh::decor(g.item).is_none() {
+                if sh::decor(g.item).is_none() && idlecore_core::livestock::breed(g.item).is_none() {
                     buttons.push((format!("×{BULK}"), ShopBtn::Good(g.item, BULK), g.refusal(BULK, purse.level, purse.gold).is_none()));
                 }
                 row(col, icons, g.item, name, line, ok, Some(g.price), &buttons);
             }
         }
+        if who == Folk::Farmer {
+            head(col, "Bicho de estimação");
+            for l in &pt::LOOKS {
+                let (line, price, button) = pet_line(l, &purse);
+                row(col, icons, &crate::food_art::pet_icon(l.id), format!("{} · {}", l.name, l.label), line, true, price, &[button]);
+            }
+        }
     });
 }
 
-fn shop_buttons(q: Query<(&Interaction, &ShopBtn), Changed<Interaction>>, mut net: ResMut<Net>) {
+fn errands(who: Folk) -> &'static [(&'static str, &'static str, Tab)] {
+    match who {
+        Folk::Smith => &[("Aprimorar equipamento", "10% mais barato enquanto você estiver aqui", Tab::Inventory)],
+        Folk::Mayor => &[("Missões", "Sua história e as tarefas do dia", Tab::Journal), ("Obras da vila", "Doe materiais e ouro para a vila crescer", Tab::World)],
+        _ => &[],
+    }
+}
+
+fn pet_line(l: &pt::Look, purse: &Purse) -> (String, Option<u64>, (String, ShopBtn, bool)) {
+    match purse.pet {
+        Some((look, true)) if look == l.id => ("Está com você e busca itens caídos".to_string(), None, ("Descansar".to_string(), ShopBtn::CallPet(false), true)),
+        Some((look, false)) if look == l.id => ("Está descansando em casa".to_string(), None, ("Chamar".to_string(), ShopBtn::CallPet(true), true)),
+        Some(_) => ("Fica no lugar do seu companheiro atual".to_string(), Some(pt::PRICE), ("Trocar".to_string(), ShopBtn::Adopt(l.id), purse.gold >= pt::PRICE)),
+        None => ("Segue você e busca itens caídos".to_string(), Some(pt::PRICE), ("Adotar".to_string(), ShopBtn::Adopt(l.id), purse.gold >= pt::PRICE)),
+    }
+}
+
+fn shop_buttons(q: Query<(&Interaction, &ShopBtn), Changed<Interaction>>, mut net: ResMut<Net>, mut panel: ResMut<CommandPanel>) {
     for (_, btn) in q.iter().filter(|(i, _)| **i == Interaction::Pressed) {
         let tx = net.sender();
         match *btn {
             ShopBtn::Mount(name) => send_reducer(&mut net, |r| r.buy_vehicle_then(name.to_string(), reducer_report("market_buy", tx, 0))),
             ShopBtn::Care(name) => send_reducer(&mut net, |r| r.care_vehicle_then(name.to_string(), reducer_report("market_buy", tx, 0))),
             ShopBtn::Good(item, lots) => send_reducer(&mut net, |r| r.shop_buy_then(item.to_string(), lots, reducer_report("market_buy", tx, 0))),
+            ShopBtn::Sell(item, qty) => send_reducer(&mut net, |r| r.folk_sell_then(item.to_string(), qty, reducer_report("folk", tx, 0))),
+            ShopBtn::Adopt(id) => {
+                let name = pt::get(id).map_or("Mel", |l| l.name).to_string();
+                send_reducer(&mut net, |r| r.adopt_pet_then(id, name, reducer_report("folk", tx, 0)))
+            }
+            ShopBtn::CallPet(out) => send_reducer(&mut net, |r| r.call_pet_then(out, reducer_report("pet", tx, 0))),
+            ShopBtn::Go(tab) => panel.tab = tab,
         }
     }
 }
@@ -209,6 +349,24 @@ mod tests {
         let poor = Purse { gold: 10, level: 3, ..default() };
         assert!(mount_line(horse, None, &poor).0.contains("nível 10"));
         assert!(!mount_line(horse, Some(40), &poor).1.unwrap().2);
+    }
+
+    #[test]
+    fn buyers_show_what_you_carry_and_the_order_of_the_day_first() {
+        let counts = std::collections::HashMap::from([("Carp".to_string(), 4), ("Tuna".to_string(), 1), ("Bread".to_string(), 9)]);
+        let list = offers(Folk::Fisher, 0, 0, &counts);
+        assert!(list[0].wanted && list.iter().filter(|o| o.wanted).count() == 1);
+        assert!(list.iter().any(|o| o.item == "Carp" && o.have == 4) && list.iter().all(|o| o.item != "Bread"));
+        assert!(offers(Folk::Smith, 0, 0, &counts).is_empty());
+    }
+
+    #[test]
+    fn a_pet_is_adopted_called_and_swapped() {
+        let l = &pt::LOOKS[0];
+        let with = |pet| pet_line(l, &Purse { gold: 5_000, level: 1, pet, ..default() }).2 .1;
+        assert_eq!(with(None), ShopBtn::Adopt(0));
+        assert_eq!((with(Some((0, true))), with(Some((0, false))), with(Some((3, true)))), (ShopBtn::CallPet(false), ShopBtn::CallPet(true), ShopBtn::Adopt(0)));
+        assert!(!pet_line(l, &Purse::default()).2 .2);
     }
 
     #[test]

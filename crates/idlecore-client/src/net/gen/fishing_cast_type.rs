@@ -12,6 +12,7 @@ pub struct FishingCast {
     pub y: f64,
     pub cast_at_ms: u64,
     pub bite_at_ms: u64,
+    pub baited: bool,
 }
 
 impl __sdk::InModule for FishingCast {
@@ -27,6 +28,7 @@ pub struct FishingCastCols {
     pub y: __sdk::__query_builder::Col<FishingCast, f64>,
     pub cast_at_ms: __sdk::__query_builder::Col<FishingCast, u64>,
     pub bite_at_ms: __sdk::__query_builder::Col<FishingCast, u64>,
+    pub baited: __sdk::__query_builder::Col<FishingCast, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for FishingCast {
@@ -38,6 +40,7 @@ impl __sdk::__query_builder::HasCols for FishingCast {
             y: __sdk::__query_builder::Col::new(table_name, "y"),
             cast_at_ms: __sdk::__query_builder::Col::new(table_name, "cast_at_ms"),
             bite_at_ms: __sdk::__query_builder::Col::new(table_name, "bite_at_ms"),
+            baited: __sdk::__query_builder::Col::new(table_name, "baited"),
         }
     }
 }

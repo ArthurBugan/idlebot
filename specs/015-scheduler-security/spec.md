@@ -70,7 +70,6 @@ Crop maturity is calculated from the planting time whenever it is needed, so gro
 - `crates/idlecore-server/src/combat/tick.rs`: `tick` (1 s) and `combat_tick` (250 ms)
 - `crates/idlecore-core/src/combat_clock.rs`: `COMBAT_TICK_MS`
 - Job work: `idle.rs`, `voice.rs`, `market.rs`, `eco.rs`, `vehicles.rs`, `crafting.rs` (`clear_regrown_stumps`), `roam.rs`, `hunt/`, `loot.rs`, `world_boss.rs`, `sites.rs`, `scroll_market.rs`, `party.rs`, `bots.rs` and `retire.rs`, all in `crates/idlecore-server/src/`
-- `crates/idlecore-core/src/scheduler.rs`: an older in-memory `Scheduler` with its own log and error counter. It has tests, but neither server nor client uses it
 - `eco::weekly_audit` in the server: never called
 
 Tables: [019](../019-database-schema/spec.md). Reducers: [021](../021-server-protocol/spec.md).

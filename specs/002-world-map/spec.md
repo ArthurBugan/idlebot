@@ -56,7 +56,7 @@ The names `hex`, `hex_id`, `hex_q` and `hex_r` survive in code and database, but
 - Terrain is computed locally in chunks: 13 x 13 chunks around the player, re-centred after moving 16 tiles on an axis; chunks more than 7 away are dropped.
 - The floor is one sprite per slot, with several generated pixel-art variants per terrain. It covers a radius of 16 slots (69 units), growing with the camera view up to 260 units. At most 512 floor sprites are created per pass (160 in the browser).
 - The floor sprites are hidden below a zoom of 2.5 pixels per unit. The planet map appears below 9 pixels per unit; see [009](../009-minimap/spec.md).
-- Water is animated, lighter next to land, with separate colours for ocean and lake.
+- Water is animated, with separate colours for ocean and lake, and gets paler toward a border of sand, ice or stone. Bridges, waterfalls and weather: [044](../044-living-world/spec.md).
 - City terrain is drawn as small settlements: roads, plazas, houses, stalls, fountains and lamps. This is scenery; the real villages with services are separate.
 - Trees are placed by a fixed formula per slot, densest in rainforest, forest and taiga, so both sides agree without storing them. Only felled ones are stored.
 - Crops, objects and decoration are drawn over the floor. Crops are drawn within 8 tiles, but that range also uses the old hexagon formula, so it is shorter toward the north-east and south-west.
@@ -74,7 +74,6 @@ The names `hex`, `hex_id`, `hex_q` and `hex_r` survive in code and database, but
 - `crates/idlecore-client/src/world_floor/`, `ground_art.rs`, `floating_origin.rs`, `net/region.rs`, and `walkable_at` in `plugins/player.rs`
 
 Present in core but not wired (used only by core code and tests):
-- `world.rs` (`EarthWorld`), `hex_tile.rs`, `world_biome.rs`, `world_mesh.rs`, `world_water.rs`, `world_nav.rs`, `world_persist.rs`
 - `HierarchicalGen`, `Segment`, `find_path` and `terrain_movement_cost` in `world_gen`; `TerrainType::from_random` (the original probability table); `hex_line`
 - The seeded noise in `WorldGenConfig` only answers for tiles outside the Earth.
 - In the client, the systems `WorldPlugin` ties to `GameState::Playing` never run, because nothing sets that state.

@@ -56,12 +56,26 @@ pub fn afloat(local: Vec2) -> bool {
     !idlecore_core::earth::is_land_global(x, y)
 }
 
+pub fn on_bridge(local: Vec2) -> bool {
+    let (x, y) = crate::floating_origin::local_to_server(local);
+    let (q, r) = idlecore_core::grid::global_to_tile(x, y);
+    idlecore_core::bridges::at_tile(q, r).is_some()
+}
+
+pub fn swims(v: Option<&Vehicle>, local: Vec2) -> bool {
+    v.is_none() && afloat(local)
+}
+
 pub fn refuses_fight(net: &mut Net, player: &ClientPlayer) -> bool {
-    let no = sailing(player.owned_vehicle.as_ref());
-    if no {
-        net.push(NetEvent::Notice(NO_FIGHT.to_string()));
-    }
-    no
+    let why = if sailing(player.owned_vehicle.as_ref()) {
+        NO_FIGHT
+    } else if player.swimming {
+        mt::NO_SWIM_FIGHT
+    } else {
+        return false;
+    };
+    net.push(NetEvent::Notice(why.to_string()));
+    true
 }
 
 pub fn heading(facing: f32) -> f32 {

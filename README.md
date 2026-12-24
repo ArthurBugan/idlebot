@@ -30,8 +30,7 @@ RPG de ação e exploração, online e em mundo compartilhado, com visual em pix
 crates/
 ├── idlecore-core/      regras compartilhadas, sem depender do cliente nem do servidor
 ├── idlecore-server/    módulo do SpacetimeDB; decide tudo o que acontece no jogo
-├── idlecore-client/    o jogo: telas, desenho, som e controles
-└── virtual_joystick/   controle na tela para toque
+└── idlecore-client/    o jogo: telas, desenho, som e controles
 docker/                 serve a versão web e faz o login pela Steam
 specs/                  como cada sistema funciona hoje
 ```

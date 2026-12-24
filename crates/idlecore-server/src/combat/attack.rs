@@ -228,6 +228,9 @@ pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Resul
     if !is_alive(&p, now) {
         return Err("Dead — respawn timer is still running".to_string());
     }
+    if crate::vehicles::swimming(&p) {
+        return Err("Não dá para esquivar nadando".to_string());
+    }
     if p.dodge_cd_until_ms > now_ms_val {
         return Err("Dodge cooldown".to_string());
     }

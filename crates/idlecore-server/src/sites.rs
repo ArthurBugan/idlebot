@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
+use idlecore_core::falls;
 use idlecore_core::housing as hs;
 use idlecore_core::landmarks::{self as lm, Site, SiteKind};
 
@@ -33,8 +34,11 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
         for s in lm::sites_within(p.position_x, p.position_y, lm::GUARD_RANGE) {
             near.insert(s.key(), s);
         }
-        if let Some(s) = inside((p.position_x, p.position_y)) {
+        let at = (p.position_x, p.position_y);
+        if let Some(s) = inside(at) {
             discover(ctx, p, &s, now);
+        } else if let Some((f, _)) = falls::nearest(at.0, at.1, falls::SEEN_WITHIN) {
+            admire(ctx, p, &f, now);
         }
     }
     near.retain(|k, _| ctx.db.site_state().key().find(*k).is_none());
@@ -68,6 +72,19 @@ fn discover(ctx: &ReducerContext, mut p: Player, s: &Site, now: u64) {
     });
     add_xp(ctx, &mut p, lm::discovery_xp(s.level), "discover");
     crate::quests::record_site(ctx, &p.address, s, false);
+}
+
+fn admire(ctx: &ReducerContext, mut p: Player, f: &falls::Fall, now: u64) {
+    if p.address.starts_with("bot-") {
+        return;
+    }
+    let key = format!("{}|{}", f.key(), p.address);
+    if ctx.db.site_visit().key().find(&key).is_some() {
+        return;
+    }
+    let level = idlecore_core::zones::zone_level(f.q, f.r);
+    ctx.db.site_visit().insert(SiteVisit { key, player: p.address.clone(), cell_x: f.area.0, cell_y: f.area.1, kind: falls::KIND.to_string(), found_at: now, opened_at: 0, cleared_at: 0 });
+    add_xp(ctx, &mut p, lm::discovery_xp(level), "discover");
 }
 
 fn tiles(s: &Site) -> HashSet<u64> {

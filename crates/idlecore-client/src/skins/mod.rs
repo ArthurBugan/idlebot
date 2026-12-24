@@ -30,7 +30,10 @@ pub const ATTACK_FRAME_TIME: f32 = 0.07;
 pub const FRAME_W: u32 = 32;
 pub const FRAME_H: u32 = 32;
 
-pub const ACTION_SHEETS: usize = 10;
+pub const ACTION_SHEETS: usize = 11;
+pub const SWIM_SHEET: usize = 10;
+pub const SWIM_FRAMES: usize = 4;
+pub const SWIM_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::new(0.0, -0.5 + 12.0 / 32.0));
 pub const SHEETS_PER_CHARACTER: usize = 13 + ACTION_SHEETS;
 pub const BIG_FRAME: u32 = 64;
 pub const BIG_FOOT_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::new(0.0, -0.5 + 22.0 / 64.0));
@@ -44,7 +47,8 @@ fn action_paths(name: &str) -> [String; ACTION_SHEETS] {
         "Tori" => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick_Up_Itens/pick_up", "Fishing/Wait_Idle", "Fishing/Captured_Fish", "Fishing/Captured_no_Fish"),
         _ => ("Watering", "Damage", "Dead", "Magic/Healer", "Magic/Water", "Pick_Up_itens/pick_up", "Fishing/Wait_Idle", "Fishing/Captured_Fish", "Fishing/Captured_no_Fish"),
     };
-    [watering, pickup, heal, learn, hurt, dead, "Fishing/Casting", wait, caught, missed].map(|f| format!("{base}{f}.png"))
+    let swim = if name == "Lyria" { "Swim/swim" } else { "Swim/Swim" };
+    [watering, pickup, heal, learn, hurt, dead, "Fishing/Casting", wait, caught, missed, swim].map(|f| format!("{base}{f}.png"))
 }
 
 fn sheet_paths(name: &str) -> [String; 13] {
@@ -79,6 +83,8 @@ const SPRINT_FRAME_TIME: f32 = 0.08;
 const IDLE_FRAME_TIME: f32 = 0.16;
 const BREATH_PERIOD: f32 = 1.4;
 const BREATH_AMP: f32 = 0.035;
+const STROKE_FRAME_TIME: f32 = 0.17;
+const TREAD_FRAME_TIME: f32 = 0.55;
 const HORSE_RUN_FRAME_TIME: f32 = 0.09;
 const HORSE_IDLE_FRAME_TIME: f32 = 0.4;
 pub const HORSE_FRAME_W: u32 = 32;
@@ -166,6 +172,8 @@ pub struct PlayerSkins {
     pub breath_time: f32,
     pub run_frame: usize,
     pub walk_frame: usize,
+    pub swim_time: f32,
+    pub swim_frame: usize,
     pub attack: Option<AttackAnim>,
     pub attack_time: f32,
     pub attack_span: f32,
@@ -196,6 +204,12 @@ fn step_run_frame(current: usize) -> usize {
 
 fn step_walk_frame(current: usize) -> usize {
     (current + 1) % WALK_FRAMES
+}
+
+pub fn swim_step(time: f32, frame: usize, dt: f32, speed: f32) -> (f32, usize) {
+    let (each, count) = if speed <= MOVE_EPS { (TREAD_FRAME_TIME, 2) } else if speed > BASE_SPEED { (STROKE_FRAME_TIME * 0.6, SWIM_FRAMES) } else { (STROKE_FRAME_TIME, SWIM_FRAMES) };
+    let t = time + dt;
+    if t >= each { (0.0, (frame + 1) % count) } else { (t, frame % count) }
 }
 
 fn step_idle_frame(current: usize) -> usize {

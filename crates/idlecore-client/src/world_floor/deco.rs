@@ -54,13 +54,6 @@ pub(super) fn deco_art(kind: &str) -> Option<DecoArt> {
         "butterfly" => DecoArt { anim: Some(("crit_butterfly_", 7)), ..art(atlas::CRIT_BUTTERFLY, 0.6, 1.0, 1.0, WHITE) },
         "monarch" => DecoArt { anim: Some(("crit_monarch_", 7)), ..art(atlas::CRIT_MONARCH, 0.6, 1.0, 1.0, WHITE) },
         "bee" => DecoArt { anim: Some(("crit_bee_", 4)), ..art(atlas::CRIT_BEE, 0.5, 1.0, 1.0, WHITE) },
-        "crow" => art(atlas::CRIT_CROW, 0.8, 1.0, 1.0, WHITE),
-        "rabbit" => art(atlas::CRIT_RABBIT, 0.9, 1.0, 1.0, WHITE),
-        "fox" => art(atlas::CRIT_FOX, 1.1, 1.0, 1.0, WHITE),
-        "frog" => art(atlas::CRIT_FROG, 0.7, 1.0, 1.0, WHITE),
-        "turtle" => art(atlas::CRIT_TURTLE, 0.6, 1.0, 1.0, WHITE),
-        "penguin" => art(atlas::CRIT_PENGUIN, 1.0, 1.0, 1.0, WHITE),
-        "goat" => art(atlas::CRIT_GOAT, 1.0, 1.0, 1.0, WHITE),
         _ => return None,
     })
 }
@@ -85,6 +78,7 @@ pub fn update_ground_deco(
     zoom: Res<crate::plugins::camera::CameraZoom>,
     atlas: Res<crate::slice::SlicedAtlas>,
     time: Res<Time>,
+    assets: Res<AssetServer>,
     mut next_scan: Local<f64>,
     mut last: Local<(f32, f32, f32)>,
     mut state: ResMut<GroundDecoState>,
@@ -145,6 +139,11 @@ pub fn update_ground_deco(
         pending.truncate(DECO_SPAWNS_PER_PASS);
     }
     for (_, id, wx, wy, kind) in pending {
+        if let Some(look) = crate::beasts::wild(&kind) {
+            let e = crate::beasts::spawn_wild(&mut commands, &assets, look, id, Vec2::new(wx, wy));
+            state.visuals.insert(id, (e, ((wx * 16.0) as i32, (wy * 16.0) as i32)));
+            continue;
+        }
         let Some(a) = deco_art(&kind) else { continue };
         let Some(image) = atlas.items.get(a.key).cloned() else {
             *next_scan = now + 0.12;

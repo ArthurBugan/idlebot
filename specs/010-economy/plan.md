@@ -12,7 +12,6 @@
 - Core formulas: `zones.rs`, `landmarks.rs`, `quests.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `party.rs`, `idle_config.rs` in `crates/idlecore-core/src/`
 - Server: `economy.rs`, the feature modules that pay or charge, and `types/economy_tables.rs` in `crates/idlecore-server/src/`
 - Client: `ui/panel.rs`, `market_ui.rs`, `upgrade_ui.rs`, `net/hud.rs` in `crates/idlecore-client/src/`
-- `crates/idlecore-core/src/economy.rs` (`PlayerEconomy`, `EconomyLedger`) and `actions.rs` are not used by the server.
 
 ## Dependencies
 - 001-idle-gains, 004-interactions, 014-player-identity

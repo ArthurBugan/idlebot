@@ -31,7 +31,7 @@ With a hoe equipped, T tills before it forages or chops.
 
 1. **Till.** Needs any hoe in the player's possession. Allowed on Grass, Forest, Grassland, TropicalRainforest, Tundra, Taiga and Desert. Refused on polluted tiles, buildings, villages, ancient places and soil already tilled. Costs 4 stamina (base) and gives 2 XP.
 2. **Plant.** Needs tilled, empty soil and 1 seed; no gold. A named seed grows that crop. The generic `Seed` grows a random crop from the terrain's list. Costs 2 stamina (base) and gives 5 XP.
-3. **Water.** Growth starts only here. In the client the player must hold the `WateringCan`; the server does not check for it. It has no water level and never runs out. No stamina cost; gives 1 XP. One watering is enough. Watering a growing crop is refused; watering a ripe one starts its growth again.
+3. **Water.** Growth starts only here. In the client the player must hold the `WateringCan`; the server does not check for it. It has no water level and never runs out. No stamina cost; gives 1 XP. One watering is enough. Rain also waters planted crops, without XP ([044](../044-living-world/spec.md)). Watering a growing crop is refused; watering a ripe one starts its growth again.
 4. **Harvest.** Only the player who planted can harvest. Gold and XP grow with the growth time: **1 gold per 100 s and 1 XP per 150 s**, plus 1 to "max yield" units of the crop. There is a 45% chance of getting named seeds back: 1 + half the units, rounded down. The Farming profession can double the units (chance = level x 1.5%, rounded down).
 
 After the harvest the soil stays tilled and can be planted again without a hoe. A tilled slot blocks building. An hourly job clears empty tilled soil 3 days after it was tilled or harvested, and a ripe crop 14 days after it ripened.
@@ -92,7 +92,6 @@ Rare herb never comes from the generic seed; the village vendor sells its seeds.
 - Re-pollution: `crates/idlecore-server/src/eco.rs` (`hourly_eco_tick`)
 - Client input: `crates/idlecore-client/src/net/plugin/interact.rs` (`interact_key_press`); target slot in `world_floor/action_box.rs`
 - Client visuals and sound: `crates/idlecore-client/src/world_floor/plants.rs`, `skins/action.rs`, `audio/cues.rs`
-- Unused by the game: the plant, harvest and clean functions in `crates/idlecore-core/src/actions.rs`, and all of `plant.rs`. They have different numbers and only their own tests call them.
 
 ## Differences from the original spec
 

@@ -39,16 +39,22 @@ Two more pages use the same frame but have no chip in the tab row: `Tab::Shop` (
 
 ### The Construir tab
 
-It is a shortcut and looks like a button, with its own background and border. There is no build page inside the panel. Opening this tab, or pressing `B`, closes the panel and turns on the house builder: its own side window on the right (also layer 20), with the world still clickable. `B`, `Esc`, its "Fechar" button, or opening any other tab turns it off.
+It is a shortcut, drawn like the other chips. There is no build page inside the panel. Opening this tab, or pressing `B`, closes the panel and turns on the house builder: its own side window on the right (also layer 20), with the world still clickable. `B`, `Esc`, its "Fechar" button, or opening any other tab turns it off.
 
 ### Frame
 
 - Centred, 40 px from the top, at most 78% of the window height, layer 20 (`GlobalZIndex`).
 - As wide as the tab row or the active tab, whichever is larger. Tab content is stretched to the panel, minimum 452 px.
-- Top row: eleven chips (icon + key badge), the player's gold, `X`. The name shows only on the active chip and on the one under the mouse. The active chip has a brown background, gold border, bright text and a glowing gold underline; hover gives a faint gold border.
+- Top row: eleven chips, the player's gold, `X`. Every chip is 74 x 48 px, with the icon, the name under it and the key in the corner. Nothing changes size when a tab opens or the mouse passes. The active chip has a brown background, gold border, bright text and a glowing gold underline; hover gives a faint gold border.
 - Opening animation: 0.12 s, growing from 94% to 100%. Switching tabs slides the content 6 px.
 - Sounds: one for open, one for close, one for changing tab.
 - The frame has no shared hint line. Mochila, Receitas and Habilidades show their own help text.
+
+### Bottom bar
+
+- One frame holds health, dodge, level, the 9 quick slots and, after a thin line, the 3 skill slots (Q, E, R), all 44 px. On the phone the frame has only the quick slots (48 px); skills are round buttons.
+- A skill slot shows its own symbol (`skill_art.rs`), the key, the stamina cost, and the seconds left while recharging. The symbol goes dim when the weapon in hand does not serve. An empty slot shows "+".
+- Pointing at a slot shows name, description and costs, or what is missing. Clicking opens Habilidades, where the same symbols are used.
 
 ### Scrolling
 
@@ -136,9 +142,9 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 | 90 px from the top, 70% max height | 40 px, 78% |
 | No scrolling, content is clipped | Body and lists scroll by wheel, finger and stick |
 | Blue-grey palette in `ui/panel.rs` | Brown and gold palette in `ui/theme.rs` |
-| 64 x 22 px chips of equal width | 32 px high, width follows the content |
+| 64 x 22 px chips of equal width | 74 x 48 px, equal width |
 | Hint line under the tab row for every tab | Dropped; some tabs show their own help |
-| Tab icons from the atlas (optional) | Built with item icons; the name shows only on the active or pointed tab |
+| Tab icons from the atlas (optional) | Built with item icons; the name always shows under the icon |
 | Closing the Build tab keeps the build mode armed | `B` and `Esc` both turn the house builder off |
 | Structure-select window adopts the same colours | Removed with that system |
 | Attack and dodge keep their keys with the panel open | Dropped: an open window stops the hero |
@@ -172,7 +178,7 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 - b) Ícone e nome em todas.
 - c) Deixar só texto, como hoje.
 
-**Resposta:** a). Ícone em cada aba e nome só na ativa. _(2026-12-23)_
+**Resposta:** b). Ícone e nome em todas, com largura fixa. O nome que aparecia só na aba ativa fazia as abas crescerem e foi rejeitado. _(2026-12-24)_
 
 **D3. "Construir" deve continuar sendo uma aba?** Hoje ela não mostra nada: fecha a janela e abre o modo de construção na lateral. No controle, ela é pulada.
 - a) (recomendado) Manter como atalho, com aparência de botão, para não parecer uma aba comum.

@@ -55,7 +55,7 @@ Each cell shows steps 1–2 / step 3. Every weapon type fights its own way.
 - "Recovery" is the wait before the next strike. "Stop" is how long the client
   ignores walking input. The server stores this value but does not use it to
   limit movement.
-- Fighting is refused on the boat and dismounts the horse; see
+- Fighting is refused on the boat and while swimming, and dismounts the horse; see
   [006](../006-vehicles/spec.md).
 - Weapon mastery 10 cuts recovery by 10% on the server. The client still waits
   the full time before sending the next strike.

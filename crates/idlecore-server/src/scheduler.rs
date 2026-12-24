@@ -69,6 +69,7 @@ pub fn plant_growth_tick_body(ctx: &ReducerContext) {
 
 pub fn voice_cleanup_tick_body(ctx: &ReducerContext) {
     crate::voice::cleanup(ctx);
+    crate::interactions::water_by_rain(ctx);
     audit(ctx, "voice_cleanup", "voice channels swept");
 }
 

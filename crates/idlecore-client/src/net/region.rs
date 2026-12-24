@@ -68,6 +68,9 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         hex("defense_structure"),
         hex("house_block"),
         hex("site_boss"),
+        hex("farm_animal"),
+        format!("SELECT pet.* FROM pet JOIN player ON pet.owner = player.address WHERE {}", near("player")),
+        format!("SELECT * FROM pet WHERE owner = '{addr}'"),
         hex("corruption_spot"),
         hex("hex_tile"),
         format!(

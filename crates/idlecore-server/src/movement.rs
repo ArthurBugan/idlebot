@@ -33,8 +33,8 @@ pub fn move_player(
     let elapsed = (now.saturating_sub(p.last_seen)).max(1) as f32;
     let _ = dt;
 
-    let multiplier = idlecore_core::mounts::speed_of(&p.vehicle);
-    let sailing = crate::vehicles::sailing(&p);
+    let multiplier = idlecore_core::mounts::pace(&p.vehicle, crate::vehicles::swimming(&p) && idlecore_core::mounts::swims(&p.vehicle, to_x, to_y));
+    let dry = idlecore_core::mounts::water_stops(&p.vehicle);
     let dash_burst = if p.dash_until > now { combat::DASH_SPEED_MULT as f32 } else { 1.0 };
     let walk = BASE_SPEED * multiplier;
     let now_ms_val = crate::types::now_ms(ctx);
@@ -70,7 +70,7 @@ pub fn move_player(
     };
 
     let from = (p.position_x, p.position_y);
-    let (x, y) = way_through(from, kept_in_world(from, (x, y)), |sx, sy| shut(ctx, sailing, sx, sy));
+    let (x, y) = way_through(from, kept_in_world(from, (x, y)), |sx, sy| shut(ctx, dry, sx, sy));
 
     let (q, r) = tile_at(x, y);
     let corrected = (q, r) != (p.hex_q, p.hex_r);
@@ -82,9 +82,9 @@ pub fn move_player(
     Ok((x, y, tile_id_of(q, r), corrected))
 }
 
-fn shut(ctx: &ReducerContext, sailing: bool, sx: i32, sy: i32) -> bool {
+fn shut(ctx: &ReducerContext, dry: bool, sx: i32, sy: i32) -> bool {
     let (q, r) = idlecore_core::slots::slot_tile(sx, sy);
-    (!sailing && !idlecore_core::earth::is_land_tile(q, r)) || crate::housing::solid_at(ctx, sx, sy).is_some_and(idlecore_core::housing::Piece::blocks_player)
+    (dry && !idlecore_core::earth::is_land_tile(q, r)) || crate::housing::solid_at(ctx, sx, sy).is_some_and(idlecore_core::housing::Piece::blocks_player)
 }
 
 const DETOUR_NODES: usize = 80;

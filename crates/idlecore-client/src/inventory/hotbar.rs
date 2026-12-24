@@ -203,12 +203,12 @@ pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer
                 BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0), Val::Px(16.0)),
             ))
             .with_children(|console| {
-                crate::status_hud::spawn_status_row(console, &font, &hearts, HOTBAR_W);
+                crate::status_hud::spawn_status_row(console, &font, &hearts, bar_width());
                 console
                     .spawn((
                         Name::new("hotbar-xp"),
                         Node {
-                            width: Val::Px(HOTBAR_W),
+                            width: Val::Px(bar_width()),
                             height: Val::Px(16.0),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(theme::SPACE_3),
@@ -259,7 +259,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer
                     ))
                     .with_children(|row| {
                         for i in 0..9 {
-                            row.spawn(slot_bundle(HotbarSlot(i), SLOT_SIZE))
+                            row.spawn(slot_bundle(HotbarSlot(i), bar_slot()))
                                 .with_children(|cell| {
                                     spawn_texts(cell, &font, i);
                                     spawn_cooldown(cell, &font, i);
@@ -274,6 +274,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer
                                     ));
                                 });
                         }
+                        crate::skills_ui::spawn_skill_slots(row, &font);
                     });
             });
         });

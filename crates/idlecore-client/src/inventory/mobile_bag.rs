@@ -55,7 +55,7 @@ fn actions(inv: &Inventory, pick: Pick, chest: bool) -> Vec<BagAct> {
     let mut out = Vec::new();
     if let Some(g) = gear {
         out.push(if g.equipped { BagAct::Unequip } else { BagAct::Equip });
-    } else if cr::heal_of(&key).is_some() {
+    } else if cr::usable(&key) {
         out.push(BagAct::Use);
     } else if idlecore_core::blueprints::scroll_of(&key).is_some() {
         out.push(BagAct::Learn);

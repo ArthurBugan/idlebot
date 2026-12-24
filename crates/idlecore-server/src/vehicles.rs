@@ -66,6 +66,10 @@ pub fn care(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), Strin
     Ok(())
 }
 
+pub fn swimming(p: &Player) -> bool {
+    mt::swims(&p.vehicle, p.position_x, p.position_y)
+}
+
 fn open_land(ctx: &ReducerContext, sx: i32, sy: i32) -> bool {
     !mt::afloat(sx, sy) && !crate::housing::solid_at(ctx, sx, sy).is_some_and(idlecore_core::housing::Piece::blocks_player)
 }
@@ -101,6 +105,8 @@ pub fn equip_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<
         crate::villages::put(&mut p, at);
     } else if sailing(&p) {
         return Err("Desembarque primeiro".to_string());
+    } else if swimming(&p) {
+        return Err(mt::NO_SWIM_WORK.to_string());
     }
     p.vehicle = m.name.to_string();
     ctx.db.player().address().update(p);
@@ -126,6 +132,9 @@ pub fn dismount(ctx: &ReducerContext, p: &mut Player) {
 pub fn fight(ctx: &ReducerContext, p: &mut Player) -> Result<(), String> {
     if sailing(p) {
         return Err("Não dá para lutar no barco".to_string());
+    }
+    if swimming(p) {
+        return Err(mt::NO_SWIM_FIGHT.to_string());
     }
     dismount(ctx, p);
     Ok(())

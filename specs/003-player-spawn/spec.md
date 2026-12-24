@@ -5,7 +5,7 @@
 **Status:** Implemented
 **Reviewed against code:** 2026-12-22
 
-Spawning and walking work. Boats cross water ([006](../006-vehicles/spec.md)).
+Spawning and walking work. On foot the player swims; boats cross water faster ([006](../006-vehicles/spec.md)).
 
 ## Current behaviour
 
@@ -17,7 +17,7 @@ Spawning and walking work. Boats cross water ([006](../006-vehicles/spec.md)).
 
 ### Returning
 - Login puts the player back at the last saved position. HP recovers for the time spent offline.
-- A player whose saved position is in water, and who is not on a boat, is moved to a fixed land tile near longitude -90, latitude 45.5.
+- A player whose saved position is in water while riding the Horse is moved to a fixed land tile near longitude -90, latitude 45.5.
 - Login itself is described in [spec 014](../014-player-identity/spec.md).
 
 ### After death
@@ -39,8 +39,10 @@ Spawning and walking work. Boats cross water ([006](../006-vehicles/spec.md)).
 - Vehicle multipliers: Horse 2, Scooter 3, Boat 4, Motorcycle 5, Airplane 10. The client only offers the Horse for sale, through the technical panel. Details: [spec 006](../006-vehicles/spec.md).
 
 ### Obstacles and the edge of the world
-- The player stops at water, visible tree trunks, and blocking house or village pieces, sliding along them when one axis is free. Only a player on a boat crosses water.
-- The server refuses the same obstacles on its own: a step into water or a blocking piece stops, or goes around it when there is a short way. Someone already inside a blocked slot can always walk out. Dead players do not move.
+- The player stops at visible tree trunks and blocking house or village pieces, sliding along them when one axis is free. Only the Horse stops at water.
+- **Swimming.** On foot the player enters rivers, lakes and the sea and swims at 0.6x the walking speed. Sprinting works and spends stamina as on land. There is no drowning. While swimming the player cannot attack, use skills, dodge, fish, mount the Horse or gather; eating and boarding the Boat work. Enemies do not follow into water. The place to return to after death is never recorded in water. Logging out while swimming keeps the player there.
+- Swimming has its own animation for the five characters (strokes while moving, floating when still), splashes and sound, for the player and for others nearby. Armour is not drawn on it, since only head and arms are above water.
+- The server refuses the same obstacles on its own: a step into a blocking piece, or into water on the Horse, stops, or goes around it when there is a short way. Someone already inside a blocked slot can always walk out. Dead players do not move.
 - Positions stay inside the map rectangle (the whole Earth; there is no wrap-around from east to west).
 
 ### Network
@@ -65,7 +67,6 @@ Spawning and walking work. Boats cross water ([006](../006-vehicles/spec.md)).
 - `crates/idlecore-client/src/places/travel.rs`: `snap_after_jump`
 - `crates/idlecore-client/src/pad/`, `touch.rs`, `settings/keys.rs`: other inputs and key rebinding
 
-Unused by the game: `CorePlayer` with `find_nearest_empty_hex` (core `player.rs`) and `random_starter_tile` (core `zones.rs`). Only tests call them.
 
 ## Differences from the original spec
 
@@ -90,6 +91,7 @@ Unused by the game: `CorePlayer` with `find_nearest_empty_hex` (core `player.rs`
 - [x] Position reports are sent at the intended rate (`move_due_waits_for_interval_and_real_motion`)
 - [x] Nearby players are visible and up to date while you walk (`people_show_up_around_you_in_every_direction_and_leave_when_gone`)
 - [x] The Boat can cross water
+- [x] The player on foot swims in lakes and in the sea (`only_people_on_foot_swim_and_only_in_water`, `swimming_is_the_slowest_way_and_only_the_horse_refuses_water`; seen on a test server, 2026-12-24)
 
 ## Dúvidas
 

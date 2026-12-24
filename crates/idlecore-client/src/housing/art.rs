@@ -3,10 +3,13 @@ use std::collections::HashMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use idlecore_core::folk as fk;
 use idlecore_core::housing::{self as hs, Piece, Role};
 use idlecore_core::depths as dp;
 use idlecore_core::villages as vl;
 use idlecore_core::works as wk;
+
+use crate::folk_art;
 
 pub const PX: i32 = 25;
 pub const WALL_PX: i32 = 24;
@@ -584,7 +587,7 @@ pub struct Sources {
     furniture: HashMap<&'static str, Canvas>,
     lamp: Vec<Canvas>,
     fire: Vec<Canvas>,
-    vendor: Vec<Canvas>,
+    folk: HashMap<(&'static str, u8), Vec<Canvas>>,
     crystals: Vec<Canvas>,
 }
 
@@ -596,8 +599,6 @@ const CHEST_OPEN: &str = "old_chest_open";
 const WORKSITE: &str = "worksite";
 pub const MINERALS_PNG: &str = "models/Objects/Exterior/Mine_and_Dungeon/stone_with_minerals.png";
 const BONFIRE_PNG: &str = "models/Objects/Exterior/Mine_and_Dungeon/bonfire.png";
-const VENDOR_PNG: &str = "models/Character/NPC'S/Merchant/Premade/Gideon/Idle.png";
-const VENDOR_FRAMES: i32 = 4;
 const FIRE_PNG: &str = "models/Objects/Interior/Fireplace.png";
 
 const CROPS: [(&str, &str, [i32; 4]); 38] = [
@@ -641,6 +642,12 @@ const CROPS: [(&str, &str, [i32; 4]); 38] = [
     (wk::MONUMENT_SPOT, "models/Objects/Exterior/Mine_and_Dungeon/statue.png", [0, 96, 64, 48]),
 ];
 
+const FOLK_FRAMES: i32 = folk_art::FRAMES as i32 * 4;
+
+fn folk_sheets() -> impl Iterator<Item = &'static str> {
+    fk::ALL.into_iter().flat_map(|f| [folk_art::idle(f, 0), folk_art::idle(f, 1)])
+}
+
 pub fn source_of(id: &str) -> Option<(&'static str, [i32; 4])> {
     CROPS.iter().find(|c| c.0 == id).map(|c| (c.1, c.2))
 }
@@ -656,7 +663,7 @@ pub struct HouseArt {
 
 impl HouseArt {
     pub fn load(&mut self, assets: &AssetServer) {
-        for path in CROPS.iter().map(|c| c.1).chain([DOOR_PNG, WINDOW_PNG, LAMP_PNG, MINERALS_PNG, BONFIRE_PNG, VENDOR_PNG]) {
+        for path in CROPS.iter().map(|c| c.1).chain([DOOR_PNG, WINDOW_PNG, LAMP_PNG, MINERALS_PNG, BONFIRE_PNG]).chain(folk_sheets()) {
             self.sheets.insert(path, assets.load(path));
         }
     }
@@ -683,9 +690,15 @@ impl HouseArt {
             furniture.insert(wk::WALL_SPOT, watch_wall());
             let lamp = (1..=LAMP_FRAMES as i32).map(|i| crop(LAMP_PNG, [i * 16, 8, 16, 38])).collect::<Option<Vec<_>>>()?;
             let fire = (0..LAMP_FRAMES as i32).map(|i| crop(BONFIRE_PNG, [i * 16, 0, 16, 32])).collect::<Option<Vec<_>>>()?;
-            let vendor = (0..VENDOR_FRAMES).map(|i| crop(VENDOR_PNG, [i * 32, 0, 32, 28])).collect::<Option<Vec<_>>>()?;
+            let mut folk = HashMap::new();
+            for f in fk::ALL {
+                for v in 0..2 {
+                    let frames = (0..FOLK_FRAMES).map(|i| crop(folk_art::idle(f, v), [i * folk_art::CELL[0], 0, folk_art::CELL[0], folk_art::CELL[1]])).collect::<Option<Vec<_>>>()?;
+                    folk.insert((f.spot(), v), frames);
+                }
+            }
             let crystals = super::sites::RELIC_COLUMN.iter().map(|r| Some(crop(MINERALS_PNG, [r.1 * 16, 48, 16, 16])?.trimmed())).collect::<Option<Vec<_>>>()?;
-            Some(Sources { crystals, fire, vendor, door: crop(DOOR_PNG, [17, 3, 15, 23])?, window: crop(WINDOW_PNG, [48, 112, 16, 16])?.trimmed(), furniture, lamp })
+            Some(Sources { crystals, fire, folk, door: crop(DOOR_PNG, [17, 3, 15, 23])?, window: crop(WINDOW_PNG, [48, 112, 16, 16])?.trimmed(), furniture, lamp })
         })();
         self.sources = built;
         self.sources.is_some()
@@ -697,7 +710,7 @@ impl HouseArt {
         }
         let canvas = draw(self.sources.as_ref()?, key)?;
         let size = Vec2::new(canvas.w as f32, canvas.h as f32);
-        let wide = if [vl::SHRINE, vl::MARKET, vl::WELL, vl::QUESTS, vl::VENDOR, dp::STAIRS, "fountain"].contains(&key.id) || wk::Work::of_spot(key.id).is_some() { 1.5 } else { 1.0 };
+        let wide = if [vl::SHRINE, vl::MARKET, vl::WELL, vl::QUESTS, dp::STAIRS, "fountain"].contains(&key.id) || fk::Folk::of_spot(key.id).is_some() || wk::Work::of_spot(key.id).is_some() { 1.5 } else { 1.0 };
         let fit = if hs::get(key.id)?.role == Role::Furniture { (wide * PX as f32 / size.x).min(1.0) } else { 1.0 };
         let made = (images.add(canvas.into_image()), size * fit);
         self.made.insert(key, made.clone());
@@ -725,7 +738,7 @@ pub fn draw(src: &Sources, k: ArtKey) -> Option<Canvas> {
         Role::Roof => roof(k.id, k.mask, k.flags),
         Role::Furniture if k.id == hs::LAMP => src.lamp.get(k.frame as usize)?.clone(),
         Role::Furniture if k.id == vl::FIRE => src.fire.get(k.frame as usize)?.clone(),
-        Role::Furniture if k.id == vl::VENDOR => src.vendor.get(k.frame as usize % src.vendor.len())?.clone(),
+        Role::Furniture if fk::Folk::of_spot(k.id).is_some() => src.folk.get(&(k.id, k.mask % 2))?.get((i32::from(k.frame) % FOLK_FRAMES) as usize)?.clone(),
         Role::Furniture if k.id == hs::CRYSTAL => src.crystals.get(k.frame as usize)?.clone(),
         Role::Furniture if k.id == hs::OLD_CHEST && k.flags & OPEN != 0 => src.furniture.get(CHEST_OPEN)?.clone(),
         Role::Furniture if wk::Work::of_spot(k.id).is_some() => work_block(src, k)?,
@@ -740,7 +753,7 @@ pub mod tests {
     pub fn sources() -> Sources {
         let mut art = HouseArt::default();
         let mut images = Assets::<Image>::default();
-        let paths: Vec<&'static str> = CROPS.iter().map(|c| c.1).chain([DOOR_PNG, WINDOW_PNG, LAMP_PNG, MINERALS_PNG, BONFIRE_PNG, VENDOR_PNG]).collect();
+        let paths: Vec<&'static str> = CROPS.iter().map(|c| c.1).chain([DOOR_PNG, WINDOW_PNG, LAMP_PNG, MINERALS_PNG, BONFIRE_PNG]).chain(folk_sheets()).collect();
         for path in paths {
             let bytes = std::fs::read(format!("{}/assets/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap();
             let img = Image::from_buffer(

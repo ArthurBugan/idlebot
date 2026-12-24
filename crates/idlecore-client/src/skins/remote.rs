@@ -69,6 +69,19 @@ pub fn animate_remote_skins(
             sprite.color = Color::WHITE;
             t.rotation = Quat::IDENTITY;
         }
+        if crate::mounts::swims(rs.mount.as_ref(), pos) {
+            rs.attack = None;
+            let speed = if rs.moving > 0.0 { BASE_SPEED * idlecore_core::mounts::SWIM_SPEED } else { 0.0 };
+            (rs.time, rs.frame) = swim_step(rs.time, rs.frame, dt, speed);
+            if let Some(h) = ch.actions[SWIM_SHEET].get(d * SWIM_FRAMES + rs.frame) {
+                if sprite.image != *h {
+                    sprite.image = h.clone();
+                }
+            }
+            anchor.set_if_neq(SWIM_ANCHOR);
+            continue;
+        }
+        anchor.set_if_neq(PLAYER_FOOT_ANCHOR);
         if let Some((anim, at)) = rs.attack {
             let frames = anim.frames_of(ch);
             let per_dir = frames.len() / DIRECTIONS;

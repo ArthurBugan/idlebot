@@ -18,6 +18,8 @@ pub mod bots;
 pub mod teleport;
 pub mod vehicles;
 pub mod shop;
+pub mod farm;
+pub mod pets;
 pub mod cosmetics;
 pub mod voice;
 pub mod idle;

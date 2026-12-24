@@ -111,10 +111,6 @@ Fractions are rounded down. Shaking a tree and planting train the profession but
 - Another player's level appears only in the party list. The marker over other players shows the name, not the level.
 - The technical panel compares **lifetime** XP with the XP of the current step only, so its `XP x/y to Level n` line is wrong from level 2 on. The hotbar is correct.
 
-### Rules that exist only in core
-
-`xp_remaining_for_next_level`, and the older XP code in `economy.rs`, `actions.rs` and `player_identity.rs` (which includes a different level formula), are not used by the server or the Bevy client.
-
 ## Where it lives
 
 - `crates/idlecore-core/src/progression.rs`: `xp_for_next_level`, `calculate_level`, `level_progress`

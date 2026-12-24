@@ -26,15 +26,26 @@ pub fn garnish(terrain: TerrainType) -> &'static [&'static str] {
 
 pub fn critters(terrain: TerrainType) -> &'static [&'static str] {
     match terrain {
-        TerrainType::Grass => &["butterfly", "bee", "crow", "rabbit"],
-        TerrainType::Grassland => &["crow", "bee", "rabbit"],
-        TerrainType::Forest => &["monarch", "frog", "rabbit", "fox"],
-        TerrainType::TropicalRainforest => &["butterfly", "frog", "turtle"],
-        TerrainType::Desert => &["crow"],
+        TerrainType::Grass => &["butterfly", "bee"],
+        TerrainType::Grassland => &["bee"],
+        TerrainType::Forest => &["monarch"],
+        TerrainType::TropicalRainforest => &["butterfly"],
+        _ => &[],
+    }
+}
+
+pub fn wildlife(terrain: TerrainType) -> &'static [&'static str] {
+    match terrain {
+        TerrainType::Grass => &["rabbit", "crow", "duck", "rabbit"],
+        TerrainType::Grassland => &["deer", "rabbit", "crow"],
+        TerrainType::Forest => &["deer", "rabbit", "fox", "frog"],
+        TerrainType::TropicalRainforest => &["capybara", "frog", "turtle"],
+        TerrainType::Desert => &["crow", "turtle"],
         TerrainType::Tundra => &["penguin"],
-        TerrainType::Taiga => &["rabbit", "fox"],
-        TerrainType::Mountain => &["goat", "crow"],
-        TerrainType::Polluted | TerrainType::Water | TerrainType::City => &[],
+        TerrainType::Taiga => &["deer", "fox", "rabbit"],
+        TerrainType::Mountain => &["goat", "goat", "crow"],
+        TerrainType::Polluted => &["crow"],
+        TerrainType::Water | TerrainType::City => &[],
     }
 }
 

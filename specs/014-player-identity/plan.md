@@ -13,7 +13,6 @@
 - `crates/idlecore-server/src/player.rs`: account rules and `update_profile`
 - `crates/idlecore-server/src/lib.rs`, `reducers/session.rs`: reducers
 - `crates/idlecore-client/src/net/login.rs`, `net/plugin/`, `net/hud.rs`, `skins/`: login, session, debug panel, characters
-- `crates/idlecore-core/src/player_identity.rs`: prototype, not wired
 
 ## Not built
 - Normal screen for name, avatar and statistics

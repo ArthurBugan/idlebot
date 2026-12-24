@@ -22,6 +22,8 @@ mod dig_spots;
 mod floor;
 mod objects;
 mod water;
+mod shore;
+mod rivers;
 mod city;
 mod plants;
 pub use action_box::*;
@@ -32,6 +34,8 @@ pub use dig_spots::*;
 pub use floor::*;
 pub use objects::*;
 pub use water::*;
+pub use shore::*;
+pub use rivers::*;
 pub use city::*;
 pub use plants::*;
 

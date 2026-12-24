@@ -223,6 +223,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
     let players: Vec<Player> = crate::player::online_players(ctx)
         .filter(|p| is_alive(p, now_s))
         .collect();
+    let reach: std::collections::HashMap<String, f64> = players.iter().map(|p| (p.address.clone(), crate::pets::reach(ctx, &p.address))).collect();
     for d in drops {
         if d.expires_at <= now_s {
             ctx.db.ground_item().drop_id().delete(d.drop_id);
@@ -233,7 +234,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
             .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || crate::party::same_party(ctx, &d.owner_lock, &p.address))
             .filter(|p| {
                 let (dx, dy) = (p.position_x - d.position_x, p.position_y - d.position_y);
-                (dx * dx + dy * dy).sqrt() <= ac::PICKUP_RADIUS
+                (dx * dx + dy * dy).sqrt() <= reach.get(&p.address).copied().unwrap_or(ac::PICKUP_RADIUS)
             })
             .min_by(|a, b| {
                 let da = (a.position_x - d.position_x).powi(2) + (a.position_y - d.position_y).powi(2);

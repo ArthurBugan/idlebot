@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use idlecore_core::folk::{self as fk, Folk};
 use idlecore_core::villages as vl;
 
 use crate::floating_origin::local_to_server;
@@ -20,7 +21,7 @@ pub enum Spot {
     Bench,
     Fire,
     Shrine,
-    Vendor,
+    Folk(Folk),
 }
 
 pub fn spot_near(me: Vec2) -> Option<Spot> {
@@ -29,12 +30,16 @@ pub fn spot_near(me: Vec2) -> Option<Spot> {
 }
 
 fn spot_at(x: f64, y: f64) -> Option<Spot> {
-    match vl::nearest(x, y, &[vl::MARKET, vl::QUESTS, vl::BENCH, vl::FIRE, vl::SHRINE, vl::VENDOR]) {
+    let spots: Vec<&'static str> = [vl::MARKET, vl::QUESTS, vl::BENCH, vl::FIRE, vl::SHRINE].into_iter().chain(fk::ALL.map(Folk::spot)).collect();
+    let near = vl::nearest(x, y, &spots);
+    if let Some(f) = near.and_then(Folk::of_spot) {
+        return Some(Spot::Folk(f));
+    }
+    match near {
         Some(vl::MARKET) => Some(Spot::Market),
         Some(vl::QUESTS) => Some(Spot::Quests),
         Some(vl::BENCH) => Some(Spot::Bench),
         Some(vl::FIRE) => Some(Spot::Fire),
-        Some(vl::VENDOR) => Some(Spot::Vendor),
         Some(_) => Some(Spot::Shrine),
         None => idlecore_core::shrines::near(x, y).map(|_| Spot::Shrine),
     }
@@ -65,7 +70,10 @@ pub fn hint(me: Vec2) -> Option<String> {
         Spot::Bench => "Bancada da vila · [T] cria itens",
         Spot::Fire => "Fogueira da vila · [T] cozinha",
         Spot::Shrine => "Santuário · [T] viaja",
-        Spot::Vendor => "Mercador · [T] compra",
+        Spot::Folk(f) => {
+            let v = vl::at(slot.0, slot.1, vl::SAFE_GROW).map_or(0, |v| v.id);
+            return Some(format!("{} · {} · [T] conversa", f.name(v), f.title()));
+        }
     };
     Some(line.to_string())
 }
@@ -117,7 +125,13 @@ impl Places {
             Spot::Quests => open_quest_board(panel),
             Spot::Bench | Spot::Fire => open(panel, Tab::Forge),
             Spot::Shrine => self.open_map = true,
-            Spot::Vendor => open(panel, Tab::Shop),
+            Spot::Folk(f) => {
+                let (x, y) = local_to_server(me);
+                let slot = idlecore_core::housing::slot_at_global(x, y);
+                self.talk = Some((f, vl::at(slot.0, slot.1, vl::SAFE_GROW).map_or(0, |v| v.id)));
+                self.chats = self.chats.wrapping_add(1);
+                open(panel, Tab::Shop);
+            }
         }
         true
     }
@@ -158,7 +172,7 @@ mod tests {
     #[test]
     fn standing_in_front_of_each_village_piece_offers_it() {
         for v in &vl::VILLAGES {
-            for (id, spot) in [(vl::MARKET, Spot::Market), (vl::QUESTS, Spot::Quests), (vl::BENCH, Spot::Bench), (vl::FIRE, Spot::Fire), (vl::SHRINE, Spot::Shrine), (vl::VENDOR, Spot::Vendor)] {
+            for (id, spot) in [(vl::MARKET, Spot::Market), (vl::QUESTS, Spot::Quests), (vl::BENCH, Spot::Bench), (vl::FIRE, Spot::Fire), (vl::SHRINE, Spot::Shrine), (vl::VENDOR, Spot::Folk(Folk::Merchant)), (Folk::Cook.spot(), Spot::Folk(Folk::Cook))] {
                 let s = v.slot_of(id);
                 let (x, y) = slot_center_global(s.0, s.1 - 1);
                 assert_eq!(spot_at(x, y), Some(spot), "{}", v.name);

@@ -32,7 +32,6 @@ Beds and campfires are wake-up points after death, not travel destinations.
 - Its cooldown reads and writes `last_action_at`, the same field used by gathering and tile actions, so it also waits 60 s after those actions.
 - **In the Bevy client it cannot be used.** The debug panel (F1 or Z) has a "Teleport (hex)" button, but nothing sets the selected hex any more, so it always answers "click a hex on the map or minimap first".
 - Its remaining callers are the `e2e` and `stress` test programs.
-- `idlecore-core/src/teleport.rs` holds an older rule set (8-hex range, price also capped at level², animation, UI text) that no server or client code runs. The server imports only its base cost of 100.
 
 ## Where it lives
 

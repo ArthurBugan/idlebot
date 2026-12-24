@@ -192,7 +192,16 @@ pub(super) fn play_footsteps(
     mut sfx: ResMut<Sfx>,
     mut watch: ResMut<AudioWatch>,
     skins: Res<PlayerSkins>,
+    me: Query<&crate::player::ClientPlayer>,
+    mut wet: Local<(bool, usize)>,
 ) {
+    let (swimming, moving) = me.single().map_or((false, false), |p| (p.swimming, p.velocity.length() > 0.5));
+    if swimming && !wet.0 {
+        sfx.play(&channel, Cue::Splash, 0.6);
+    } else if swimming && moving && skins.swim_frame != wet.1 && skins.swim_frame == 2 {
+        sfx.play(&channel, Cue::Stroke, 0.35);
+    }
+    *wet = (swimming, skins.swim_frame);
     let w = &mut *watch;
     w.surface_poll -= time.delta_secs();
     if w.surface_poll <= 0.0 {
@@ -206,10 +215,10 @@ pub(super) fn play_footsteps(
     let run = skins.run_frame;
     if !skins.mount && skins.attack.is_none() {
         if walk != w.walk_frame && is_footfall(walk, crate::skins::WALK_FRAMES) {
-            sfx.play(&channel, step, 0.17);
+            sfx.play(&channel, step, 0.26);
         }
         if run != w.run_frame && is_footfall(run, crate::skins::RUN_FRAMES) {
-            sfx.play(&channel, step, 0.24);
+            sfx.play(&channel, step, 0.36);
         }
     }
     w.walk_frame = walk;

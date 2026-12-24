@@ -170,6 +170,7 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                         TextColor(Color::WHITE),
                         crate::ui::panel::text_shadow(),
                     ));
+                    h.spawn(crate::sky::sky_icon(&asset_server));
                     h.spawn((
                         Text::new("N"),
                         TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
@@ -290,8 +291,9 @@ pub fn handle_input(
     windows: Query<&Window>,
     mut state: ResMut<MinimapState>,
     mut root: Query<&mut Node, With<MinimapRoot>>,
+    zoom: Res<crate::plugins::camera::CameraZoom>,
 ) {
-    if keyboard.just_pressed(KeyCode::KeyM) {
+    if keyboard.just_pressed(KeyCode::KeyM) && zoom.scale >= crate::world_map::SHOW_BELOW_ZOOM {
         state.expanded = !state.expanded;
     }
     if keyboard.just_pressed(KeyCode::Equal) || keyboard.just_pressed(KeyCode::NumpadAdd) {
@@ -421,7 +423,8 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32, themes: &cra
                     if seen.insert((sx, sy)) {
                         slots.push((sx, sy, t));
                     }
-                    let base = crate::places::ground_rgb(sx, sy).unwrap_or_else(|| terrain_rgb(t, w));
+                    let planks = (t == TerrainType::Water && idlecore_core::bridges::at_tile(q, r).is_some()).then_some([0.62, 0.40, 0.22]);
+                    let base = planks.or_else(|| crate::places::ground_rgb(sx, sy)).unwrap_or_else(|| terrain_rgb(t, w));
                     let base = crate::themes::corrupt_ground(base, themes.area_level(q, r));
                     let k = slot_noise(sx, sy);
                     [base[0] * k, base[1] * k, base[2] * k]

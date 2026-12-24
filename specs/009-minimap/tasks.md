@@ -3,7 +3,6 @@
 > Corrected on 2026-12-22 to match the code. A tick means the behaviour was confirmed by reading the code; tests were not run. See [spec.md](spec.md).
 
 ## Phase 1: Data model
-- [ ] **T1.1 to T1.4** `ZoomLevel`, `Minimap`, `ObjectMarker`, `MinimapData`: not wired. The first three exist in `idlecore-core/src/minimap.rs` but nothing uses them; `MinimapData` does not exist. The client uses `MinimapState`
 
 ## Phase 2: Minimap rendering
 - [x] **T1.5** Draw terrain, player and objects (`redraw_minimap`)

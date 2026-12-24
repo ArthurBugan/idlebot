@@ -30,7 +30,8 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Sli
 
 ### World
 - **Ground:** generated in code, 25x25 px, 8 variants for each land terrain except City. Water is one generated texture with 6 frames, changed every 0.3 s and tinted by water type.
-- **Villages:** flat-colour roads and plazas, 7 house sprites, an animated fountain and stall, wells, lamps, barrels and boards.
+- **Villages:** flat-colour roads and plazas, 7 house sprites, an animated fountain and stall, wells, lamps, barrels, boards and seven people ([044](../044-living-world/spec.md)).
+- **Shores, bridges, waterfalls, weather and animals:** [044](../044-living-world/spec.md).
 - **Trees:** 16 sprites in 8 styles chosen by biome, each with a stump; those with an animation sheet also shake when hit.
 - **Tilled plots:** dry or wet soil, with the crop's own growth frames. Growth rules: [004](../004-interactions/spec.md).
 - **Old whole-hex plants:** still drawn as plain coloured diamonds if such data exists. The game client no longer plants them.
@@ -47,15 +48,16 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Sli
 - **Particles:** 28 effect types, covering hits, deaths, dodging, gathering, fishing, crafting, level up, skills, fire, bosses, loot and gear upgrades. Limit: 2000 particles on native, 900 on web.
 - **Teleport:** a ring of 8 squares lasting 0.6 s exists only for the old hex teleport, which the player can no longer trigger. Shrine travel has no effect of its own ([008](../008-teleport/spec.md)).
 - **Light:** day and night over a 2-hour cycle, up to 48 lights on screen, with sun shadows.
-- **Sound effects:** 70 cues using 259 OGG files. Tests set a limit of 4 MB for the folder and 64 KB per file.
-- **Music:** 4 looping tracks chosen by biome, with a 2.5 s fade.
+- **Sound effects:** 72 cues using 265 OGG files, all made from Kenney packs by `tools/audio/kenney.py`, which levels them with plain gain only (peak at most -5 dB), so it never bends the wave. In play, sounds that overlap share one volume budget (`Voices` in `audio/playback.rs`), and the same cue does not repeat within 45 ms. Tests set a limit of 4 MB for the folder and 64 KB per file.
+- **Music:** 4 looping tracks of about 2 minutes chosen by biome, with a 2.5 s fade. Each one joins loops from Kenney's Music Loops.
 
 ### Files, size and licences
 - Tracked in git: 6,474 PNG (about 10 MB), 109 Aseprite source files (about 7 MB), 263 OGG (about 8 MB) and 3 fonts.
 - 7 of the sheets named directly in code are larger than 512 px on one side (up to 896x128).
 - `assets/models/` carries the licence text of the EmanuelleDev pack: commercial use and changes are allowed, credit is mandatory, and the files may not be resold or redistributed. The game has no credits screen.
 - All sounds and music in use are CC0, listed in `assets/audio/CREDITS.md`. Inter and Pixelify Sans include their OFL licence.
-- `assets/audio/khron/` (17 WAV files) is in the working tree, but the game does not use it.
+- The original audio packs and `assets/audio/khron/` stay only on the developer's computer (`.gitignore`). `tools/audio/kenney.py` needs the Kenney packs in `assets/audio/`.
+- **Web version:** `docker/pick_assets.py` copies only the files the code uses (about 1,480 files, 9.4 MB). The Aseprite sources and loose layers are not published.
 - `tools/art/*.py` can draw original characters, enemies and props in a similar style. No build step runs these scripts.
 
 ## Where it lives

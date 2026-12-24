@@ -225,6 +225,8 @@ fn combat_events(
 #[derive(Default)]
 struct MotionWatch {
     run_frame: usize,
+    swim_frame: usize,
+    swimming: bool,
     dash: f64,
     level: u32,
 }
@@ -245,7 +247,15 @@ fn local_motion(
             fx.spawn(Effect::RunDust, feet + back, None, None);
         }
         watch.run_frame = run;
+        if p.swimming && skins.swim_frame != watch.swim_frame && skins.swim_frame == 2 && p.velocity.length() > 0.5 {
+            fx.spawn(Effect::Splash, feet, None, None);
+        }
+        watch.swim_frame = skins.swim_frame;
     }
+    if p.swimming && !watch.swimming {
+        fx.spawn(Effect::BigSplash, feet, None, None);
+    }
+    watch.swimming = p.swimming;
     if p.dash_burst_secs > watch.dash + 0.05 {
         if watch.dash > 0.0 {
             fx.spawn(Effect::Dodge, feet, None, None);

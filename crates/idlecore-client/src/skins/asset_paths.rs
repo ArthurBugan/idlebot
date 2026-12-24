@@ -65,6 +65,30 @@ mod sheet_path_tests {
     }
 
     #[test]
+    fn every_character_has_a_swim_sheet_of_four_frames_by_three_rows() {
+        for name in CHARACTERS {
+            let p = &action_paths(name)[SWIM_SHEET];
+            let png = std::fs::read(format!("{}/assets/{p}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+            assert_eq!((side(16), side(20)), (SWIM_FRAMES as u32 * FRAME_W, 3 * FRAME_H), "{p}");
+        }
+    }
+
+    #[test]
+    fn strokes_cycle_while_moving_and_treading_water_uses_two_frames() {
+        let seen = |speed: f32| {
+            let (mut t, mut f, mut all) = (0.0, 3, std::collections::BTreeSet::new());
+            for _ in 0..200 {
+                (t, f) = swim_step(t, f, 0.05, speed);
+                all.insert(f);
+            }
+            all.len()
+        };
+        assert_eq!(seen(6.0), SWIM_FRAMES);
+        assert_eq!(seen(0.0), 2);
+    }
+
+    #[test]
     fn every_character_uses_the_same_sword_sheet_name() {
         for name in CHARACTERS {
             assert!(sheet_paths(name)[3].ends_with("/Sword.png"), "{name}");

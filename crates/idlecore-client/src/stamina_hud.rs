@@ -12,7 +12,6 @@ pub const FADE_SECS: f32 = 0.5;
 pub const BAR_W: f32 = 189.0;
 pub const BAR_H: f32 = 7.0;
 pub const BAR_BOTTOM: f32 = 116.0;
-pub const ROW_W: f32 = 468.0;
 pub const VIGOR_COLOR: Color = Color::srgb(0.78, 0.92, 0.3);
 const FILL_COLOR: [f32; 3] = [0.74, 0.9, 0.24];
 const LOW_COLOR: [f32; 3] = [0.98, 0.72, 0.2];
@@ -217,7 +216,7 @@ fn spawn_stamina_bar(mut commands: Commands) {
             Pickable::IGNORE,
         ))
         .with_children(|row| {
-            row.spawn((Node { width: Val::Px(ROW_W), ..default() }, Pickable::IGNORE)).with_children(|lane| {
+            row.spawn((Node { width: Val::Percent(100.0), ..default() }, Pickable::IGNORE)).with_children(|lane| {
                 lane.spawn((
                     StaminaBarFrame,
                     Node {

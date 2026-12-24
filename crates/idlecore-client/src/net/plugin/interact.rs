@@ -70,14 +70,22 @@ pub(super) fn interact_key_press(
     inventory: Res<crate::inventory::Inventory>,
     mut places: ResMut<crate::places::Places>,
     themes: Res<crate::themes::Themes>,
+    herd: Res<crate::beasts::Herd>,
+    mut company: ResMut<crate::beasts::Company>,
     mut hold: Local<StationHold>,
 ) {
     let pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY);
     let held = keyboard.pressed(crate::skills_ui::INTERACT_KEY);
-    let station = if pressed && !panel.open { station_at(&net, &target).map(|s| s.0) } else { None };
+    let station = if pressed && !panel.open { station_at(&net, &target).map(|s| s.0).or(herd.near.map(|id| id | crate::beasts::TAKE_FLAG)) } else { None };
     match hold.step(pressed, held, station, time.elapsed_secs_f64()) {
         Press::Nothing => return,
         Press::Quick => {}
+        Press::PickUp(id) if id & crate::beasts::TAKE_FLAG != 0 => {
+            use crate::net::gen::take_animal_reducer::take_animal;
+            let tx = net.sender();
+            send_reducer(&mut net, |r| r.take_animal_then(id & !crate::beasts::TAKE_FLAG, reducer_report("farm", tx, 0)));
+            return;
+        }
         Press::PickUp(id) => {
             use crate::net::gen::pick_up_station_reducer::pick_up_station;
             let tx = net.sender();
@@ -111,6 +119,16 @@ pub(super) fn interact_key_press(
             return;
         }
         if places.interact(me.position.truncate(), &mut panel) {
+            return;
+        }
+        if let Some(breed) = inventory.active_item().and_then(|i| idlecore_core::livestock::breed(i)) {
+            use crate::net::gen::place_animal_reducer::place_animal;
+            send_reducer(&mut net, |r| r.place_animal_then(breed.item.to_string(), target.slot_x, target.slot_y, reducer_report("farm", tx.clone(), 0)));
+            return;
+        }
+        if let Some(id) = herd.near {
+            use crate::net::gen::tend_animal_reducer::tend_animal;
+            send_reducer(&mut net, |r| r.tend_animal_then(id, reducer_report("farm", tx.clone(), 0)));
             return;
         }
         if let Some((sx, sy)) = crate::housing::bed_near(&net, me.position.truncate()) {
@@ -159,13 +177,17 @@ pub(super) fn interact_key_press(
             crate::mounts::ride(&mut net, me.owned_vehicle.as_ref(), mount);
             return;
         }
-        if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::heal_of(i).is_some()) {
+        if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::usable(i)) {
             let item = item.to_string();
             let cue = crate::audio::use_cue(&item);
             crate::net::hud::send_reducer(&mut net, |r| {
                 crate::audio::expect_ok("use", cue);
                 r.use_item_then(item.clone(), crate::net::hud::reducer_report("use", tx.clone(), hex_id))
             });
+            return;
+        }
+        if me.swimming {
+            net.push(NetEvent::Notice(idlecore_core::mounts::NO_SWIM_WORK.to_string()));
             return;
         }
         if let Some(scroll) = held.as_deref().filter(|h| idlecore_core::blueprints::scroll_of(h).is_some()) {
@@ -456,6 +478,11 @@ pub(super) fn interact_key_press(
                         crate::net::hud::reducer_report("place_station", tx.clone(), hex_id),
                     )
                 });
+            }
+            _ if company.near => {
+                use crate::net::gen::cuddle_pet_reducer::cuddle_pet;
+                company.cuddled = true;
+                send_reducer(&mut net, |r| r.cuddle_pet_then(reducer_report("pet", tx.clone(), hex_id)));
             }
             _ => {
                 net.push(NetEvent::ServerMessage(format!(

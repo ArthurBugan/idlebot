@@ -52,8 +52,8 @@ This spec owns gold flow and prices. Related topics live in their own specs: idl
 
 - Crafting, building, cooking and village services cost materials or nothing, never gold.
 
-### Village vendor
-The "Mercador" stands in every village and opens a window with `T`. Prices are fixed and equal everywhere. The server checks distance, level and gold. Purchases go up to 20 packs at a time; the window offers 1 and 5.
+### Village vendors
+Several people sell and buy in every village; who trades what is in [044](../044-living-world/spec.md). `T` next to them opens the window. The table below lists the goods the "Mercador" sold first; seeds are now with the Fazendeira, the rod with the Pescador and potions with the Bruxa. Prices are fixed and equal everywhere. The server checks distance, level and gold. Purchases go up to 20 packs at a time; the window offers 1 and 5.
 
 | Item | Pack | Gold | Level |
 |---|---|---|---|
@@ -102,7 +102,6 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 - Shared formulas in `crates/idlecore-core/src/`: `zones.rs` (`kill_gold`), `landmarks.rs` (`chest_gold`), `quests.rs` (`reward`), `upgrade.rs` (`gold_cost`), `shrines.rs` (`cost`), `scroll_market.rs`, `party.rs` (`share_xp`), `idle_config.rs` (`gains_for_time`), `retired.rs`
 - Payments: `crates/idlecore-server/src/` `loot.rs`, `sites.rs`, `quests.rs`, `interactions.rs`, `idle.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `market.rs`, `retire.rs`
 - Client: `crates/idlecore-client/src/ui/panel.rs` (`update_panel_gold`), `market_ui.rs`, `upgrade_ui.rs`, `places/travel.rs`, `net/hud.rs` (debug panel)
-- Not used by the server: `PlayerEconomy`, `EconomyLedger` and their functions in `idlecore-core/src/economy.rs`, and `idlecore-core/src/actions.rs`. Some values there differ from the real ones.
 
 ## Differences from the original spec
 

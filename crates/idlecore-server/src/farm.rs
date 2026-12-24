@@ -1,0 +1,97 @@
+use spacetimedb::{ReducerContext, Table};
+
+use idlecore_core::housing as hs;
+use idlecore_core::livestock::{self as ls, Breed, Trough};
+
+use crate::economy::find_player;
+use crate::objects::{add_item, count_item, remove_item};
+use crate::types::{farm_animal, house_block, now_secs, FarmAnimal, Player};
+
+fn herd<'a>(ctx: &'a ReducerContext, who: &'a str) -> impl Iterator<Item = FarmAnimal> + 'a {
+    ctx.db.farm_animal().farm_animal_by_owner().filter(who)
+}
+
+fn trough(a: &FarmAnimal) -> Trough {
+    Trough { feed: a.feed, since: a.since }
+}
+
+fn ready_player(ctx: &ReducerContext, who: &str, sx: i32, sy: i32) -> Result<Player, String> {
+    let p = find_player(ctx, &who.to_lowercase()).ok_or("Player not found")?;
+    if !crate::combat::is_alive(&p, now_secs(ctx)) {
+        return Err("Morto".to_string());
+    }
+    if crate::vehicles::swimming(&p) {
+        return Err(idlecore_core::mounts::NO_SWIM_WORK.to_string());
+    }
+    let (x, y) = hs::slot_center_global(sx, sy);
+    if (x - p.position_x).hypot(y - p.position_y) > ls::REACH + f64::from(idlecore_core::slots::SLOT_SIZE) * 2.0 {
+        return Err("Chegue mais perto do animal".to_string());
+    }
+    Ok(p)
+}
+
+pub fn place(ctx: &ReducerContext, who: &str, item: &str, sx: i32, sy: i32) -> Result<(), String> {
+    let b = ls::breed(item).ok_or("Isso não é um animal")?;
+    let p = ready_player(ctx, who, sx, sy)?;
+    if count_item(ctx, &p.address, b.item) == 0 {
+        return Err(format!("Você não tem: {}", b.label));
+    }
+    if herd(ctx, &p.address).count() >= ls::MAX_ANIMALS {
+        return Err(format!("Você já cria {} animais", ls::MAX_ANIMALS));
+    }
+    let home = ctx.db.house_block().house_block_by_owner().filter(&p.address).any(|h| hs::slot_gap((h.slot_x, h.slot_y), (sx, sy)) <= ls::HOME_SLOTS);
+    if !home {
+        return Err("Coloque o animal perto de uma construção sua".to_string());
+    }
+    let (q, r) = idlecore_core::slots::slot_tile(sx, sy);
+    let busy = crate::housing::solid_at(ctx, sx, sy).is_some() || ctx.db.farm_animal().farm_animal_by_hex().filter((q, r)).any(|a| (a.slot_x, a.slot_y) == (sx, sy));
+    if busy || idlecore_core::mounts::afloat(sx, sy) || idlecore_core::villages::no_building(sx, sy) {
+        return Err("O animal precisa de um espaço livre".to_string());
+    }
+    remove_item(ctx, &p.address, b.item, 1);
+    ctx.db.farm_animal().insert(FarmAnimal { animal_id: 0, owner: p.address, kind: b.item.to_string(), slot_x: sx, slot_y: sy, hex_q: q, hex_r: r, feed: 0, since: now_secs(ctx) });
+    Ok(())
+}
+
+fn mine(ctx: &ReducerContext, who: &str, id: u64) -> Result<(Player, FarmAnimal, &'static Breed), String> {
+    let a = ctx.db.farm_animal().animal_id().find(id).ok_or("Animal não encontrado")?;
+    let p = ready_player(ctx, who, a.slot_x, a.slot_y)?;
+    if a.owner != p.address {
+        return Err("Esse animal é de outra pessoa".to_string());
+    }
+    let b = ls::breed(&a.kind).ok_or("Animal desconhecido")?;
+    Ok((p, a, b))
+}
+
+pub fn tend(ctx: &ReducerContext, who: &str, id: u64) -> Result<(), String> {
+    let (p, mut a, b) = mine(ctx, who, id)?;
+    let now = now_secs(ctx);
+    let (t, made) = b.collect(trough(&a), now);
+    let (t, given) = b.serve(t, count_item(ctx, &p.address, ls::FEED), now);
+    if made == 0 && given == 0 {
+        return Err(match b.left_secs(t, now) {
+            None => format!("{} está com fome: traga ração", b.label),
+            Some(s) => format!("{} bem alimentada · próximo produto em {} min", b.label, s.div_ceil(60)),
+        });
+    }
+    if given > 0 {
+        remove_item(ctx, &p.address, ls::FEED, u64::from(given));
+    }
+    if made > 0 {
+        add_item(ctx, &p.address, b.product, u64::from(made));
+    }
+    (a.feed, a.since) = (t.feed, t.since);
+    ctx.db.farm_animal().animal_id().update(a);
+    Ok(())
+}
+
+pub fn take_back(ctx: &ReducerContext, who: &str, id: u64) -> Result<(), String> {
+    let (p, a, b) = mine(ctx, who, id)?;
+    let made = b.ready(trough(&a), now_secs(ctx));
+    if made > 0 {
+        add_item(ctx, &p.address, b.product, u64::from(made));
+    }
+    add_item(ctx, &p.address, b.item, 1);
+    ctx.db.farm_animal().animal_id().delete(id);
+    Ok(())
+}

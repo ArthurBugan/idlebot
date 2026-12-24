@@ -231,6 +231,19 @@ pub(super) fn animate_player_sprite(
         return;
     }
 
+    if player.swimming && skins.pose != Some(AttackAnim::Dead) {
+        skins.attack = None;
+        skins.attack_time = 0.0;
+        (skins.swim_time, skins.swim_frame) = swim_step(skins.swim_time, skins.swim_frame, time.delta_secs(), speed);
+        if let Some(h) = character.actions[SWIM_SHEET].get(d * SWIM_FRAMES + skins.swim_frame) {
+            show_frame(&mut sprite, &mut anchor, h.clone(), false);
+        }
+        anchor.set_if_neq(SWIM_ANCHOR);
+        transform.scale = Vec3::ONE;
+        transform.rotation = Quat::IDENTITY;
+        return;
+    }
+
     let idle_frames: Vec<Handle<Image>> =
         character.idle[d * IDLE_FRAMES..(d + 1) * IDLE_FRAMES].to_vec();
     let walk_frames: Vec<Handle<Image>> =

@@ -88,6 +88,44 @@ pub struct CameraZoom {
     pub scale: f32,
 }
 
+#[derive(Resource, Default, Debug, Clone, Copy)]
+pub struct ZoomGlide(pub Option<f32>);
+
+const GLIDE_RATE: f32 = 6.0;
+const GLIDE_MIN: f32 = 2.5;
+
+pub fn return_to_hero(zoom: &CameraZoom, pan: &mut MapPan, glide: &mut ZoomGlide, to: f32) {
+    if glide.0.is_some() {
+        return;
+    }
+    pan.anchor_zoom = zoom.scale;
+    glide.0 = Some(to);
+}
+
+fn glide_step(zoom: f32, to: f32, dt: f32) -> Option<f32> {
+    let left = (to / zoom.max(1e-9)).ln();
+    let step = (left.abs() * GLIDE_RATE).max(GLIDE_MIN) * dt.min(0.05);
+    (step < left.abs()).then(|| zoom * (step * left.signum()).exp())
+}
+
+fn glide_zoom(time: Res<Time>, mut zoom: ResMut<CameraZoom>, mut glide: ResMut<ZoomGlide>, mut last: Local<Option<f32>>) {
+    let Some(to) = glide.0 else {
+        *last = None;
+        return;
+    };
+    if last.is_some_and(|z| z != zoom.scale) {
+        glide.0 = None;
+        *last = None;
+        return;
+    }
+    let next = glide_step(zoom.scale, to, time.delta_secs());
+    zoom.scale = next.unwrap_or(to);
+    *last = next;
+    if next.is_none() {
+        glide.0 = None;
+    }
+}
+
 impl Default for CameraZoom {
     fn default() -> Self {
         Self { scale: BASE_PIXELS_PER_UNIT * 3.0 }
@@ -207,9 +245,10 @@ impl Plugin for CameraPlugin {
             .init_resource::<ViewExtent>()
             .init_resource::<CameraShake>()
             .init_resource::<MapPan>()
+            .init_resource::<ZoomGlide>()
             .add_systems(
                 Update,
-                (handle_zoom, handle_map_pan, follow_camera.after(handle_map_pan), track_view_extent),
+                (handle_zoom, glide_zoom.after(handle_zoom).before(handle_map_pan), handle_map_pan, follow_camera.after(handle_map_pan), track_view_extent),
             );
     }
 }
@@ -373,6 +412,17 @@ fn handle_zoom(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn going_back_to_the_hero_is_quick_and_never_overshoots() {
+        let (mut z, to, mut t) = (globe_fit_zoom(1280.0, 720.0), 22.86, 0.0);
+        while let Some(next) = glide_step(z, to, 1.0 / 60.0) {
+            assert!(next > z && next < to);
+            z = next;
+            t += 1.0 / 60.0;
+        }
+        assert!((0.3..1.5).contains(&t), "{t}");
+    }
 
     #[test]
     fn camera_never_shows_past_the_map_edge() {

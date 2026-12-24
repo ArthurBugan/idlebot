@@ -80,11 +80,12 @@ pub fn realign_floor_after_shift(
     mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
     tiles: Res<FloorTiles>,
     mut transforms: Query<&mut Transform>,
+    shores: Query<(), With<Shore>>,
 ) {
     if shifted.read().count() == 0 {
         return;
     }
-    for (&(sx, sy), &entity) in &tiles.live {
+    for (&(sx, sy), &entity) in tiles.live.iter().chain(tiles.standing.iter().filter(|s| shores.contains(*s.1))) {
         if let Ok(mut t) = transforms.get_mut(entity) {
             let (cx, cy) = slot_center(sx, sy);
             t.translation = Vec3::new(cx, cy, t.translation.z);
@@ -115,6 +116,8 @@ pub fn update_world_floor(
     solid: Res<SolidFloorTextures>,
     city: Option<Res<CityTextures>>,
     sliced: Res<crate::slice::SlicedAtlas>,
+    mut shores: ResMut<Shores>,
+    mut images: ResMut<Assets<Image>>,
     mut lots: Local<HashMap<(i64, i64), crate::village::Lot>>,
 ) {
     if solid.by_terrain.is_empty() {
@@ -213,8 +216,16 @@ pub fn update_world_floor(
                 .copied()
                 .unwrap_or([0.15, 0.36, 0.58]);
             let tile = slot_tile(*sx, *sy);
-            let tint = if shallow.contains(&idlecore_core::grid::TileCoord::new(tile.0, tile.1).to_id()) {
-                [base[0] * 1.5, base[1] * 1.35, base[2] * 1.2]
+            let kind = |q: i32, r: i32| terrain_of.get(&idlecore_core::grid::TileCoord::new(q, r).to_id()).map(|t| t.0).filter(|t| *t != TerrainType::Water);
+            let pale = if shallow.contains(&idlecore_core::grid::TileCoord::new(tile.0, tile.1).to_id()) { shallow_share(*sx, *sy, |q, r| kind(q, r).is_some()) } else { 0.0 };
+            let edge = |dx: i32, dy: i32| { let t = slot_tile(*sx + dx, *sy + dy); kind(t.0, t.1) };
+            if pale > 0.5 && !tiles.standing.contains_key(&(*sx, *sy)) {
+                if let Some(shore) = shores.edge(&mut images, (*sx, *sy), Vec2::new(cx, cy), &edge) {
+                    tiles.standing.insert((*sx, *sy), commands.spawn(shore).id());
+                }
+            }
+            let tint = if pale > 0.0 {
+                [base[0] * (1.0 + 0.5 * pale), base[1] * (1.0 + 0.35 * pale), base[2] * (1.0 + 0.2 * pale)]
             } else {
                 let h = slot_hash(*sx, *sy, 0x5E17_A17D);
                 match h % 3 {

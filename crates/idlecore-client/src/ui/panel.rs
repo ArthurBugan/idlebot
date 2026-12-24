@@ -5,6 +5,8 @@ use super::theme;
 
 pub const TAB_ACTIVE_BG: Color = Color::srgba(0.34, 0.24, 0.14, 0.98);
 pub const TAB_HOVER_BG: Color = Color::srgba(0.90, 0.70, 0.40, 0.10);
+const TAB_W: f32 = 74.0;
+const TAB_H: f32 = 48.0;
 pub const GOLD_TEXT: Color = theme::TEXT_GOLD;
 pub const MUTED_TEXT: Color = theme::TEXT_MUTED;
 pub const TAB_TEXT: Color = Color::srgb(0.80, 0.70, 0.55);
@@ -258,11 +260,12 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Button,
                 Interaction::default(),
                 Node {
-                    flex_direction: FlexDirection::Row,
+                    flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(7.0),
-                    height: Val::Px(32.0),
-                    padding: UiRect::new(Val::Px(12.0), Val::Px(10.0), Val::Px(0.0), Val::Px(2.0)),
+                    justify_content: JustifyContent::Center,
+                    row_gap: Val::Px(2.0),
+                    width: Val::Px(TAB_W),
+                    height: Val::Px(TAB_H),
                     border: UiRect::new(Val::Px(1.0), Val::Px(1.0), Val::Px(1.0), Val::Px(0.0)),
                     border_radius: BorderRadius::top(Val::Px(ROW_RADIUS)),
                     position_type: PositionType::Relative,
@@ -276,31 +279,26 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             .spawn((
                 TabChipLabel(tab),
                 Text::new(label),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_HEADING.into(), ..default() },
+                TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_CAPTION.into(), ..default() },
+                TextLayout::new(Justify::Center, bevy::text::LineBreak::NoWrap),
                 TextColor(TAB_TEXT),
                 text_shadow(),
             ))
             .id();
         let icon_e = commands
-            .spawn((TabChipIcon(tab), Node { width: Val::Px(20.0), height: Val::Px(20.0), ..default() }, ImageNode::default(), Visibility::Hidden))
+            .spawn((TabChipIcon(tab), Node { width: Val::Px(24.0), height: Val::Px(24.0), ..default() }, ImageNode::default(), Visibility::Hidden))
             .id();
-        let key_e = commands.spawn(key_badge(&font, key)).id();
-        if tab == Tab::Build {
-            commands.entity(chip).insert((
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(7.0),
-                    height: Val::Px(28.0),
-                    margin: UiRect::new(Val::Px(4.0), Val::Px(4.0), Val::ZERO, Val::Px(3.0)),
-                    padding: UiRect::horizontal(Val::Px(10.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)),
-                    position_type: PositionType::Relative,
-                    ..default()
-                },
-                theme::vgrad(Color::srgba(0.30, 0.22, 0.14, 0.95), Color::srgba(0.16, 0.11, 0.08, 0.95)),
-            ));
-        }
+        let key_e = commands
+            .spawn((
+                crate::settings::KeyHint::named(key),
+                Text::new(key),
+                TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
+                TextColor(TAB_TEXT.with_alpha(0.75)),
+                text_shadow(),
+                Node { position_type: PositionType::Absolute, top: Val::Px(2.0), right: Val::Px(5.0), ..default() },
+                Pickable::IGNORE,
+            ))
+            .id();
         let underline = commands
             .spawn((
                 TabChipUnderline(tab),
@@ -585,10 +583,6 @@ fn panel_button_clicks(
     }
 }
 
-fn shows_name(tab: Tab, panel: &CommandPanel, pointed: Option<Tab>) -> bool {
-    panel.is_open(tab) || pointed == Some(tab)
-}
-
 fn tab_icons(icons: Option<Res<crate::inventory::ItemIcons>>, mut faces: Query<(&TabChipIcon, &mut ImageNode, &mut Visibility)>, mut done: Local<bool>) {
     let Some(icons) = icons.filter(|_| !*done) else { return };
     for (icon, mut image, mut vis) in &mut faces {
@@ -603,16 +597,12 @@ fn tab_icons(icons: Option<Res<crate::inventory::ItemIcons>>, mut faces: Query<(
 fn update_panel_chrome(
     panel: Res<CommandPanel>,
     chips: Query<(&TabChip, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
-    labels: Query<(&TabChipLabel, &mut TextColor, &mut Node)>,
+    labels: Query<(&TabChipLabel, &mut TextColor)>,
     underlines: Query<(&TabChipUnderline, &mut Visibility)>,
 ) {
-    let mut pointed = None;
     for (chip, interaction, mut bg, mut border) in chips {
         let active = panel.is_open(chip.0);
         let hovered = matches!(interaction, Interaction::Hovered | Interaction::Pressed);
-        if hovered {
-            pointed = Some(chip.0);
-        }
         let want_bg = if active {
             TAB_ACTIVE_BG
         } else if hovered {
@@ -625,7 +615,7 @@ fn update_panel_chrome(
         }
         let want_border = if active {
             theme::GOLD
-        } else if hovered || chip.0 == Tab::Build {
+        } else if hovered {
             theme::GOLD.with_alpha(0.4)
         } else {
             Color::NONE
@@ -634,11 +624,7 @@ fn update_panel_chrome(
             *border = BorderColor::all(want_border);
         }
     }
-    for (label, mut color, mut node) in labels {
-        let show = if shows_name(label.0, &panel, pointed) { Display::Flex } else { Display::None };
-        if node.display != show {
-            node.display = show;
-        }
+    for (label, mut color) in labels {
         let want = if panel.is_open(label.0) { TAB_TEXT_HOT } else { TAB_TEXT };
         if color.0 != want {
             color.0 = want;
@@ -657,10 +643,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_open_or_pointed_tab_shows_its_name() {
-        let panel = CommandPanel { open: true, tab: Tab::Forge };
-        let named: Vec<Tab> = TABS.iter().map(|t| t.0).filter(|t| shows_name(*t, &panel, Some(Tab::Stars))).collect();
-        assert_eq!(named, [Tab::Forge, Tab::Stars]);
+    fn every_tab_name_fits_a_fixed_width_and_the_row_fits_the_window() {
+        assert!(TABS.iter().all(|t| t.1.chars().count() as f32 * 6.4 <= TAB_W));
+        assert!(TABS.len() as f32 * (TAB_W + theme::SPACE_1) + 180.0 <= 1024.0);
     }
 
     #[test]

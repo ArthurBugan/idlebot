@@ -3,7 +3,6 @@
 > Ticked only when it works in the game or on the server today. See [spec.md](spec.md).
 
 ## Phase 1: Data
-- [x] **T1.1** Item, category and type definitions in `crates/idlecore-core/src/cosmetic.rs` (used only by its tests)
 - [x] **T1.2** `player_cosmetic` table in `crates/idlecore-server/src/types/player_tables.rs`
 
 ## Phase 2: Server Logic

@@ -48,7 +48,7 @@ Enemies and other players come only from the area the client receives, 14 tiles 
 ### World map
 
 - **Opening:** zoom the camera out below 9 px per world unit; or press `M` and then "Mapa do mundo"; or interact (`T`) with a shrine. The last two jump to a view of the whole Earth.
-- **Closing:** zoom in, "Voltar", `Esc`, or arrive from a trip. "Voltar" and arriving from a trip restore the previous camera zoom if the map was opened by button or shrine, and the default zoom if it was opened by zooming out; `Esc` always restores the default zoom.
+- **Closing:** `M` or "Voltar ao personagem [M]", `Esc`, zoom in, or arrive from a trip. The first three glide back to the hero in about a second, even after dragging the map; using the zoom on the way stops the glide. With the map open, `M` does not expand the minimap. `M`, "Voltar" and arriving from a trip restore the previous camera zoom if the map was opened by button or shrine, and the default zoom if it was opened by zooming out; `Esc` always restores the default zoom.
 - **Moving:** drag with the right mouse button; the wheel zooms by a factor of 1.8 per notch. The gamepad moves a cursor with the left stick and the map with the right stick.
 - **Picture:** biome colours of the real Earth, drawn in 256 px tiles with detail levels 0 to 15, computed in the background (at most 6 at a time, about 384 kept). The whole Earth is visible from the start: there is no fog and no "explored" state.
 - **Icons:** the 6 villages (with name), the player ("Você"), own bed, own campfire, every cave, ruin or lair the player has discovered, and the personal marker. A site whose chest is empty is grey. A green gem marks a shrine that is unlocked. At most 120 icons are shown, and one closer than 17 px to another already placed is hidden; the marker, the selected place and the player come first.
@@ -75,7 +75,6 @@ Two fingers zoom the camera, so the world map opens by zooming out, and Menu > M
 - `crates/idlecore-client/src/places/`: `map.rs` (icons, card, clicks, buttons), `marks.rs` (`Places`, `refresh_marks`), `icons.rs`, `compass.rs` (arrow), `store.rs` (saved marker), `travel.rs` (shrine trip)
 - `crates/idlecore-client/src/plugins/camera.rs`: `CameraZoom`, `MapPan`, `globe_fit_zoom`
 - `crates/idlecore-client/src/zone_hud.rs` (header text), `housing/sites.rs` (`marker`), `net/region.rs` (`REGION_RADIUS`), `settings/keys.rs`, `settings/menu.rs` (`Esc`), `pad/` (gamepad)
-- `crates/idlecore-core/src/minimap.rs`: the original model (`ZoomLevel`, `Minimap`, `ObjectMarker`, `VisionConfig` fog, `RotationMode`, `MinimapWaypoint`). It has tests but no client or server code calls it.
 
 ## Differences from the original spec
 

@@ -322,7 +322,7 @@ fn sync_seen(time: Res<Time>, net: Res<Net>, panel: Res<CommandPanel>, mut log: 
             tallies: conn.db.collection_tally().iter().filter(|t| t.player == me).map(|t| (t.entry, (t.count, t.elites))).collect(),
             sites: HashSet::new(),
         };
-        for v in conn.db.site_visit().iter().filter(|v| v.player == me) {
+        for v in conn.db.site_visit().iter().filter(|v| v.player == me && v.kind != idlecore_core::falls::KIND) {
             let cell = (v.cell_x, v.cell_y);
             let place = *mem.places.entry(cell).or_insert_with(|| lm::site_in(cell).map(|s| (s.kind, s.region.place)));
             seen.sites.extend(place);

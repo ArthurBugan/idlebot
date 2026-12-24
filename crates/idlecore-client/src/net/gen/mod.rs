@@ -6,6 +6,7 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+pub mod adopt_pet_reducer;
 pub mod auth_key_table;
 pub mod auth_key_type;
 pub mod backfill_hex_coords_reducer;
@@ -19,6 +20,7 @@ pub mod bot_table;
 pub mod bot_type;
 pub mod buy_cosmetic_reducer;
 pub mod buy_vehicle_reducer;
+pub mod call_pet_reducer;
 pub mod capital_table;
 pub mod capital_type;
 pub mod care_vehicle_reducer;
@@ -50,6 +52,7 @@ pub mod corruption_type;
 pub mod cosmetic_owned_type;
 pub mod craft_batch_reducer;
 pub mod craft_recipe_reducer;
+pub mod cuddle_pet_reducer;
 pub mod deco_hex_type;
 pub mod deco_regrow_type;
 pub mod defense_structure_table;
@@ -76,10 +79,13 @@ pub mod equip_gear_reducer;
 pub mod equip_skill_reducer;
 pub mod equip_vehicle_reducer;
 pub mod equip_weapon_reducer;
+pub mod farm_animal_table;
+pub mod farm_animal_type;
 pub mod fish_cast_reducer;
 pub mod fish_reel_reducer;
 pub mod fishing_cast_table;
 pub mod fishing_cast_type;
+pub mod folk_sell_reducer;
 pub mod friend_card_type;
 pub mod friend_tie_type;
 pub mod gather_deco_reducer;
@@ -141,8 +147,11 @@ pub mod party_invite_type;
 pub mod party_leave_reducer;
 pub mod party_member_table;
 pub mod party_member_type;
+pub mod pet_table;
+pub mod pet_type;
 pub mod pick_up_station_reducer;
 pub mod ping_reducer;
+pub mod place_animal_reducer;
 pub mod place_block_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
@@ -229,9 +238,12 @@ pub mod star_chart_table;
 pub mod star_chart_type;
 pub mod steam_account_type;
 pub mod steam_session_type;
+pub mod take_animal_reducer;
 pub mod teleport_player_reducer;
+pub mod tend_animal_reducer;
 pub mod territory_table;
 pub mod territory_type;
+pub mod thirsty_hex_type;
 pub mod till_reducer;
 pub mod transaction_table;
 pub mod transaction_type;
@@ -260,6 +272,7 @@ pub mod world_object_table;
 pub mod world_object_type;
 pub mod write_scroll_reducer;
 
+pub use adopt_pet_reducer::adopt_pet;
 pub use auth_key_table::*;
 pub use auth_key_type::AuthKey;
 pub use backfill_hex_coords_reducer::backfill_hex_coords;
@@ -273,6 +286,7 @@ pub use bot_table::*;
 pub use bot_type::Bot;
 pub use buy_cosmetic_reducer::buy_cosmetic;
 pub use buy_vehicle_reducer::buy_vehicle;
+pub use call_pet_reducer::call_pet;
 pub use capital_table::*;
 pub use capital_type::Capital;
 pub use care_vehicle_reducer::care_vehicle;
@@ -304,6 +318,7 @@ pub use corruption_type::Corruption;
 pub use cosmetic_owned_type::CosmeticOwned;
 pub use craft_batch_reducer::craft_batch;
 pub use craft_recipe_reducer::craft_recipe;
+pub use cuddle_pet_reducer::cuddle_pet;
 pub use deco_hex_type::DecoHex;
 pub use deco_regrow_type::DecoRegrow;
 pub use defense_structure_table::*;
@@ -330,10 +345,13 @@ pub use equip_gear_reducer::equip_gear;
 pub use equip_skill_reducer::equip_skill;
 pub use equip_vehicle_reducer::equip_vehicle;
 pub use equip_weapon_reducer::equip_weapon;
+pub use farm_animal_table::*;
+pub use farm_animal_type::FarmAnimal;
 pub use fish_cast_reducer::fish_cast;
 pub use fish_reel_reducer::fish_reel;
 pub use fishing_cast_table::*;
 pub use fishing_cast_type::FishingCast;
+pub use folk_sell_reducer::folk_sell;
 pub use friend_card_type::FriendCard;
 pub use friend_tie_type::FriendTie;
 pub use gather_deco_reducer::gather_deco;
@@ -395,8 +413,11 @@ pub use party_invite_type::PartyInvite;
 pub use party_leave_reducer::party_leave;
 pub use party_member_table::*;
 pub use party_member_type::PartyMember;
+pub use pet_table::*;
+pub use pet_type::Pet;
 pub use pick_up_station_reducer::pick_up_station;
 pub use ping_reducer::ping;
+pub use place_animal_reducer::place_animal;
 pub use place_block_reducer::place_block;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
@@ -483,9 +504,12 @@ pub use star_chart_table::*;
 pub use star_chart_type::StarChart;
 pub use steam_account_type::SteamAccount;
 pub use steam_session_type::SteamSession;
+pub use take_animal_reducer::take_animal;
 pub use teleport_player_reducer::teleport_player;
+pub use tend_animal_reducer::tend_animal;
 pub use territory_table::*;
 pub use territory_type::Territory;
+pub use thirsty_hex_type::ThirstyHex;
 pub use till_reducer::till;
 pub use transaction_table::*;
 pub use transaction_type::Transaction;
@@ -522,6 +546,10 @@ pub use write_scroll_reducer::write_scroll;
 /// to indicate which reducer caused the event.
 
 pub enum Reducer {
+    AdoptPet {
+        look: u8,
+        name: String,
+    },
     BackfillHexCoords,
     Befriend {
         name: String,
@@ -532,6 +560,9 @@ pub enum Reducer {
     },
     BuyVehicle {
         vehicle_type: String,
+    },
+    CallPet {
+        out: bool,
     },
     CareVehicle {
         vehicle_type: String,
@@ -580,6 +611,7 @@ pub enum Reducer {
         recipe_id: String,
         times: u32,
     },
+    CuddlePet,
     DepthEnter {
         from_checkpoint: bool,
     },
@@ -612,6 +644,10 @@ pub enum Reducer {
         y: f64,
     },
     FishReel,
+    FolkSell {
+        item: String,
+        qty: u32,
+    },
     GatherDeco {
         deco_id: u64,
     },
@@ -668,6 +704,11 @@ pub enum Reducer {
         object_id: u64,
     },
     Ping,
+    PlaceAnimal {
+        item: String,
+        slot_x: i32,
+        slot_y: i32,
+    },
     PlaceBlock {
         slot_x: i32,
         slot_y: i32,
@@ -752,9 +793,15 @@ pub enum Reducer {
     SpawnBots {
         count: u32,
     },
+    TakeAnimal {
+        animal_id: u64,
+    },
     TeleportPlayer {
         target_q: i32,
         target_r: i32,
+    },
+    TendAnimal {
+        animal_id: u64,
     },
     Till {
         hex_id: u64,
@@ -804,10 +851,12 @@ impl __sdk::InModule for Reducer {
 impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
+            Reducer::AdoptPet { .. } => "adopt_pet",
             Reducer::BackfillHexCoords => "backfill_hex_coords",
             Reducer::Befriend { .. } => "befriend",
             Reducer::BuyCosmetic { .. } => "buy_cosmetic",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
+            Reducer::CallPet { .. } => "call_pet",
             Reducer::CareVehicle { .. } => "care_vehicle",
             Reducer::ChestDeposit { .. } => "chest_deposit",
             Reducer::ChestQuickStack { .. } => "chest_quick_stack",
@@ -822,6 +871,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::CombineArcane { .. } => "combine_arcane",
             Reducer::CraftBatch { .. } => "craft_batch",
             Reducer::CraftRecipe { .. } => "craft_recipe",
+            Reducer::CuddlePet => "cuddle_pet",
             Reducer::DepthEnter { .. } => "depth_enter",
             Reducer::DepthLeave => "depth_leave",
             Reducer::DepthNext => "depth_next",
@@ -834,6 +884,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::EquipWeapon { .. } => "equip_weapon",
             Reducer::FishCast { .. } => "fish_cast",
             Reducer::FishReel => "fish_reel",
+            Reducer::FolkSell { .. } => "folk_sell",
             Reducer::GatherDeco { .. } => "gather_deco",
             Reducer::GatherObject { .. } => "gather_object",
             Reducer::HarvestPlot { .. } => "harvest_plot",
@@ -853,6 +904,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::PartyLeave => "party_leave",
             Reducer::PickUpStation { .. } => "pick_up_station",
             Reducer::Ping => "ping",
+            Reducer::PlaceAnimal { .. } => "place_animal",
             Reducer::PlaceBlock { .. } => "place_block",
             Reducer::PlaceStation { .. } => "place_station",
             Reducer::PlantGrass { .. } => "plant_grass",
@@ -878,7 +930,9 @@ impl __sdk::Reducer for Reducer {
             Reducer::ShopBuy { .. } => "shop_buy",
             Reducer::Silence { .. } => "silence",
             Reducer::SpawnBots { .. } => "spawn_bots",
+            Reducer::TakeAnimal { .. } => "take_animal",
             Reducer::TeleportPlayer { .. } => "teleport_player",
+            Reducer::TendAnimal { .. } => "tend_animal",
             Reducer::Till { .. } => "till",
             Reducer::TravelToShrine { .. } => "travel_to_shrine",
             Reducer::UnequipGear { .. } => "unequip_gear",
@@ -896,6 +950,12 @@ impl __sdk::Reducer for Reducer {
     #[allow(clippy::clone_on_copy)]
     fn args_bsatn(&self) -> Result<Vec<u8>, __sats::bsatn::EncodeError> {
         match self {
+            Reducer::AdoptPet { look, name } => {
+                __sats::bsatn::to_vec(&adopt_pet_reducer::AdoptPetArgs {
+                    look: look.clone(),
+                    name: name.clone(),
+                })
+            }
             Reducer::BackfillHexCoords => {
                 __sats::bsatn::to_vec(&backfill_hex_coords_reducer::BackfillHexCoordsArgs {})
             }
@@ -912,6 +972,9 @@ impl __sdk::Reducer for Reducer {
                 __sats::bsatn::to_vec(&buy_vehicle_reducer::BuyVehicleArgs {
                     vehicle_type: vehicle_type.clone(),
                 })
+            }
+            Reducer::CallPet { out } => {
+                __sats::bsatn::to_vec(&call_pet_reducer::CallPetArgs { out: out.clone() })
             }
             Reducer::CareVehicle { vehicle_type } => {
                 __sats::bsatn::to_vec(&care_vehicle_reducer::CareVehicleArgs {
@@ -988,6 +1051,7 @@ impl __sdk::Reducer for Reducer {
                     times: times.clone(),
                 })
             }
+            Reducer::CuddlePet => __sats::bsatn::to_vec(&cuddle_pet_reducer::CuddlePetArgs {}),
             Reducer::DepthEnter { from_checkpoint } => {
                 __sats::bsatn::to_vec(&depth_enter_reducer::DepthEnterArgs {
                     from_checkpoint: from_checkpoint.clone(),
@@ -1032,6 +1096,12 @@ impl __sdk::Reducer for Reducer {
                 y: y.clone(),
             }),
             Reducer::FishReel => __sats::bsatn::to_vec(&fish_reel_reducer::FishReelArgs {}),
+            Reducer::FolkSell { item, qty } => {
+                __sats::bsatn::to_vec(&folk_sell_reducer::FolkSellArgs {
+                    item: item.clone(),
+                    qty: qty.clone(),
+                })
+            }
             Reducer::GatherDeco { deco_id } => {
                 __sats::bsatn::to_vec(&gather_deco_reducer::GatherDecoArgs {
                     deco_id: deco_id.clone(),
@@ -1119,6 +1189,15 @@ impl __sdk::Reducer for Reducer {
                 })
             }
             Reducer::Ping => __sats::bsatn::to_vec(&ping_reducer::PingArgs {}),
+            Reducer::PlaceAnimal {
+                item,
+                slot_x,
+                slot_y,
+            } => __sats::bsatn::to_vec(&place_animal_reducer::PlaceAnimalArgs {
+                item: item.clone(),
+                slot_x: slot_x.clone(),
+                slot_y: slot_y.clone(),
+            }),
             Reducer::PlaceBlock {
                 slot_x,
                 slot_y,
@@ -1249,10 +1328,20 @@ impl __sdk::Reducer for Reducer {
                     count: count.clone(),
                 })
             }
+            Reducer::TakeAnimal { animal_id } => {
+                __sats::bsatn::to_vec(&take_animal_reducer::TakeAnimalArgs {
+                    animal_id: animal_id.clone(),
+                })
+            }
             Reducer::TeleportPlayer { target_q, target_r } => {
                 __sats::bsatn::to_vec(&teleport_player_reducer::TeleportPlayerArgs {
                     target_q: target_q.clone(),
                     target_r: target_r.clone(),
+                })
+            }
+            Reducer::TendAnimal { animal_id } => {
+                __sats::bsatn::to_vec(&tend_animal_reducer::TendAnimalArgs {
+                    animal_id: animal_id.clone(),
                 })
             }
             Reducer::Till {
@@ -1345,6 +1434,7 @@ pub struct DbUpdate {
     depth_run: __sdk::TableUpdate<DepthRun>,
     dig_log: __sdk::TableUpdate<DigLog>,
     eco_transaction: __sdk::TableUpdate<EcoTransaction>,
+    farm_animal: __sdk::TableUpdate<FarmAnimal>,
     fishing_cast: __sdk::TableUpdate<FishingCast>,
     gear: __sdk::TableUpdate<Gear>,
     gear_upgrade: __sdk::TableUpdate<GearUpgrade>,
@@ -1366,6 +1456,7 @@ pub struct DbUpdate {
     object_removed: __sdk::TableUpdate<ObjectRemoved>,
     party_invitation: __sdk::TableUpdate<PartyInvite>,
     party_member: __sdk::TableUpdate<PartyMember>,
+    pet: __sdk::TableUpdate<Pet>,
     player: __sdk::TableUpdate<Player>,
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_home: __sdk::TableUpdate<PlayerHome>,
@@ -1466,6 +1557,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(eco_transaction_table::parse_table_update(table_update)?),
+                "farm_animal" => db_update
+                    .farm_animal
+                    .append(farm_animal_table::parse_table_update(table_update)?),
                 "fishing_cast" => db_update
                     .fishing_cast
                     .append(fishing_cast_table::parse_table_update(table_update)?),
@@ -1529,6 +1623,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "party_member" => db_update
                     .party_member
                     .append(party_member_table::parse_table_update(table_update)?),
+                "pet" => db_update
+                    .pet
+                    .append(pet_table::parse_table_update(table_update)?),
                 "player" => db_update
                     .player
                     .append(player_table::parse_table_update(table_update)?),
@@ -1723,6 +1820,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.eco_transaction = cache
             .apply_diff_to_table::<EcoTransaction>("eco_transaction", &self.eco_transaction)
             .with_updates_by_pk(|row| &row.tx_id);
+        diff.farm_animal = cache
+            .apply_diff_to_table::<FarmAnimal>("farm_animal", &self.farm_animal)
+            .with_updates_by_pk(|row| &row.animal_id);
         diff.fishing_cast = cache
             .apply_diff_to_table::<FishingCast>("fishing_cast", &self.fishing_cast)
             .with_updates_by_pk(|row| &row.address);
@@ -1774,6 +1874,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.party_member = cache
             .apply_diff_to_table::<PartyMember>("party_member", &self.party_member)
             .with_updates_by_pk(|row| &row.player);
+        diff.pet = cache
+            .apply_diff_to_table::<Pet>("pet", &self.pet)
+            .with_updates_by_pk(|row| &row.owner);
         diff.player = cache
             .apply_diff_to_table::<Player>("player", &self.player)
             .with_updates_by_pk(|row| &row.address);
@@ -1977,6 +2080,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "farm_animal" => db_update
+                    .farm_animal
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "fishing_cast" => db_update
                     .fishing_cast
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2039,6 +2145,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "party_member" => db_update
                     .party_member
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "pet" => db_update
+                    .pet
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player" => db_update
                     .player
@@ -2221,6 +2330,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "farm_animal" => db_update
+                    .farm_animal
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "fishing_cast" => db_update
                     .fishing_cast
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2283,6 +2395,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "party_member" => db_update
                     .party_member
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "pet" => db_update
+                    .pet
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player" => db_update
                     .player
@@ -2431,6 +2546,7 @@ pub struct AppliedDiff<'r> {
     depth_run: __sdk::TableAppliedDiff<'r, DepthRun>,
     dig_log: __sdk::TableAppliedDiff<'r, DigLog>,
     eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
+    farm_animal: __sdk::TableAppliedDiff<'r, FarmAnimal>,
     fishing_cast: __sdk::TableAppliedDiff<'r, FishingCast>,
     gear: __sdk::TableAppliedDiff<'r, Gear>,
     gear_upgrade: __sdk::TableAppliedDiff<'r, GearUpgrade>,
@@ -2452,6 +2568,7 @@ pub struct AppliedDiff<'r> {
     object_removed: __sdk::TableAppliedDiff<'r, ObjectRemoved>,
     party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
     party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
+    pet: __sdk::TableAppliedDiff<'r, Pet>,
     player: __sdk::TableAppliedDiff<'r, Player>,
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_home: __sdk::TableAppliedDiff<'r, PlayerHome>,
@@ -2549,6 +2666,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.eco_transaction,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<FarmAnimal>("farm_animal", &self.farm_animal, event);
         callbacks.invoke_table_row_callbacks::<FishingCast>(
             "fishing_cast",
             &self.fishing_cast,
@@ -2594,6 +2712,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.party_member,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<Pet>("pet", &self.pet, event);
         callbacks.invoke_table_row_callbacks::<Player>("player", &self.player, event);
         callbacks.invoke_table_row_callbacks::<CosmeticOwned>(
             "player_cosmetic",
@@ -3470,6 +3589,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         depth_run_table::register_table(client_cache);
         dig_log_table::register_table(client_cache);
         eco_transaction_table::register_table(client_cache);
+        farm_animal_table::register_table(client_cache);
         fishing_cast_table::register_table(client_cache);
         gear_table::register_table(client_cache);
         gear_upgrade_table::register_table(client_cache);
@@ -3491,6 +3611,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         object_removed_table::register_table(client_cache);
         party_invitation_table::register_table(client_cache);
         party_member_table::register_table(client_cache);
+        pet_table::register_table(client_cache);
         player_table::register_table(client_cache);
         player_cosmetic_table::register_table(client_cache);
         player_home_table::register_table(client_cache);
@@ -3549,6 +3670,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "depth_run",
         "dig_log",
         "eco_transaction",
+        "farm_animal",
         "fishing_cast",
         "gear",
         "gear_upgrade",
@@ -3570,6 +3692,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "object_removed",
         "party_invitation",
         "party_member",
+        "pet",
         "player",
         "player_cosmetic",
         "player_home",

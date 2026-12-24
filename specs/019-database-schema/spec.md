@@ -9,7 +9,7 @@ This spec owns the list of tables. Rules and numbers of each feature belong to i
 
 ## Current behaviour
 
-The server is one SpacetimeDB module (`spacetimedb` 2.19) with **86 tables**: 73 declared `public` (a client can subscribe to them) and 13 private (`mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
+The server is one SpacetimeDB module (`spacetimedb` 2.19) with **89 tables**: 75 declared `public` (a client can subscribe to them) and 14 private (`thirsty_hex`, `mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
 
 ### General rules
 - **A player is identified by `address`**, a lowercase string, and other tables refer to the player by that same string (`player` or `owner` column). There is no UUID.
@@ -51,13 +51,15 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **86 tables**: 73
 | `scenery_stump` | computed from slot | Scenery trees being cut or regrowing |
 | `ground_item` | `drop_id` | Loot on the ground, who has priority, when it expires |
 | `fishing_cast` | `address` | Current fishing cast |
+| `farm_animal` | `animal_id` | Animals a player keeps ([044](../044-living-world/spec.md)) |
+| `pet` | `owner` | Pet of each player |
 | `house_block` | computed from slot and layer | Every placed building block and its owner |
 | `player_home` | `player` | Bed used as home, its tier, rest bonus |
 | `defense_structure` | `structure_id` | **Only house chests today**; the name is left from the removed Capital system |
 | `chest_item` | `chest\|item` | Items inside chests |
 | `site_state` | computed from site | Exploration places cleared, until the guards return |
 | `site_boss` | `mob_id` | Boss guarding a place |
-| `site_visit` | `site\|address` | Places a player found, cleared or looted |
+| `site_visit` | `site\|address` | Places and waterfalls a player found, cleared or looted |
 
 ### Enemies and combat (9)
 `mob` (enemies alive), `mob_brain` (private AI memory), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).

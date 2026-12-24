@@ -91,6 +91,7 @@ fn visited(ctx: &ReducerContext, player: &str) -> Vec<(SiteKind, &'static str, b
         .site_visit()
         .visits_by_player()
         .filter(player)
+        .filter(|v| v.kind != idlecore_core::falls::KIND)
         .filter_map(|v| lm::site_in((v.cell_x, v.cell_y)).map(|s| (s.kind, s.region.place, v.opened_at > 0)))
         .collect()
 }

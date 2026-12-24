@@ -54,10 +54,10 @@ pub struct Plan {
     pub fuse_from: Option<up::Grade>,
 }
 
-pub fn plan(g: &GearInfo, counts: &HashMap<String, u64>, gold: u64) -> Plan {
+pub fn plan(g: &GearInfo, counts: &HashMap<String, u64>, gold: u64, cut: (bool, bool)) -> Plan {
     let grade = up::grade_for_rarity(g.rarity);
     let owned = counts.get(&grade.item()).copied().unwrap_or(0);
-    let cost = up::gold_cost(g.plus);
+    let cost = idlecore_core::folk::upgrade_price(up::gold_cost(g.plus), cut.0, cut.1);
     let pct = if up::guaranteed(g.progress) { 100 } else { up::success_pct(g.plus) };
     let blocker = if g.plus >= up::MAX_LEVEL {
         Some(format!("Nível máximo (+{})", up::MAX_LEVEL))
@@ -149,13 +149,18 @@ fn rebuild_box(
     inv: Res<Inventory>,
     sel: Res<UpgradeSel>,
     player: Query<&ClientPlayer>,
+    me: Res<crate::player::PlayerTransform>,
+    themes: Res<crate::themes::Themes>,
     boxes: Query<Entity, With<UpgradeBox>>,
     mut shown: Local<Option<(u8, Option<u64>, Option<Plan>, String)>>,
 ) {
     let Ok(root) = boxes.single() else { return };
     let gold = player.iter().next().map(|p| p.gold).unwrap_or(0);
     let worn = inv.equipped_in(sel.slot).cloned();
-    let p = worn.as_ref().map(|g| plan(g, &inv.counts, gold));
+    let (x, y) = crate::floating_origin::local_to_server(me.translation.truncate());
+    let forge = idlecore_core::villages::here(x, y).is_some_and(|v| themes.stage(v.id, idlecore_core::works::Work::Forge) >= idlecore_core::works::MAX_STAGE);
+    let cut = (forge, idlecore_core::folk::within(x, y, idlecore_core::folk::Folk::Smith));
+    let p = worn.as_ref().map(|g| plan(g, &inv.counts, gold, cut));
     let name = worn.as_ref().map(|g| up::plus_name(&g.name, g.plus)).unwrap_or_default();
     let sig = (sel.slot, worn.as_ref().map(|g| g.id), p.clone(), name.clone());
     if shown.as_ref() == Some(&sig) {
@@ -186,7 +191,7 @@ fn rebuild_box(
         if p.level < up::MAX_LEVEL {
             let [r, gr, b] = p.grade.tint();
             c.spawn(label(&font, format!("{} · você tem {}", p.grade.label(), p.owned), 12.0, Color::srgb(r, gr, b)));
-            c.spawn(label(&font, format!("Custo {} ouro · chance {}%", p.cost, p.pct), 12.0, panel::GOLD_TEXT));
+            c.spawn(label(&font, format!("Custo {} ouro{} · chance {}%", p.cost, if cut.1 { " (preço do ferreiro)" } else { "" }, p.pct), 12.0, panel::GOLD_TEXT));
             c.spawn(theme::bar_track(7.0)).with_child(theme::bar_fill(
                 Color::srgb(0.86, 0.70, 1.0),
                 Color::srgb(0.46, 0.26, 0.78),
@@ -274,7 +279,7 @@ mod tests {
     fn plan_reports_grade_cost_and_chance() {
         let mut counts = HashMap::new();
         counts.insert("Arcane:medio".to_string(), 2);
-        let p = plan(&gear(ac::RARITY_RARE, 4, 30), &counts, 10_000);
+        let p = plan(&gear(ac::RARITY_RARE, 4, 30), &counts, 10_000, (false, false));
         assert_eq!(p.grade, up::Grade::Medio);
         assert_eq!(p.owned, 2);
         assert_eq!(p.cost, up::gold_cost(4));
@@ -287,25 +292,25 @@ mod tests {
     #[test]
     fn plan_blocks_without_items_gold_or_at_max() {
         let counts = HashMap::new();
-        assert!(plan(&gear(0, 0, 0), &counts, 10_000).blocker.unwrap().contains("Aprimoramento Arcano (baixo)"));
+        assert!(plan(&gear(0, 0, 0), &counts, 10_000, (false, false)).blocker.unwrap().contains("Aprimoramento Arcano (baixo)"));
         let mut counts = HashMap::new();
         counts.insert("Arcane:baixo".to_string(), 1);
-        assert!(plan(&gear(0, 3, 0), &counts, 1).blocker.unwrap().contains("ouro"));
-        assert!(plan(&gear(0, up::MAX_LEVEL, 0), &counts, 1_000_000).blocker.unwrap().contains("+15"));
+        assert!(plan(&gear(0, 3, 0), &counts, 1, (false, false)).blocker.unwrap().contains("ouro"));
+        assert!(plan(&gear(0, up::MAX_LEVEL, 0), &counts, 1_000_000, (false, false)).blocker.unwrap().contains("+15"));
     }
 
     #[test]
     fn full_progress_shows_certain_success() {
-        assert_eq!(plan(&gear(0, 14, up::FULL_PROGRESS), &HashMap::new(), 0).pct, 100);
+        assert_eq!(plan(&gear(0, 14, up::FULL_PROGRESS), &HashMap::new(), 0, (false, false)).pct, 100);
     }
 
     #[test]
     fn offers_fusion_from_lower_grade() {
         let mut counts = HashMap::new();
         counts.insert("Arcane:medio".to_string(), 3);
-        assert_eq!(plan(&gear(ac::RARITY_EPIC, 0, 0), &counts, 0).fuse_from, Some(up::Grade::Medio));
+        assert_eq!(plan(&gear(ac::RARITY_EPIC, 0, 0), &counts, 0, (false, false)).fuse_from, Some(up::Grade::Medio));
         counts.insert("Arcane:medio".to_string(), 2);
-        assert_eq!(plan(&gear(ac::RARITY_EPIC, 0, 0), &counts, 0).fuse_from, None);
+        assert_eq!(plan(&gear(ac::RARITY_EPIC, 0, 0), &counts, 0, (false, false)).fuse_from, None);
     }
 
     #[test]

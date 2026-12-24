@@ -51,7 +51,16 @@ use interact::*;
 pub use toast::*;
 
 const SLOT_SIZE: f32 = 48.0;
-const HOTBAR_W: f32 = SLOT_SIZE * 9.0 + 4.0 * 9.0;
+const DESK_SLOT: f32 = 44.0;
+
+pub(crate) fn bar_slot() -> f32 {
+    if crate::touch::is_touch_device() { SLOT_SIZE } else { DESK_SLOT }
+}
+
+fn bar_width() -> f32 {
+    let items = 9.0 * (bar_slot() + 4.0);
+    if crate::touch::is_touch_device() { items } else { items + crate::skills_ui::DIVIDER_W + 3.0 * (bar_slot() + 4.0) }
+}
 const CELL_SIZE: f32 = 44.0;
 pub(crate) const HOTBAR_BASE: usize = 27;
 const TOTAL_SLOTS: usize = 36;

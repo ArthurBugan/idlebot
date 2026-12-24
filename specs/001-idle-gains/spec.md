@@ -59,8 +59,6 @@ Health also recovers for the time spent offline, at login. That is a separate ru
 Not wired (exists in core, never called by server or client):
 
 - `idle_config.rs`: `idle_hours`, `is_idle_eligible`, `validate_idle_duration`, `format_offline_duration`
-- `economy.rs`: `calculate_idle_gains`, `apply_idle_gains` (an older, different version of the formula)
-- the in-memory scheduler in `crates/idlecore-core/src/scheduler.rs`
 
 `idle::pending` in the server is also never called.
 

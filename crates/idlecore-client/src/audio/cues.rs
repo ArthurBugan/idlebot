@@ -54,7 +54,7 @@ pub fn use_cue(item: &str) -> Cue {
     let lower = item.to_lowercase();
     if item == idlecore_core::crafting::BANDAGE {
         Cue::Bandage
-    } else if item == idlecore_core::crafting::POTION || ["soup", "stew", "potion", "tea", "milk", "water"].iter().any(|w| lower.contains(w)) {
+    } else if item == idlecore_core::crafting::POTION || ["soup", "stew", "potion", "tonic", "tea", "milk", "water"].iter().any(|w| lower.contains(w)) {
         Cue::Drink
     } else {
         Cue::Eat
@@ -105,7 +105,7 @@ pub fn sent_shots(label: &str) -> Vec<Shot> {
 pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
     if !ok {
         return match label {
-            "craft" | "equip" | "equip_weapon" | "unequip" | "upgrade_gear" | "combine_arcane" | "salvage" | "market_buy"
+            "craft" | "equip" | "equip_weapon" | "unequip" | "upgrade_gear" | "combine_arcane" | "salvage" | "market_buy" | "folk" | "farm"
             | "lock" | "use" | "read_scroll" | "scroll" | "place_station" | "place_block" | "remove_block" | "chest_deposit" | "chest_withdraw" | "site_chest" | "equip_skill"
             | "party_invite" | "party_accept" => vec![now(Cue::UiError, 0.35)],
             _ => Vec::new(),
@@ -117,7 +117,9 @@ pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
         "equip_weapon" => vec![now(Cue::EquipWeapon, 0.5)],
         "unequip" => vec![now(Cue::Unequip, 0.5)],
         "lock" | "combine_arcane" | "equip_skill" | "party_accept" | "party_invite" => vec![now(Cue::UiConfirm, 0.35)],
-        "market_buy" | "site_chest" | "dig" => vec![now(Cue::Coins, 0.5)],
+        "farm" => vec![now(Cue::Pickup, 0.5)],
+        "pet" => vec![now(Cue::UiConfirm, 0.3)],
+        "market_buy" | "folk" | "site_chest" | "dig" => vec![now(Cue::Coins, 0.5)],
         "skill" => vec![now(Cue::Skill, 0.55)],
         "use" => vec![now(Cue::Eat, 0.55)],
         _ => Vec::new(),
@@ -127,7 +129,7 @@ pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
 pub fn quiets_inventory(label: &str) -> bool {
     matches!(
         label,
-        "craft" | "equip" | "equip_weapon" | "unequip" | "salvage" | "market_buy" | "use" | "read_scroll" | "scroll"
+        "craft" | "equip" | "equip_weapon" | "unequip" | "salvage" | "market_buy" | "folk" | "farm" | "use" | "read_scroll" | "scroll"
             | "place_station" | "place_block" | "remove_block" | "pickup_bench" | "chest_deposit" | "chest_withdraw" | "combine_arcane" | "upgrade_gear"
             | "plant" | "plant_tree" | "plant_grass"
     )
