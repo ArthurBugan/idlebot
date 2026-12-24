@@ -51,9 +51,9 @@ pub(super) fn alt_held(keys: &ButtonInput<KeyCode>) -> bool {
 
 pub(super) fn spawn_bag_header(panel: &mut ChildSpawnerCommands) {
     panel
-        .spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), margin: UiRect::vertical(Val::Px(2.0)), ..default() })
+        .spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), height: Val::Px(22.0), flex_shrink: 0.0, ..default() })
         .with_children(|h| {
-            h.spawn(theme::section_header_in(Node { flex_grow: 1.0, ..theme::section_header_node() }, "Mochila"));
+            h.spawn(theme::section_header_in(Node { flex_grow: 1.0, margin: UiRect::ZERO, ..theme::section_header_node() }, "Mochila"));
             for (button, label) in [(BagButton::Organize, "Organizar"), (BagButton::Lock, "Travar")] {
                 let kind = theme::ButtonKind::Secondary;
                 h.spawn((

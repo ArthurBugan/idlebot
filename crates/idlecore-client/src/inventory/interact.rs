@@ -243,7 +243,7 @@ pub(super) fn update_slot_uis(
                     let label = match (&item, piece) {
                         (_, Some(g)) => plus_badge(g),
                         (Some(n), None) if icon.is_none() => item_badge(n).1.to_string(),
-                        _ if count > 1 || (count == 1 && piece.is_none()) => count.to_string(),
+                        _ if count > 1 || (count == 1 && piece.is_none()) => count_label(count),
                         _ => String::new(),
                     };
                     if text.0 != label {

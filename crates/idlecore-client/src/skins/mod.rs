@@ -9,6 +9,7 @@ mod frames;
 mod action;
 mod animate;
 mod remote;
+pub mod portrait;
 #[cfg(test)]
 mod asset_paths;
 use frames::*;
@@ -236,6 +237,7 @@ impl Plugin for SkinsPlugin {
         app.init_resource::<PlayerSkins>();
         app.add_systems(Update, (
             setup_skins,
+            portrait::animate.after(setup_skins),
             apply_skin_to_sprite,
             crate::armor_look::bake_player_armor.after(setup_skins),
             animate_player_sprite.after(apply_skin_to_sprite).after(crate::armor_look::bake_player_armor),

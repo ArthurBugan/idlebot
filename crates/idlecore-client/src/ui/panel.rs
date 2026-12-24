@@ -7,6 +7,14 @@ pub const TAB_ACTIVE_BG: Color = Color::srgba(0.34, 0.24, 0.14, 0.98);
 pub const TAB_HOVER_BG: Color = Color::srgba(0.90, 0.70, 0.40, 0.10);
 const TAB_W: f32 = 74.0;
 const TAB_H: f32 = 48.0;
+const FRAME_W: f32 = 1160.0;
+const FRAME_H: f32 = 660.0;
+const FRAME_VH: f32 = 86.0;
+const FRAME_TOP: f32 = 40.0;
+
+pub fn frame_bottom(screen: f32) -> f32 {
+    if crate::touch::is_touch_device() { screen } else { FRAME_TOP + FRAME_H.min(screen * FRAME_VH / 100.0) }
+}
 pub const GOLD_TEXT: Color = theme::TEXT_GOLD;
 pub const MUTED_TEXT: Color = theme::TEXT_MUTED;
 pub const TAB_TEXT: Color = Color::srgb(0.80, 0.70, 0.55);
@@ -180,7 +188,7 @@ impl Plugin for PanelPlugin {
                     panel_button_clicks,
                     update_panel_gold,
                     animate_panel,
-                    wheel_scroll,
+                    wheel_scroll, scroll_cues,
                 )
                     .chain(),
             )
@@ -215,15 +223,16 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Name::new("command-panel-frame"),
             PanelFrame,
             Node {
-                margin: UiRect::top(Val::Px(if phone { 0.0 } else { 40.0 })),
-                width: if phone { Val::Percent(100.0) } else { Val::Auto },
-                height: if phone { Val::Percent(100.0) } else { Val::Auto },
+                margin: UiRect::top(Val::Px(if phone { 0.0 } else { FRAME_TOP })),
+                width: if phone { Val::Percent(100.0) } else { Val::Px(FRAME_W) },
+                max_width: Val::Percent(100.0),
+                height: if phone { Val::Percent(100.0) } else { Val::Px(FRAME_H) },
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(FRAME_RADIUS)),
                 display: Display::None,
                 overflow: Overflow::clip_y(),
-                max_height: Val::Vh(if phone { 100.0 } else { 78.0 }),
+                max_height: Val::Vh(if phone { 100.0 } else { FRAME_VH }),
                 ..default()
             },
             theme::surface(),
@@ -369,13 +378,13 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             Node {
                 overflow: Overflow::scroll_y(),
                 min_height: Val::Px(0.0),
+                flex_grow: 1.0,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 row_gap: Val::Px(theme::SPACE_2),
-                padding: UiRect::axes(Val::Px(theme::SPACE_5), Val::Px(theme::SPACE_4 + 2.0)),
+                padding: UiRect::all(Val::Px(theme::SPACE_4)),
                 ..default()
             },
-            UiTransform::default(),
         ))
         .id();
 
@@ -419,23 +428,23 @@ struct PanelMotion {
     was_open: bool,
     tab: Option<Tab>,
     since_open: f32,
-    since_tab: f32,
 }
 
 fn animate_panel(
     time: Res<Time>,
     panel: Res<CommandPanel>,
     mut motion: Local<PanelMotion>,
-    mut frame: Query<&mut UiTransform, (With<PanelFrame>, Without<PanelBody>)>,
-    mut body: Query<&mut UiTransform, (With<PanelBody>, Without<PanelFrame>)>,
+    mut frame: Query<&mut UiTransform, With<PanelFrame>>,
+    mut body: Query<&mut ScrollPosition, With<PanelBody>>,
 ) {
     let dt = time.delta_secs();
     if panel.open && !motion.was_open {
         motion.since_open = 0.0;
-        motion.since_tab = theme::PANEL_OPEN_SECS;
     }
-    if panel.open && motion.was_open && motion.tab != Some(panel.tab) {
-        motion.since_tab = 0.0;
+    if motion.tab != Some(panel.tab) {
+        if let Ok(mut scroll) = body.single_mut() {
+            *scroll = ScrollPosition::default();
+        }
     }
     motion.was_open = panel.open;
     motion.tab = Some(panel.tab);
@@ -443,17 +452,9 @@ fn animate_panel(
         return;
     }
     motion.since_open += dt;
-    motion.since_tab += dt;
     if let Ok(mut t) = frame.single_mut() {
         let k = theme::open_scale(motion.since_open);
         let want = UiTransform { scale: Vec2::splat(k), translation: Val2::px(0.0, (1.0 - k) * -60.0), ..default() };
-        if *t != want {
-            *t = want;
-        }
-    }
-    if let Ok(mut t) = body.single_mut() {
-        let k = theme::ease_out_cubic(motion.since_tab / theme::PANEL_OPEN_SECS);
-        let want = UiTransform { translation: Val2::px(0.0, 6.0 * (1.0 - k)), ..default() };
         if *t != want {
             *t = want;
         }
@@ -463,16 +464,62 @@ fn animate_panel(
 #[derive(Component)]
 pub struct WheelScroll;
 
+const THUMB_MIN: f32 = 24.0;
+
+#[derive(Component)]
+struct ScrollThumb;
+
 pub fn scroll_area() -> impl Bundle {
     (WheelScroll, crate::plugins::camera::WheelBlocker, Interaction::default(), ScrollPosition::default())
 }
 
-pub fn list_height(desktop: f32) -> f32 {
-    if crate::touch::is_touch_device() { 72.0 } else { desktop }
-}
-
 pub fn scrolled(at: f32, step: f32, hidden: f32) -> f32 {
     (at - step).clamp(0.0, hidden.max(0.0))
+}
+
+pub fn thumb(at: f32, seen: f32, all: f32) -> Option<(f32, f32)> {
+    if seen <= 0.0 || all <= seen + 1.0 {
+        return None;
+    }
+    let size = (seen * seen / all).max(THUMB_MIN).min(seen);
+    Some(((at / (all - seen)).clamp(0.0, 1.0) * (seen - size), size))
+}
+
+#[allow(clippy::type_complexity)]
+fn scroll_cues(
+    mut commands: Commands,
+    areas: Query<(Entity, &ScrollPosition, &ComputedNode, &Node, &InheritedVisibility), (With<WheelScroll>, Without<ScrollThumb>)>,
+    mut thumbs: Query<(Entity, &ChildOf, &mut Node), With<ScrollThumb>>,
+) {
+    let mut have: std::collections::HashMap<Entity, Entity> = thumbs.iter().map(|(e, parent, _)| (parent.parent(), e)).collect();
+    for (area, pos, node, style, seen) in &areas {
+        if !seen.get() || style.overflow.y != OverflowAxis::Scroll {
+            continue;
+        }
+        let k = node.inverse_scale_factor;
+        let want = thumb(pos.y, node.size.y * k, node.content_size.y * k);
+        match (have.remove(&area), want) {
+            (Some(e), Some((top, height))) => {
+                let Ok((_, _, mut n)) = thumbs.get_mut(e) else { continue };
+                if n.top != Val::Px(top) || n.height != Val::Px(height) {
+                    n.top = Val::Px(top);
+                    n.height = Val::Px(height);
+                }
+            }
+            (None, Some((top, height))) => {
+                commands.entity(area).with_child((
+                    ScrollThumb,
+                    bevy::ui::IgnoreScroll(BVec2::TRUE),
+                    Node { position_type: PositionType::Absolute, right: Val::Px(0.0), top: Val::Px(top), width: Val::Px(3.0), height: Val::Px(height), border_radius: BorderRadius::all(Val::Px(1.5)), ..default() },
+                    BackgroundColor(theme::GOLD.with_alpha(0.75)),
+                    Pickable::IGNORE,
+                    ZIndex(5),
+                ));
+            }
+            (Some(e), None) => commands.entity(e).despawn(),
+            (None, None) => {}
+        }
+    }
 }
 
 fn wheel_scroll(
@@ -643,9 +690,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_scroll_mark_shows_only_when_there_is_more() {
+        assert_eq!(thumb(0.0, 300.0, 300.0), None);
+        assert_eq!(thumb(0.0, 300.0, 600.0), Some((0.0, 150.0)));
+        assert_eq!(thumb(300.0, 300.0, 600.0), Some((150.0, 150.0)));
+        assert_eq!(thumb(0.0, 300.0, 90_000.0).unwrap().1, THUMB_MIN);
+    }
+
+    #[test]
     fn every_tab_name_fits_a_fixed_width_and_the_row_fits_the_window() {
         assert!(TABS.iter().all(|t| t.1.chars().count() as f32 * 6.4 <= TAB_W));
-        assert!(TABS.len() as f32 * (TAB_W + theme::SPACE_1) + 180.0 <= 1024.0);
+        assert!(TABS.len() as f32 * (TAB_W + theme::SPACE_1) + 160.0 <= FRAME_W);
     }
 
     #[test]
@@ -668,6 +723,14 @@ mod tests {
     #[test]
     fn default_shell_is_closed_on_inventory() {
         assert_eq!(CommandPanel::default(), p(false, Tab::Inventory));
+    }
+
+    #[test]
+    fn the_window_always_fits_the_screen() {
+        for tall in [576.0, 720.0, 900.0, 1080.0, 1440.0] {
+            assert!(frame_bottom(tall) <= tall, "{tall}");
+        }
+        assert_eq!(frame_bottom(1080.0), FRAME_TOP + FRAME_H);
     }
 
     #[test]

@@ -14,15 +14,19 @@ use crate::net::gen::PlayerTableAccess;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
+use crate::inventory::ItemIcons;
+use crate::ui::kit;
 use crate::ui::theme::{self, ButtonKind};
 
 #[derive(Component)]
 struct SocialList;
 
+#[derive(Component)]
+struct ProfileSide;
+
 #[derive(Component, Clone, Debug, PartialEq)]
 enum Btn {
     See(String),
-    Back,
     Type(Field),
     Confirm,
     Hero(i32),
@@ -60,13 +64,12 @@ pub fn register(app: &mut App) {
 }
 
 fn spawn(mut commands: Commands) {
-    commands
-        .spawn((Name::new("social_tab"), TabContent(Tab::Social), Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), display: Display::None, ..default() }))
-        .with_child((
-            SocialList,
-            Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(panel::list_height(60.0)), overflow: Overflow::scroll_y(), ..default() },
-            panel::scroll_area(),
-        ));
+    commands.spawn((Name::new("social_tab"), TabContent(Tab::Social), kit::tab_root())).with_children(|tab| {
+        tab.spawn(kit::pane_row()).with_children(|row| {
+            row.spawn((kit::pane_node(1.0), kit::pane_paint())).with_child((SocialList, panel::scroll_area(), kit::fill_list()));
+            row.spawn((kit::pane_node(1.25), kit::pane_paint())).with_child((ProfileSide, kit::fill_column(theme::SPACE_3)));
+        });
+    });
 }
 
 fn gather(net: &Net, social: &Social, entry: &TextEntry, viewing: &Viewing) -> Option<Look> {
@@ -150,7 +153,9 @@ fn mine(col: &mut ChildSpawnerCommands, look: &Look) {
             if look.days == 0 {
                 btn(r, "Trocar nome", Btn::Type(Field::Rename), ButtonKind::Secondary);
             }
-            btn(r, "Meu perfil", Btn::See(look.me.clone()), ButtonKind::Primary);
+            if look.viewing.as_ref().is_some_and(|v| v.0 != look.me) {
+                btn(r, "Meu perfil", Btn::See(look.me.clone()), ButtonKind::Primary);
+            }
         }
     });
     let note = if renaming {
@@ -165,7 +170,7 @@ fn mine(col: &mut ChildSpawnerCommands, look: &Look) {
     }
 }
 
-fn list(col: &mut ChildSpawnerCommands, look: &Look) {
+fn list(col: &mut ChildSpawnerCommands, look: &Look, icons: Option<&ItemIcons>) {
     mine(col, look);
     col.spawn(heading("Amigos"));
     col.spawn(Node { column_gap: Val::Px(theme::SPACE_2 + 2.0), align_items: AlignItems::Center, ..default() }).with_children(|r| {
@@ -204,6 +209,9 @@ fn list(col: &mut ChildSpawnerCommands, look: &Look) {
         let line = if n.mate { format!("Nível {} · no seu grupo", n.level) } else { format!("Nível {}", n.level) };
         person(col, &n.name, line, panel::MUTED_TEXT, b);
     }
+    if look.friends.len() + look.near.len() + look.muted.len() <= 3 {
+        group_tips(col, icons);
+    }
     if look.grouped {
         col.spawn(Node::default()).with_children(|r| btn(r, "Sair do grupo", Btn::LeaveParty, ButtonKind::Danger));
     }
@@ -215,44 +223,88 @@ fn list(col: &mut ChildSpawnerCommands, look: &Look) {
     }
 }
 
-fn card(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: Option<&Profile>) {
-    col.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|r| {
-        btn(r, "Voltar", Btn::Back, ButtonKind::Secondary);
-        r.spawn(theme::text(p.map_or("Carregando...", |p| p.name.as_str()), theme::FONT_TITLE, panel::GOLD_TEXT));
-    });
-    let Some(p) = p else { return };
-    let place = if p.online { "no jogo" } else { "fora do jogo" };
-    col.spawn(theme::text(format!("Nível {} · {} · {place}", p.level, p.hero), theme::FONT_BODY, panel::BODY_TEXT));
-    if who != look.me {
-        let state = look.friends.iter().find(|f| f.0 == who).map(|f| f.2);
-        let muted = look.muted.iter().any(|m| m.0 == who);
-        let near = look.near.iter().find(|n| n.address == who);
-        col.spawn(Node { column_gap: Val::Px(theme::SPACE_2 + 2.0), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|r| {
-            if p.online && near.map_or(state == Some(so::FRIENDS), |n| !n.mate) {
-                btn(r, "Convidar para o grupo", Btn::Invite(who.into()), ButtonKind::Primary);
-            }
-            match state {
-                Some(so::FRIENDS) => btn(r, "Desfazer amizade", Btn::Unfriend(who.into()), ButtonKind::Danger),
-                Some(so::ASKED) => btn(r, "Cancelar pedido", Btn::Unfriend(who.into()), ButtonKind::Secondary),
-                Some(_) => btn(r, "Aceitar amizade", Btn::Befriend(who.into()), ButtonKind::Primary),
-                None if !muted => btn(r, "Adicionar amigo", Btn::Befriend(who.into()), ButtonKind::Primary),
-                None => {}
-            }
-            btn(r, if muted { "Voltar a ouvir" } else { "Silenciar" }, Btn::Mute(who.into(), !muted), ButtonKind::Secondary);
+fn group_tips(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>) {
+    use idlecore_core::{crafting as cr, party as pt};
+    col.spawn(kit::title("Jogar em grupo"));
+    let tips = [
+        ("Iron Sword", "Mais XP juntos".to_string(), format!("+{}% por aliado perto, até {} no grupo.", pt::BONUS_PCT_PER_EXTRA, pt::MAX_MEMBERS)),
+        (cr::BANDAGE, "Levante quem caiu".to_string(), format!("Você tem {} s para chegar e reanimar.", pt::DOWNED_SECS)),
+    ];
+    for (item, head, line) in tips {
+        col.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), flex_grow: 1.0, flex_shrink: 0.0, max_height: Val::Px(110.0), ..theme::card_node() }, theme::card_paint())).with_children(|r| {
+            r.spawn(kit::well(36.0)).with_children(|w| kit::icon(w, icons, item, 26.0, true));
+            r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
+                t.spawn(theme::text(head, theme::FONT_BODY, panel::HEAD_TEXT));
+                t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
+            });
         });
     }
-    let table = |col: &mut ChildSpawnerCommands, rows: Vec<(String, String)>| {
-        for (what, how) in rows {
-            col.spawn(row_node()).with_children(|r| {
-                r.spawn((Node { flex_grow: 1.0, ..default() }, children![theme::text(what, theme::FONT_BODY, panel::BODY_TEXT)]));
-                r.spawn(theme::text(how, theme::FONT_BODY, panel::GOLD_TEXT));
-            });
-        }
+}
+
+fn card(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: Option<&Profile>, icons: Option<&ItemIcons>) {
+    let Some(p) = p else {
+        col.spawn(theme::text("Carregando...", theme::FONT_TITLE, panel::MUTED_TEXT));
+        return;
     };
-    col.spawn(heading("Aventura"));
-    table(col, profile::lines(p).into_iter().map(|(a, b)| (a.to_string(), b)).collect());
-    col.spawn(heading("Ofícios"));
-    table(col, profile::prof_line(p).into_iter().map(|(a, l)| (a.to_string(), format!("Nível {l}"))).collect());
+    col.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), flex_shrink: 0.0, ..default() }).with_children(|r| {
+        r.spawn(kit::well(84.0)).with_children(|w| crate::skins::portrait::spawn(w, Some(p.hero.to_string()), 100.0));
+        r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
+            t.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
+                h.spawn(theme::text(p.name.clone(), 20.0, panel::GOLD_TEXT));
+                h.spawn(kit::pill(format!("Nível {}", p.level), theme::GOLD_BRIGHT));
+                h.spawn(kit::pill(if p.online { "No jogo" } else { "Fora do jogo" }, if p.online { panel::GOOD } else { panel::MUTED_TEXT }));
+            });
+            t.spawn(theme::text(format!("Personagem: {}", p.hero), theme::FONT_LABEL, panel::MUTED_TEXT));
+            if who != look.me {
+                relation(t, look, who, p);
+            }
+        });
+    });
+    col.spawn(kit::title("Aventura"));
+    for three in profile::lines(p).chunks(3) {
+        col.spawn(Node { column_gap: Val::Px(theme::SPACE_3 - 2.0), flex_grow: 1.0, max_height: Val::Px(110.0), ..default() }).with_children(|r| {
+            for (what, how) in three {
+                kit::fact(r, what, how.clone(), panel::GOLD_TEXT);
+            }
+        });
+    }
+    col.spawn(kit::title("Ofícios"));
+    for three in idlecore_core::professions::ALL.chunks(3) {
+        col.spawn(Node { column_gap: Val::Px(theme::SPACE_3 - 2.0), flex_grow: 1.0, max_height: Val::Px(110.0), ..default() }).with_children(|r| {
+            for prof in three {
+                let xp = p.profs[*prof as usize];
+                r.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
+                    kit::icon(c, icons, crate::professions_ui::face(*prof).0, 28.0, true);
+                    c.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|t| {
+                        t.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|h| {
+                            h.spawn(theme::text(prof.label(), theme::FONT_LABEL, panel::BODY_TEXT));
+                            h.spawn(theme::text(idlecore_core::professions::level_for(xp).to_string(), theme::FONT_LABEL, panel::GOLD_TEXT));
+                        });
+                        t.spawn(theme::bar_track(6.0)).with_child(theme::bar_fill(Color::srgb(0.70, 0.95, 0.40), Color::srgb(0.30, 0.62, 0.16), crate::professions_ui::bar_fraction(xp)));
+                    });
+                });
+            }
+        });
+    }
+}
+
+fn relation(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: &Profile) {
+    let state = look.friends.iter().find(|f| f.0 == who).map(|f| f.2);
+    let muted = look.muted.iter().any(|m| m.0 == who);
+    let near = look.near.iter().find(|n| n.address == who);
+    col.spawn(Node { column_gap: Val::Px(theme::SPACE_2 + 2.0), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|r| {
+        if p.online && near.map_or(state == Some(so::FRIENDS), |n| !n.mate) {
+            btn(r, "Convidar", Btn::Invite(who.into()), ButtonKind::Primary);
+        }
+        match state {
+            Some(so::FRIENDS) => btn(r, "Desfazer amizade", Btn::Unfriend(who.into()), ButtonKind::Danger),
+            Some(so::ASKED) => btn(r, "Cancelar pedido", Btn::Unfriend(who.into()), ButtonKind::Secondary),
+            Some(_) => btn(r, "Aceitar amizade", Btn::Befriend(who.into()), ButtonKind::Primary),
+            None if !muted => btn(r, "Adicionar amigo", Btn::Befriend(who.into()), ButtonKind::Primary),
+            None => {}
+        }
+        btn(r, if muted { "Voltar a ouvir" } else { "Silenciar" }, Btn::Mute(who.into(), !muted), ButtonKind::Secondary);
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -264,7 +316,9 @@ fn rebuild(
     social: Res<Social>,
     entry: Res<TextEntry>,
     viewing: Res<Viewing>,
-    mut root: Query<(Entity, &mut ScrollPosition), With<SocialList>>,
+    icons: Option<Res<ItemIcons>>,
+    root: Query<Entity, With<SocialList>>,
+    side: Query<Entity, With<ProfileSide>>,
     mut wait: Local<f32>,
     mut last: Local<Option<Look>>,
 ) {
@@ -281,14 +335,11 @@ fn rebuild(
     if last.as_ref() == Some(&look) {
         return;
     }
-    let Ok((root, mut scroll)) = root.single_mut() else { return };
-    if last.as_ref().is_none_or(|l| l.viewing.as_ref().map(|v| &v.0) != look.viewing.as_ref().map(|v| &v.0)) {
-        scroll.y = 0.0;
-    }
-    commands.entity(root).despawn_children();
-    commands.entity(root).with_children(|col| match &look.viewing {
-        Some((who, p)) => card(col, &look, who, p.as_ref()),
-        None => list(col, &look),
+    let (Ok(root), Ok(side)) = (root.single(), side.single()) else { return };
+    commands.entity(root).despawn_children().with_children(|col| list(col, &look, icons.as_deref()));
+    commands.entity(side).despawn_children().with_children(|col| {
+        let (who, p) = look.viewing.as_ref().map_or((look.me.as_str(), None), |(w, p)| (w.as_str(), p.as_ref()));
+        card(col, &look, who, p, icons.as_deref());
     });
     *last = Some(look);
 }
@@ -298,7 +349,6 @@ fn clicks(q: Query<(&Interaction, &Btn), Changed<Interaction>>, mut net: ResMut<
         let tx = net.sender();
         match b.clone() {
             Btn::See(who) => viewing.who = Some(who),
-            Btn::Back => viewing.who = None,
             Btn::Type(f) => {
                 if !entry.is(f) {
                     entry.open(f);

@@ -11,6 +11,7 @@ use crate::net::plugin::{Net, NetEvent};
 use crate::player::ClientPlayer;
 use crate::ui::panel;
 use crate::ui::theme;
+use crate::ui::kit;
 
 #[derive(Component)]
 pub struct UpgradeBox;
@@ -115,7 +116,10 @@ pub fn spawn_box(parent: &mut ChildSpawnerCommands) {
         UpgradeBox,
         Node {
             border: UiRect::new(Val::Px(3.0), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
-            row_gap: Val::Px(theme::SPACE_2),
+            row_gap: Val::Px(theme::SPACE_3 - 2.0),
+            flex_grow: 1.0,
+            justify_content: JustifyContent::SpaceBetween,
+            padding: UiRect::all(Val::Px(theme::SPACE_4 - 2.0)),
             ..theme::card_node()
         },
         theme::vgrad(Color::srgba(0.20, 0.13, 0.24, 0.45), Color::srgba(0.10, 0.07, 0.12, 0.45)),
@@ -151,8 +155,9 @@ fn rebuild_box(
     player: Query<&ClientPlayer>,
     me: Res<crate::player::PlayerTransform>,
     themes: Res<crate::themes::Themes>,
+    icons: Option<Res<crate::inventory::ItemIcons>>,
     boxes: Query<Entity, With<UpgradeBox>>,
-    mut shown: Local<Option<(u8, Option<u64>, Option<Plan>, String)>>,
+    mut shown: Local<Option<(u8, Option<u64>, Option<Plan>, String, bool)>>,
 ) {
     let Ok(root) = boxes.single() else { return };
     let gold = player.iter().next().map(|p| p.gold).unwrap_or(0);
@@ -162,7 +167,7 @@ fn rebuild_box(
     let cut = (forge, idlecore_core::folk::within(x, y, idlecore_core::folk::Folk::Smith));
     let p = worn.as_ref().map(|g| plan(g, &inv.counts, gold, cut));
     let name = worn.as_ref().map(|g| up::plus_name(&g.name, g.plus)).unwrap_or_default();
-    let sig = (sel.slot, worn.as_ref().map(|g| g.id), p.clone(), name.clone());
+    let sig = (sel.slot, worn.as_ref().map(|g| g.id), p.clone(), name.clone(), icons.is_some());
     if shown.as_ref() == Some(&sig) {
         return;
     }
@@ -182,7 +187,10 @@ fn rebuild_box(
             c.spawn(label(&font, crate::settings::hint("Clique num espaço equipado para escolher o item."), 12.0, panel::MUTED_TEXT));
             return;
         };
-        c.spawn(label(&font, name, 13.0, crate::net::loot::rarity_color(g.rarity, 1.0)));
+        c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|r| {
+            r.spawn(kit::well(56.0)).with_children(|w| kit::icon(w, icons.as_deref(), if g.slot == ac::SLOT_CHARM { "Charm" } else { &g.base }, 42.0, true));
+            r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|c| {
+        c.spawn(label(&font, name, theme::FONT_HEADING, crate::net::loot::rarity_color(g.rarity, 1.0)));
         let tier = idlecore_core::glow::tier_for_level(g.plus);
         if tier != idlecore_core::glow::GlowTier::None {
             let [r, gr, b] = tier.color();
@@ -192,7 +200,11 @@ fn rebuild_box(
             let [r, gr, b] = p.grade.tint();
             c.spawn(label(&font, format!("{} · você tem {}", p.grade.label(), p.owned), 12.0, Color::srgb(r, gr, b)));
             c.spawn(label(&font, format!("Custo {} ouro{} · chance {}%", p.cost, if cut.1 { " (preço do ferreiro)" } else { "" }, p.pct), 12.0, panel::GOLD_TEXT));
-            c.spawn(theme::bar_track(7.0)).with_child(theme::bar_fill(
+        }
+            });
+        });
+        if p.level < up::MAX_LEVEL {
+            c.spawn(theme::bar_track(9.0)).with_child(theme::bar_fill(
                 Color::srgb(0.86, 0.70, 1.0),
                 Color::srgb(0.46, 0.26, 0.78),
                 p.progress.min(up::FULL_PROGRESS) as f32 / 100.0,

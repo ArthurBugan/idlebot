@@ -5,17 +5,17 @@ use idlecore_core::crafting as cr;
 use idlecore_core::housing as hs;
 
 use super::journal::button;
-use super::{sets, QuestLog, WheelList};
+use super::{sets, QuestLog};
 use crate::housing::art::{ArtKey, HouseArt};
 use crate::inventory::ItemIcons;
 use crate::net::forge::item_label;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
 use crate::net::td::TdTextures;
-use crate::ui::panel::{CommandPanel, Tab, TabContent};
+use crate::ui::kit;
+use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::ui::theme::{self, ButtonKind};
 
-const CARD_W: f32 = 486.0;
 const ICON: f32 = 38.0;
 const MOB_ZOOM: f32 = 1.6;
 
@@ -23,6 +23,9 @@ const MOB_ZOOM: f32 = 1.6;
 pub(super) struct BookView {
     set: usize,
 }
+
+#[derive(Component)]
+pub(super) struct Side;
 
 #[derive(Component)]
 pub(super) struct Head;
@@ -41,31 +44,19 @@ pub(super) fn register(app: &mut App) {
 }
 
 pub(super) fn spawn_tab(mut commands: Commands) {
-    commands.spawn((
-        Name::new("collection_tab"),
-        TabContent(Tab::Collection),
-        Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), display: Display::None, ..default() },
-        children![
-            (Head, Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() }),
-            (
-                Grid,
-                WheelList(Tab::Collection),
-                crate::plugins::camera::WheelBlocker,
-                Interaction::default(),
-                Node {
-                    flex_wrap: FlexWrap::Wrap,
-                    align_content: AlignContent::FlexStart,
-                    column_gap: Val::Px(theme::SPACE_3),
-                    row_gap: Val::Px(theme::SPACE_2 + 1.0),
-                    width: Val::Px(CARD_W * 2.0 + theme::SPACE_3),
-                    max_height: Val::Vh(crate::ui::panel::list_height(42.0)),
-                    overflow: Overflow::scroll_y(),
-                    ..default()
-                },
-                ScrollPosition::default(),
-            )
-        ],
-    ));
+    commands.spawn((Name::new("collection_tab"), TabContent(Tab::Collection), kit::tab_root())).with_children(|tab| {
+        tab.spawn(kit::split_row()).with_children(|row| {
+            row.spawn((Side, panel::scroll_area(), kit::side_pane(190.0), kit::pane_paint()));
+            row.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| {
+                c.spawn((Head, Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3 - 2.0), flex_shrink: 0.0, ..default() }));
+                c.spawn((
+                    Grid,
+                    panel::scroll_area(),
+                    Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3 - 2.0), ..kit::scroll_list() },
+                ));
+            });
+        });
+    });
 }
 
 pub fn drops(kind: &str) -> String {
@@ -131,10 +122,12 @@ fn card(parent: &mut ChildSpawnerCommands, e: &Entry, seen: &Seen, art: &mut Art
     parent
         .spawn((
             Node {
-                width: Val::Px(CARD_W),
+                flex_grow: 1.0,
+                flex_basis: Val::Px(0.0),
+                min_width: Val::Px(0.0),
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(theme::SPACE_3 + 2.0),
-                padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2)),
+                padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3 - 2.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)),
                 ..default()
@@ -166,7 +159,7 @@ fn card(parent: &mut ChildSpawnerCommands, e: &Entry, seen: &Seen, art: &mut Art
                     slot.spawn((image, Node { width: Val::Px(size.x), height: Val::Px(size.y), flex_shrink: 0.0, ..default() }));
                 }
             });
-            c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_shrink: 1.0, ..default() }).with_children(|t| {
+            c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
                 let (name, line) = if known { (e.label.clone(), found_line(e, seen)) } else { ("???".to_string(), e.info.clone()) };
                 t.spawn(theme::text(name, theme::FONT_BODY, if known { theme::TEXT_TITLE } else { theme::TEXT_MUTED }));
                 t.spawn(theme::text(line, theme::FONT_CAPTION, if known { theme::TEXT_BODY } else { theme::TEXT_MUTED }));
@@ -174,37 +167,61 @@ fn card(parent: &mut ChildSpawnerCommands, e: &Entry, seen: &Seen, art: &mut Art
         });
 }
 
-pub fn chip_label(s: &Set, seen: &Seen) -> String {
-    format!("{} {}/{}", s.label, seen.count(&s.entries), s.entries.len())
-}
-
-fn head(parent: &mut ChildSpawnerCommands, at: usize, log: &QuestLog) {
+fn side(parent: &mut ChildSpawnerCommands, at: usize, log: &QuestLog) {
     let all = sets();
     let pages = Page::ALL.len();
     for (title, range) in [("Páginas", 0..pages), ("Regiões", pages..all.len())] {
-        parent
-            .spawn(Node { flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), max_width: Val::Px(CARD_W * 2.0 + theme::SPACE_3), ..default() })
-            .with_children(|r| {
-                r.spawn((theme::text(title, theme::FONT_LABEL, theme::TEXT_MUTED), Node { width: Val::Px(54.0), ..default() }));
-                for i in range {
-                    let kind = if i == at { ButtonKind::Primary } else { ButtonKind::Secondary };
-                    button(r, &chip_label(&all[i], &log.seen), kind, true, Click::Set(i));
-                }
-            });
+        parent.spawn(kit::title(title));
+        for i in range {
+            let (s, on) = (&all[i], i == at);
+            let (have, need) = (log.seen.count(&s.entries), s.entries.len());
+            parent
+                .spawn((
+                    Interaction::default(),
+                    Click::Set(i),
+                    Node {
+                        flex_grow: 1.0,
+                        flex_shrink: 0.0,
+                        max_height: Val::Px(32.0),
+                        min_height: Val::Px(20.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        padding: UiRect::horizontal(Val::Px(theme::SPACE_3)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM + 1.0)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(if on { panel::TAB_ACTIVE_BG } else { Color::srgba(0.0, 0.0, 0.0, 0.20) }),
+                    BorderColor::all(if on { theme::GOLD } else { theme::CARD_BORDER }),
+                ))
+                .with_children(|r| {
+                    r.spawn((
+                        Node { position_type: PositionType::Absolute, left: Val::ZERO, bottom: Val::ZERO, height: Val::Px(2.0), width: Val::Percent(100.0 * have as f32 / need.max(1) as f32), ..default() },
+                        BackgroundColor(if have == need { theme::GOOD } else { theme::GOLD }),
+                    ));
+                    r.spawn(theme::text(s.label.clone(), theme::FONT_LABEL, if on { panel::TAB_TEXT_HOT } else { theme::TEXT_BODY }));
+                    r.spawn(theme::text(format!("{have}/{need}"), theme::FONT_CAPTION, if have == need { theme::GOOD } else { theme::TEXT_MUTED }));
+                });
+        }
     }
-    let s = &all[at];
+}
+
+fn head(parent: &mut ChildSpawnerCommands, at: usize, log: &QuestLog) {
+    let s = &sets()[at];
     let (have, need) = (log.seen.count(&s.entries), s.entries.len());
-    parent.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
-        r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), ..default() }).with_children(|t| {
-            t.spawn(theme::text(format!("{}: {have} de {need}", s.label), theme::FONT_HEADING, theme::TEXT_TITLE));
+    parent.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|r| {
+        r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_grow: 1.0, ..default() }).with_children(|t| {
+            t.spawn(theme::text(format!("{} · {have} de {need}", s.label), theme::FONT_TITLE, theme::TEXT_TITLE));
             t.spawn(theme::text(format!("Bônus permanente ao completar: {}", s.perk.label()), theme::FONT_LABEL, theme::TEXT_GOLD));
         });
         if log.perks.contains(&s.id) {
-            r.spawn(theme::text("Bônus ativo", theme::FONT_BODY, theme::GOOD));
+            r.spawn(kit::pill("Bônus ativo", theme::GOOD));
         } else {
             button(r, "Receber bônus", ButtonKind::Primary, have == need, Click::Claim(at));
         }
     });
+    parent.spawn(theme::bar_track(7.0)).with_child(theme::bar_fill(theme::GOLD_BRIGHT, Color::srgb(0.70, 0.46, 0.16), have as f32 / need.max(1) as f32));
 }
 
 type Shown = (usize, Seen, std::collections::HashSet<String>, [bool; 3]);
@@ -219,6 +236,7 @@ pub(super) fn rebuild(
     mobs: Option<Res<TdTextures>>,
     mut house: ResMut<HouseArt>,
     mut images: ResMut<Assets<Image>>,
+    side_q: Query<Entity, With<Side>>,
     head_q: Query<Entity, With<Head>>,
     mut grid: Query<(Entity, &mut ScrollPosition), With<Grid>>,
     mut shown: Local<Option<Shown>>,
@@ -232,18 +250,26 @@ pub(super) fn rebuild(
     if shown.as_ref().is_some_and(|s| s.0 == view.set && s.1 == log.seen && s.2 == log.perks && s.3 == ready) {
         return;
     }
-    let (Ok(top), Ok((list, mut scroll))) = (head_q.single(), grid.single_mut()) else { return };
+    let (Ok(edge), Ok(top), Ok((list, mut scroll))) = (side_q.single(), head_q.single(), grid.single_mut()) else { return };
     if shown.as_ref().is_none_or(|s| s.0 != view.set) {
         scroll.y = 0.0;
     }
     *shown = Some((view.set, log.seen.clone(), log.perks.clone(), ready));
+    commands.entity(edge).despawn_children().with_children(|c| side(c, view.set, &log));
     commands.entity(top).despawn_children();
     commands.entity(top).with_children(|h| head(h, view.set, &log));
     commands.entity(list).despawn_children();
     let mut art = Art { items: items.as_deref(), mobs: mobs.as_deref(), house: &mut house, images: &mut images };
     commands.entity(list).with_children(|g| {
-        for e in &sets()[view.set].entries {
-            card(g, e, &log.seen, &mut art);
+        for pair in sets()[view.set].entries.chunks(2) {
+            g.spawn(Node { column_gap: Val::Px(theme::SPACE_3 - 2.0), flex_shrink: 0.0, ..default() }).with_children(|row| {
+                for e in pair {
+                    card(row, e, &log.seen, &mut art);
+                }
+                if pair.len() == 1 {
+                    row.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() });
+                }
+            });
         }
     });
 }
@@ -284,9 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn chips_show_progress() {
-        let s = &sets()[1];
-        assert_eq!(chip_label(s, &Seen::default()), format!("Peixes 0/{}", idlecore_core::fishing::FISH.len()));
+    fn every_page_and_region_has_a_set() {
         assert_eq!(sets().len(), Page::ALL.len() + idlecore_core::landmarks::REGIONS.len());
     }
 }

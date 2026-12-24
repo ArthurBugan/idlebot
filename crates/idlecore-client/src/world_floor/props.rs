@@ -85,15 +85,15 @@ pub fn enqueue_model_slices(
     r(atlas::BENCH, "models/Objects/Work_Benches/Workbench.png", 0, 0, 32, 32);
 
     r(atlas::ICON_SEED, "models/Crops/Summer/Adzuki_Bean.png", 0, 16, 16, 16);
-    r(atlas::ICON_WOOD, "models/Icons/RPG_icons/Extras/Wood.png", 0, 0, 32, 16);
+    r(atlas::ICON_WOOD, "models/Icons/RPG_icons/Extras/Wood.png", 0, 0, 16, 16);
     r(atlas::ICON_STONE, "models/Objects/Props/Spring/Ground_stones.png", 0, 0, 16, 16);
     r(atlas::ICON_GRASS, "models/Crops/Summer/Wheat.png", 80, 0, 16, 16);
     r(atlas::ICON_LOG, "models/Objects/Tree/TREE_TRUNKS_copiar.png", 0, 0, 32, 16);
-    r(atlas::ICON_PICKAXE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Pickaxe.png", 2, 2, 28, 13);
-    r(atlas::ICON_AXE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Axe.png", 2, 0, 27, 15);
-    r(atlas::ICON_SHOVEL, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Shovel.png", 2, 2, 28, 13);
-    r(atlas::ICON_HOE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Hoe.png", 2, 2, 28, 13);
-    r(atlas::ICON_WATERING_CAN, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Watering_can.png", 2, 2, 28, 13);
+    r(atlas::ICON_PICKAXE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Pickaxe.png", 0, 0, 16, 16);
+    r(atlas::ICON_AXE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Axe.png", 0, 0, 16, 16);
+    r(atlas::ICON_SHOVEL, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Shovel.png", 0, 0, 16, 16);
+    r(atlas::ICON_HOE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Hoe.png", 0, 0, 16, 16);
+    r(atlas::ICON_WATERING_CAN, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Watering_can.png", 0, 0, 16, 16);
     r(atlas::ICON_BOAT, "models/Objects/Exterior/Beach/wood_canoe.png", 0, 0, 32, 46);
     for good in idlecore_core::shop::DECOR {
         if let Some((path, [x, y, w, h])) = crate::housing::art::source_of(good.item) {

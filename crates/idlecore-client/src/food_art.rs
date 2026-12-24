@@ -143,6 +143,7 @@ pub fn icon_items() -> Vec<String> {
     items.extend(FISH.iter().map(|f| f.name.to_string()));
     items.push(idlecore_core::crafting::FISHING_ROD.to_string());
     items.push(idlecore_core::crafting::COOKING_POT.to_string());
+    items.push(idlecore_core::crafting::CAMPFIRE.to_string());
     items.push(SCROLL_ICON.to_string());
     items.push(ARCANE_ICON.to_string());
     items

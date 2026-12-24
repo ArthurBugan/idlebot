@@ -226,7 +226,7 @@ impl Plugin for QuestsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<QuestLog>()
             .add_systems(Startup, (journal::spawn_tab, book::spawn_tab, tracker::spawn))
-            .add_systems(Update, (quest_keys, sync_log, sync_seen, welcome_after_tips, wheel).chain())
+            .add_systems(Update, (quest_keys, sync_log, sync_seen, welcome_after_tips).chain())
             .add_systems(Update, (journal::clicks, journal::rebuild, book::clicks, book::rebuild, tracker::clicks, tracker::update).chain().after(sync_seen));
         book::register(app);
     }
@@ -354,32 +354,6 @@ fn welcome_after_tips(time: Res<Time>, tips: Res<crate::onboarding::Onboarding>,
         waiting.get_or_insert(now);
     } else if waiting.take().is_some_and(|t| now - t > TIPS_SETTLE_SECS) {
         net.push(NetEvent::Notice("Dicas concluídas! Sua história continua no Diário [N]".into()));
-    }
-}
-
-#[derive(Component)]
-pub(super) struct WheelList(Tab);
-
-fn wheel(
-    panel: Res<CommandPanel>,
-    mut scroll: MessageReader<bevy::input::mouse::MouseWheel>,
-    mut lists: Query<(&WheelList, &mut ScrollPosition, &ComputedNode)>,
-) {
-    let turn: f32 = scroll
-        .read()
-        .map(|e| match e.unit {
-            bevy::input::mouse::MouseScrollUnit::Line => e.y * 40.0,
-            bevy::input::mouse::MouseScrollUnit::Pixel => e.y,
-        })
-        .sum();
-    if turn == 0.0 {
-        return;
-    }
-    for (list, mut pos, node) in &mut lists {
-        if panel.is_open(list.0) {
-            let max = ((node.content_size.y - node.size.y) * node.inverse_scale_factor).max(0.0);
-            pos.y = (pos.y - turn).clamp(0.0, max);
-        }
     }
 }
 

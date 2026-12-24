@@ -21,6 +21,7 @@ use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::ui::theme;
+use crate::ui::kit;
 
 const BULK: u32 = 5;
 
@@ -76,7 +77,7 @@ fn spawn_shop_tab(mut commands: Commands) {
         .spawn((
             Name::new("shop_tab"),
             TabContent(Tab::Shop),
-            Node { width: Val::Px(452.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), display: Display::None, ..default() },
+            kit::tab_root(),
         ))
         .with_children(|c| {
             c.spawn(Node { column_gap: Val::Px(theme::SPACE_3), align_items: AlignItems::Center, ..default() }).with_children(|r| {
@@ -90,10 +91,10 @@ fn spawn_shop_tab(mut commands: Commands) {
                     .with_child((WhoLine, label(&panel::ui_font(), String::new(), theme::FONT_BODY, Color::srgb(0.22, 0.12, 0.10))));
                 });
             });
-            c.spawn((
+            c.spawn((kit::pane_node(1.0), kit::pane_paint())).with_child((
                 ShopList,
-                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(panel::list_height(172.0)), overflow: Overflow::scroll_y(), ..default() },
                 panel::scroll_area(),
+                Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, align_content: AlignContent::FlexStart, justify_content: JustifyContent::SpaceBetween, ..kit::fill_list() },
             ));
         });
 }
@@ -177,7 +178,7 @@ fn icon(icons: Option<&ItemIcons>, item: &str) -> impl Bundle {
 
 fn row(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>, item: &str, name: String, line: String, ok: bool, price: Option<u64>, buttons: &[(String, ShopBtn, bool)]) {
     let font = panel::ui_font();
-    col.spawn(row_node()).with_children(|r| {
+    col.spawn(row_node()).entry::<Node>().and_modify(|mut n| n.width = Val::Percent(49.6)).entity().with_children(|r| {
         r.spawn(icon(icons, item));
         r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
             t.spawn(label(&font, name, theme::FONT_BODY, panel::HEAD_TEXT));
@@ -195,7 +196,7 @@ fn row(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>, item: &str, na
 
 fn heading(text: &'static str, first: bool) -> impl Bundle {
     let gap = if first { 0.0 } else { theme::SPACE_3 };
-    theme::section_header_in(Node { margin: UiRect::top(Val::Px(gap)), ..theme::section_header_node() }, text)
+    theme::section_header_in(Node { width: Val::Percent(100.0), margin: UiRect::top(Val::Px(gap)), ..theme::section_header_node() }, text)
 }
 
 type Shown = (Purse, bool, (Folk, u8), usize, Vec<Offer>);

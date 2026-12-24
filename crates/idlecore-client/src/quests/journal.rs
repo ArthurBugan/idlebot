@@ -1,10 +1,11 @@
 use bevy::prelude::*;
 use idlecore_core::quests as q;
 
-use super::{reward_line, wait_line, Daily, Line, QuestLog, Track, WheelList};
+use super::{reward_line, wait_line, Daily, Line, QuestLog, Track};
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
-use crate::ui::panel::{CommandPanel, Tab, TabContent};
+use crate::ui::kit;
+use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::ui::theme::{self, ButtonKind};
 
 #[derive(Component)]
@@ -20,19 +21,7 @@ pub(super) enum Click {
 }
 
 pub(super) fn spawn_tab(mut commands: Commands) {
-    commands.spawn((
-        Name::new("journal_tab"),
-        TabContent(Tab::Journal),
-        Node { flex_direction: FlexDirection::Column, display: Display::None, ..default() },
-        children![(
-            Body,
-            WheelList(Tab::Journal),
-            crate::plugins::camera::WheelBlocker,
-            Interaction::default(),
-            Node { column_gap: Val::Px(theme::SPACE_5), max_height: Val::Vh(crate::ui::panel::list_height(62.0)), overflow: Overflow::scroll_y(), ..default() },
-            ScrollPosition::default(),
-        )],
-    ));
+    commands.spawn((Name::new("journal_tab"), TabContent(Tab::Journal), kit::tab_root())).with_child((Body, kit::pane_row()));
 }
 
 pub(super) fn button(parent: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, enabled: bool, click: impl Bundle) {
@@ -40,10 +29,6 @@ pub(super) fn button(parent: &mut ChildSpawnerCommands, label: &str, kind: Butto
     if enabled {
         b.insert((Interaction::default(), click));
     }
-}
-
-fn column(width: f32) -> Node {
-    Node { width: Val::Px(width), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() }
 }
 
 fn meter(parent: &mut ChildSpawnerCommands, have: u32, need: u32) {
@@ -69,7 +54,7 @@ fn objective(parent: &mut ChildSpawnerCommands, r: Row, extra: impl FnOnce(&mut 
         .spawn((
             Interaction::default(),
             Click::Pin(r.track),
-            theme::card_node(),
+            Node { flex_grow: 1.0, flex_shrink: 0.0, max_height: Val::Px(140.0), overflow: Overflow::clip(), justify_content: JustifyContent::Center, row_gap: Val::Px(theme::SPACE_1), padding: UiRect::axes(Val::Px(theme::SPACE_4 - 2.0), Val::Px(theme::SPACE_2)), ..theme::card_node() },
             theme::vgrad(theme::CARD_TOP, theme::CARD_BOTTOM),
             BorderColor::all(edge),
         ))
@@ -86,36 +71,52 @@ fn objective(parent: &mut ChildSpawnerCommands, r: Row, extra: impl FnOnce(&mut 
                 meter(c, r.have, r.need);
             }
             if let Some(reward) = r.reward {
-                c.spawn(theme::text(reward, theme::FONT_LABEL, theme::TEXT_GOLD));
+                c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), min_height: Val::Px(26.0), ..default() }).with_children(|b| {
+                    b.spawn((theme::text(reward, theme::FONT_LABEL, theme::TEXT_GOLD), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }));
+                    extra(b);
+                });
             }
-            extra(c);
         });
 }
 
 fn story(parent: &mut ChildSpawnerCommands, log: &QuestLog, line: &Line) {
     let Some(c) = q::chapter(line.chapter) else {
-        parent.spawn(theme::section_header("História completa"));
+        parent.spawn(kit::title("História completa"));
         parent.spawn(theme::text("Você venceu todas as regiões. As tarefas do dia e a Coleção [L] continuam.", theme::FONT_BODY, theme::TEXT_BODY));
         return;
     };
     let (lo, hi) = c.band();
-    parent.spawn(theme::text(format!("Capítulo {} de {} · {} · nível {lo}–{hi}", line.chapter + 1, q::CHAPTERS.len(), c.place), theme::FONT_LABEL, theme::TEXT_MUTED));
-    parent.spawn(theme::section_header(c.title));
+    let done = c.goals.iter().enumerate().filter(|(i, g)| line.have(*i) >= g.need).count();
+    parent.spawn(kit::title(c.title));
+    parent.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, flex_shrink: 0.0, ..default() }).with_children(|r| {
+        r.spawn(theme::text(format!("Capítulo {} de {} · {} · nível {lo}–{hi}", line.chapter + 1, q::CHAPTERS.len(), c.place), theme::FONT_LABEL, theme::TEXT_MUTED));
+        r.spawn(kit::pill(format!("{done} de {} prontos", c.goals.len()), if done == c.goals.len() { theme::GOOD } else { theme::GOLD_BRIGHT }));
+    });
     parent.spawn(theme::text(c.intro, theme::FONT_BODY, theme::TEXT_BODY));
-    parent.spawn(theme::text(format!("Recompensa: {}", reward_line(&c.reward())), theme::FONT_LABEL, theme::TEXT_GOLD));
+    parent.spawn((panel::scroll_area(), kit::fill_list())).with_children(|parent| {
+        for (i, g) in c.goals.iter().enumerate() {
+            let track = Track::Goal(i);
+            let row = Row { label: g.label(c), hint: Some(g.hint(c)), have: line.have(i), need: g.need, pinned: log.pins.contains(&track), track, reward: None };
+            objective(parent, row, |_| {});
+        }
+    });
     let ready = line.ready();
-    let label = if ready { "Receber recompensa" } else { "Complete os objetivos" };
-    parent.spawn(Node { justify_content: JustifyContent::FlexStart, ..default() }).with_children(|r| button(r, label, ButtonKind::Primary, ready, Click::Chapter(line.chapter)));
-    for (i, g) in c.goals.iter().enumerate() {
-        let track = Track::Goal(i);
-        let row = Row { label: g.label(c), hint: Some(g.hint(c)), have: line.have(i), need: g.need, pinned: log.pins.contains(&track), track, reward: None };
-        objective(parent, row, |_| {});
-    }
+    parent.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), flex_shrink: 0.0, ..theme::card_node() }, theme::vgrad(Color::srgba(0.32, 0.24, 0.10, 0.5), Color::srgba(0.18, 0.13, 0.06, 0.5)), BorderColor::all(theme::GOLD.with_alpha(0.45)))).with_children(|r| {
+        r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_1), ..default() }).with_children(|t| {
+            t.spawn(theme::text("Recompensa do capítulo", theme::FONT_CAPTION, theme::TEXT_MUTED));
+            t.spawn(theme::text(reward_line(&c.reward()), theme::FONT_LABEL, theme::TEXT_GOLD));
+        });
+        button(r, if ready { "Receber" } else { "Em andamento" }, ButtonKind::Primary, ready, Click::Chapter(line.chapter));
+    });
 }
 
 fn dailies(parent: &mut ChildSpawnerCommands, log: &QuestLog, d: &Daily, reset: u64) {
-    parent.spawn(theme::section_header("Tarefas do dia"));
-    parent.spawn(theme::text(format!("Renovam em {} (meia-noite, {})", wait_line(reset), q::DAY_LABEL), theme::FONT_LABEL, theme::TEXT_MUTED));
+    parent.spawn(kit::title("Tarefas do dia"));
+    parent.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, flex_shrink: 0.0, ..default() }).with_children(|r| {
+        r.spawn(theme::text(if d.rerolled { "Troca de hoje já usada" } else { "Você pode trocar 1 tarefa por dia" }, theme::FONT_LABEL, theme::TEXT_MUTED));
+        r.spawn(kit::pill(format!("Renovam em {}", wait_line(reset)), theme::GOLD_BRIGHT));
+    });
+    parent.spawn((panel::scroll_area(), kit::fill_list())).with_children(|parent| {
     for i in 0..d.tasks.len() {
         let Some((t, have, need)) = d.task(i) else { continue };
         let track = Track::Daily(i);
@@ -135,11 +136,12 @@ fn dailies(parent: &mut ChildSpawnerCommands, log: &QuestLog, d: &Daily, reset: 
             });
         });
     }
-    let swap = if d.rerolled { "Troca de hoje já usada." } else { "Você pode trocar 1 tarefa por dia." };
-    parent.spawn(theme::text(swap, theme::FONT_LABEL, theme::TEXT_MUTED));
-    parent.spawn(theme::text("Clique num objetivo para fixá-lo na tela (até 3).", theme::FONT_LABEL, theme::TEXT_MUTED));
+    });
     let label = if log.hidden { "Mostrar objetivos na tela" } else { "Esconder objetivos da tela" };
-    parent.spawn(Node { justify_content: JustifyContent::FlexStart, ..default() }).with_children(|r| button(r, label, ButtonKind::Secondary, true, Click::Tracker));
+    parent.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }).with_children(|r| {
+        r.spawn((theme::text("Clique num objetivo para fixar (até 3).", theme::FONT_CAPTION, theme::TEXT_MUTED), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
+        button(r, label, ButtonKind::Secondary, true, Click::Tracker);
+    });
 }
 
 type Shown = (Option<Line>, Option<Daily>, Vec<Track>, bool, u64);
@@ -162,8 +164,8 @@ pub(super) fn rebuild(mut commands: Commands, panel: Res<CommandPanel>, log: Res
             b.spawn(theme::text("Abrindo o diário...", theme::FONT_BODY, theme::TEXT_MUTED));
             return;
         };
-        b.spawn(column(560.0)).with_children(|c| story(c, &log, line));
-        b.spawn(column(400.0)).with_children(|c| dailies(c, &log, daily, reset));
+        b.spawn((kit::pane_node(1.25), kit::pane_paint())).with_children(|c| story(c, &log, line));
+        b.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| dailies(c, &log, daily, reset));
     });
 }
 

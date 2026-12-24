@@ -11,10 +11,13 @@ use crate::net::gen::market_list_scroll_reducer::market_list_scroll;
 use crate::net::gen::ScrollListingTableAccess;
 use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
-use crate::ui::theme;
+use crate::ui::{kit, theme};
 
 #[derive(Component)]
 struct MarketList;
+
+#[derive(Component)]
+struct MineList;
 
 #[derive(Component)]
 struct MarketFee;
@@ -68,34 +71,51 @@ pub fn scroll_subtitle(item: &str) -> String {
     }
 }
 
+const FEW_SCROLLS: usize = 3;
+
 fn spawn_market_tab(mut commands: Commands) {
-    commands
-        .spawn((
-            Name::new("market_tab"),
-            TabContent(Tab::Market),
-            Node {
-                width: Val::Px(452.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(theme::SPACE_2),
-                display: Display::None,
-                ..default()
-            },
-        ))
-        .with_children(|c| {
-            c.spawn(theme::text("Mercado de pergaminhos", theme::FONT_TITLE, panel::HEAD_TEXT));
-            c.spawn((MarketFee, theme::text("", theme::FONT_LABEL, panel::MUTED_TEXT)));
-            c.spawn((
-                MarketList,
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(theme::SPACE_2 + 1.0),
-                    max_height: Val::Vh(panel::list_height(50.0)),
-                    overflow: Overflow::scroll_y(),
-                    ..default()
-                },
-                panel::scroll_area(),
-            ));
+    commands.spawn((Name::new("market_tab"), TabContent(Tab::Market), kit::tab_root())).with_children(|tab| {
+        tab.spawn(kit::split_row()).with_children(|row| {
+            row.spawn((kit::pane_node(1.35), kit::pane_paint())).with_children(|c| {
+                c.spawn((MarketList, kit::fill_column(theme::SPACE_3 - 2.0)));
+            });
+            row.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| {
+                c.spawn((MineList, kit::fill_column(theme::SPACE_3 - 2.0)));
+                c.spawn((MarketFee, theme::text("", theme::FONT_LABEL, panel::GOLD_TEXT)));
+            });
         });
+    });
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guide {
+    pub art: &'static str,
+    pub known: bool,
+    pub count: usize,
+    pub name: String,
+    pub line: String,
+    pub price: u64,
+}
+
+pub fn guide(known: &std::collections::HashSet<String>) -> Vec<Guide> {
+    let mut all: Vec<_> = crate::net::forge::blueprints().iter().filter(|b| sm::tradeable(&bp::scroll_item(b.id))).collect();
+    all.sort_by_key(|b| (!known.contains(b.id), b.level(), b.id));
+    let mut rows: Vec<Guide> = Vec::new();
+    for b in all {
+        let item = bp::scroll_item(b.id);
+        let (line, price) = (scroll_subtitle(&item), sm::suggested_price(&item));
+        let mine = known.contains(b.id);
+        if let Some(same) = rows.iter_mut().find(|r| !mine && !r.known && r.line == line && r.price == price) {
+            same.count += 1;
+            continue;
+        }
+        let name = if mine { b.label.to_string() } else { String::new() };
+        rows.push(Guide { art: crate::net::forge::output_name(b), known: mine, count: 1, name, line, price });
+    }
+    for r in rows.iter_mut().filter(|r| !r.known) {
+        r.name = if r.count == 1 { "1 receita a descobrir".to_string() } else { format!("{} receitas a descobrir", r.count) };
+    }
+    rows
 }
 
 fn market_key(keys: Res<ButtonInput<KeyCode>>, mut panel: ResMut<CommandPanel>, net: Res<Net>) {
@@ -106,7 +126,7 @@ fn market_key(keys: Res<ButtonInput<KeyCode>>, mut panel: ResMut<CommandPanel>, 
 
 fn show_fee(themes: Res<crate::themes::Themes>, mut q: Query<&mut Text, With<MarketFee>>) {
     for mut t in &mut q {
-        t.set_if_neq(Text(format!("Os jogadores definem o preço. Taxa de {}% sobre a venda.", themes.market_fee_pct())));
+        t.set_if_neq(Text(format!("Você define o preço. Taxa de {}% sobre a venda.", themes.market_fee_pct())));
     }
 }
 
@@ -121,15 +141,6 @@ fn offers(net: &Net) -> Vec<Offer> {
         .collect();
     out.sort_by(|a, b| a.price.cmp(&b.price).then(a.id.cmp(&b.id)));
     out
-}
-
-fn empty_note(font: &Handle<Font>, s: &str) -> impl Bundle {
-    (
-        Node { padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_3)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), justify_content: JustifyContent::Center, ..default() },
-        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.18)),
-        BorderColor::all(theme::GOLD.with_alpha(0.12)),
-        children![(label(font, s.to_string(), theme::FONT_LABEL, panel::MUTED_TEXT), TextLayout::justify(Justify::Center))],
-    )
 }
 
 pub(crate) fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
@@ -178,6 +189,7 @@ pub(crate) fn row_node() -> impl Bundle {
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: Val::Px(theme::SPACE_3),
+            flex_shrink: 0.0,
             ..theme::card_node()
         },
         theme::card_paint(),
@@ -193,9 +205,11 @@ fn rebuild_market(
     prices: Res<AskPrices>,
     themes: Res<crate::themes::Themes>,
     list: Query<Entity, With<MarketList>>,
+    own: Query<Entity, With<MineList>>,
+    (view, icons): (Res<crate::net::forge::CraftView>, Option<Res<crate::inventory::ItemIcons>>),
     time: Res<Time>,
     mut tick: Local<f32>,
-    mut shown: Local<Option<(Vec<Offer>, Vec<(String, u64, u64)>)>>,
+    mut shown: Local<Option<(Vec<Offer>, Vec<(String, u64, u64)>, usize, bool)>>,
 ) {
     if !panel_state.is_open(Tab::Market) {
         *shown = None;
@@ -215,49 +229,93 @@ fn rebuild_market(
         .map(|(i, n)| (i.clone(), *n, ask_price(&prices.0, i)))
         .collect();
     mine.sort();
-    let sig = (offers.clone(), mine.clone());
+    let sig = (offers.clone(), mine.clone(), view.recipes.len(), icons.is_some());
     if shown.as_ref() == Some(&sig) {
         return;
     }
     *shown = Some(sig);
-    let Ok(list) = list.single() else { return };
-    commands.entity(list).despawn_children();
+    let (Ok(list), Ok(own)) = (list.single(), own.single()) else { return };
     let font = panel::ui_font();
-    commands.entity(list).with_children(|col| {
-        col.spawn(theme::section_header("À venda"));
+    let icons = icons.as_deref();
+    let picture = |r: &mut ChildSpawnerCommands, item: &str| {
+        r.spawn(kit::well(34.0)).with_children(|w| kit::icon(w, icons, item, 24.0, true));
+    };
+    let words = |r: &mut ChildSpawnerCommands, head: String, line: String| {
+        r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
+            t.spawn(theme::text(head, theme::FONT_BODY, panel::HEAD_TEXT));
+            t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
+        });
+    };
+    commands.entity(list).despawn_children().with_children(|col| {
+        col.spawn(kit::title(if offers.is_empty() { "À venda".to_string() } else { format!("À venda · {}", offers.len()) }));
         if offers.is_empty() {
-            col.spawn(empty_note(&font, "Nenhum pergaminho à venda agora."));
-        }
-        for o in &offers {
-            col.spawn(row_node()).with_children(|r| {
-                r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
-                    t.spawn(label(&font, crate::net::forge::display_label(&o.item), theme::FONT_BODY, panel::HEAD_TEXT));
-                    t.spawn(label(&font, format!("{} · por {}", scroll_subtitle(&o.item), o.seller_name), 11.0, panel::MUTED_TEXT));
-                });
-                r.spawn(price_pill(&font, o.price));
-                if o.seller == me {
-                    r.spawn(button("Cancelar", MarketBtn::Cancel(o.id), theme::ButtonKind::Danger));
-                } else {
-                    r.spawn(button("Comprar", MarketBtn::Buy(o.id), theme::ButtonKind::Primary));
+            kit::empty_state(col, icons, idlecore_core::crafting::GOLD_INGOT, "Nenhum pergaminho à venda agora", "Anuncie os seus ao lado. Os preços abaixo ajudam a escolher o valor.");
+        } else {
+            col.spawn((panel::scroll_area(), kit::scroll_list())).with_children(|col| {
+                for o in &offers {
+                    col.spawn(row_node()).with_children(|r| {
+                        picture(r, &o.item);
+                        words(r, crate::net::forge::display_label(&o.item), format!("{} · por {}", scroll_subtitle(&o.item), o.seller_name));
+                        r.spawn(price_pill(&font, o.price));
+                        if o.seller == me {
+                            r.spawn(button("Cancelar", MarketBtn::Cancel(o.id), theme::ButtonKind::Danger));
+                        } else {
+                            r.spawn(button("Comprar", MarketBtn::Buy(o.id), theme::ButtonKind::Primary));
+                        }
+                    });
                 }
             });
         }
-        col.spawn(theme::section_header_in(Node { margin: UiRect::top(Val::Px(theme::SPACE_3)), ..theme::section_header_node() }, "Seus pergaminhos"));
-        if mine.is_empty() {
-            col.spawn(empty_note(&font, "Você não tem pergaminhos. Eles caem de monstros, elites e chefes de mundo."));
-        }
-        for (item, n, price) in &mine {
-            col.spawn(row_node()).with_children(|r| {
-                r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
-                    t.spawn(label(&font, format!("{} ×{n}", crate::net::forge::display_label(item)), theme::FONT_BODY, panel::HEAD_TEXT));
-                    t.spawn(label(&font, format!("{} · você recebe {}", scroll_subtitle(item), sm::seller_gets(*price, themes.market_fee_pct())), 11.0, panel::MUTED_TEXT));
+        col.spawn(kit::title("Guia de preços"));
+        col.spawn((panel::scroll_area(), kit::scroll_list())).with_children(|col| {
+            for g in guide(&view.recipes) {
+                col.spawn(row_node()).with_children(|r| {
+                    r.spawn(kit::well(34.0)).with_children(|w| kit::icon(w, icons, g.art, 24.0, g.known));
+                    words(r, g.name, g.line);
+                    r.spawn(price_pill(&font, g.price));
                 });
-                r.spawn(step_button("-", MarketBtn::Price(item.clone(), false)));
-                r.spawn(price_pill(&font, *price));
-                r.spawn(step_button("+", MarketBtn::Price(item.clone(), true)));
-                r.spawn(button("Anunciar", MarketBtn::List(item.clone()), theme::ButtonKind::Primary));
-            });
+            }
+        });
+    });
+    commands.entity(own).despawn_children().with_children(|col| {
+        col.spawn(kit::title(if mine.is_empty() { "Seus pergaminhos".to_string() } else { format!("Seus pergaminhos · {}", mine.len()) }));
+        if mine.is_empty() {
+            col.spawn(theme::text("Você ainda não tem nenhum. Há quatro jeitos de conseguir:", theme::FONT_LABEL, panel::BODY_TEXT));
         }
+        let ways = [
+                ("Bone", "Derrote monstros".to_string(), format!("{}% de chance em cada um da região certa.", bp::MOB_SCROLL_PCT)),
+                ("Iron Sword", "Procure elites".to_string(), format!("{}% de chance em cada elite.", bp::ELITE_SCROLL_PCT)),
+                (crate::food_art::ARCANE_ICON, "Vença chefes de mundo".to_string(), "Só eles soltam os pergaminhos mais raros.".to_string()),
+                (crate::food_art::SCROLL_ICON, "Copie uma receita sua".to_string(), crate::settings::hint("Em Receitas [G], com 3 Fibras e 1 Graveto.")),
+            ];
+        col.spawn((panel::scroll_area(), kit::scroll_list())).with_children(|col| {
+            for (item, n, price) in &mine {
+                col.spawn((Node { flex_shrink: 0.0, row_gap: Val::Px(theme::SPACE_3 - 2.0), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
+                    c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|r| {
+                        picture(r, item);
+                        words(r, format!("{} ×{n}", crate::net::forge::display_label(item)), scroll_subtitle(item));
+                    });
+                    c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_2 + 2.0), ..default() }).with_children(|r| {
+                        r.spawn(step_button("-", MarketBtn::Price(item.clone(), false)));
+                        r.spawn(price_pill(&font, *price));
+                        r.spawn(step_button("+", MarketBtn::Price(item.clone(), true)));
+                        r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, panel::MUTED_TEXT), Node { flex_grow: 1.0, ..default() }));
+                        r.spawn(button("Anunciar", MarketBtn::List(item.clone()), theme::ButtonKind::Primary));
+                    });
+                });
+            }
+            if mine.len() <= FEW_SCROLLS {
+                if !mine.is_empty() {
+                    col.spawn(kit::title("Como conseguir mais"));
+                }
+                for (item, head, line) in ways {
+                    col.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), flex_grow: 1.0, flex_shrink: 0.0, max_height: Val::Px(110.0), ..theme::card_node() }, theme::card_paint())).with_children(|r| {
+                        r.spawn(kit::well(38.0)).with_children(|w| kit::icon(w, icons, item, 26.0, true));
+                        words(r, head, line);
+                    });
+                }
+            }
+        });
     });
 }
 
@@ -298,6 +356,15 @@ mod tests {
         assert_eq!(ask_price(&m, &item), sm::suggested_price(&item));
         m.insert(item.clone(), 77);
         assert_eq!(ask_price(&m, &item), 77);
+    }
+
+    #[test]
+    fn the_price_guide_hides_names_you_do_not_know() {
+        let list = guide(&["rope".to_string()].into());
+        assert!(list[0].known && list[1..].iter().all(|g| !g.known && g.name.contains("a descobrir")));
+        let all = crate::net::forge::blueprints().iter().filter(|b| sm::tradeable(&bp::scroll_item(b.id))).count();
+        assert_eq!(list.iter().map(|g| g.count).sum::<usize>(), all);
+        assert!(list.iter().all(|g| g.price >= sm::MIN_PRICE && !g.line.is_empty()));
     }
 
     #[test]

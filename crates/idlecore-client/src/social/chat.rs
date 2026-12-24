@@ -39,7 +39,7 @@ fn spawn(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(if phone { 202.0 } else { 12.0 }),
-            bottom: Val::Px(if phone { 152.0 } else { 204.0 }),
+            bottom: Val::Px(if phone { 166.0 } else { 204.0 }),
             width: Val::Px(if phone { 320.0 } else { 350.0 }),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(2.0),

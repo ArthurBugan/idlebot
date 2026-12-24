@@ -24,6 +24,7 @@ pub enum Glyph {
     Rain,
     Hook,
     Flame,
+    Leap,
 }
 
 const ALL: [Glyph; 14] = [
@@ -106,6 +107,13 @@ fn inked(g: Glyph, p: Vec2) -> bool {
         Glyph::Fan => [v(20.0, 2.0), v(22.0, 13.0), v(10.0, 1.0)].iter().any(|to| near_line(p, v(2.0, 21.0), *to, 1.7)),
         Glyph::Rain => [(6.0, 1.0), (13.0, 3.0), (20.0, 1.0), (9.0, 12.0), (17.0, 13.0)].iter().any(|(x, y)| near_line(p, v(*x, *y), v(*x - 4.0, *y + 8.0), 1.5)),
         Glyph::Hook => ((d - 8.5).abs() < 1.6 && !(a > -1.2 && a < 0.7)) || near_line(p, v(17.0, 17.5), v(21.0, 12.0), 1.6),
+        Glyph::Leap => {
+            let e = p.distance(v(10.0, 15.0));
+            ((e - 8.0).abs() < 1.5 && p.y < 15.5)
+                || near_line(p, v(13.0, 12.0), v(18.5, 18.0), 1.8)
+                || near_line(p, v(23.0, 11.0), v(18.5, 18.0), 1.8)
+                || near_line(p, v(4.0, 20.5), v(12.0, 20.5), 1.2)
+        }
         Glyph::Flame => {
             let w = 8.5 * ((p.y + 1.0) / 17.0).clamp(0.0, 1.0).powf(0.8);
             let tip = (p.y * 0.55).sin() * 1.8;
@@ -115,11 +123,18 @@ fn inked(g: Glyph, p: Vec2) -> bool {
     }
 }
 
-fn paint(g: Glyph, kind: Kind) -> Image {
-    let (light, dark) = match kind {
+type Tones = ([u8; 3], [u8; 3]);
+
+const DODGE_TONES: Tones = ([214, 238, 255], [84, 150, 226]);
+
+fn tones(kind: Kind) -> Tones {
+    match kind {
         Kind::Normal => ([255, 224, 140], [214, 138, 52]),
         Kind::Special => ([224, 196, 255], [138, 84, 224]),
-    };
+    }
+}
+
+fn paint(g: Glyph, (light, dark): Tones) -> Image {
     let on = |x: i32, y: i32| x >= 0 && y >= 0 && x < SIDE as i32 && y < SIDE as i32 && inked(g, Vec2::new(x as f32, y as f32));
     let mut data = Vec::with_capacity(SIDE * SIDE * 4);
     for y in 0..SIDE as i32 {
@@ -147,7 +162,7 @@ fn paint(g: Glyph, kind: Kind) -> Image {
 }
 
 #[derive(Resource)]
-pub struct SkillGlyphs(HashMap<(Glyph, bool), Handle<Image>>);
+pub struct SkillGlyphs(HashMap<(Glyph, bool), Handle<Image>>, Handle<Image>);
 
 impl FromWorld for SkillGlyphs {
     fn from_world(world: &mut World) -> Self {
@@ -155,14 +170,18 @@ impl FromWorld for SkillGlyphs {
         let mut all = HashMap::new();
         for g in ALL {
             for kind in [Kind::Normal, Kind::Special] {
-                all.insert((g, kind == Kind::Special), images.add(paint(g, kind)));
+                all.insert((g, kind == Kind::Special), images.add(paint(g, tones(kind))));
             }
         }
-        SkillGlyphs(all)
+        SkillGlyphs(all, images.add(paint(Glyph::Leap, DODGE_TONES)))
     }
 }
 
 impl SkillGlyphs {
+    pub fn dodge(&self) -> Handle<Image> {
+        self.1.clone()
+    }
+
     pub fn get(&self, skill: &Skill) -> Handle<Image> {
         self.0[&(glyph_of(skill.id), skill.kind == Kind::Special)].clone()
     }
@@ -183,7 +202,7 @@ mod tests {
 
     #[test]
     fn every_picture_is_visible_but_not_a_solid_block() {
-        for g in ALL {
+        for g in ALL.into_iter().chain([Glyph::Leap]) {
             let n = (0..SIDE * SIDE).filter(|i| inked(g, Vec2::new((i % SIDE) as f32, (i / SIDE) as f32))).count();
             assert!((40..420).contains(&n), "{g:?} {n}");
         }

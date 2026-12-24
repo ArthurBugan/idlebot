@@ -85,14 +85,12 @@ pub fn lines(p: &Profile) -> Vec<(&'static str, String)> {
     ]
 }
 
-pub fn prof_line(p: &Profile) -> Vec<(&'static str, u32)> {
-    idlecore_core::professions::ALL.iter().map(|f| (f.label(), idlecore_core::professions::level_for(p.profs[*f as usize]))).collect()
-}
-
 fn watch(time: Res<Time<Real>>, net: Res<Net>, panel: Res<crate::ui::panel::CommandPanel>, mut v: ResMut<Viewing>, mut wait: Local<f32>) {
     let guard = net.conn.lock().unwrap();
     if v.who.is_some() && (!panel.is_open(crate::ui::panel::Tab::Social) || net.address.is_none()) {
         v.who = None;
+    } else if v.who.is_none() && panel.is_open(crate::ui::panel::Tab::Social) {
+        v.who = net.address.clone();
     }
     if v.asked != v.who || (guard.is_none() && v.asked.is_some()) {
         if let Some(h) = v.handle.take() {
@@ -129,7 +127,6 @@ mod tests {
         let p = count(rows.into_iter().map(|(e, n, l)| (e.to_string(), n, l)));
         assert_eq!((p.kills, p.elites, p.bosses, p.fished, p.harvested), (15, 2, 3, 4, 7));
         assert!(lines(&p).iter().any(|l| l.1.contains("15 (2 de elite)")));
-        assert_eq!(prof_line(&p).len(), 6);
     }
 
     #[test]

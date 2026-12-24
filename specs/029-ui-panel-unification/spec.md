@@ -41,14 +41,52 @@ Two more pages use the same frame but have no chip in the tab row: `Tab::Shop` (
 
 It is a shortcut, drawn like the other chips. There is no build page inside the panel. Opening this tab, or pressing `B`, closes the panel and turns on the house builder: its own side window on the right (also layer 20), with the world still clickable. `B`, `Esc`, its "Fechar" button, or opening any other tab turns it off.
 
+### Action bar
+
+The bar at the bottom of the screen has two blocks, each under its own bar (`inventory/hotbar.rs`, `status_hud.rs`, `stamina_hud.rs`):
+
+| Block | On top | Below |
+| --- | --- | --- |
+| Items | life: red, purple while poisoned; lost life lingers in yellow; the heart beats at 30% or less | nine quick slots, `1`-`9` |
+| Abilities | stamina: green, amber when low, red with "Sem fôlego" when exhausted | `Q`, `E`, `R` and dodge, with cost and cooldown |
+
+- Level and XP run along the bottom. The active item name, the Descansado timer and the arrow count sit above the bar.
+- Slots are 52 px and shrink to as little as 38 px on narrow windows, leaving room for the minimap.
+- On phones life and stamina share one line and the abilities stay on the round touch buttons.
+- The bar hides while the panel window would cover it.
+
 ### Frame
 
-- Centred, 40 px from the top, at most 78% of the window height, layer 20 (`GlobalZIndex`).
-- As wide as the tab row or the active tab, whichever is larger. Tab content is stretched to the panel, minimum 452 px.
+- Centred, 40 px from the top, layer 20 (`GlobalZIndex`).
+- Always the same size: 1160 px wide (or the whole window, if narrower) and 660 px tall (never more than 86% of the window height). It does not change with the tab; content is at least 480 px tall, so on a small window the page scrolls. Longer content scrolls and returns to the top when the tab changes.
 - Top row: eleven chips, the player's gold, `X`. Every chip is 74 x 48 px, with the icon, the name under it and the key in the corner. Nothing changes size when a tab opens or the mouse passes. The active chip has a brown background, gold border, bright text and a glowing gold underline; hover gives a faint gold border.
-- Opening animation: 0.12 s, growing from 94% to 100%. Switching tabs slides the content 6 px.
+- Opening animation: 0.12 s, growing from 94% to 100%. Switching tabs has no movement.
 - Sounds: one for open, one for close, one for changing tab.
 - The frame has no shared hint line. Mochila, Receitas and Habilidades show their own help text.
+
+### Tab layouts
+
+Every tab fills the whole frame with framed panes (`ui/kit.rs`: `tab_root`, `pane_node`, `fill_list`, `fact`, `pill`, `empty_state`). Lists grow to use the free space instead of having a fixed height, and an empty list explains what to do instead of leaving a hole.
+
+| Tab | Layout |
+|---|---|
+| Mochila | left: animated hero between the six worn slots, four stats, mastery, upgrade box; right: bag, quick bar, and the nearby chest (or how to get one) |
+| Receitas | stations with known/total and "Aqui perto"; a grid of every recipe (known first, unknown as dark shapes with their level); details of the chosen one with materials, buttons, or how to discover it |
+| Mercado | left: offers and a price guide (unknown recipes grouped by level, never named); right: your scrolls, and how to get more when you have three or fewer |
+| Ofícios | stamina on top, then six cards with level, bar, bonus, how to train and what the next level gives |
+| Habilidades | the three slots on top, skills in two columns |
+| Diário | chapter goals and reward on the left, daily tasks on the right |
+| Coleção | pages and regions in a side list, two columns of entries |
+| Estrelas | level bar on top, one pane per branch, five marks per star |
+| Mundo | corruption and Depths side by side; village works below (away from a village, what each stage gives) |
+| Amigos | own card, friends, people near and group tips on the left; the open profile (yours by default) on the right |
+| Mercador | the vendor on top, goods in two columns |
+
+On the phone Receitas, Mercado and Coleção keep the panes side by side and each one scrolls alone; the other tabs scroll as one page.
+
+### Gear comparison
+
+- Pointing at a piece of gear that is not worn shows a second card beside its description (`inventory/compare.rs`): the piece worn in that slot and, under "Se você trocar", each stat that changes, green when better and red when worse. Damage and defense include the weapon base and the upgrade level; weapons also compare hits per second. An empty slot compares against nothing. On the phone the same list appears in the item details.
 
 ### Bottom bar
 
@@ -65,7 +103,7 @@ It is a shortcut, drawn like the other chips. There is no build page inside the 
 | Chest list in Mochila | yes | yes | yes |
 | Mercado, Ofícios, Habilidades lists | yes | yes | yes |
 
-There is no visible scroll bar.
+A thin gold mark on the right edge shows the position whenever there is more to see (`scroll_cues`).
 
 ### The game while the panel is open
 
@@ -114,9 +152,9 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 | Piece | Path (under `crates/idlecore-client/src/`) |
 |---|---|
 | Panel state, frame, tabs, keys, scrolling | `ui/panel.rs`: `CommandPanel`, `Tab`, `TabContent`, `on_key`, `PanelPlugin`, `scroll_area` |
-| Look and shared widgets | `ui/theme.rs`, `ThemePlugin` |
+| Look and shared widgets | `ui/theme.rs`, `ThemePlugin`, `ui/kit.rs` |
 | Mochila | `inventory/panel.rs`, `inventory/equip.rs` (`sync_inventory_from_panel`), `inventory/chest.rs` |
-| Receitas | `net/forge.rs` |
+| Receitas | `net/forge.rs`, `net/forge/recipes.rs` |
 | Construir | `housing/build.rs`: `HouseBuild::follow`, `house_keys` |
 | Mercado, Ofícios, Habilidades | `market_ui.rs`, `professions_ui.rs`, `skills_ui.rs` |
 | Estrelas, Mundo | `themes/stars.rs`, `themes/world_tab.rs`, `themes/mod.rs` (`keys`, `interact`) |

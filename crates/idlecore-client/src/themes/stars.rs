@@ -6,9 +6,9 @@ use crate::net::gen::*;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::{Net, NetEvent};
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
+use crate::ui::kit;
 use crate::ui::theme::{self, ButtonKind};
 
-const COLUMN_W: f32 = 186.0;
 const CONFIRM_SECS: f64 = 4.0;
 
 #[derive(Component)]
@@ -21,12 +21,7 @@ pub enum Click {
 }
 
 pub fn spawn_tab(mut commands: Commands) {
-    commands.spawn((
-        Name::new("stars_tab"),
-        TabContent(Tab::Stars),
-        Node { flex_direction: FlexDirection::Column, display: Display::None, ..default() },
-        children![(Body, Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() })],
-    ));
+    commands.spawn((Name::new("stars_tab"), TabContent(Tab::Stars), kit::tab_root())).with_child((Body, kit::fill_column(theme::SPACE_3)));
 }
 
 pub fn button(parent: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, enabled: bool, click: impl Bundle) {
@@ -55,34 +50,57 @@ pub fn headline(total_xp: u64, chart: &[u8]) -> String {
     if needed == 0 { format!("{mine} · {stars}/{} conquistadas", cs::MAX_STARS) } else { format!("{mine} · próxima em {} XP", needed - into) }
 }
 
-pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, body: Query<Entity, With<Body>>, mut shown: Local<Option<(Vec<u8>, u64, bool)>>) {
+pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, body: Query<Entity, With<Body>>, icons: Option<Res<crate::inventory::ItemIcons>>, mut shown: Local<Option<(Vec<u8>, u64, bool, bool)>>) {
     if !p.is_open(Tab::Stars) {
         *shown = None;
         return;
     }
-    let key = (t.chart.clone(), t.total_xp, t.gold >= cs::reset_cost(&t.chart));
+    let key = (t.chart.clone(), t.total_xp, t.gold >= cs::reset_cost(&t.chart), icons.is_some());
     if shown.as_ref() == Some(&key) {
         return;
     }
     *shown = Some(key);
     let Ok(body) = body.single() else { return };
+    let icons = icons.as_deref();
     commands.entity(body).despawn_children().with_children(|col| {
-        col.spawn(theme::text("Constelação", theme::FONT_TITLE, panel::HEAD_TEXT));
-        col.spawn(theme::text(headline(t.total_xp, &t.chart), theme::FONT_LABEL, panel::GOLD_TEXT));
-        let (_, into, needed) = cs::progress(t.total_xp);
-        if needed > 0 {
-            col.spawn(theme::bar_track(6.0)).with_child(theme::bar_fill(theme::GOLD_BRIGHT, theme::GOLD, into as f32 / needed as f32));
-        }
-        col.spawn(Node { column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|row| {
+        let (stars, into, needed) = cs::progress(t.total_xp);
+        let level = if t.total_xp < cs::cap_xp() { t.total_xp as f32 / cs::cap_xp() as f32 } else if needed > 0 { into as f32 / needed as f32 } else { 1.0 };
+        col.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), padding: UiRect::all(Val::Px(theme::SPACE_4 - 2.0)), flex_shrink: 0.0, ..theme::card_node() }, theme::vgrad(Color::srgba(0.20, 0.14, 0.32, 0.55), Color::srgba(0.10, 0.07, 0.18, 0.55)), BorderColor::all(theme::ARCANE.with_alpha(0.45)))).with_children(|h| {
+            h.spawn(kit::well(56.0)).with_children(|w| kit::icon(w, icons, crate::food_art::ARCANE_ICON, 40.0, true));
+            h.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|c| {
+                c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
+                    r.spawn(theme::text("Constelação", theme::FONT_TITLE, panel::HEAD_TEXT));
+                    r.spawn(kit::pill(if stars == 0 { format!("Nível {} de {}", t.player_level, idlecore_core::zones::LEVEL_CAP) } else { format!("{} de {stars} estrelas acesas", cs::spent(&t.chart)) }, theme::ARCANE));
+                });
+                c.spawn(theme::bar_track(9.0)).with_child(theme::bar_fill(Color::srgb(0.86, 0.70, 1.0), Color::srgb(0.46, 0.26, 0.78), level));
+                c.spawn(theme::text(headline(t.total_xp, &t.chart), theme::FONT_LABEL, panel::GOLD_TEXT));
+            });
+            if cs::spent(&t.chart) > 0 {
+                let cost = cs::reset_cost(&t.chart);
+                h.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|r| {
+                    button(r, &format!("Apagar tudo · {cost} ouro"), ButtonKind::Danger, t.gold >= cost, Click::Reset(cost));
+                    r.spawn(theme::text("Devolve todas as estrelas", theme::FONT_CAPTION, panel::MUTED_TEXT));
+                });
+            }
+        });
+        col.spawn(kit::pane_row()).with_children(|row| {
             for b in cs::BRANCHES {
-                row.spawn(Node { width: Val::Px(COLUMN_W), flex_grow: 1.0, flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), ..default() }).with_children(|c| {
-                    c.spawn(theme::text(b.label(), theme::FONT_HEADING, branch_color(b)));
+                let color = branch_color(b);
+                let lit: u32 = cs::NODES.iter().enumerate().filter(|(_, x)| x.branch == b).map(|(n, _)| cs::rank(&t.chart, n)).sum();
+                row.spawn((kit::pane_node(1.0), theme::vgrad(color.with_alpha(0.10), Color::srgba(0.0, 0.0, 0.0, 0.18)), BorderColor::all(color.with_alpha(0.35)))).with_children(|c| {
+                    c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, flex_shrink: 0.0, ..default() }).with_children(|h| {
+                        h.spawn(theme::text(b.label(), theme::FONT_TITLE, color));
+                        h.spawn(theme::text(lit.to_string(), theme::FONT_HEADING, color));
+                    });
                     for (n, node) in cs::NODES.iter().enumerate().filter(|(_, x)| x.branch == b) {
                         let rank = cs::rank(&t.chart, n);
                         let blocked = cs::blocked(t.total_xp, &t.chart, n);
-                        c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(3.0), align_items: AlignItems::FlexStart, ..theme::card_node() }, theme::card_paint())).with_children(|k| {
-                            k.spawn(theme::text(format!("{}  {rank}/{}", node.name, node.ranks), theme::FONT_BODY, if rank > 0 { branch_color(b) } else { panel::HEAD_TEXT }));
-                            k.spawn(theme::text(cs::effect(&t.chart, n), theme::FONT_CAPTION, if rank > 0 { panel::GOOD } else { panel::MUTED_TEXT }));
+                        c.spawn((Node { row_gap: Val::Px(theme::SPACE_2 + 1.0), justify_content: JustifyContent::Center, align_items: AlignItems::FlexStart, flex_grow: 1.0, flex_basis: Val::Px(0.0), ..theme::card_node() }, theme::vgrad(theme::CARD_TOP, theme::CARD_BOTTOM), BorderColor::all(if rank > 0 { color.with_alpha(0.7) } else { theme::CARD_BORDER }))).with_children(|k| {
+                            k.spawn(Node { width: Val::Percent(100.0), justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
+                                r.spawn(theme::text(node.name, theme::FONT_HEADING, if rank > 0 { color } else { panel::HEAD_TEXT }));
+                                kit::pips(r, rank, u32::from(node.ranks), color);
+                            });
+                            k.spawn(theme::text(cs::effect(&t.chart, n), theme::FONT_LABEL, if rank > 0 { panel::GOOD } else { panel::BODY_TEXT }));
                             match &blocked {
                                 None => button(k, "Acender", ButtonKind::Primary, true, Click::Light(n as u8)),
                                 Some(why) => {
@@ -94,13 +112,6 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, bod
                 });
             }
         });
-        if cs::spent(&t.chart) > 0 {
-            let cost = cs::reset_cost(&t.chart);
-            col.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|r| {
-                button(r, &format!("Apagar tudo · {cost} ouro"), ButtonKind::Danger, t.gold >= cost, Click::Reset(cost));
-                r.spawn(theme::text("Devolve todas as estrelas para escolher de novo.", theme::FONT_CAPTION, panel::MUTED_TEXT));
-            });
-        }
     });
 }
 
