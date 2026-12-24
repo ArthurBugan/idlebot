@@ -49,6 +49,10 @@ pub fn has(mask: u8, affix: u8) -> bool {
     mask & affix != 0
 }
 
+pub fn bursts_on_death(mask: u8, casting: bool) -> bool {
+    has(mask, VOLATILE) && !casting
+}
+
 pub fn names(mask: u8) -> Vec<&'static str> {
     ALL.iter().filter(|(a, _)| has(mask, *a)).map(|(_, n)| *n).collect()
 }
@@ -72,6 +76,14 @@ pub fn taken_damage(mask: u8, hp: u32, max_hp: u32, dmg: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn killing_a_volatile_elite_mid_attack_stops_the_burst() {
+        assert!(bursts_on_death(VOLATILE, false));
+        assert!(bursts_on_death(VOLATILE | SWIFT, false));
+        assert!(!bursts_on_death(VOLATILE, true));
+        assert!(!bursts_on_death(POISON, false));
+    }
 
     #[test]
     fn a_summoner_runs_out_of_helpers() {

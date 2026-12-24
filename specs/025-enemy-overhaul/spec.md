@@ -99,7 +99,7 @@ modifier, or two from level 20:
 | Veloz | 1.35× speed, 60% recovery time |
 | Escudo | takes half damage while above half health |
 | Invocador | every third attack calls a weaker copy, 2 levels lower, up to 2 alive and 3 calls in its life |
-| Explosivo | on death leaves a blast of radius 3.4 that goes off after 1.5 s |
+| Explosivo | on death leaves a blast of radius 3.4 that goes off after 1.5 s, unless it is killed while winding up an attack |
 
 ### Senses and decisions
 
@@ -135,7 +135,7 @@ The AI runs every 250 ms on the server.
 | Ambusher | stays still until someone is close, then leaps and rests longer |
 | Lancer | circles at about 7, then charges |
 | Archer / Bomber | stands at about 13 / 11.5 and backs off when approached |
-| Spore | holds its ground; from level 5, or when elite, its attack leaves a cloud of radius 2.6 for 4 s |
+| Spore | holds its ground; from level 5, or when elite, its attack leaves a cloud of radius 2.6 for 4 s, gone as soon as it dies |
 | Turret | never moves |
 | Brute | slow, long hops |
 

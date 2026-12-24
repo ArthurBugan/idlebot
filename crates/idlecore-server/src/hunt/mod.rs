@@ -126,10 +126,8 @@ pub fn on_death(ctx: &ReducerContext, mob_id: u64) -> bool {
     ctx.db.mob_brain().mob_id().delete(mob_id);
     if !summoned {
         dismiss(ctx, mob_id);
-        if crate::sites::is_boss(ctx, mob_id) || crate::world_boss::is_boss(ctx, mob_id) {
-            hazard::clear(ctx, mob_id);
-        }
     }
+    hazard::clear(ctx, mob_id);
     summoned
 }
 

@@ -38,6 +38,7 @@ mod near_chests;
 mod organize;
 mod mobile_bag;
 mod interact;
+mod drag;
 mod toast;
 pub use icons::*;
 pub use hotbar::*;
@@ -49,6 +50,7 @@ pub use layout::*;
 pub use near_chests::*;
 pub use organize::*;
 use interact::*;
+pub use drag::*;
 pub use toast::*;
 
 const SLOT_SIZE: f32 = 48.0;
@@ -75,6 +77,7 @@ pub(crate) struct UnderPanel;
 const BAR_SPAN: f32 = 172.0;
 
 const CELL_SIZE: f32 = 56.0;
+const ICON_SHARE: f32 = 62.0;
 pub(crate) const HOTBAR_BASE: usize = 27;
 const TOTAL_SLOTS: usize = 36;
 
@@ -91,7 +94,8 @@ pub struct Inventory {
     pub active: usize,
     pub open: bool,
     pub picked: Option<usize>,
-    pub held: Option<String>,
+    pub landing: Option<(String, usize)>,
+    pub chosen: bool,
     pub counts: std::collections::HashMap<String, u64>,
     pub gear: std::collections::HashMap<String, GearInfo>,
     pub locked: std::collections::HashSet<String>,
@@ -152,7 +156,8 @@ impl Default for Inventory {
             active: 0,
             open: false,
             picked: None,
-            held: None,
+            landing: None,
+            chosen: false,
             counts: std::collections::HashMap::new(),
             gear: std::collections::HashMap::new(),
             locked: std::collections::HashSet::new(),
@@ -221,15 +226,6 @@ struct ToastText;
 #[derive(Component)]
 struct ToastCard;
 
-#[derive(Resource, Default)]
-pub struct DragState {
-    pub item: Option<String>,
-    pub ghost: Option<Entity>,
-}
-
-#[derive(Component)]
-struct DragGhost;
-
 pub struct InventoryPlugin;
 
 impl Plugin for InventoryPlugin {
@@ -255,8 +251,7 @@ impl Plugin for InventoryPlugin {
                     chest_deposit_click,
                     handle_inventory_input,
                     sync_inventory_from_panel,
-                    auto_unequip_on_deselect,
-                    auto_equip_weapon_on_select,
+                    (auto_unequip_on_deselect, auto_equip_weapon_on_select).chain(),
                     update_toast,
                     cycle_weapon,
                     update_hotbar_xp_bar,
@@ -272,7 +267,7 @@ impl Plugin for InventoryPlugin {
                 .add_systems(Startup, mobile_bag::spawn_mobile_bag)
                 .add_systems(Update, (mobile_bag::mobile_picks, mobile_bag::mobile_acts, mobile_bag::mobile_details).chain());
         } else {
-            app.add_systems(Startup, spawn_inventory_panel).add_systems(Update, fit_bar).add_systems(Update, (update_slot_tooltip, handle_slot_clicks, update_drag_ghost));
+            app.add_systems(Startup, spawn_inventory_panel).add_systems(Update, fit_bar).add_systems(Update, (update_slot_tooltip, handle_slot_clicks, drag_items));
         }
     }
 }

@@ -164,6 +164,9 @@ pub(super) fn mobile_picks(slots: Query<(&Interaction, &InvSlot), Changed<Intera
     if let (true, Some(Pick::Slot(from)), Pick::Slot(to)) = (focus.moving, focus.pick, tap) {
         inv.slots.swap(from, to);
     }
+    if let Pick::Slot(i) = tap {
+        inv.choose(i);
+    }
     *focus = BagFocus { pick: Some(tap), ..default() };
     inv.picked = if let Pick::Slot(i) = tap { inv.slots[i].is_some().then_some(i) } else { None };
 }

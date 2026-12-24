@@ -53,14 +53,19 @@ pub(super) fn toggle_vehicle_equip(name: &str, player_q: &Query<&ClientPlayer, W
     }
 }
 
+pub fn took_in_hand(panel_open: bool, before: usize, now: usize, chosen: bool) -> bool {
+    !panel_open && (chosen || before != now)
+}
+
 pub(super) fn auto_unequip_on_deselect(
+    panel: Res<CommandPanel>,
     inv: Res<Inventory>,
     player_q: Query<&ClientPlayer, With<PhysicsBody>>,
     mut net: ResMut<crate::net::plugin::Net>,
     mut prev_active: Local<usize>,
 ) {
     let active = inv.active;
-    if *prev_active == active {
+    if !took_in_hand(panel.open, *prev_active, active, inv.chosen) {
         return;
     }
     let prev_was_vehicle = inv.slots[HOTBAR_BASE + *prev_active]
@@ -80,16 +85,20 @@ pub(super) fn auto_unequip_on_deselect(
 }
 
 pub(super) fn auto_equip_weapon_on_select(
-    inv: Res<Inventory>,
+    panel: Res<CommandPanel>,
+    mut inv: ResMut<Inventory>,
     player_q: Query<&ClientPlayer, With<crate::plugins::player::PhysicsBody>>,
     mut net: ResMut<crate::net::plugin::Net>,
     mut prev_active: Local<usize>,
 ) {
     let active = inv.active;
-    if *prev_active == active {
+    if !took_in_hand(panel.open, *prev_active, active, inv.chosen) {
         return;
     }
     *prev_active = active;
+    if inv.chosen {
+        inv.chosen = false;
+    }
     let name = match inv.slots[HOTBAR_BASE + active].as_deref() {
         Some(n) => n,
         None => return,

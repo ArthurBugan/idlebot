@@ -77,11 +77,13 @@ pub fn art_of(item: &str) -> &str {
     if idlecore_core::upgrade::grade_of_item(item).is_some() { crate::food_art::ARCANE_ICON } else { item }
 }
 
+const ICON_FIT: f32 = 0.86;
+
 pub fn icon(parent: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>, item: &str, size: f32, lit: bool) {
     let color = if lit { Color::WHITE } else { Color::srgba(0.0, 0.0, 0.0, 0.8) };
     let image = icons.and_then(|i| i.by_item.get(art_of(item))).cloned();
     parent.spawn((
-        Node { width: Val::Px(size), height: Val::Px(size), flex_shrink: 0.0, ..default() },
+        Node { width: Val::Px(size * ICON_FIT), height: Val::Px(size * ICON_FIT), margin: UiRect::all(Val::Px(size * (1.0 - ICON_FIT) / 2.0)), flex_shrink: 0.0, ..default() },
         if image.is_some() { Visibility::Inherited } else { Visibility::Hidden },
         ImageNode { image: image.unwrap_or_default(), color, ..default() },
         Pickable::IGNORE,

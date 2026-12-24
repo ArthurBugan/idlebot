@@ -3,6 +3,7 @@ use super::*;
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update_slot_tooltip(
     inv: Res<Inventory>,
+    drag: Res<DragState>,
     view: Res<crate::net::forge::CraftView>,
     tooltip: Res<TooltipRoot>,
     mut tip: Query<(&mut Text, &mut Node, &mut Visibility, &mut BorderColor, &ComputedNode), With<SlotTooltip>>,
@@ -37,6 +38,7 @@ pub(super) fn update_slot_tooltip(
     let rival = item.as_ref().and_then(|k| inv.gear.get(k)).filter(|g| !g.equipped);
     let show = item
         .clone()
+        .filter(|_| drag.item.is_none())
         .map(|item| {
             if let Some(slot) = item.strip_prefix("empty:").and_then(|s| s.parse::<u8>().ok()) {
                 return (format!("{} — vazio", ac::slot_name(slot)), None);

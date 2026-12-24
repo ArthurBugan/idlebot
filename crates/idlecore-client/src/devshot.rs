@@ -53,7 +53,7 @@ impl Plugin for DevShotPlugin {
             .add_systems(PreUpdate, tap_screen.before(bevy::input::InputSystems))
             .add_systems(PreUpdate, press_keys.before(bevy::input::InputSystems))
             .add_systems(PreUpdate, play_pad.before(bevy::input::InputSystems))
-            .add_systems(PreUpdate, hold_cursor.after(bevy::input::InputSystems).before(bevy::ui::UiSystems::Focus))
+            .add_systems(PreUpdate, (hold_cursor, drag_mouse).after(bevy::input::InputSystems).before(bevy::ui::UiSystems::Focus))
             .init_resource::<Canvas>()
             .add_systems(Update, paint_offscreen)
             .add_systems(Update, show_stars.run_if(|| std::env::var("IDLEBOT_SHOT_STARS").is_ok()))
@@ -94,6 +94,31 @@ fn paint_offscreen(mut commands: Commands, time: Res<Time>, mut canvas: ResMut<C
             *target = bevy::camera::RenderTarget::Image(bevy::camera::ImageRenderTarget { handle: image.clone(), scale_factor: window.scale_factor() });
             commands.entity(camera).insert(IsDefaultUiCamera);
         }
+    }
+}
+
+fn points(text: &str) -> Option<(Vec2, Vec2)> {
+    let point = |t: &str| t.split_once(':').and_then(|(x, y)| Some(Vec2::new(x.parse().ok()?, y.parse().ok()?)));
+    let (a, b) = text.split_once('>')?;
+    Some((point(a)?, point(b)?))
+}
+
+fn drag_mouse(time: Res<Time>, shot: Res<DevShot>, mut windows: Query<(Entity, &mut Window)>, mut out: MessageWriter<bevy::input::mouse::MouseButtonInput>, mut step: Local<u8>) {
+    let Some((a, b)) = std::env::var("IDLEBOT_SHOT_DRAG").ok().as_deref().and_then(points) else { return };
+    let Ok((id, mut window)) = windows.single_mut() else { return };
+    let hold = std::env::var("IDLEBOT_SHOT_DROP").is_err();
+    let t = time.elapsed_secs() - (shot.delay - 2.0);
+    let share = ((t - 0.2) / 0.5).clamp(0.0, 1.0);
+    window.bypass_change_detection().set_cursor_position(Some(a.lerp(b, share)));
+    let mut send = |state| {
+        out.write(bevy::input::mouse::MouseButtonInput { button: MouseButton::Left, state, window: id });
+    };
+    if *step == 0 && t > 0.0 {
+        *step = 1;
+        send(ButtonState::Pressed);
+    } else if *step == 1 && t > 0.9 && !hold {
+        *step = 2;
+        send(ButtonState::Released);
     }
 }
 

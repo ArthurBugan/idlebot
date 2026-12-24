@@ -56,8 +56,8 @@ pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>
         Name::new("slot-icon"),
         SlotIcon,
         Node {
-            width: Val::Percent(78.0),
-            height: Val::Percent(78.0),
+            width: Val::Percent(ICON_SHARE),
+            height: Val::Percent(ICON_SHARE),
             ..default()
         },
         ImageNode::default(),

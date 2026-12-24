@@ -70,13 +70,14 @@ pub(crate) fn kill_or_wound(
         &mob_row.kind,
         now_secs(ctx),
     );
+    let casting = ctx.db.mob().mob_id().find(mob_row.mob_id).is_some_and(|m| m.ai_state == ac::AI_WINDUP);
     ctx.db.mob().mob_id().delete(mob_row.mob_id);
     if crate::hunt::on_death(ctx, mob_row.mob_id) {
         return;
     }
     let Some(kind) = cfg::mob_kind(&mob_row.kind) else { return };
     let now = now_secs(ctx);
-    if idlecore_core::affixes::has(mob_row.affixes, idlecore_core::affixes::VOLATILE) {
+    if idlecore_core::affixes::bursts_on_death(mob_row.affixes, casting) {
         let base = idlecore_core::zones::mob_dmg_for_level(kind.dps.max(1), mob_row.mob_level, false);
         ctx.db.mob_blast().insert(crate::types::MobBlast {
             blast_id: 0,
