@@ -50,25 +50,30 @@ pub struct Layer {
     pub cue: Cue,
     pub volume: f32,
     pub chance: f32,
+    pub rate: f32,
 }
 
 pub(super) fn layer(cue: Cue, volume: f32) -> Layer {
-    Layer { cue, volume, chance: 1.0 }
+    Layer { cue, volume, chance: 1.0, rate: 1.0 }
 }
 
-pub fn event_layers(kind: &str, detail: &str, mine: bool, gain: f32) -> Vec<Layer> {
+pub fn event_layers(kind: &str, detail: &str, mine: bool, gain: f32, cry: Option<Cry>, felled: bool) -> Vec<Layer> {
+    let struck = cry.map_or(Cue::Hit, |c| c.voice.impact());
+    let voiced = |pick: fn(Voice) -> Cue, volume: f32, chance: f32| cry.map(|c| Layer { cue: pick(c.voice), volume, chance, rate: c.rate });
     match CombatEventKind::parse(kind) {
         Some(CombatEventKind::PlayerHit) if mine => {
-            let impact = if detail_is_crit(detail) { layer(Cue::Crit, 0.8) } else { layer(Cue::Hit, 0.65) };
-            vec![impact, Layer { cue: Cue::MobPain, volume: 0.4, chance: 0.6 }]
+            let crit = detail_is_crit(detail);
+            let impact = if crit { layer(Cue::Crit, 0.75) } else { layer(struck, 0.6) };
+            let pain = voiced(Voice::pain, 0.3, if crit { 1.0 } else { 0.5 }).filter(|_| !felled);
+            std::iter::once(impact).chain(pain).collect()
         }
-        Some(CombatEventKind::PlayerHit) => vec![layer(Cue::Hit, 0.3 * gain)],
-        Some(CombatEventKind::PlayerHurt) if mine => vec![layer(Cue::Hurt, 0.65), Layer { cue: Cue::Grunt, volume: 0.45, chance: 0.7 }],
+        Some(CombatEventKind::PlayerHit) => vec![layer(struck, 0.28 * gain)],
+        Some(CombatEventKind::PlayerHurt) if mine => vec![layer(Cue::Hurt, 0.65), Layer { chance: 0.7, ..layer(Cue::Grunt, 0.4) }],
         Some(CombatEventKind::PlayerHurt) => vec![layer(Cue::Hurt, 0.25 * gain)],
         Some(CombatEventKind::PlayerDodge) if mine => vec![layer(Cue::Dodge, 0.45)],
-        Some(CombatEventKind::MobWind) if mine => vec![layer(Cue::MobWind, 0.45)],
-        Some(CombatEventKind::MobWind) => vec![layer(Cue::MobWind, 0.2 * gain)],
-        Some(CombatEventKind::MobFell) => vec![layer(Cue::MobDeath, 0.55 * gain)],
+        Some(CombatEventKind::MobWind) => voiced(Voice::wind, if mine { 0.27 } else { 0.14 * gain }, 1.0).into_iter().collect(),
+        Some(CombatEventKind::MobFell) => voiced(Voice::death, 0.42 * gain, 1.0).into_iter().collect(),
+        Some(CombatEventKind::Splash) if detail == "roar" => vec![layer(Cue::BossRoar, 0.5 * gain)],
         _ => Vec::new(),
     }
 }

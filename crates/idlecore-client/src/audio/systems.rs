@@ -116,6 +116,18 @@ pub(super) fn combat_sfx(channel: Res<AudioChannel<SfxChannel>>, mut sfx: ResMut
     }
     fresh.sort_by_key(|e| e.event_id);
     let mut played = 0;
+    let felled: HashMap<u64, String> = fresh.iter().filter(|e| e.kind == CE_MOB_FELL).map(|e| (e.attacker_mob, e.detail.clone())).collect();
+    if w.cries.len() > 256 {
+        w.cries.clear();
+    }
+    for e in &fresh {
+        if let Some(m) = conn.db.mob().mob_id().find(&e.attacker_mob) {
+            let boss = w.bosses.as_ref().is_some_and(|b| b.contains(&m.mob_id));
+            w.cries.insert(m.mob_id, Cry::of(&m.kind, m.elite, boss));
+        } else if let Some(kind) = felled.get(&e.attacker_mob) {
+            w.cries.entry(e.attacker_mob).or_insert_with(|| Cry::of(kind, false, false));
+        }
+    }
     for e in fresh {
         let target = idlecore_core::grid::TileCoord::from_id(e.target_hex_id);
         let d = (target.x - me.hex_q).abs().max((target.y - me.hex_r).abs());
@@ -124,14 +136,14 @@ pub(super) fn combat_sfx(channel: Res<AudioChannel<SfxChannel>>, mut sfx: ResMut
             CE_PLAYER_HIT => detail_mentions(&e.detail, addr),
             _ => e.target_hex_id == me.hex_id,
         };
-        for l in event_layers(&e.kind, &e.detail, mine, gain) {
+        for l in event_layers(&e.kind, &e.detail, mine, gain, w.cries.get(&e.attacker_mob).copied(), felled.contains_key(&e.attacker_mob)) {
             if played >= MAX_EVENT_SOUNDS_PER_FRAME {
                 return;
             }
             if !sfx.rng.roll(l.chance) {
                 continue;
             }
-            sfx.play(&channel, l.cue, l.volume);
+            sfx.play_at(&channel, l.cue, l.volume, l.rate);
             played += 1;
         }
     }
@@ -326,7 +338,7 @@ pub(super) fn hud_sfx(
     let ids: HashSet<u64> = crate::boss_hud::bosses(&net).into_iter().map(|b| b.mob_id).collect();
     if let Some(seen) = w.bosses.as_mut() {
         if ids.iter().any(|id| !seen.contains(id)) {
-            sfx.play(&channel, Cue::BossRoar, 0.7);
+            sfx.play(&channel, Cue::BossRoar, 0.55);
         }
         seen.extend(ids);
     } else {

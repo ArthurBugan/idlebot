@@ -48,7 +48,7 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Spe
 - **Particles:** 28 effect types, covering hits, deaths, dodging, gathering, fishing, crafting, level up, skills, fire, bosses, loot and gear upgrades. Limit: 2000 particles on native, 900 on web.
 - **Teleport:** a ring of 8 squares lasting 0.6 s exists only for the old hex teleport, which the player can no longer trigger. Shrine travel has no effect of its own ([008](../008-teleport/spec.md)).
 - **Light:** day and night over a 2-hour cycle, up to 48 lights on screen, with sun shadows.
-- **Sound effects:** 72 cues using 265 OGG files, all made from Kenney packs by `tools/audio/kenney.py`, which levels them with plain gain only (peak at most -5 dB), so it never bends the wave. In play, sounds that overlap share one volume budget (`Voices` in `audio/playback.rs`), and the same cue does not repeat within 45 ms. Tests set a limit of 4 MB for the folder and 64 KB per file.
+- **Sound effects:** 101 cues using 353 OGG files, all made from Kenney packs by `tools/audio/kenney.py`, which levels them with a peak of at most -5 dB. Most use plain gain only; crackly or quiet voices (slime, snail, bone, orc, mushroom) also pass a soft limiter, and creature voices get growl and drive on purpose. In play, sounds that overlap share one volume budget (`Voices` in `audio/playback.rs`), and the same cue does not repeat within 45 ms (220 ms for enemy pain and wind-up cries). Tests set a limit of 4 MB for the folder and 64 KB per file.
 - **Music:** 4 looping tracks of about 2 minutes chosen by biome, with a 2.5 s fade. Each one joins loops from Kenney's Music Loops.
 
 ### Files, size and licences
@@ -57,7 +57,7 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Spe
 - Cute Fantasy licence: commercial use and changes are allowed; the files may not be redistributed or resold, even modified. The pack author gave the project owner permission to publish the art on the web and on GitHub (reported by the owner on 2026-12-24).
 - All sounds and music in use are CC0, listed in `assets/audio/CREDITS.md`. Inter and Pixelify Sans include their OFL licence.
 - The original audio packs and `assets/audio/khron/` stay only on the developer's computer (`.gitignore`). `tools/audio/kenney.py` needs the Kenney packs in `assets/audio/`.
-- **Web version:** `docker/pick_assets.py` copies only the files the code uses (521 files, 8.2 MB, sound included). The source packs are not published.
+- **Web version:** `docker/pick_assets.py` copies only the files the code uses (609 files, 8.8 MB, sound included). The source packs are not published.
 
 ## Where it lives
 

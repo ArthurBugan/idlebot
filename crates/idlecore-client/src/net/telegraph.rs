@@ -38,6 +38,7 @@ struct TelegraphState {
     seen: HashMap<u64, (u64, u64)>,
     aimed: HashMap<u64, Telegraph>,
     thrown: HashMap<u64, u64>,
+    bombs: HashMap<u64, Vec2>,
 }
 
 #[derive(Component)]
@@ -274,6 +275,10 @@ fn shape_placement(shape: Shape, origin: Vec2, aim: Vec2, size: f32) -> (Vec2, f
     }
 }
 
+fn shot_gain(ear: Vec2, at: Vec2) -> Option<f32> {
+    crate::audio::distance_gain((ear.distance(at) / idlecore_core::grid::TILE_SIZE) as i32)
+}
+
 fn update_telegraphs(
     mut commands: Commands,
     mut state: ResMut<TelegraphState>,
@@ -290,14 +295,25 @@ fn update_telegraphs(
     if !loosed.is_empty() {
         let bodies: Vec<Vec2> = hero.iter().chain(&others).map(|t| t.translation.truncate()).collect();
         for t in loosed {
+            if let Some(gain) = hero.single().ok().and_then(|h| shot_gain(h.translation.truncate(), t.origin)) {
+                crate::audio::emit(crate::audio::Cue::EnemyShot, 0.45 * gain);
+            }
             spawn_arrow(&mut commands, t.origin, (t.aim - t.origin).to_angle(), t.size, &bodies);
         }
     }
     state.aimed = list.iter().filter(|t| t.missile == Missile::Arrow).map(|t| (t.mob_id, t.clone())).collect();
-    state.thrown.retain(|id, _| ids.contains(id));
+    let landed: Vec<u64> = state.thrown.keys().copied().filter(|id| !ids.contains(id)).collect();
+    for id in landed {
+        state.thrown.remove(&id);
+        let spot = state.bombs.remove(&id).filter(|_| states.get(&id) == Some(&AI_RECOVER));
+        if let Some(gain) = spot.and_then(|at| hero.single().ok().and_then(|h| shot_gain(h.translation.truncate(), at))) {
+            crate::audio::emit(crate::audio::Cue::Blast, 0.55 * gain);
+        }
+    }
     for t in list.iter().filter(|t| t.missile == Missile::Bomb) {
         let left = t.state_until_ms.saturating_sub(now);
         if left > 0 && left <= BOMB_FLIGHT_MS && state.thrown.insert(t.mob_id, t.state_until_ms) != Some(t.state_until_ms) {
+            state.bombs.insert(t.mob_id, t.aim);
             spawn_bomb(&mut commands, state.ball.clone(), t, left as f32 / 1000.0);
         }
     }
