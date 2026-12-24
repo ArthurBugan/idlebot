@@ -143,6 +143,7 @@ impl Inventory {
             Some(g) if g.slot == ac::SLOT_CHARM => icons.by_item.get("Charm"),
             Some(g) => icons.by_item.get(&g.base),
             None if name.starts_with(idlecore_core::blueprints::SCROLL_PREFIX) => icons.by_item.get(crate::food_art::SCROLL_ICON),
+            None if name == idlecore_core::crafting::RETURN_SCROLL => icons.by_item.get(crate::food_art::SCROLL_ICON),
             None if idlecore_core::upgrade::grade_of_item(name).is_some() => icons.by_item.get(crate::food_art::ARCANE_ICON),
             None => icons.by_item.get(name),
         }

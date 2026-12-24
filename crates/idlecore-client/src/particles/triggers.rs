@@ -7,6 +7,7 @@ use spacetimedb_sdk::Table;
 use super::effects::{self, Cue, Effect, Target};
 use super::{request, Particles, ParticleEmitter};
 use crate::inventory::Inventory;
+use crate::net::gen::PlayerTableAccess;
 use crate::net::plugin::{Net, RemotePlayerMarker};
 use crate::net::td::{TdMobAnim, TdMobMarker};
 use crate::player::{ClientPlayer, Player};
@@ -37,7 +38,7 @@ pub fn register(app: &mut App) {
         .add_observer(on_named)
         .add_systems(
             Update,
-            (combat_events, local_motion, reducer_results, upgrade_outcomes, ambient_leaves, boss_auras, demo_effects).in_set(TriggerSet),
+            (combat_events, local_motion, others_level_up, reducer_results, upgrade_outcomes, ambient_leaves, boss_auras, demo_effects).in_set(TriggerSet),
         );
 }
 
@@ -270,6 +271,25 @@ fn local_motion(
     }
 }
 
+pub fn rose(seen: &mut HashMap<String, u32>, who: &str, level: u32) -> bool {
+    seen.insert(who.to_string(), level).is_some_and(|before| level > before)
+}
+
+fn others_level_up(net: Res<Net>, mut fx: ResMut<Particles>, mut seen: Local<HashMap<String, u32>>, fresh: Query<(Entity, &Transform, &RemotePlayerMarker), Added<RemotePlayerMarker>>) {
+    if fresh.is_empty() {
+        return;
+    }
+    seen.retain(|who, _| net.players.contains_key(who));
+    let guard = net.conn.lock().unwrap();
+    let Some(conn) = guard.as_ref() else { return };
+    for (e, at, marker) in &fresh {
+        let Some(row) = conn.db.player().address().find(&marker.0) else { continue };
+        if rose(&mut seen, &marker.0, row.level) {
+            fx.spawn(Effect::LevelUp, at.translation.truncate(), None, Some(e));
+        }
+    }
+}
+
 fn reducer_results(
     mut net: ResMut<Net>,
     mut fx: ResMut<Particles>,
@@ -485,6 +505,14 @@ mod tests {
         let demo = FxDemo::parse("crit, levelup,bogus", Some(0.5));
         assert_eq!(demo.effects, vec![Effect::CritBurst, Effect::LevelUp]);
         assert_eq!(demo.period, 0.5);
+    }
+
+    #[test]
+    fn a_neighbour_glows_only_when_the_level_really_rises() {
+        let mut seen = HashMap::new();
+        assert!(!rose(&mut seen, "ana", 12));
+        assert!(!rose(&mut seen, "ana", 12) && rose(&mut seen, "ana", 13) && !rose(&mut seen, "ana", 13));
+        assert!(!rose(&mut seen, "bia", 40));
     }
 
     #[test]

@@ -1,9 +1,10 @@
+use idlecore_core::notices as nt;
 use super::*;
 
 #[reducer]
 pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     let effort = crate::objects::gather_effort(ctx, object_id);
     crate::objects::gather_object(ctx, &address, object_id)?;
@@ -12,13 +13,13 @@ pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String>
 
 #[reducer]
 pub fn pick_up_station(ctx: &ReducerContext, object_id: u64) -> Result<(), String> {
-    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::objects::pick_up_station(ctx, &address, object_id)
 }
 
 #[reducer]
 pub fn dig(ctx: &ReducerContext) -> Result<(), String> {
-    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::dig::dig(ctx, &address)?;
     spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Dig))
 }
@@ -31,7 +32,7 @@ pub fn plant_tree(
     slot_y: i32,
 ) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::objects::plant_tree(ctx, &address, hex_id, slot_x, slot_y)
 }
@@ -44,7 +45,7 @@ pub fn plant_grass(
     slot_y: i32,
 ) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::objects::plant_grass(ctx, &address, hex_id, slot_x, slot_y)
 }
@@ -52,7 +53,7 @@ pub fn plant_grass(
 #[reducer]
 pub fn place_station(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32, item: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::place_station(ctx, &address, hex_id, slot_x, slot_y, &item)
 }
@@ -60,7 +61,7 @@ pub fn place_station(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32
 #[reducer]
 pub fn craft_recipe(ctx: &ReducerContext, recipe_id: String, times: u32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::craft_recipe(ctx, &address, &recipe_id, times).map(|_| ())
 }
@@ -68,7 +69,7 @@ pub fn craft_recipe(ctx: &ReducerContext, recipe_id: String, times: u32) -> Resu
 #[reducer]
 pub fn write_scroll(ctx: &ReducerContext, recipe_id: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::write_scroll(ctx, &address, &recipe_id)
 }
@@ -76,7 +77,7 @@ pub fn write_scroll(ctx: &ReducerContext, recipe_id: String) -> Result<(), Strin
 #[reducer]
 pub fn read_scroll(ctx: &ReducerContext, item: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::read_scroll(ctx, &address, &item).map(|_| ())
 }
@@ -84,7 +85,7 @@ pub fn read_scroll(ctx: &ReducerContext, item: String) -> Result<(), String> {
 #[reducer]
 pub fn gather_deco(ctx: &ReducerContext, deco_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::gather_deco(ctx, &address, deco_id)?;
     spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Forage))
@@ -93,7 +94,7 @@ pub fn gather_deco(ctx: &ReducerContext, deco_id: u64) -> Result<(), String> {
 #[reducer]
 pub fn chop_scenery(ctx: &ReducerContext, slot_x: i32, slot_y: i32) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::chop_scenery(ctx, &address, slot_x, slot_y)?;
     spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Chop))
@@ -102,7 +103,7 @@ pub fn chop_scenery(ctx: &ReducerContext, slot_x: i32, slot_y: i32) -> Result<()
 #[reducer]
 pub fn fish_cast(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::fishing::cast(ctx, &address, x, y)?;
     spend_for(ctx, &address, Some(idlecore_core::stamina::Use::FishCast))
@@ -111,7 +112,7 @@ pub fn fish_cast(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> {
 #[reducer]
 pub fn fish_reel(ctx: &ReducerContext) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::fishing::reel(ctx, &address).map(|_| ())
 }
@@ -119,7 +120,7 @@ pub fn fish_reel(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn use_item(ctx: &ReducerContext, item: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::crafting::use_item(ctx, &address, &item)
 }

@@ -3,16 +3,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bevy::prelude::*;
 use idlecore_core::housing::{self as hs, Cell, Layer, Piece, Room};
+use idlecore_core::land::{Hold, Plot};
 use idlecore_core::landmarks::{self as lm, Site};
 
 pub(crate) mod art;
+mod ask;
 mod build;
+mod ground;
+mod label;
+mod land;
 mod looks;
 pub mod workshop;
 pub mod sites;
 mod view;
 
 pub use build::{HouseBuild, BUILD_HINT, PANEL_SPAN};
+pub use land::LAND_HINT;
 pub use view::Villager;
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);
@@ -23,16 +29,49 @@ pub fn mark_changed() {
 
 type Slot = (i32, i32);
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lot {
+    pub owner: String,
+    pub paid: u64,
+}
+
 #[derive(Resource, Default)]
 pub struct HouseMap {
     cells: HashMap<Slot, [Option<(&'static Piece, u8)>; 4]>,
     pub version: u64,
     pub sites: Vec<Site>,
     pub arena: Option<idlecore_core::depths::Arena>,
+    pub me: String,
+    pub friends: HashSet<String>,
+    pub lots: HashMap<Plot, Lot>,
+    pub placed: usize,
+    owners: HashMap<(Slot, u8), String>,
     seen: Option<(u64, Slot, Option<idlecore_core::depths::Arena>)>,
 }
 
 impl HouseMap {
+    pub fn owner(&self, s: Slot, layer: Layer) -> Option<&str> {
+        self.owners.get(&(s, layer as u8)).map(String::as_str)
+    }
+
+    pub fn hold(&self, owner: &str) -> Hold {
+        Hold::of(owner, &self.me, self.friends.contains(owner))
+    }
+
+    pub fn own_plots(&self) -> Vec<Plot> {
+        self.lots.iter().filter(|(_, l)| l.owner == self.me).map(|(p, _)| *p).collect()
+    }
+
+    pub fn built_on(&self, plot: Plot) -> bool {
+        idlecore_core::slots::tile_slots(plot.0, plot.1).any(|s| Layer::ALL.iter().any(|l| self.owner(s, *l).is_some()))
+    }
+
+    pub fn put_owned(&mut self, s: Slot, piece: &'static Piece, look: u8, owner: &str) {
+        self.put_look(s, piece, look);
+        self.placed += usize::from(owner == self.me);
+        self.owners.insert((s, piece.layer() as u8), owner.to_string());
+    }
+
     pub fn put_site(&mut self, s: Site) {
         for (at, p) in s.cells() {
             self.put(at, p);
@@ -134,12 +173,17 @@ fn sync_blocks(net: Res<crate::net::plugin::Net>, me: Res<crate::player::PlayerT
     }
     let guard = net.conn.lock().unwrap();
     let Some(conn) = guard.as_ref() else { return };
-    use crate::net::gen::HouseBlockTableAccess;
+    use crate::net::gen::{HouseBlockTableAccess, LandPlotTableAccess};
     use spacetimedb_sdk::Table;
     map.seen = Some(now);
     map.version += 1;
     map.cells.clear();
     map.sites.clear();
+    map.owners.clear();
+    map.lots.clear();
+    map.placed = 0;
+    map.me = net.address.clone().unwrap_or_default();
+    map.friends = ground::party_of(conn, &map.me);
     map.arena = arena;
     if let Some(a) = arena {
         for (at, p) in a.cells() {
@@ -157,9 +201,10 @@ fn sync_blocks(net: Res<crate::net::plugin::Net>, me: Res<crate::player::PlayerT
     }
     for b in conn.db.house_block().iter() {
         if let Some(p) = hs::get(&b.kind) {
-            map.put_look((b.slot_x, b.slot_y), p, hs::split(&b.kind).1);
+            map.put_owned((b.slot_x, b.slot_y), p, hs::split(&b.kind).1, &b.owner);
         }
     }
+    map.lots = conn.db.land_plot().iter().map(|l| ((l.hex_q, l.hex_r), Lot { owner: l.owner, paid: l.paid })).collect();
 }
 
 fn update_reveal(map: Res<HouseMap>, me: Res<crate::player::PlayerTransform>, mut reveal: ResMut<Reveal>) {
@@ -196,7 +241,10 @@ impl Plugin for HousingPlugin {
             .init_resource::<sites::SiteLog>()
             .init_resource::<workshop::Workshop>()
             .init_resource::<view::HouseSprites>()
-            .add_systems(Startup, (view::load_art, build::spawn_house_ui))
+            .init_resource::<ask::Asking>()
+            .init_resource::<label::Pointed>()
+            .init_resource::<land::LandPick>()
+            .add_systems(Startup, (view::load_art, build::spawn_house_ui, label::spawn_label))
             .add_systems(
                 Update,
                 (
@@ -204,9 +252,8 @@ impl Plugin for HousingPlugin {
                     sync_blocks,
                     update_reveal,
                     sites::cave_gloom,
-                    build::house_keys,
-                    build::house_clicks,
-                    build::house_cursor,
+                    (ask::answer, build::house_keys, build::house_clicks).chain(),
+                    (build::house_cursor, land::land_cursor, land::draw_land, label::draw_label, ask::draw_ask).chain(),
                     build::rebuild_house_ui,
                     build::keep_pick_in_view,
                     build::update_house_status,
@@ -225,12 +272,13 @@ mod tests {
     use super::*;
 
     pub fn house(w: i32, h: i32) -> HouseMap {
-        let mut m = HouseMap { version: 1, ..default() };
+        let mut m = HouseMap { version: 1, me: "ana".into(), ..default() };
+        m.lots = (-4..14).flat_map(|q| (-4..8).map(move |r| ((q, r), Lot { owner: "ana".into(), paid: 0 }))).collect();
         for x in 0..w {
             for y in 0..h {
-                m.put((x, y), hs::get("roof_wood").unwrap());
+                m.put_owned((x, y), hs::get("roof_wood").unwrap(), 0, "ana");
                 let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-                m.put((x, y), hs::get(if !edge { "floor_wood" } else if (x, y) == (2, 0) { "door_wood" } else { "wall_wood" }).unwrap());
+                m.put_owned((x, y), hs::get(if !edge { "floor_wood" } else if (x, y) == (2, 0) { "door_wood" } else { "wall_wood" }).unwrap(), 0, "ana");
             }
         }
         m

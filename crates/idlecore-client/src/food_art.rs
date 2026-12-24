@@ -1,7 +1,7 @@
 use idlecore_core::farming::{Crop, CROPS};
 use idlecore_core::fishing::FISH;
 
-pub const FOODS: [&str; 22] = [
+pub const FOODS: [&str; 34] = [
     "Honey",
     "Cheese",
     "Butter",
@@ -24,8 +24,20 @@ pub const FOODS: [&str; 22] = [
     "Fish Stew",
     "Tarte aux fraises",
     "Tarte aux myrtilles",
+    "Meat Skewer",
+    "Farm Omelette",
+    "Fish Pie",
+    "Hunter Stew",
+    "Honey Roast",
+    "Harvest Cauldron",
+    "Creamy Salmon",
+    "Herb Tuna",
+    "Mushroom Risotto",
+    "Jungle Feast",
+    "Glacier Sashimi",
+    "Golden Banquet",
 ];
-pub const GOODS: [&str; 8] = ["Cloth", "Wool", "Bait", "Great Healing Potion", "Stamina Tonic", "Chicken", "Sheep", "Cow"];
+pub const GOODS: [&str; 10] = ["Meat", "Prime Meat", "Cloth", "Wool", "Bait", "Great Healing Potion", "Stamina Tonic", "Chicken", "Sheep", "Cow"];
 pub const CROP_TALL: f32 = 2.0;
 
 pub fn pet_icon(look: u8) -> String {

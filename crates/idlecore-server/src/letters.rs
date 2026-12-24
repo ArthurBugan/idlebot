@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use crate::types::{letter, now_secs, Letter};
@@ -21,9 +22,9 @@ fn surplus(sorted: &[u64]) -> Vec<u64> {
 }
 
 pub fn read(ctx: &ReducerContext, player: &str, letter_id: u64) -> Result<(), String> {
-    let l = ctx.db.letter().letter_id().find(letter_id).ok_or("Esse aviso já foi lido")?;
+    let l = ctx.db.letter().letter_id().find(letter_id).ok_or(nt::AVISO_FOI_LIDO)?;
     if l.player != player {
-        return Err("Esse aviso não é seu".to_string());
+        return Err(nt::NO_AVISO.wire());
     }
     ctx.db.letter().letter_id().delete(letter_id);
     Ok(())

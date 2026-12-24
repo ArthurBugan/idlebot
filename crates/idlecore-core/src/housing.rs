@@ -106,7 +106,9 @@ pub const CRYSTAL: &str = "crystal";
 pub const OLD_CHEST: &str = "old_chest";
 
 mod catalog;
+mod permit;
 pub use catalog::PIECES;
+pub use permit::{may_remove, permit, Ground, Placed, Refusal};
 
 pub const SITE_PIECES: &[Piece] = &[
     piece("cave_wall", "Rocha", Role::Wall, &[], 0),

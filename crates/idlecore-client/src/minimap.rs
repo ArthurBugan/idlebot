@@ -15,10 +15,8 @@ use idlecore_core::world_gen::{WaterClass, WorldGenConfig};
 
 const COMPACT_SIZE: f32 = 180.0;
 pub const HEADER_TEXT_WIDTH: f32 = COMPACT_SIZE - 4.0 - 16.0 - 18.0;
-const EXPANDED_SIZE: f32 = 340.0;
 const MINIMAP_PADDING: f32 = 10.0;
 const PIXEL: f32 = 2.0;
-const EXPANDED_BOTTOM: f32 = 150.0;
 const ZOOMS: [f32; 4] = [1.5, 2.5, 4.0, 7.0];
 const DEFAULT_ZOOM: usize = 1;
 const OVERLAY_SECS: f32 = 0.15;
@@ -26,27 +24,25 @@ const VOID: [f32; 3] = [0.08, 0.07, 0.06];
 
 #[derive(Resource)]
 pub struct MinimapState {
-    pub expanded: bool,
+    pub covered: bool,
     pub zoom: usize,
     pub player_pos: Option<Vec2>,
     pub facing_angle: f32,
-    pub selected_hex: Option<(i32, i32)>,
-    pub selected_px: Option<(f32, f32)>,
 }
 
 impl Default for MinimapState {
     fn default() -> Self {
-        Self { expanded: false, zoom: DEFAULT_ZOOM, player_pos: None, facing_angle: 0.0, selected_hex: None, selected_px: None }
+        Self { covered: false, zoom: DEFAULT_ZOOM, player_pos: None, facing_angle: 0.0 }
     }
 }
 
 impl MinimapState {
     pub fn mm_size(&self) -> f32 {
-        if self.expanded { EXPANDED_SIZE } else { COMPACT_SIZE }
+        COMPACT_SIZE
     }
 
     pub fn bottom(&self) -> f32 {
-        if self.expanded { EXPANDED_BOTTOM } else { MINIMAP_PADDING }
+        MINIMAP_PADDING
     }
 
     pub fn above(&self) -> f32 {
@@ -279,6 +275,9 @@ pub fn cursor_on_minimap(windows: &Query<&Window>, state: &MinimapState) -> bool
 }
 
 pub fn cursor_over_rect(w: &Window, c: Vec2, state: &MinimapState) -> bool {
+    if state.covered {
+        return false;
+    }
     let size = state.mm_size();
     let ui = crate::settings::ui_scale();
     let c = c / ui;
@@ -299,11 +298,11 @@ pub fn handle_input(
     mut scroll: MessageReader<MouseWheel>,
     windows: Query<&Window>,
     mut state: ResMut<MinimapState>,
-    mut root: Query<&mut Node, With<MinimapRoot>>,
     zoom: Res<crate::plugins::camera::CameraZoom>,
 ) {
-    if keyboard.just_pressed(KeyCode::KeyM) && zoom.scale >= crate::world_map::SHOW_BELOW_ZOOM {
-        state.expanded = !state.expanded;
+    let covered = zoom.scale < crate::world_map::SHOW_BELOW_ZOOM;
+    if state.covered != covered {
+        state.covered = covered;
     }
     if keyboard.just_pressed(KeyCode::Equal) || keyboard.just_pressed(KeyCode::NumpadAdd) {
         zoom_in(&mut state);
@@ -325,16 +324,6 @@ pub fn handle_input(
         }
     } else {
         scroll.clear();
-    }
-    if let Ok(mut node) = root.single_mut() {
-        let want = Val::Px(state.mm_size());
-        if node.width != want {
-            node.width = want;
-            node.height = want;
-            if !crate::touch::is_touch_device() {
-                node.bottom = Val::Px(state.bottom());
-            }
-        }
     }
 }
 
@@ -417,7 +406,11 @@ fn depth_rgb(sx: i32, sy: i32) -> [f32; 3] {
     }
 }
 
+const TRAIL: [f32; 3] = [0.74, 0.58, 0.40];
+
 fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32, themes: &crate::themes::Themes) {
+    let mid = world_pos_to_slot(center.x, center.y);
+    let trails = idlecore_core::trails::near(mid.0, mid.1);
     let n = data.size as usize;
     data.base.resize(n * n * 4, 0);
     let half = n as f32 / 2.0;
@@ -436,7 +429,7 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32, themes: &cra
                         slots.push((sx, sy, t));
                     }
                     let planks = (t == TerrainType::Water && idlecore_core::bridges::at_tile(q, r).is_some()).then_some([0.62, 0.40, 0.22]);
-                    let base = planks.or_else(|| crate::places::ground_rgb(sx, sy)).unwrap_or_else(|| terrain_rgb(t, w));
+                    let base = planks.or_else(|| crate::places::ground_rgb(sx, sy)).or_else(|| trails.is_some_and(|w| w.has((sx, sy))).then_some(TRAIL)).unwrap_or_else(|| terrain_rgb(t, w));
                     let base = crate::themes::corrupt_ground(base, themes.area_level(q, r));
                     let k = slot_noise(sx, sy);
                     [base[0] * k, base[1] * k, base[2] * k]
@@ -461,6 +454,8 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32, themes: &cra
         }
     }
 }
+
+pub const FRIEND: [u8; 4] = [90, 255, 120, 255];
 
 pub fn clamp_to_edge(x: i64, y: i64, n: i64) -> (i64, i64) {
     (x.clamp(3, n - 4), y.clamp(3, n - 4))
@@ -576,6 +571,7 @@ pub fn redraw_minimap(
     for (x, y, c) in crate::places::minimap_pixels(&places, to_img, n as i64) {
         put(&mut buf, n, x, y, c);
     }
+    let mut friends = Vec::new();
     if let Some(conn) = &*net.conn.lock().unwrap() {
         use crate::net::gen::{GroundItemTableAccess, MobTableAccess, PlayerTableAccess};
         use spacetimedb_sdk::Table;
@@ -606,22 +602,21 @@ pub fn redraw_minimap(
             }
         }
         let now = crate::time_ext::now_unix_secs();
-        let mates: Vec<String> = me
-            .as_ref()
-            .and_then(|a| {
-                use crate::net::gen::PartyMemberTableAccess;
-                let pid = conn.db.party_member().player().find(a)?.party_id;
-                Some(conn.db.party_member().iter().filter(|m| m.party_id == pid).map(|m| m.player).collect())
-            })
-            .unwrap_or_default();
+        let mates = crate::places::friends::mates(conn, me.as_deref());
+        let mine = crate::floating_origin::local_to_server(center);
+        friends = crate::places::friends::read(conn, me.as_deref(), mine);
         for p in conn.db.player().iter() {
-            if Some(&p.address) == me.as_ref() || p.death_until > now {
+            if Some(&p.address) == me.as_ref() || mates.contains(&p.address) || p.death_until > now {
                 continue;
             }
             let (x, y) = to_img(p.position_x, p.position_y);
-            let c = if mates.contains(&p.address) { [90, 255, 120, 255] } else { [90, 200, 255, 255] };
-            dot(&mut buf, n, x, y, 1, c);
+            dot(&mut buf, n, x, y, 1, [90, 200, 255, 255]);
         }
+    }
+    for f in &friends {
+        let (x, y) = to_img(f.at.0, f.at.1);
+        let (x, y) = clamp_to_edge(x, y, n as i64);
+        dot(&mut buf, n, x, y, 2, FRIEND);
     }
     arrow(&mut buf, n, half, half, state.facing_angle);
     if let Some(mut img) = images.get_mut(&data.handle) {

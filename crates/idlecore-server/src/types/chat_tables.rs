@@ -41,6 +41,15 @@ pub struct ChatPace {
 }
 
 #[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = news_pace)]
+pub struct NewsPace {
+    #[primary_key]
+    pub key: String,
+    pub at: u64,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug)]
 #[spacetimedb::table(accessor = friend_tie, index(accessor = ties_of, btree(columns = [owner])))]
 pub struct FriendTie {
     #[primary_key]

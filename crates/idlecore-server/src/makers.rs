@@ -1,7 +1,9 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::housing::{self as hs, Layer};
 use idlecore_core::livestock::Trough;
+use idlecore_core::professions as pf;
 use idlecore_core::makers::{self as mk, State};
 use idlecore_core::slots::slot_tile;
 
@@ -47,12 +49,12 @@ pub fn split_need(have: &[u64], need: u64) -> Vec<u64> {
 
 pub fn tend(ctx: &ReducerContext, who: &str, sx: i32, sy: i32) -> Result<(), String> {
     let (p, b) = crate::housing::own_block(ctx, who, sx, sy)?;
-    let m = mk::maker(&b.kind).ok_or("Isso não produz nada")?;
+    let m = mk::maker(&b.kind).ok_or(nt::NO_PRODUZ_NADA)?;
     let (x, y) = hs::slot_center_global(sx, sy);
     if (x - p.position_x).hypot(y - p.position_y) > mk::REACH + f64::from(idlecore_core::slots::SLOT_SIZE) {
-        return Err("Chegue mais perto".to_string());
+        return Err(nt::CHEGUE_PERTO.wire());
     }
-    let mut row = ctx.db.maker().key().find(b.key).ok_or("Isso não produz nada")?;
+    let mut row = ctx.db.maker().key().find(b.key).ok_or(nt::NO_PRODUZ_NADA)?;
     let now = now_secs(ctx);
     let (t, made) = m.collect(trough(&row), now);
     let have: Vec<u64> = m.input.iter().map(|i| count_item(ctx, &p.address, i)).collect();
@@ -70,6 +72,7 @@ pub fn tend(ctx: &ReducerContext, who: &str, sx: i32, sy: i32) -> Result<(), Str
     }
     if made > 0 {
         add_item(ctx, &p.address, m.output, u64::from(made) * m.gives);
+        crate::professions::gain(ctx, &p.address, pf::Prof::Farming, pf::TEND_XP * u64::from(made));
     }
     (row.load, row.since) = (t.feed, t.since);
     ctx.db.maker().key().update(row);

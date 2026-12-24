@@ -39,43 +39,43 @@ pub fn accrued_since(last_seen: u64, last_calculated_at: u64, now: u64) -> IdleG
 
 pub const MAX_IDLE_SECONDS: u64 = 86400;
 
-pub const MIN_IDLE_SECONDS: u64 = 60;
+pub const SETTLE_AFTER_SECS: u64 = 300;
+pub const NOTICE_AFTER_SECS: u64 = 600;
+pub const NOTICE_MIN_XP: u64 = 60;
 
-pub fn idle_hours(elapsed: Duration) -> f64 {
-    elapsed.as_secs_f64() / 3600.0
+pub fn settles_at_login(away_secs: u64) -> bool {
+    away_secs >= SETTLE_AFTER_SECS
 }
 
-pub fn is_idle_eligible(elapsed: Duration) -> bool {
-    elapsed.as_secs() > 60
+pub fn worth_showing(xp: u64, gold: u64, away_secs: u64) -> bool {
+    (xp > 0 || gold > 0) && (away_secs >= NOTICE_AFTER_SECS || xp >= NOTICE_MIN_XP)
 }
 
-pub fn validate_idle_duration(elapsed: Duration) -> Result<Duration, String> {
-    if elapsed.is_zero() {
-        return Err("elapsed time is zero -- player was just logged in".to_string());
-    }
-    if elapsed.as_secs() > MAX_IDLE_SECONDS {
-        return Err(format!(
-            "elapsed time ({}) exceeds maximum cap of {} seconds (24h)",
-            elapsed.as_secs(),
-            MAX_IDLE_SECONDS
-        ));
-    }
-    if elapsed.as_secs() < MIN_IDLE_SECONDS {
-        return Ok(elapsed);
-    }
-    Ok(elapsed)
+const CUTS: [(u64, u32); 3] = [(30, 50), (15, 25), (7, 10)];
+
+pub fn saving_cut_pct(secs_without_spending: u64) -> u32 {
+    let days = secs_without_spending / 86_400;
+    CUTS.iter().find(|c| days > c.0).map_or(0, |c| c.1)
 }
 
-pub fn format_offline_duration(seconds: u64) -> String {
-    if seconds == 0 {
-        return "0 min".to_string();
-    }
-    let hours = seconds / 3600;
-    let minutes = (seconds % 3600) / 60;
-    if hours > 0 {
-        format!("{}h {}m", hours, minutes)
-    } else {
-        format!("{}m", minutes)
+pub fn after_cut(amount: u64, pct: u32) -> u64 {
+    amount * u64::from(100 - pct.min(100)) / 100
+}
+
+pub fn cut_reason(pct: u32) -> Option<String> {
+    let days = CUTS.iter().find(|c| c.1 == pct)?.0;
+    Some(format!("Você ficou mais de {days} dias sem gastar ouro, por isso o ganho veio {pct}% menor. Gaste ouro em qualquer compra para voltar ao valor cheio."))
+}
+
+pub fn away_text(secs: u64) -> String {
+    let (days, hours, minutes) = (secs / 86_400, secs % 86_400 / 3_600, secs % 3_600 / 60);
+    let day = if days == 1 { "dia" } else { "dias" };
+    match (days, hours, minutes) {
+        (0, 0, m) => format!("{} min", m.max(1)),
+        (0, h, 0) => format!("{h} h"),
+        (0, h, m) => format!("{h} h {m} min"),
+        (d, 0, _) => format!("{d} {day}"),
+        (d, h, _) => format!("{d} {day} e {h} h"),
     }
 }
 
@@ -166,5 +166,34 @@ mod tests {
         let beyond = gains(MAX_IDLE_SECONDS + 10 * 24 * 3600);
         assert_eq!((at_cap.xp, at_cap.gold), (150, 75));
         assert_eq!((beyond.xp, beyond.gold), (at_cap.xp, at_cap.gold));
+    }
+
+    #[test]
+    fn saving_gold_for_long_cuts_the_gain_and_says_why() {
+        let day = 86_400;
+        let cuts = [(0, 0), (7, 0), (8, 10), (15, 10), (16, 25), (30, 25), (31, 50), (400, 50)];
+        for (days, pct) in cuts {
+            assert_eq!(saving_cut_pct(days * day), pct, "{days}");
+            assert_eq!(cut_reason(pct).is_some(), pct > 0);
+        }
+        assert_eq!((after_cut(10, 10), after_cut(5, 10), after_cut(150, 25), after_cut(75, 50), after_cut(75, 0)), (9, 4, 112, 37, 75));
+        let why = cut_reason(25).unwrap();
+        assert!(why.contains("15 dias") && why.contains("25%"));
+    }
+
+    #[test]
+    fn the_window_only_opens_for_something_worth_collecting() {
+        assert!(!worth_showing(0, 0, 90_000));
+        assert!(!worth_showing(10, 5, 400));
+        assert!(worth_showing(10, 5, 1_200) && worth_showing(60, 30, 0) && worth_showing(0, 9, 7_000));
+        assert!(!settles_at_login(299) && settles_at_login(300));
+    }
+
+    #[test]
+    fn time_away_reads_naturally() {
+        let texts = [(20, "1 min"), (2_520, "42 min"), (7_200, "2 h"), (19_500, "5 h 25 min"), (86_400, "1 dia"), (270_000, "3 dias e 3 h")];
+        for (secs, text) in texts {
+            assert_eq!(away_text(secs), text);
+        }
     }
 }

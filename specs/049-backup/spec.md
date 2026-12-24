@@ -10,11 +10,11 @@
 - `tools/backup.py check <file>` lists what a file holds.
 - `tools/backup.py restore <file> --server <name or url> [--only a,b]` inserts what is missing and updates by primary key what exists. It never deletes.
 - Some rows can only be written by the module. For them, publish a build made with `--features restore` while nobody plays, restore, and publish the normal build right after. The normal build has none of these commands.
-- Nothing runs the backup by itself yet.
+- Backups are manual, and made only when the project owner asks. Nothing runs them by itself, on purpose, not even before an update.
 
 ## Acceptance criteria
 - [x] Full dump and restore into an empty local database gave identical tables
-- [ ] A scheduled copy of the real database
+- [x] Copies are made only on request
 
 ## Dúvidas
 
@@ -22,4 +22,4 @@
 - a) (recomendado) Todo dia, em outra máquina, mantendo 14 dias.
 - b) À mão, antes de cada atualização do servidor.
 
-**Resposta:** _(aguardando)_
+**Resposta:** Manual, e só quando o dono do projeto pedir. _(2026-12-24)_

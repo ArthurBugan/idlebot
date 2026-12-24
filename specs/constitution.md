@@ -75,7 +75,7 @@ Hoje as regras pedem spec aprovado antes de qualquer código, plano, tarefas, re
 - a) (recomendado) Simplificar: atualizar o `spec.md` junto com o código e manter os testes obrigatórios; plano e tarefas só para trabalhos grandes.
 - b) Manter tudo e passar a seguir à risca.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Simplificar. _(2026-12-24)_
 
 ---
 

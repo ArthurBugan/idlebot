@@ -119,7 +119,7 @@ pub(super) fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<As
                             ));
                             r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), max_width: Val::Px(360.0), ..default() }).with_children(|t| {
                                 t.spawn(theme::text("Nenhum baú por perto", theme::FONT_HEADING, theme::TEXT_TITLE));
-                                t.spawn(theme::text(crate::settings::hint("Construa um baú com [B] e chegue perto dele: o conteúdo aparece aqui, e as receitas usam o que está guardado."), theme::FONT_LABEL, theme::TEXT_MUTED));
+                                t.spawn(theme::text(crate::settings::hint("Construa um baú no seu terreno com [B] e chegue perto dele: o conteúdo aparece aqui, e as receitas usam o que está guardado."), theme::FONT_LABEL, theme::TEXT_MUTED));
                             });
                         });
                     });

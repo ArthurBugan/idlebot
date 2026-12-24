@@ -236,8 +236,8 @@ pub(crate) fn button_with<B: Component>(node: Node, text: &str, btn: B, kind: th
     )
 }
 
-fn button(text: &str, btn: MarketBtn, kind: theme::ButtonKind) -> impl Bundle {
-    button_with(theme::button_node(), text, btn, kind, true)
+fn button(text: &str, btn: MarketBtn, kind: theme::ButtonKind, on: bool) -> impl Bundle {
+    button_with(theme::button_node(), text, btn, kind, on)
 }
 
 fn step_button(text: &str, btn: MarketBtn) -> impl Bundle {
@@ -275,7 +275,20 @@ pub(crate) fn row_node() -> impl Bundle {
     )
 }
 
-type Shown = (Vec<Offer>, Vec<(String, u64, u64)>, usize, bool, Vec<GearOffer>, Vec<(Piece, u64)>);
+type Shown = (Vec<Offer>, Vec<(String, u64, u64)>, usize, bool, Vec<GearOffer>, Vec<(Piece, u64)>, bool);
+
+fn at_board(net: &Net, me: &str) -> bool {
+    use crate::net::gen::PlayerTableAccess;
+    let guard = net.conn.lock().unwrap();
+    let row = guard.as_ref().and_then(|c| c.db.player().address().find(&me.to_string()));
+    row.is_some_and(|p| sm::at_board(p.position_x, p.position_y))
+}
+
+fn walk_notice(col: &mut ChildSpawnerCommands) {
+    col.spawn((Node { flex_shrink: 0.0, ..theme::card_node() }, theme::card_paint())).with_children(|c| {
+        c.spawn(theme::text(format!("{}.", sm::TOO_FAR), theme::FONT_LABEL, theme::TEXT_GOLD));
+    });
+}
 
 #[allow(clippy::too_many_arguments)]
 fn rebuild_market(
@@ -311,7 +324,8 @@ fn rebuild_market(
         .collect();
     mine.sort();
     let (gear_offers, my_gear) = gear_goods(&net, &prices.0);
-    let sig = (offers.clone(), mine.clone(), view.recipes.len(), icons.is_some(), gear_offers.clone(), my_gear.clone());
+    let here = at_board(&net, &me);
+    let sig = (offers.clone(), mine.clone(), view.recipes.len(), icons.is_some(), gear_offers.clone(), my_gear.clone(), here);
     if shown.as_ref() == Some(&sig) {
         return;
     }
@@ -337,6 +351,9 @@ fn rebuild_market(
     let total = offers.len() + gear_offers.len();
     commands.entity(list).despawn_children().with_children(|col| {
         col.spawn(kit::title(if total == 0 { "À venda".to_string() } else { format!("À venda · {total}") }));
+        if !here {
+            walk_notice(col);
+        }
         if total == 0 {
             kit::empty_state(col, icons, idlecore_core::crafting::GOLD_INGOT, "Nada à venda agora", "Anuncie pergaminhos e equipamentos ao lado. Os preços abaixo ajudam a escolher o valor.");
         } else {
@@ -347,9 +364,9 @@ fn rebuild_market(
                         named(r, &o.piece, format!("{} · por {}", piece_line(&o.piece), o.seller_name));
                         r.spawn(price_pill(&font, o.price));
                         if o.seller == me {
-                            r.spawn(button("Cancelar", MarketBtn::CancelGear(o.piece.id), theme::ButtonKind::Danger));
+                            r.spawn(button("Cancelar", MarketBtn::CancelGear(o.piece.id), theme::ButtonKind::Danger, here));
                         } else {
-                            r.spawn(button("Comprar", MarketBtn::BuyGear(o.piece.id), theme::ButtonKind::Primary));
+                            r.spawn(button("Comprar", MarketBtn::BuyGear(o.piece.id), theme::ButtonKind::Primary, here));
                         }
                     });
                 }
@@ -359,9 +376,9 @@ fn rebuild_market(
                         words(r, crate::net::forge::display_label(&o.item), format!("{} · por {}", scroll_subtitle(&o.item), o.seller_name));
                         r.spawn(price_pill(&font, o.price));
                         if o.seller == me {
-                            r.spawn(button("Cancelar", MarketBtn::Cancel(o.id), theme::ButtonKind::Danger));
+                            r.spawn(button("Cancelar", MarketBtn::Cancel(o.id), theme::ButtonKind::Danger, here));
                         } else {
-                            r.spawn(button("Comprar", MarketBtn::Buy(o.id), theme::ButtonKind::Primary));
+                            r.spawn(button("Comprar", MarketBtn::Buy(o.id), theme::ButtonKind::Primary, here));
                         }
                     });
                 }
@@ -393,7 +410,7 @@ fn rebuild_market(
                             r.spawn(price_pill(&font, *price));
                             r.spawn(step_button("+", MarketBtn::GearPrice(p.id, gm::step(*price, true))));
                             r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, panel::MUTED_TEXT), Node { flex_grow: 1.0, ..default() }));
-                            r.spawn(button("Anunciar", MarketBtn::ListGear(p.id, *price), theme::ButtonKind::Primary));
+                            r.spawn(button("Anunciar", MarketBtn::ListGear(p.id, *price), theme::ButtonKind::Primary, here));
                         });
                     });
                 }
@@ -407,7 +424,7 @@ fn rebuild_market(
                 ("Bone", "Derrote monstros".to_string(), format!("{}% de chance em cada um da região certa.", bp::MOB_SCROLL_PCT)),
                 ("Iron Sword", "Procure elites".to_string(), format!("{}% de chance em cada elite.", bp::ELITE_SCROLL_PCT)),
                 (crate::food_art::ARCANE_ICON, "Vença chefes de mundo".to_string(), "Só eles soltam os pergaminhos mais raros.".to_string()),
-                (crate::food_art::SCROLL_ICON, "Copie uma receita sua".to_string(), crate::settings::hint("Em Receitas [G], com 3 Fibras e 1 Graveto.")),
+                (crate::food_art::SCROLL_ICON, "Copie uma receita sua".to_string(), crate::settings::hint("Em Receitas [G], quanto melhor a receita, mais materiais custa.")),
             ];
         col.spawn((panel::scroll_area(), kit::scroll_list())).with_children(|col| {
             for (item, n, price) in &mine {
@@ -421,7 +438,7 @@ fn rebuild_market(
                         r.spawn(price_pill(&font, *price));
                         r.spawn(step_button("+", MarketBtn::Price(item.clone(), true)));
                         r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, panel::MUTED_TEXT), Node { flex_grow: 1.0, ..default() }));
-                        r.spawn(button("Anunciar", MarketBtn::List(item.clone()), theme::ButtonKind::Primary));
+                        r.spawn(button("Anunciar", MarketBtn::List(item.clone()), theme::ButtonKind::Primary, here));
                     });
                 });
             }
@@ -442,12 +459,17 @@ fn rebuild_market(
 
 #[allow(clippy::type_complexity)]
 fn market_buttons(
-    q: Query<(&Interaction, &MarketBtn), Changed<Interaction>>,
+    q: Query<(&Interaction, &MarketBtn, &theme::ThemedButton), Changed<Interaction>>,
     mut net: ResMut<Net>,
     mut prices: ResMut<AskPrices>,
 ) {
-    for (i, btn) in &q {
+    for (i, btn, look) in &q {
         if *i != Interaction::Pressed {
+            continue;
+        }
+        if !look.enabled {
+            crate::audio::emit(crate::audio::Cue::UiError, 0.3);
+            net.push(crate::net::plugin::NetEvent::Notice(sm::TOO_FAR.to_string()));
             continue;
         }
         let tx = net.sender();

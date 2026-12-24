@@ -564,6 +564,18 @@ fn cobble(x: i32, y: i32) -> Rgb {
     if y < near[0].2 { mul(tone, 1.07) } else { tone }
 }
 
+pub fn trail_image(mask: u8) -> Image {
+    let mut c = Canvas::new(PX, PX);
+    for y in 0..PX {
+        for x in 0..PX {
+            let [r, g, b] = dirt(x, y);
+            c.put(x, y, [r, g, b, 255]);
+        }
+    }
+    ragged_edge(&mut c, mask);
+    c.into_image()
+}
+
 fn ragged_edge(c: &mut Canvas, mask: u8) {
     for i in 0..PX {
         let bite = 1 + (i * 7 % 5 + i * 3 % 4) / 2;

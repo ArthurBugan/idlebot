@@ -3,9 +3,9 @@
 > **Objective:** Define how the game clients send actions to the SpacetimeDB server and how they receive the world state back.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-24 (version check and replies)
 
-The game has a working protocol, but it is SpacetimeDB's own (reducers and table subscriptions), not the custom message protocol first planned. Sequence numbers, a protocol version check and server announcements do not exist.
+The game has a working protocol, but it is SpacetimeDB's own (reducers and table subscriptions), not the custom message protocol first planned. Sequence numbers do not exist.
 
 ## Current behaviour
 
@@ -18,13 +18,19 @@ The game has a working protocol, but it is SpacetimeDB's own (reducers and table
 ### Connection
 1. At start-up the client connects to `https://db.nestfeed.app`, database `nestfeed`. The `IDLEBOT_SERVER` environment variable replaces the address.
 2. It presents the SpacetimeDB token saved on the device, if any. A rejected token is erased and one anonymous retry is made.
-3. It subscribes to the global tables, then calls `login` with the chosen name. After that it adds the player's own row, the party and the surrounding area.
-4. Gameplay actions find the account through the connection's identity. An unknown identity gets "Not logged in — connect first" or, in the reducers without a reply listed below, is ignored.
+3. It reads `server_info` and compares versions (below) before showing the login. Then it subscribes to the global tables and calls `login` with the chosen name. After that it adds the player's own row, the party and the surrounding area.
+4. Gameplay actions find the account through the connection's identity. An unknown identity gets "#enter_first" or, in the reducers without a reply listed below, is ignored.
 5. When the connection closes, the server marks the player offline: at once, or after 10 s when in combat.
 
 The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md). Presence, reconnection and movement rules: [018](../018-multiplayer/spec.md).
 
+### Version check
+- `idlecore-core/src/protocol.rs` holds `VERSION` and `OLDEST_CLIENT`. The server publishes both in `server_info`. A client older than `OLDEST_CLIENT` hangs up, stops reconnecting and shows "Atualize o jogo para continuar"; on the web there is a "Recarregar" button.
+- Raise `VERSION` when a change breaks old clients, and `OLDEST_CLIENT` with it. A server without the table lets everyone pass.
+- Clients published before this check cannot show the message. A client newer than the server passes the check but loses the connection if table columns differ, so the server is published first.
+
 ### Replies
+- **Notices:** a refusal can be a short code, `#code|value|value`. The codes, their Portuguese texts and the reader are in `idlecore-core/src/notices.rs`; the client translates every reply in one place (`told`). Plain text passes unchanged. Session, account, Steam and administrator replies use codes; the other files still send text.
 - A reducer reply is only "ok" or an error text. The client writes it to the log in the debug panel and shows errors, and some notices, as a 3.5 s toast. A few server texts are translated to Portuguese; the rest appear as the server wrote them, in Portuguese or English. Messages ending in "cooldown" are hidden.
 - These reducers have no error reply. When the server refuses the action, the client still receives "ok": `logout`, `move_player`, `buy_vehicle`, `equip_vehicle`, `buy_cosmetic`, `equip_cosmetic`, `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing`, `claim_idle_gains`, `voice_join`, `voice_leave`. `ping` and `heartbeat` have nothing to report.
 
@@ -34,7 +40,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 
 | Group | Reducers used by Bevy | Exist, not called by Bevy | Rules |
 |---|---|---|---|
-| Session | `login`, `logout`, `rename_hero`, `choose_hero`, `move_player`, `heartbeat`, `ping` | | [014](../014-player-identity/spec.md), [018](../018-multiplayer/spec.md) |
+| Session | `login`, `logout`, `delete_account`, `rename_hero`, `choose_hero`, `change_hero`, `move_player`, `heartbeat`, `ping` | | [014](../014-player-identity/spec.md), [018](../018-multiplayer/spec.md) |
 | Combat | `player_strike`, `player_dash`, `use_skill`, `equip_skill`, `equip_weapon` | none | [037](../037-combat-rebuild/spec.md) |
 | Gear | `equip_gear`, `unequip_gear`, `salvage_gear`, `upgrade_gear`, `combine_arcane` | | [033](../033-weapons-armor-matrix/spec.md) |
 | Farming | `till`, `plant_plot`, `water_plot`, `harvest_plot`, `plant_tree`, `plant_grass`, `harvest`, `clean` | `plant` (only the `e2e` test tool) | [004](../004-interactions/spec.md) |
@@ -50,7 +56,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Template market | | `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing` | [011](../011-marketplace/spec.md) |
 | Economy | `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `equip_vehicle` | `buy_cosmetic`, `equip_cosmetic` | [008](../008-teleport/spec.md), [001](../001-idle-gains/spec.md), [006](../006-vehicles/spec.md), [007](../007-cosmetics/spec.md) |
 | Voice | | `voice_join`, `voice_leave` | [018](../018-multiplayer/spec.md) |
-| Test and maintenance | | `spawn_bots`, `remove_bots`, `backfill_hex_coords` (only with the `dev_tools` feature); `restore_*` (only with `restore`, [049](../049-backup/spec.md)) | [018](../018-multiplayer/spec.md) |
+| Test and maintenance | | `spawn_bots`, `remove_bots`, `backfill_hex_coords`, `run_job` (only with the `dev_tools` feature, and only for an administrator); `restore_*` (only with `restore`, [049](../049-backup/spec.md)) | [018](../018-multiplayer/spec.md) |
 
 - `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `plant_tree` are reachable only through the debug panel (F1, or Z by default).
 - Nine more reducers are run by the scheduler, not by players ([015](../015-scheduler-security/spec.md)). `init`, `client_connected` and `client_disconnected` are run by SpacetimeDB.
@@ -60,7 +66,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Scope | Rows |
 |---|---|
 | Always, whole table | `combat_event`, `chest_item`, `voice_channel`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing` |
-| Always, views of the caller's own data | `my_chat`, `my_friends`, `my_muted`, `my_name` |
+| Always, views of the caller's own data | `my_chat`, `my_friends`, `my_muted`, `my_name`, `my_jobs` |
 | Always | the player's own `player` row; party members' `player` rows |
 | Area: 14 tiles on each axis | `player`, `mob`, `world_object`, `ground_deco`, `defense_structure`, `house_block`, `site_boss`, `hex_tile`, `scenery_stump`, `fishing_cast`, `ground_item`, `mob_hazard`, `mob_blast`; equipped `gear` and `gear_upgrade` of players in the area |
 | Only this player's rows | `player_item`, `item_lock`, `gear`, `gear_upgrade`, `item_known`, `recipe_known`, `player_vehicle`, `player_cosmetic`, `site_visit`, `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`, `player_home`, `idle_gain`, `respawn_point`, `weapon_mastery`, `profession_xp`, `player_stamina`, `skill_loadout` |
@@ -71,8 +77,13 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 
 ### Events
 - There is no event channel. Short-lived effects use the `combat_event` table. Kinds written today: `player_hit`, `player_hurt`, `player_dodge`, `mob_fell`, `mob_wind`, `pickup` and `splash`. A cleanup every 30 s removes rows older than 30 s.
-- Level-up is detected by each client when its own row's level rises. Other players are not told.
-- Market and world boss changes are seen only as changes in their tables. When a new `world_boss` row arrives, every Bevy client shows "Chefe de mundo: ... apareceu!" by itself (`boss_hud.rs`); nothing announces its defeat to everyone.
+- Level-up is detected by each client when its own row's level rises.
+- **News** arrive as chat lines on their own channel ("[Aviso]"), in the private view `my_chat`. Players cannot write on that channel.
+  - The party is told when a member rises a level, at most once every 15 s per person.
+  - Everyone online is told when the world boss falls, with the three who hit hardest and how many more took part.
+  - Everyone else online is told when someone gets a legendary item or reaches +12 or more: at most once a minute per person and topic, and 4 of these a minute for the whole server. Extra ones are dropped.
+  - Bots make no news, and whoever silenced a player gets no news about that player.
+- Market and world boss changes are seen only as changes in their tables. When a new `world_boss` row arrives, every Bevy client shows "Chefe de mundo: ... apareceu!" by itself (`boss_hud.rs`).
 
 ### Timing
 
@@ -87,6 +98,7 @@ Movement, dodge, attack, sprint and skill feedback starts on the client before t
 ## Where it lives
 - Reducers: `crates/idlecore-server/src/reducers/` (one file per group), `lib.rs` (`init`, `login`, `logout`, connection hooks), `buildings.rs` (`chest_deposit`, `chest_withdraw`), `types/mod.rs` (scheduled ones)
 - Identity lookup: `address_of` in `lib.rs`, `address_of_identity` in `player.rs`
+- News: `crates/idlecore-server/src/announce.rs`, rules in `crates/idlecore-core/src/news.rs`; private table `news_pace`
 - Events: `emit_player_event` in `crates/idlecore-server/src/combat/vitals.rs`, `combat_cleanup_tick_body` in `scheduler.rs`, kinds in `crates/idlecore-core/src/combat_event.rs`
 - Client connection: `crates/idlecore-client/src/net/plugin/mod.rs` (`Net`, `NetEvent`, `send_heartbeat`), `callbacks.rs`, `token.rs`
 - Client calls and replies: `send_reducer` and `reducer_report` in `net/hud.rs`; toasts in `inventory/toast.rs` (`friendly_toast`)
@@ -109,7 +121,7 @@ Movement, dodge, attack, sprint and skill feedback starts on the client before t
 | Borsh wire format | Changed: SpacetimeDB's BSATN |
 | NFR1 Under 500 bytes per action, NFR2 overhead under 10% | Never measured |
 | NFR3 gzip/lz4 compression, over 50% smaller | Changed: SDK default (Brotli, server to client); ratio never measured |
-| NFR4 Protocol versioning | Not wired: `PROTOCOL_VERSION` is never sent or compared |
+| NFR4 Protocol versioning | Built: compared before the login |
 | Players within 3 tiles, map within 5 | Changed: 14 tiles for both |
 | Voice channels only when active and near | Never built: the whole table is subscribed |
 | Priority queue for messages (open question) | Never built |
@@ -122,13 +134,15 @@ Movement, dodge, attack, sprint and skill feedback starts on the client before t
 - [x] Every table the HUD reads is subscribed (`every_table_the_hud_reads_is_subscribed`)
 - [x] Players and world are received by area (`region_queries_bound_space_and_owner`, `players_are_region_bounded_not_global`)
 - [x] The area is requested again only after leaving its core (`resubscribes_only_after_leaving_the_core`)
-- [ ] Level-up, voice and market events are broadcast
+- [x] Level-up reaches the party; the fall of the world boss, legendary items and +12 or more reach everyone, without flooding (`news_never_floods`, `news_have_their_own_voice_and_no_bubble`)
+- [ ] Voice and market events are broadcast
 - [ ] The client is corrected whenever its position differs from the server's
 - [x] Heartbeat is sent every 30 s
 - [x] Round-trip time is measured and shown (`first_sample_is_taken_as_is_then_smoothed`, `label_shows_ms_or_placeholder`)
 - [ ] Messages carry a sequence number that the server checks
 - [ ] Compression reduces size by more than 50% (not measured)
-- [ ] An outdated client is detected and told to update
+- [x] An outdated client is detected and told to update (tests in `net/plugin/version.rs`; tried on a local server)
+- [ ] Every server reply is a code
 
 ## Dúvidas
 
@@ -138,7 +152,7 @@ Hoje o jogo não compara a versão dele com a do servidor. Depois de uma atualiz
 - b) Só mostrar um aviso e deixar entrar.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Conferir a versão ao entrar e pedir atualização. _(2026-12-24)_
 
 **D2. Quais acontecimentos devem ser anunciados aos outros jogadores?**
 Hoje só um: todos recebem um aviso quando um chefe do mundo aparece. A derrota dele não é anunciada e, se você sobe de nível, só você vê a mensagem.
@@ -146,7 +160,7 @@ Hoje só um: todos recebem um aviso quando um chefe do mundo aparece. A derrota 
 - b) O mesmo, mais itens muito raros e melhorias de equipamento altas (por exemplo, +12 ou mais).
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Nível no grupo, chefe do mundo derrotado, itens muito raros e aprimoramentos altos. _(2026-12-24)_
 
 **D3. O cliente feito em Godot continua?**
 Quando a pergunta foi feita, ele cobria só uma parte antiga do jogo (andar, coletar, plantar, colher, atacar). Não tem inventário, criação de itens, casas, missões nem habilidades, e precisa de um programa intermediário para falar com o servidor.
@@ -161,7 +175,7 @@ O ataque antigo e o ataque especial já foram removidos com o Godot (D3). O serv
 - a) *(recomendado)* Apagar.
 - b) Manter por enquanto.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Manter por enquanto. _(2026-12-24)_
 
 **D5. Em que idioma o servidor deve responder ao jogador?**
 Hoje as mensagens de erro misturam português e inglês. Algumas em inglês são traduzidas na tela, outras aparecem em inglês.
@@ -169,4 +183,4 @@ Hoje as mensagens de erro misturam português e inglês. Algumas em inglês são
 - b) Escrever tudo em português direto no servidor: mais rápido, mas dificulta outros idiomas.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Código curto do servidor e texto no jogo. _(2026-12-24)_

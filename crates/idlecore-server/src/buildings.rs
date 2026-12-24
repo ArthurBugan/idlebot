@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{reducer, ReducerContext, Table};
 use idlecore_core::housing::CHEST;
 
@@ -35,19 +36,19 @@ pub fn deposit_into(
     count: u64,
 ) -> Result<(), String> {
     if count == 0 {
-        return Err("Deposit at least one item".to_string());
+        return Err(nt::DEPOSIT_ONE.wire());
     }
     let chest = ctx
         .db
         .defense_structure()
         .structure_id()
         .find(chest_id)
-        .ok_or_else(|| "Chest not found".to_string())?;
+        .ok_or_else(|| nt::CHEST_GONE.wire())?;
     if chest.owner != address {
-        return Err("Only the owner stores items here".to_string());
+        return Err(nt::CHEST_OWNER.wire());
     }
     if chest.kind != CHEST {
-        return Err("That structure is not a chest".to_string());
+        return Err(nt::CHEST_GONE.wire());
     }
     let existing = ctx
         .db
@@ -56,13 +57,13 @@ pub fn deposit_into(
         .filter(chest_id)
         .count() as u64;
     if !deposit_ok(existing, count) {
-        return Err(format!("Chest is full ({} stacks)", CHEST_CAPACITY_ROWS));
+        return Err(nt::CHEST_FULL.wire());
     }
     if count_item(ctx, address, item) < count {
-        return Err("Not enough items in your inventory".to_string());
+        return Err(nt::MATERIALS_SHORT.wire());
     }
     if !remove_item(ctx, address, item, count) {
-        return Err("Not enough items in your inventory".to_string());
+        return Err(nt::MATERIALS_SHORT.wire());
     }
     let key = format!("{chest_id}|{item}");
     match ctx.db.chest_item().key().find(key.clone()) {
@@ -90,23 +91,23 @@ pub fn withdraw_from(
     count: u64,
 ) -> Result<(), String> {
     if count == 0 {
-        return Err("Withdraw at least one item".to_string());
+        return Err(nt::WITHDRAW_ONE.wire());
     }
     let chest = ctx
         .db
         .defense_structure()
         .structure_id()
         .find(chest_id)
-        .ok_or_else(|| "Chest not found".to_string())?;
+        .ok_or_else(|| nt::CHEST_GONE.wire())?;
     if chest.owner != address {
-        return Err("Only the owner withdraws from a chest".to_string());
+        return Err(nt::CHEST_OWNER.wire());
     }
     let key = format!("{chest_id}|{item}");
     let Some(mut row) = ctx.db.chest_item().key().find(key.clone()) else {
-        return Err("The chest does not hold that item".to_string());
+        return Err(nt::CHEST_LACKS.wire());
     };
     if row.count < count {
-        return Err("Chest holds fewer items than requested".to_string());
+        return Err(nt::CHEST_FEWER.wire());
     }
     row.count -= count;
     if row.count == 0 {
@@ -126,7 +127,7 @@ pub fn chest_deposit(
     count: u64,
 ) -> Result<(), String> {
     let address = crate::player::address_of_identity(ctx, &ctx.sender().to_string())
-        .ok_or("Not logged in — connect first".to_string())?;
+        .ok_or(nt::ENTER_FIRST.wire())?;
     deposit_into(ctx, &address, chest_id, &item, count)?;
     crate::player::log_outcome(
         ctx,
@@ -145,7 +146,7 @@ pub fn chest_withdraw(
     count: u64,
 ) -> Result<(), String> {
     let address = crate::player::address_of_identity(ctx, &ctx.sender().to_string())
-        .ok_or("Not logged in — connect first".to_string())?;
+        .ok_or(nt::ENTER_FIRST.wire())?;
     withdraw_from(ctx, &address, chest_id, &item, count)?;
     crate::player::log_outcome(
         ctx,

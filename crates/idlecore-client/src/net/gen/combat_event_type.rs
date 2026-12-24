@@ -61,18 +61,14 @@ impl __sdk::__query_builder::HasCols for CombatEvent {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct CombatEventIxCols {
-    pub capital_id: __sdk::__query_builder::IxCol<CombatEvent, u64>,
     pub event_id: __sdk::__query_builder::IxCol<CombatEvent, u64>,
-    pub tick_at: __sdk::__query_builder::IxCol<CombatEvent, u64>,
 }
 
 impl __sdk::__query_builder::HasIxCols for CombatEvent {
     type IxCols = CombatEventIxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
         CombatEventIxCols {
-            capital_id: __sdk::__query_builder::IxCol::new(table_name, "capital_id"),
             event_id: __sdk::__query_builder::IxCol::new(table_name, "event_id"),
-            tick_at: __sdk::__query_builder::IxCol::new(table_name, "tick_at"),
         }
     }
 }

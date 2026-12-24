@@ -2,15 +2,13 @@ use idlecore_core::combat_event::{STATUS_ONLINE, STATUS_OFFLINE};
 use spacetimedb::{ReducerContext, Table};
 use crate::types::respawn_point;
 use crate::types::{
-    tile_center, tile_id_of, now_secs, player, Player, RAPID_LOGIN_BAN_SECS, RAPID_LOGIN_WINDOW_SECS,
-    STARTING_GOLD,
+    tile_center, tile_id_of, now_secs, player, Player, STARTING_GOLD,
 };
 
 #[derive(Debug, Clone)]
 pub struct LoginOutcome {
     pub created: bool,
     pub player: Player,
-    pub rapid: bool,
     pub rebound: bool,
 }
 
@@ -25,12 +23,11 @@ pub fn resolve_login(
         return Ok(LoginOutcome {
             created: true,
             player: new_player(&lower, identity, now),
-            rapid: false,
             rebound: false,
         });
     };
     let rebound = !existing.identity.is_empty() && existing.identity != identity;
-    let mut player = existing.clone();
+    let mut player = existing.clone().on_curve();
     player.identity = identity.to_string();
 
     if idlecore_core::mounts::water_stops(&player.vehicle) && !idlecore_core::earth::is_land_global(player.position_x, player.position_y) {
@@ -48,30 +45,12 @@ pub fn resolve_login(
         player.position_y = sy;
     }
 
-    let rapid = player.last_login > 0
-        && now.saturating_sub(player.last_login) < RAPID_LOGIN_WINDOW_SECS;
-    player.rapid_login_count = if rapid {
-        player.rapid_login_count.saturating_add(1)
-    } else {
-        0
-    };
-    if rapid && player.rapid_login_count >= 2 {
-        player.idle_gains_blocked_until = now.saturating_add(RAPID_LOGIN_BAN_SECS);
-        tracing::warn!(
-            "ANTI_CHEAT rapid logins x{} address={} idle gains blocked 90d",
-            player.rapid_login_count,
-            lower
-        );
-        player.rapid_login_count = 0;
-    }
-
     player.status = STATUS_ONLINE.to_string();
     player.last_login = now;
     player.last_seen = now;
     Ok(LoginOutcome {
         created: false,
         player,
-        rapid,
         rebound,
     })
 }
@@ -80,18 +59,15 @@ pub fn login(
     ctx: &ReducerContext,
     address: &str,
     sender_identity: &str,
-) -> Result<(bool, bool), String> {
+) -> Result<bool, String> {
     let now = now_secs(ctx);
     let lower = address.to_lowercase();
     let existing = ctx.db.player().address().find(lower.clone());
     let mut outcome = resolve_login(existing.as_ref(), &lower, sender_identity, now)?;
     outcome.player.last_seen = now;
     if let Some(prev) = existing.as_ref() {
+        crate::idle::settle(ctx, prev, now);
         let p = &mut outcome.player;
-        if crate::presence::brief_absence(prev.last_seen, now) {
-            p.rapid_login_count = prev.rapid_login_count;
-            p.idle_gains_blocked_until = prev.idle_gains_blocked_until;
-        }
         if p.player_hp > 0 && crate::combat::is_alive(p, now) {
             p.player_hp = crate::combat::offline_regen(p.player_hp, crate::combat::max_hp_of(p), prev.last_seen, prev.hostile_until, now);
         }
@@ -110,12 +86,13 @@ pub fn login(
         tracing::info!("SPAWN {lower}: tile ({sq},{sr}) lon {lon:.3} lat {lat:.3}");
         ctx.db.player().insert(outcome.player.clone());
         ctx.db.respawn_point().insert(crate::types::RespawnPoint { player: lower.clone(), hex_q: sq, hex_r: sr, set_at: now, campfire_id: 0 });
+        crate::shrines::start_log(ctx, &outcome.player, now);
         crate::world::ensure_tiles_around(ctx, sq, sr);
         crate::world::ensure_deco_around(ctx, sq, sr);
     } else {
         ctx.db.player().address().update(outcome.player.clone());
     }
-    Ok((outcome.created, outcome.rapid))
+    Ok(outcome.created)
 }
 
 fn new_player(address: &str, identity: &str, now: u64) -> Player {
@@ -180,25 +157,15 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         rested_until: 0,
         poisoned_until: 0,
         empowered_until_ms: 0,
+        strike_angle: 0.0,
+        hero_set: false,
+        xp_curve: idlecore_core::progression::CURVE,
     }
 }
 
 impl Player {
-    pub fn idle_gains_blocked(&self, now: u64) -> bool {
-        now < self.idle_gains_blocked_until
-    }
-
-    pub fn idle_decay_multiplier(&self, now: u64) -> f32 {
-        let days = now.saturating_sub(self.last_spend) / 86_400;
-        if days > 30 {
-            0.5
-        } else if days > 15 {
-            0.75
-        } else if days > 7 {
-            0.9
-        } else {
-            1.0
-        }
+    pub fn saving_cut_pct(&self, now: u64) -> u32 {
+        idlecore_core::idle_config::saving_cut_pct(now.saturating_sub(self.last_spend))
     }
 }
 
@@ -223,6 +190,7 @@ pub fn update_hex(ctx: &ReducerContext, address: &str, q: i32, r: i32, x: f64, y
         return;
     };
     let hex_changed = hex_changed((p.hex_q, p.hex_r), (q, r));
+    crate::explored::mark_if_new_area(ctx, &p.address, (p.hex_q, p.hex_r), (q, r));
     p.hex_q = q;
     p.hex_r = r;
     p.hex_id = tile_id_of(q, r);
@@ -278,7 +246,6 @@ mod login_tests {
     fn creation_from_a_name_works() {
         let outcome = resolve_login(None, "0xAbC123", "id-1", 1_000_000).unwrap();
         assert!(outcome.created);
-        assert!(!outcome.rapid);
         let p = &outcome.player;
         assert_eq!(p.address, "0xabc123");
         assert_eq!(p.identity, "id-1");
@@ -295,6 +262,18 @@ mod login_tests {
         assert!(!outcome.created);
         assert!(outcome.rebound, "stale binding must re-bind, not reject");
         assert_eq!(outcome.player.identity, "id-2");
+    }
+
+    #[test]
+    fn coming_back_moves_the_xp_to_the_new_curve_once() {
+        let mut old = sample("0xa", "id-1", 0, 0);
+        (old.level, old.total_xp, old.xp_curve) = (40, 2_054_000 + 80_000, 0);
+        let first = resolve_login(Some(&old), "0xa", "id-1", 1_000_000).unwrap().player;
+        let (level, _, _, part) = idlecore_core::progression::level_progress(first.total_xp);
+        assert_eq!((level, first.level), (40, 40));
+        assert!(first.total_xp > old.total_xp && (part - 0.5).abs() < 0.01);
+        let again = resolve_login(Some(&first), "0xa", "id-1", 1_000_100).unwrap().player;
+        assert_eq!(again.total_xp, first.total_xp);
     }
 
     #[test]
@@ -325,10 +304,20 @@ mod login_tests {
     }
 
     #[test]
-    fn regular_relogin_resets_rapid_count() {
-        let existing = sample("0xa", "id-1", 1_000_000 - 400, 3);
-        let outcome = resolve_login(Some(&existing), "0xa", "id-1", 1_000_000).unwrap();
-        assert!(!outcome.rapid);
-        assert_eq!(outcome.player.rapid_login_count, 0);
+    fn coming_back_fast_never_blocks_anyone() {
+        let mut p = sample("0xa", "id-1", 1_000_000, 1);
+        for i in 1..10 {
+            p = resolve_login(Some(&p), "0xa", "id-1", 1_000_000 + i * 20).unwrap().player;
+        }
+        assert_eq!((p.rapid_login_count, p.idle_gains_blocked_until), (1, 0));
+    }
+
+    #[test]
+    fn the_cut_for_saving_gold_follows_the_last_purchase() {
+        let mut p = sample("0xa", "id-1", 0, 0);
+        p.last_spend = 1_000_000;
+        assert_eq!(p.saving_cut_pct(1_000_000 + 9 * 86_400), 10);
+        p.last_spend = 1_000_000 + 9 * 86_400;
+        assert_eq!(p.saving_cut_pct(1_000_000 + 9 * 86_400), 0);
     }
 }

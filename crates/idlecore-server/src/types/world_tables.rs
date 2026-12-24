@@ -1,5 +1,5 @@
 #[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = hex_tile, public)]
+#[spacetimedb::table(accessor = hex_tile, public, index(accessor = tile_by_id, btree(columns = [hex_id, hex_q])))]
 pub struct HexTile {
     #[primary_key]
     pub hex_id: u64,
@@ -210,7 +210,7 @@ pub struct GroundDeco {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = deco_hex)]
+#[spacetimedb::table(accessor = deco_hex, index(accessor = rolled_by_id, btree(columns = [hex_id, regrown])))]
 pub struct DecoHex {
     #[primary_key]
     pub hex_id: u64,

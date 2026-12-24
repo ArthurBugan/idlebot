@@ -277,7 +277,20 @@ mod tests {
         let first_zone = hours_to(12);
         let cap = hours_to(LEVEL_CAP);
         assert!(first_zone < 8.0, "leaving the starter fields took {first_zone:.1}h");
-        assert!((180.0..=420.0).contains(&cap), "cap took {cap:.0}h");
+        assert!((570.0..=630.0).contains(&cap), "cap took {cap:.0}h");
         assert_eq!(calculate_level(0), 1);
+    }
+
+    #[test]
+    fn other_rewards_do_not_shorten_the_road_much() {
+        let per_hour = |l: u32| KILLS_PER_HOUR * kill_xp(l, l, 1) as f64;
+        let chapters: f64 = crate::quests::CHAPTERS.iter().map(|c| c.reward().xp as f64 / per_hour(c.band().1)).sum();
+        assert!((10.0..=36.0).contains(&chapters), "chapters give {chapters:.1}h");
+        for l in 1..LEVEL_CAP {
+            let day = 3.0 * crate::quests::Task::Hunt.reward(l).xp as f64;
+            assert!(day < per_hour(l) * 0.35, "level {l}: {day}");
+            let away = crate::idle_config::gains_for_time(std::time::Duration::from_secs(86_400)).xp as f64;
+            assert!(away < per_hour(l) * 0.07, "level {l}: {away}");
+        }
     }
 }

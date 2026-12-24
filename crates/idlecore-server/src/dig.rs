@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use idlecore_core::dig as dg;
 use idlecore_core::housing::slot_center_global;
 use idlecore_core::player_combat::WeaponAnim;
@@ -8,11 +9,11 @@ use crate::types::{dig_log, now_secs, DigLog};
 
 pub fn dig(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     let now = now_secs(ctx);
-    let mut p = crate::economy::find_player(ctx, address).ok_or("Player not found")?;
+    let mut p = crate::economy::find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Você está caído".to_string());
+        return Err(nt::DEAD.wire());
     }
-    let tier = crate::objects::tool_tier(ctx, &p.address, WeaponAnim::Shovel).ok_or("Precisa de uma pá para cavar aqui")?;
+    let tier = crate::objects::tool_tier(ctx, &p.address, WeaponAnim::Shovel).ok_or(nt::PA_CAVAR_AQUI)?;
     let epoch = dg::epoch(now);
     let here = (p.position_x, p.position_y);
     let (sx, sy) = idlecore_core::housing::slot_at_global(here.0, here.1);
@@ -21,7 +22,7 @@ pub fn dig(ctx: &ReducerContext, address: &str) -> Result<(), String> {
         .filter(|(d, s)| *d <= dg::REACH && !already_dug(ctx, &p.address, s.cell, epoch))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, s)| s)
-        .ok_or("Não há nada para cavar aqui")?;
+        .ok_or(nt::NO_HA_NADA_CAVAR_AQUI)?;
     let old: Vec<String> = ctx.db.dig_log().digs_by_player().filter(&p.address).filter(|d| d.epoch != epoch).map(|d| d.key).collect();
     for key in old {
         ctx.db.dig_log().key().delete(key);

@@ -1,11 +1,12 @@
 use super::*;
+use idlecore_core::notices as nt;
 
 pub fn friendly_toast(line: &str) -> Option<String> {
     if !toast_worthy(line) {
         return None;
     }
     let msg = line.split_once(" FAILED: ").map(|(_, m)| m).unwrap_or(line).trim();
-    if msg.ends_with("cooldown") {
+    if msg.ends_with("cooldown") || [nt::ATTACK_WAIT.text, nt::DODGE_WAIT.text].contains(&msg) {
         return None;
     }
     let pt = match msg {
@@ -124,5 +125,6 @@ mod loose_tests {
         assert!(say("Grass still growing (4s left)").ends_with("faltam 4s"));
         assert_eq!(say("No seeds — destroy tall grass first"), "Sem sementes: corte capim alto para achar");
         assert_eq!(say("Baú trancado"), "Baú trancado");
+        assert_eq!(friendly_toast(&format!("x FAILED: {}", nt::text(&nt::DODGE_WAIT.wire()))), None);
     }
 }

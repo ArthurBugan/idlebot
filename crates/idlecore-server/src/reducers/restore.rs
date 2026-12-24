@@ -1,4 +1,5 @@
 use super::*;
+use spacetimedb::Table;
 use crate::types::{player, *};
 
 #[reducer]

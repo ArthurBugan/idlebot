@@ -13,7 +13,7 @@
 - **Phase 3 (animation and effects):** done for characters, enemies, the Horse and particles. Not built for the other 4 vehicles or for cosmetics.
 
 ## Still open
-- Art for the 4 other vehicles and for cosmetics, other players shown riding, a credits screen, loading feedback. These depend on the answers in spec.md.
+- Art for the 4 other vehicles and for cosmetics, other players shown riding, a credits screen. These depend on the answers in spec.md.
 
 ## Testing
 - Tests check that files exist, that paths are web-safe, sprite grids, audio size and particle limits. Nothing measures loading time.

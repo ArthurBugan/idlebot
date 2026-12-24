@@ -79,7 +79,6 @@ impl __sdk::__query_builder::HasCols for DefenseStructure {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct DefenseStructureIxCols {
-    pub capital_id: __sdk::__query_builder::IxCol<DefenseStructure, u64>,
     pub hex_id: __sdk::__query_builder::IxCol<DefenseStructure, u64>,
     pub structure_id: __sdk::__query_builder::IxCol<DefenseStructure, u64>,
 }
@@ -88,7 +87,6 @@ impl __sdk::__query_builder::HasIxCols for DefenseStructure {
     type IxCols = DefenseStructureIxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
         DefenseStructureIxCols {
-            capital_id: __sdk::__query_builder::IxCol::new(table_name, "capital_id"),
             hex_id: __sdk::__query_builder::IxCol::new(table_name, "hex_id"),
             structure_id: __sdk::__query_builder::IxCol::new(table_name, "structure_id"),
         }

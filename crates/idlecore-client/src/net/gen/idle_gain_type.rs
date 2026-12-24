@@ -12,6 +12,8 @@ pub struct IdleGain {
     pub pending_gold: u64,
     pub last_calculated_at: u64,
     pub claimed_at: Option<u64>,
+    pub away_secs: u64,
+    pub cut_pct: u32,
 }
 
 impl __sdk::InModule for IdleGain {
@@ -27,6 +29,8 @@ pub struct IdleGainCols {
     pub pending_gold: __sdk::__query_builder::Col<IdleGain, u64>,
     pub last_calculated_at: __sdk::__query_builder::Col<IdleGain, u64>,
     pub claimed_at: __sdk::__query_builder::Col<IdleGain, Option<u64>>,
+    pub away_secs: __sdk::__query_builder::Col<IdleGain, u64>,
+    pub cut_pct: __sdk::__query_builder::Col<IdleGain, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for IdleGain {
@@ -38,6 +42,8 @@ impl __sdk::__query_builder::HasCols for IdleGain {
             pending_gold: __sdk::__query_builder::Col::new(table_name, "pending_gold"),
             last_calculated_at: __sdk::__query_builder::Col::new(table_name, "last_calculated_at"),
             claimed_at: __sdk::__query_builder::Col::new(table_name, "claimed_at"),
+            away_secs: __sdk::__query_builder::Col::new(table_name, "away_secs"),
+            cut_pct: __sdk::__query_builder::Col::new(table_name, "cut_pct"),
         }
     }
 }

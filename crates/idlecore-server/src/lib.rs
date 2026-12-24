@@ -1,8 +1,12 @@
 pub mod types;
-pub mod retire;
+pub mod account;
+pub mod jobs;
+pub mod ledger;
 pub mod buildings;
 pub mod storage;
 pub mod world;
+pub mod tidy;
+pub mod explored;
 pub mod economy;
 pub mod player;
 pub mod movement;
@@ -16,6 +20,7 @@ pub mod crafting;
 pub mod fishing;
 pub mod bots;
 pub mod powers;
+pub mod meals;
 pub mod teleport;
 pub mod vehicles;
 pub mod shop;
@@ -35,6 +40,7 @@ pub mod stamina;
 pub mod professions;
 pub mod skills;
 pub mod housing;
+pub mod land;
 pub mod sites;
 pub mod dig;
 pub mod quests;
@@ -50,11 +56,11 @@ pub mod depths;
 pub mod steam;
 pub mod presence;
 pub mod social;
+pub mod announce;
 mod reducers;
 
-use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
-use crate::types::{scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance, scheduled_mob_tick, scheduled_combat_cleanup, scheduled_combat_tick };
-use std::time::Duration;
+use idlecore_core::notices as nt;
+use spacetimedb::{reducer, ReducerContext};
 
 fn address_of(ctx: &ReducerContext) -> Option<String> {
     let me = ctx.sender().to_string();
@@ -72,78 +78,26 @@ pub fn init(ctx: &ReducerContext) {
     let count = crate::world::ensure_tiles_around(ctx, sq, sr);
     tracing::info!("Spawn area seeded at ({sq},{sr}): {count} hexes");
 
-    if ctx.db.scheduled_idle_gains().iter().next().is_none() {
-        ctx.db.scheduled_idle_gains().insert(crate::types::ScheduledIdleGains {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(300))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_plant_growth().iter().next().is_none() {
-        ctx.db.scheduled_plant_growth().insert(crate::types::ScheduledPlantGrowth {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(10))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_voice_cleanup().iter().next().is_none() {
-        ctx.db.scheduled_voice_cleanup().insert(crate::types::ScheduledVoiceCleanup {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(60))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_market_cleanup().iter().next().is_none() {
-        ctx.db.scheduled_market_cleanup().insert(crate::types::ScheduledMarketCleanup {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(3600))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_eco_maintenance().iter().next().is_none() {
-        ctx.db.scheduled_eco_maintenance().insert(crate::types::ScheduledEcoMaintenance {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(3600))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_mob_tick().iter().next().is_none() {
-        ctx.db.scheduled_mob_tick().insert(crate::types::ScheduledMobTick {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(1))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_combat_cleanup().iter().next().is_none() {
-        ctx.db.scheduled_combat_cleanup().insert(crate::types::ScheduledCombatCleanup {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_secs(30))),
-            payload: 0,
-        });
-    }
-    if ctx.db.scheduled_combat_tick().iter().next().is_none() {
-        ctx.db.scheduled_combat_tick().insert(crate::types::ScheduledCombatTick {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Interval(TimeDuration::from_micros(
-                250_000,
-            )),
-            payload: 0,
-        });
-    }
+    crate::jobs::ensure(ctx);
     tracing::info!("IdleBot schedulers registered");
 }
 
 fn enter_world(ctx: &ReducerContext, address: &str) -> Result<(), String> {
+    if crate::account::closing(ctx, address) {
+        return Err(nt::ACCOUNT_CLOSING.into());
+    }
     if crate::economy::find_player(ctx, address).is_none() && crate::social::taken(ctx, address, address) {
-        return Err(format!("O nome {address} já está em uso"));
+        return Err(nt::NAME_TAKEN.with(&[&address]));
     }
     crate::player::login(ctx, address, &ctx.sender().to_string())?;
     crate::social::settle(ctx, address);
     crate::presence::arrive(ctx, address);
     tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
     crate::loot::migrate_legacy(ctx, address);
+    crate::powers::settle(ctx, address);
     crate::skills::ensure_row(ctx, address);
     let _ = crate::quests::sync(ctx, address);
+    crate::shrines::ensure_log(ctx, address);
     if let Some(p) = crate::economy::find_player(ctx, address) {
         crate::world::ensure_tiles_around(ctx, p.hex_q, p.hex_r);
         crate::world::ensure_deco_around(ctx, p.hex_q, p.hex_r);
@@ -154,7 +108,7 @@ fn enter_world(ctx: &ReducerContext, address: &str) -> Result<(), String> {
 #[reducer]
 pub fn login(ctx: &ReducerContext, name: String) -> Result<(), String> {
     if crate::steam::required(ctx) {
-        return Err("Entre com a Steam para jogar".to_string());
+        return Err(nt::ENTER_STEAM.into());
     }
     enter_world(ctx, &name.trim().to_lowercase())
 }
@@ -181,6 +135,7 @@ pub fn logout(ctx: &ReducerContext) {
 #[reducer(client_connected)]
 pub fn client_connected(ctx: &ReducerContext) {
     tracing::debug!("CLIENT-CONNECTED: {}", ctx.sender());
+    crate::jobs::ensure(ctx);
 }
 
 #[reducer(client_disconnected)]
@@ -195,7 +150,7 @@ fn spend_for(ctx: &ReducerContext, address: &str, effort: Option<idlecore_core::
     match effort {
         Some(kind) => {
             let who = address.to_lowercase();
-            let cost = kind.base_cost() * crate::objects::tool_effort(ctx, &who, kind);
+            let cost = kind.base_cost() * crate::objects::tool_effort(ctx, &who, kind) * (1.0 - crate::powers::of(ctx, &who).pct(idlecore_core::powers::Power::LightWork));
             crate::stamina::try_spend_cost(ctx, &who, kind, cost, crate::types::now_ms(ctx))
         }
         None => Ok(()),

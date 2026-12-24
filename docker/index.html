@@ -48,16 +48,75 @@
         <p style="margin:0">Use uma versão recente do Chrome, Edge ou Safari para jogar.</p>
       </div>
     </div>
+    <div id="loading" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:#e8e2d0;background:#0b0e13;font:16px/1.5 system-ui,sans-serif;text-align:center">
+      <div>
+        <p id="loading-text" role="status" style="margin:0 0 14px">Baixando o jogo...</p>
+        <div style="width:280px;height:12px;margin:0 auto;border:1px solid #cc9e5c;border-radius:6px;overflow:hidden;background:#000">
+          <div id="loading-bar" style="width:0;height:100%;background:#ffdb80"></div>
+        </div>
+        <button id="loading-again" style="display:none;margin:18px auto 0;padding:10px 20px;border:1px solid #cc9e5c;border-radius:6px;background:#5a3d22;color:#fff5e0;font:inherit;cursor:pointer">Recarregar</button>
+      </div>
+    </div>
     <script type="module">
-      import init from "./idlecore_client.js";
+      const $ = (id) => document.getElementById(id);
+      const again = $("loading-again");
+      again.onclick = () => location.reload();
+      const say = (text, stuck) => {
+        $("loading-text").textContent = text;
+        again.style.display = stuck ? "block" : "none";
+      };
+      let heard = performance.now();
+      const watch = setInterval(() => {
+        if (performance.now() - heard > 20000) say("Está demorando mais que o normal. Confira a conexão ou recarregue", true);
+      }, 1000);
+      const fail = (e) => {
+        clearInterval(watch);
+        say("Não deu para carregar o jogo. Confira a conexão e recarregue a página", true);
+        throw e;
+      };
       if (!navigator.gpu || !(await navigator.gpu.requestAdapter().catch(() => null))) {
-        const el = document.getElementById("no-webgpu");
-        el.style.display = "flex";
+        clearInterval(watch);
+        $("loading").remove();
+        $("no-webgpu").style.display = "flex";
         throw new Error("WebGPU unavailable");
       }
       // Bevy's `main` is registered as the wasm start function, so importing
       // and awaiting `init()` boots the game and creates its canvas.
-      init();
+      const download = async () => {
+        const res = await fetch("./idlecore_client_bg.wasm");
+        if (!res.ok || !res.body) throw new Error("wasm " + res.status);
+        const total = Number(res.headers.get("x-full-size")) || (res.headers.get("content-encoding") ? 0 : Number(res.headers.get("content-length")));
+        let got = 0;
+        const count = new TransformStream({
+          transform(chunk, out) {
+            got += chunk.byteLength;
+            heard = performance.now();
+            if (total) $("loading-bar").style.width = Math.min(100, (100 * got) / total) + "%";
+            say(total ? "Baixando o jogo... " + Math.min(100, Math.floor((100 * got) / total)) + "%" : "Baixando o jogo... " + (got / 1e6).toFixed(0) + " MB", false);
+            out.enqueue(chunk);
+          },
+          flush() {
+            say("Abrindo o jogo...", false);
+          },
+        });
+        return new Response(res.body.pipeThrough(count), { headers: { "content-type": "application/wasm" } });
+      };
+      try {
+        const [{ default: init }, wasm] = await Promise.all([import("./idlecore_client.js"), download()]);
+        const ready = new MutationObserver(() => document.querySelector("canvas") && done());
+        const done = () => {
+          ready.disconnect();
+          clearInterval(watch);
+          $("loading")?.remove();
+        };
+        ready.observe(document.body, { childList: true, subtree: true });
+        await init({ module_or_path: wasm });
+        done();
+      } catch (e) {
+        const normal = String(e).includes("control flow");
+        if (!normal && !document.querySelector("canvas")) fail(e);
+        throw e;
+      }
     </script>
   </body>
 </html>

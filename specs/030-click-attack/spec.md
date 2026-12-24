@@ -46,7 +46,7 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 - Each weapon kind has its own sheet, sliced into 8 directions, at **0.07 s** per frame (`ATTACK_FRAME_TIME`). It plays once, then returns to idle/walk/run. A new strike restarts it.
 - Full length: sword 10 frames (0.70 s), bow 7 (0.49 s), axe, sickle, pickaxe and hoe 6 (0.42 s), shovel and fists 5 (0.35 s). Fists use `Throwing_items.png`.
 - On the horse there is no attack animation: the horse holds its idle frame while the strike runs.
-- Other players are seen attacking too: their clip starts when their replicated `attack_cd_until_ms` moves forward. It plays in the direction they last walked, not the direction they struck.
+- Other players are seen attacking too: their clip starts when their replicated `attack_cd_until_ms` moves forward. It plays in the direction of the strike or skill, which the server keeps in `player.strike_angle`; a direction that is not a number is refused.
 
 ### Other clicks in the world
 
@@ -85,7 +85,7 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 | Minimap click, double-click and HUD button teleport to a hex | Replaced by shrine travel; `try_send_teleport` remains, but nothing sets `selected_hex` |
 | Only sword and bow clips; every melee weapon uses the sword | Changed: one sheet per weapon kind |
 | Fist-only clip (open task) | Built with `Throwing_items.png` |
-| Other players do not play the attack clip (open task) | Built, but their facing does not follow the strike |
+| Other players do not play the attack clip (open task) | Built, facing the strike |
 | Weapon-in-hand sprite resized to 10 units | Dropped: the sprite was removed |
 | Hotbar selection equips the weapon | Kept, extended to individual gear pieces |
 | Smaller building level pip and nameplate | Removed with the buildings |
@@ -99,7 +99,7 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 - [x] A press during a strike is kept for up to 0.5 s (`td_combat_input`; no test)
 - [x] Each weapon kind plays its own one-shot clip (`AttackAnim::of_weapon`; sheet paths in `skins/asset_paths.rs` tests)
 - [x] Other players' attacks are animated (`animate_remote_skins`; no test)
-- [ ] Other players' attacks face the direction of the strike
+- [x] Other players' attacks face the direction of the strike (`a_strike_direction_is_kept_inside_one_turn`; the drawing has no test)
 - [x] Both gamepad attack buttons act as one click (`attack_and_trigger_share_one_click`)
 - [x] Gamepad aim help respects range and stick (`aim_help_picks_the_enemy_ahead_and_respects_the_stick`)
 - [x] Selecting a weapon in the hotbar equips it (`auto_equip_weapon_on_select`; no test)
@@ -124,4 +124,4 @@ Hoje você vê o golpe deles, mas virado para o lado em que andaram por último.
 - (Recomendado) Sim, guardar a direção; ajuda a entender a luta em grupo.
 - Não, manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** Sim, guardar a direção do golpe. _(2026-12-24)_

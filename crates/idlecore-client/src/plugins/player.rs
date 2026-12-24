@@ -91,12 +91,8 @@ fn player_movement(
     }
 
     let dir = input.normalize_or_zero();
-    let mut speed = BASE_SPEED;
-    if let Some(v) = &player.owned_vehicle {
-        speed *= v.speed_multiplier();
-    } else if player.swimming {
-        speed *= idlecore_core::mounts::SWIM_SPEED;
-    }
+    let (gx, gy) = crate::floating_origin::local_to_server(transform.translation.truncate());
+    let mut speed = BASE_SPEED * idlecore_core::pace::at(player.owned_vehicle.as_ref().map_or("None", |v| v.mount()), gx, gy);
     let sailing = crate::mounts::sailing(player.owned_vehicle.as_ref());
     let sprint_held = !sailing && (keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint || pad.sprint);
     if sprint_held && input != Vec2::ZERO {

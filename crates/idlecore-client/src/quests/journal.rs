@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use idlecore_core::tales as tl;
 use idlecore_core::quests as q;
 
 use super::{reward_line, wait_line, Daily, Line, QuestLog, Track};
@@ -79,21 +80,24 @@ fn objective(parent: &mut ChildSpawnerCommands, r: Row, extra: impl FnOnce(&mut 
         });
 }
 
-fn star_story(parent: &mut ChildSpawnerCommands, log: &QuestLog) {
+fn tale_card(parent: &mut ChildSpawnerCommands, log: &QuestLog) {
     let Some(s) = log.tale else { return };
     let (title, line, count) = match (s.tale(), super::tale::next_line(&s, log.level)) {
         (Some(t), Some(line)) => {
             let busy = s.stage(log.level) == Some(super::tale::Stage::Busy) && t.need() > 1;
             (t.title, line, busy.then(|| format!("{}/{}", t.have(&s.bag), t.need())))
         }
-        _ => ("A estrela inteira", "Os oito pedaços voltaram ao céu".to_string(), None),
+        _ => ("Até logo", tl::ENDING.to_string(), None),
     };
     parent
         .spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..theme::card_node() }, theme::vgrad(Color::srgba(0.20, 0.16, 0.36, 0.6), Color::srgba(0.11, 0.09, 0.22, 0.6)), BorderColor::all(Color::srgba(0.66, 0.56, 1.0, 0.45))))
         .with_children(|r| {
             r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_1), ..default() }).with_children(|c| {
-                c.spawn(theme::text(format!("A Estrela Partida · {title}"), theme::FONT_LABEL, Color::srgb(0.82, 0.76, 1.0)));
+                c.spawn(theme::text(format!("{} · {title}", tl::STORY), theme::FONT_LABEL, Color::srgb(0.82, 0.76, 1.0)));
                 c.spawn(theme::text(line, theme::FONT_BODY, theme::TEXT_TITLE));
+                if let Some(known) = s.known() {
+                    c.spawn(theme::text(known, theme::FONT_CAPTION, theme::TEXT_BODY));
+                }
             });
             if let Some(n) = count {
                 r.spawn(kit::pill(n, theme::GOLD_BRIGHT));
@@ -101,8 +105,21 @@ fn star_story(parent: &mut ChildSpawnerCommands, log: &QuestLog) {
         });
 }
 
+fn sea_card(parent: &mut ChildSpawnerCommands, log: &QuestLog) {
+    use idlecore_core::crossing as cx;
+    let Some((v, stage)) = log.sea.and_then(|(id, s)| Some((idlecore_core::villages::get(id)?, s))) else { return };
+    parent
+        .spawn((Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_shrink: 0.0, ..theme::card_node() }, theme::vgrad(Color::srgba(0.12, 0.26, 0.38, 0.6), Color::srgba(0.07, 0.15, 0.23, 0.6)), BorderColor::all(Color::srgba(0.50, 0.80, 1.0, 0.45))))
+        .with_children(|c| {
+            c.spawn(theme::text(cx::QUEST, theme::FONT_LABEL, Color::srgb(0.70, 0.90, 1.0)));
+            c.spawn(theme::text(cx::step(v, stage), theme::FONT_BODY, theme::TEXT_TITLE));
+            c.spawn(theme::text(cx::hint(v, stage), theme::FONT_CAPTION, theme::TEXT_BODY));
+        });
+}
+
 fn story(parent: &mut ChildSpawnerCommands, log: &QuestLog, line: &Line) {
-    star_story(parent, log);
+    tale_card(parent, log);
+    sea_card(parent, log);
     let Some(c) = q::chapter(line.chapter) else {
         parent.spawn(kit::title("História completa"));
         parent.spawn(theme::text("Você venceu todas as regiões. As tarefas do dia e a Coleção [L] continuam.", theme::FONT_BODY, theme::TEXT_BODY));
@@ -167,7 +184,7 @@ fn dailies(parent: &mut ChildSpawnerCommands, log: &QuestLog, d: &Daily, reset: 
     });
 }
 
-type Shown = (Option<super::tale::TaleState>, Option<Line>, Option<Daily>, Vec<Track>, bool, u64);
+type Shown = (Option<super::tale::TaleState>, Option<(u8, idlecore_core::crossing::Stage)>, Option<Line>, Option<Daily>, Vec<Track>, bool, u64);
 
 pub(super) fn rebuild(mut commands: Commands, panel: Res<CommandPanel>, log: Res<QuestLog>, body: Query<Entity, With<Body>>, mut shown: Local<Option<Shown>>) {
     if !panel.is_open(Tab::Journal) {
@@ -175,7 +192,7 @@ pub(super) fn rebuild(mut commands: Commands, panel: Res<CommandPanel>, log: Res
         return;
     }
     let reset = q::secs_to_reset(crate::time_ext::now_unix_secs());
-    let key: Shown = (log.tale, log.line.clone(), log.daily.clone(), log.pins.clone(), log.hidden, reset / 60);
+    let key: Shown = (log.tale, log.sea, log.line.clone(), log.daily.clone(), log.pins.clone(), log.hidden, reset / 60);
     if shown.as_ref() == Some(&key) {
         return;
     }

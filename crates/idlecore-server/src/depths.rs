@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
@@ -44,7 +45,7 @@ fn mate_run(ctx: &ReducerContext, who: &str) -> Option<DepthRun> {
 
 pub fn enter(ctx: &ReducerContext, who: &str, from_checkpoint: bool) -> Result<(), String> {
     let now = now_secs(ctx);
-    let p = find_player(ctx, who).ok_or("Player not found")?;
+    let p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     let here = (p.position_x, p.position_y);
     let site = crate::sites::inside(here).filter(|s| s.kind == SiteKind::Cave);
     let cleared = site.is_some_and(|s| ctx.db.site_state().key().find(s.key()).is_some_and(|t| t.cleared_until > now));
@@ -52,7 +53,7 @@ pub fn enter(ctx: &ReducerContext, who: &str, from_checkpoint: bool) -> Result<(
     if let Some(why) = no {
         return Err(why.to_string());
     }
-    let Some(site) = site else { return Err("Entre em uma caverna para descer".to_string()) };
+    let Some(site) = site else { return Err(nt::ENTRE_CAVERNA_DESCER.wire()) };
     let joined = mate_run(ctx, who);
     let run = match joined {
         Some(r) => r,
@@ -60,7 +61,7 @@ pub fn enter(ctx: &ReducerContext, who: &str, from_checkpoint: bool) -> Result<(
             let start = dp::start_floor(site.level, p.level);
             let floor = if from_checkpoint { best_of(ctx, who).checkpoint.max(start) } else { start };
             let used: Vec<i32> = ctx.db.depth_run().iter().map(|r| r.place).collect();
-            let place = free_place(&used).ok_or("As profundezas estão cheias. Tente de novo em instantes")?;
+            let place = free_place(&used).ok_or(nt::PROFUNDEZAS_ESTAO)?;
             let run = ctx.db.depth_run().insert(DepthRun { run_id: 0, place, floor, left: 0, cleared: false, floor_at: now, fallen: Vec::new() });
             open_floor(ctx, run, 1, now)
         }
@@ -108,18 +109,18 @@ fn open_floor(ctx: &ReducerContext, mut run: DepthRun, people: usize, now: u64) 
 
 pub fn next(ctx: &ReducerContext, who: &str) -> Result<(), String> {
     let now = now_secs(ctx);
-    let p = find_player(ctx, who).ok_or("Player not found")?;
-    let d = diving(ctx, who).ok_or("Você não está nas profundezas")?;
-    let mut run = ctx.db.depth_run().run_id().find(d.run_id).ok_or("A descida terminou")?;
+    let p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
+    let d = diving(ctx, who).ok_or(nt::NO_PROFUNDEZAS)?;
+    let mut run = ctx.db.depth_run().run_id().find(d.run_id).ok_or(nt::DESCIDA_TERMINOU)?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     if !run.cleared {
-        return Err("Derrote todos os monstros deste andar primeiro".to_string());
+        return Err(nt::DERROTE_TODOS_MONSTROS.wire());
     }
     let stairs = Arena::of_floor(run.place, run.floor).stairs();
     if (p.position_x - stairs.0).hypot(p.position_y - stairs.1) > dp::REACH {
-        return Err("Chegue perto da escadaria".to_string());
+        return Err(nt::CHEGUE_PERTO_ESCADARIA.wire());
     }
     clear_mobs(ctx, run.run_id);
     run.floor += 1;
@@ -134,13 +135,13 @@ pub fn next(ctx: &ReducerContext, who: &str) -> Result<(), String> {
 
 pub fn leave(ctx: &ReducerContext, who: &str) -> Result<(), String> {
     let now = now_secs(ctx);
-    let p = find_player(ctx, who).ok_or("Player not found")?;
-    let d = diving(ctx, who).ok_or("Você não está nas profundezas")?;
+    let p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
+    let d = diving(ctx, who).ok_or(nt::NO_PROFUNDEZAS)?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     if crate::shrines::hunted(ctx, &p, now) {
-        return Err("Não dá para sair em combate".to_string());
+        return Err(nt::NO_SAIR_COMBATE.wire());
     }
     surface(ctx, &d, now);
     Ok(())

@@ -3,7 +3,7 @@ use crate::player_combat::{weapon, WeaponAnim, ARMOR_PIECES, WEA_MATERIALS};
 
 pub const CRAFT_LEVELS: [u32; 10] = [1, 8, 18, 30, 36, 42, 47, 52, 56, 60];
 pub const LEATHER_LEVEL: u32 = 3;
-pub const SMITH_NEEDS: [u32; 10] = [0, 0, 5, 12, 14, 16, 18, 20, 22, 24];
+pub const SMITH_NEEDS: [u32; 10] = [0, 0, 5, 12, 18, 24, 30, 36, 42, 48];
 
 pub const CHILL_MS: u64 = 2000;
 pub const CHILL_SPEED: f64 = 0.6;

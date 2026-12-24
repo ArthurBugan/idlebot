@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::folk as fk;
@@ -8,7 +9,7 @@ use crate::economy::find_player;
 use crate::types::{depth_best, now_secs, tale_line, TaleLine};
 
 pub fn line(ctx: &ReducerContext, player: &str) -> TaleLine {
-    ctx.db.tale_line().player().find(player.to_string()).unwrap_or_else(|| TaleLine { player: player.to_string(), step: 0, count: 0, accepted: false, since: 0 })
+    ctx.db.tale_line().player().find(player.to_string()).unwrap_or_else(|| TaleLine { player: player.to_string(), step: 0, count: 0, accepted: false, since: 0, plot: tl::PLOT })
 }
 
 fn keep(ctx: &ReducerContext, row: TaleLine) {
@@ -34,29 +35,29 @@ pub fn record(ctx: &ReducerContext, player: &str, ev: &Event) {
 }
 
 fn beside(ctx: &ReducerContext, player: &str, who: fk::Folk) -> Result<u32, String> {
-    let p = find_player(ctx, player).ok_or("Jogador não encontrado")?;
+    let p = find_player(ctx, player).ok_or(nt::NO_PLAYER)?;
     if !fk::within(p.position_x, p.position_y, who) {
-        return Err(format!("Fale com {} em qualquer vila", who.the()));
+        return Err(nt::FALE_QUALQUER_VILA.with(&[&who.the()]));
     }
     Ok(p.level.max(1))
 }
 
 fn current(row: &TaleLine) -> Result<&'static Tale, String> {
-    tl::tale(row.step).ok_or_else(|| "Você já viveu essa história até o fim".to_string())
+    tl::tale(row.step).ok_or_else(|| nt::VIVEU_HISTORIA_ATE_FIM.wire())
 }
 
 pub fn accept(ctx: &ReducerContext, player: &str) -> Result<(), String> {
     if !crate::quests::takes_part(player) {
-        return Err("História indisponível".to_string());
+        return Err(nt::HISTORIA_INDISPONIVEL.wire());
     }
     let mut row = line(ctx, player);
     let t = current(&row)?;
     if row.accepted {
-        return Err("Você já aceitou esse pedido".to_string());
+        return Err(nt::ACEITOU_PEDIDO.wire());
     }
     let level = beside(ctx, player, t.giver)?;
     if level < t.min_level() {
-        return Err(format!("Volte no nível {}", t.min_level()));
+        return Err(nt::VOLTE_NIVEL.with(&[&t.min_level()]));
     }
     row.accepted = true;
     row.count = 0;
@@ -69,7 +70,7 @@ pub fn finish(ctx: &ReducerContext, player: &str) -> Result<(), String> {
     let mut row = line(ctx, player);
     let t = current(&row)?;
     if !row.accepted {
-        return Err("Aceite o pedido primeiro".to_string());
+        return Err(nt::ACEITE_PEDIDO_PRIMEIRO.wire());
     }
     let level = beside(ctx, player, t.ends_at())?;
     let bag = Bag {
@@ -78,14 +79,15 @@ pub fn finish(ctx: &ReducerContext, player: &str) -> Result<(), String> {
         deepest: ctx.db.depth_best().player().find(player.to_string()).map_or(0, |d| d.best),
     };
     if !t.ready(&bag) {
-        return Err("Ainda falta terminar o pedido".to_string());
+        return Err(nt::FALTA_TERMINAR_PEDIDO.wire());
     }
     if let Errand::Bring(item, n) = t.errand {
         if !crate::objects::remove_item(ctx, player, item, u64::from(n)) {
-            return Err("Você não tem essa quantidade".to_string());
+            return Err(nt::NO_TEM_QUANTIDADE.wire());
         }
     }
     row.step += 1;
+    row.plot = tl::PLOT;
     row.count = 0;
     row.accepted = false;
     row.since = now_secs(ctx);
@@ -104,7 +106,7 @@ mod tests {
     use super::*;
 
     fn row(step: u32, count: u32, accepted: bool) -> TaleLine {
-        TaleLine { player: "ana".into(), step, count, accepted, since: 0 }
+        TaleLine { player: "ana".into(), step, count, accepted, since: 0, plot: tl::PLOT }
     }
 
     #[test]

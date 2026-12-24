@@ -6,7 +6,9 @@ use bevy::ui::{UiGlobalTransform, UiSystems};
 use crate::inventory::{HotbarSlot, Inventory, ItemIcons, HOTBAR_BASE};
 use crate::skills_ui::Tone;
 use crate::ui::panel::{CommandPanel, Tab};
+use crate::plugins::camera::{globe_fit_zoom, push_map, CameraZoom, MapPan};
 use crate::ui::theme;
+use crate::world_map::SHOW_BELOW_ZOOM;
 use idlecore_core::skills::Slot;
 
 const STICK_RADIUS: f32 = 62.0;
@@ -27,6 +29,7 @@ pub struct TouchControls {
     pub zoom_in: bool,
     pub zoom_out: bool,
     pub menu: bool,
+    pub map_tap: Option<Vec2>,
 }
 
 #[derive(Component)]
@@ -50,6 +53,7 @@ enum TouchButton {
     Bag,
     Home,
     Talk,
+    Map,
 }
 
 impl TouchButton {
@@ -64,6 +68,7 @@ impl TouchButton {
             Self::Bag => KeyCode::Tab,
             Self::Home => return None,
             Self::Talk => KeyCode::Enter,
+            Self::Map => KeyCode::KeyM,
         })
     }
 
@@ -139,6 +144,7 @@ pub fn hint(text: &str) -> Option<String> {
 fn touch_words(text: &str) -> String {
     const WORDS: &[(&str, &str)] = &[
         (crate::housing::BUILD_HINT, "Toque para colocar. Segure o dedo para remover e receber o material de volta."),
+        (crate::housing::LAND_HINT, "Toque nos terrenos que você quer e depois em Comprar. Segure o dedo em um terreno seu e vazio para vender."),
         ("Clique num", "Toque num"),
         ("Clique em", "Toque em"),
         ("Fechar [B]", "Fechar"),
@@ -158,7 +164,7 @@ fn touch_words(text: &str) -> String {
         ("[L]", "[Menu]"),
         ("[U]", "[Menu]"),
         ("[X]", "[Menu]"),
-        ("[M]", "[Menu]"),
+        ("[M]", "[Mapa]"),
         ("[Q]", "[1]"),
         ("[E]", "[2]"),
         ("[R]", "[especial]"),
@@ -184,7 +190,7 @@ impl Plugin for TouchPlugin {
             return;
         }
         app.add_systems(Startup, (spawn_touch_controls, spawn_turn_notice))
-            .add_systems(PreUpdate, read_fingers.in_set(crate::pad::PadSet).after(bevy::input::InputSystems).before(UiSystems::Focus))
+            .add_systems(PreUpdate, (map_fingers, read_fingers).chain().in_set(crate::pad::PadSet).after(bevy::input::InputSystems).before(UiSystems::Focus))
             .add_systems(PreUpdate, tap_on_release.after(UiSystems::Focus))
             .add_systems(Update, (drag_scroll, draw_stick, touch_visibility, touch_faces, turn_notice));
     }
@@ -248,7 +254,7 @@ fn spawn_touch_controls(mut commands: Commands) {
                 });
             }
             root.spawn((TouchButton::Interact, FightButton, circle(44.0, 236.0, 62.0), paint(theme::GOOD))).with_child(word("Usar", 15.0));
-            for (i, (button, text)) in [(TouchButton::Home, "Menu"), (TouchButton::Bag, "Bolsa"), (TouchButton::Talk, "Falar")].into_iter().enumerate() {
+            for (i, (button, text)) in [(TouchButton::Home, "Menu"), (TouchButton::Bag, "Bolsa"), (TouchButton::Talk, "Falar"), (TouchButton::Map, "Mapa")].into_iter().enumerate() {
                 root.spawn((
                     button,
                     Node { position_type: PositionType::Absolute, right: Val::Px(14.0 + 66.0 * i as f32), top: Val::Px(10.0), width: Val::Px(58.0), height: Val::Px(40.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(10.0)), ..default() },
@@ -311,6 +317,7 @@ fn read_fingers(
     (mobs, rivals): (Query<&Transform, With<crate::net::td::TdMobMarker>>, Query<&Transform, With<crate::net::plugin::RemotePlayerMarker>>),
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     (mut panel, mut inv, mut out): (ResMut<CommandPanel>, ResMut<Inventory>, ResMut<TouchControls>),
+    zoom: Res<CameraZoom>,
     (mut fingers, mut clicked, mut pinch_from): (Local<HashMap<u64, Finger>>, Local<Option<MouseButton>>, Local<Option<f32>>),
 ) {
     let Ok(mut window) = windows.single_mut() else { return };
@@ -324,7 +331,7 @@ fn read_fingers(
         mouse.release(button);
         window.bypass_change_detection().set_cursor_position(None);
     }
-    if root.single().map_or(true, |n| n.display == Display::None) {
+    if root.single().map_or(true, |n| n.display == Display::None) || zoom.scale < SHOW_BELOW_ZOOM {
         fingers.clear();
         return;
     }
@@ -413,6 +420,87 @@ fn read_fingers(
     }
 }
 
+const PINCH_POWER: f32 = 3.0;
+
+pub fn pinched(zoom: f32, from: f32, now: f32, floor: f32) -> f32 {
+    (zoom * (now / from.max(1.0)).clamp(0.5, 2.0).powf(PINCH_POWER)).clamp(floor, SHOW_BELOW_ZOOM * 2.5)
+}
+
+pub fn hold_point(center: (f64, f64), off: Vec2, before: f32, after: f32) -> (f64, f64) {
+    let k = 1.0 / f64::from(before.max(1e-9)) - 1.0 / f64::from(after.max(1e-9));
+    (center.0 + f64::from(off.x) * k, center.1 - f64::from(off.y) * k)
+}
+
+#[derive(Default)]
+struct MapHand {
+    on: Vec<u64>,
+    dragged: bool,
+    gap: Option<f32>,
+    last: Option<Vec2>,
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn map_fingers(
+    touches: Res<Touches>,
+    windows: Query<&Window>,
+    cameras: Query<&Transform, With<Camera2d>>,
+    widgets: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Interaction>>,
+    (menu, welcome): (Res<crate::settings::SettingsMenu>, Res<crate::welcome::Welcome>),
+    mut zoom: ResMut<CameraZoom>,
+    mut pan: ResMut<MapPan>,
+    mut out: ResMut<TouchControls>,
+    mut hand: Local<MapHand>,
+) {
+    let (Ok(window), Ok(camera)) = (windows.single(), cameras.single()) else { return };
+    if zoom.scale >= SHOW_BELOW_ZOOM || menu.open || welcome.is_open() {
+        *hand = MapHand::default();
+        return;
+    }
+    for t in touches.iter_just_pressed() {
+        if !widgets.iter().any(|(n, xf, v)| v.get() && covers(n, xf, t.position() * window.scale_factor())) {
+            hand.on.push(t.id());
+        }
+    }
+    let down: Vec<_> = hand.on.iter().filter_map(|id| touches.get_pressed(*id)).collect();
+    let eye = camera.translation.truncate();
+    let moved = down.iter().any(|t| t.position().distance(t.start_position()) > DRAG_PX);
+    let several = down.len() > 1;
+    match down[..] {
+        [a] if hand.dragged || moved => {
+            let from = if hand.dragged { a.position() } else { a.start_position() };
+            let step = a.position() - hand.last.replace(a.position()).unwrap_or(from);
+            if step != Vec2::ZERO {
+                pan.center = None;
+                push_map(&mut pan, eye, step, zoom.scale);
+            }
+            hand.gap = None;
+        }
+        [a, b, ..] => {
+            hand.last = None;
+            let gap = a.position().distance(b.position()).max(1.0);
+            let from = hand.gap.replace(gap).unwrap_or(gap);
+            let next = pinched(zoom.scale, from, gap, globe_fit_zoom(window.width(), window.height()));
+            if next != zoom.scale {
+                let center = idlecore_core::grid::local_to_global(eye.x, eye.y);
+                let off = (a.position() + b.position()) * 0.5 - Vec2::new(window.width(), window.height()) * 0.5;
+                *pan = MapPan { center: Some(hold_point(center, off, zoom.scale, next)), anchor_zoom: next, gliding: false };
+                zoom.scale = next;
+            }
+        }
+        _ => {}
+    }
+    hand.dragged |= moved || several;
+    if let [id] = hand.on[..] {
+        if !hand.dragged && touches.just_released(id) {
+            out.map_tap = touches.get_released(id).map(|t| t.position());
+        }
+    }
+    hand.on.retain(|id| touches.get_pressed(*id).is_some());
+    if hand.on.is_empty() {
+        *hand = MapHand::default();
+    }
+}
+
 #[derive(Default)]
 struct Pending {
     on: Vec<Entity>,
@@ -497,12 +585,12 @@ fn touch_visibility(
     panel: Res<CommandPanel>,
     menu: Res<crate::settings::SettingsMenu>,
     house: Res<crate::housing::HouseBuild>,
-    view: Res<crate::status_hud::HudView>,
+    (view, entry, welcome, zoom): (Res<crate::status_hud::HudView>, Res<crate::social::TextEntry>, Res<crate::welcome::Welcome>, Res<CameraZoom>),
     mut root: Query<&mut Node, (With<TouchRoot>, Without<FightButton>)>,
     mut fight: Query<&mut Node, (With<FightButton>, Without<TouchRoot>)>,
 ) {
     let show = |on: bool| if on { Display::Flex } else { Display::None };
-    let visible = show(net.address.is_some() && !panel.open && !menu.open);
+    let visible = show(net.address.is_some() && !panel.open && !menu.open && !entry.held && !welcome.is_open() && zoom.scale >= SHOW_BELOW_ZOOM);
     for mut node in &mut root {
         if node.display != visible {
             node.display = visible;
@@ -575,7 +663,7 @@ mod tests {
 
     #[test]
     fn every_fight_button_presses_the_key_of_the_same_action() {
-        let all = [TouchButton::Attack, TouchButton::Dodge, TouchButton::Skill(Slot::Q), TouchButton::Skill(Slot::E), TouchButton::Skill(Slot::R), TouchButton::Interact];
+        let all = [TouchButton::Attack, TouchButton::Dodge, TouchButton::Skill(Slot::Q), TouchButton::Skill(Slot::E), TouchButton::Skill(Slot::R), TouchButton::Interact, TouchButton::Map];
         let keys: HashSet<KeyCode> = all.iter().filter_map(|b| b.key()).collect();
         assert_eq!(keys.len(), all.len());
         assert!(TouchButton::Attack.aims() && !TouchButton::Dodge.aims());
@@ -586,6 +674,57 @@ mod tests {
         assert_eq!(pinch(100.0, 110.0), None);
         assert_eq!(pinch(100.0, 130.0), Some(true));
         assert_eq!(pinch(100.0, 70.0), Some(false));
+    }
+
+    fn map_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<Touches>().init_resource::<TouchControls>().init_resource::<MapPan>().init_resource::<crate::settings::SettingsMenu>().init_resource::<crate::welcome::Welcome>();
+        app.add_message::<bevy::input::touch::TouchInput>();
+        app.insert_resource(CameraZoom { scale: 0.01, ..default() });
+        app.add_systems(PreUpdate, (bevy::input::touch::touch_screen_input_system, map_fingers).chain());
+        app.world_mut().spawn((Camera2d, Transform::default()));
+        app.world_mut().spawn(Window { resolution: (844, 390).into(), ..default() });
+        app
+    }
+
+    fn finger(app: &mut App, phase: bevy::input::touch::TouchPhase, x: f32, y: f32) {
+        app.world_mut().write_message(bevy::input::touch::TouchInput { phase, position: Vec2::new(x, y), window: Entity::PLACEHOLDER, force: None, id: 1 });
+        app.update();
+    }
+
+    #[test]
+    fn one_finger_taps_or_drags_the_map() {
+        use bevy::input::touch::TouchPhase::{Ended, Moved, Started};
+        let mut app = map_app();
+        finger(&mut app, Started, 300.0, 200.0);
+        app.update();
+        finger(&mut app, Ended, 300.0, 200.0);
+        assert_eq!(app.world().resource::<TouchControls>().map_tap, Some(Vec2::new(300.0, 200.0)));
+        assert!(app.world().resource::<MapPan>().center.is_none());
+        app.world_mut().resource_mut::<TouchControls>().map_tap = None;
+        finger(&mut app, Started, 300.0, 200.0);
+        finger(&mut app, Moved, 360.0, 200.0);
+        let there = app.world().resource::<MapPan>().center.unwrap();
+        assert!((there.0 + 6000.0).abs() < 1.0, "60 px at 0.01 px per unit");
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<MapPan>().center, Some(there), "a resting finger does not move the map");
+        finger(&mut app, Ended, 360.0, 200.0);
+        assert!(app.world().resource::<TouchControls>().map_tap.is_none());
+        assert!(app.world().resource::<MapPan>().center.unwrap().0 < 0.0);
+    }
+
+    #[test]
+    fn a_pinch_on_the_map_keeps_the_ground_under_the_fingers() {
+        assert_eq!(pinched(1.0, 100.0, 100.0, 0.1), 1.0);
+        assert!(pinched(1.0, 100.0, 120.0, 0.1) > 1.5 && pinched(1.0, 100.0, 80.0, 0.1) < 0.6);
+        assert_eq!(pinched(0.11, 100.0, 10.0, 0.1), 0.1);
+        let (center, off, z0, z1) = ((500.0, -40.0), Vec2::new(200.0, -90.0), 0.02, 0.05);
+        let next = hold_point(center, off, z0, z1);
+        let under = |c: (f64, f64), z: f32| (c.0 + f64::from(off.x) / f64::from(z), c.1 - f64::from(off.y) / f64::from(z));
+        let (a, b) = (under(center, z0), under(next, z1));
+        assert!((a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3);
     }
 
     #[test]

@@ -25,9 +25,25 @@ pub enum Power {
     SafePack,
     Vitality,
     LightStep,
+    Might,
+    Precision,
+    GiantSlayer,
+    Finisher,
+    Guard,
+    Craftsman,
+    GreenThumb,
+    QuickBite,
+    ExtraPortion,
+    Homely,
+    QuickGrowth,
+    DoubleCatch,
+    LongMeal,
+    RareCatch,
+    HeartyMeal,
+    LightWork,
 }
 
-pub const COUNT: usize = 22;
+pub const COUNT: usize = 38;
 
 pub const ALL: [Power; COUNT] = [
     Power::Opener,
@@ -52,6 +68,22 @@ pub const ALL: [Power; COUNT] = [
     Power::SafePack,
     Power::Vitality,
     Power::LightStep,
+    Power::Might,
+    Power::Precision,
+    Power::GiantSlayer,
+    Power::Finisher,
+    Power::Guard,
+    Power::Craftsman,
+    Power::GreenThumb,
+    Power::QuickBite,
+    Power::ExtraPortion,
+    Power::Homely,
+    Power::QuickGrowth,
+    Power::DoubleCatch,
+    Power::LongMeal,
+    Power::RareCatch,
+    Power::HeartyMeal,
+    Power::LightWork,
 ];
 
 pub const EXECUTE_BELOW_PCT: u32 = 30;
@@ -91,6 +123,22 @@ impl Power {
             Power::SafePack => format!("Perde {n}% menos itens ao cair em combate"),
             Power::Vitality => format!("+{n}% de vida máxima"),
             Power::LightStep => format!("A esquiva gasta {n}% menos fôlego"),
+            Power::Might => format!("+{n}% de dano em todos os golpes"),
+            Power::Precision => format!("+{n}% de chance de acerto crítico"),
+            Power::GiantSlayer => format!("+{n}% de dano em elites e chefes"),
+            Power::Finisher => format!("O último golpe da sequência causa +{n}% de dano"),
+            Power::Guard => format!("{n}% menos dano recebido"),
+            Power::Craftsman => format!("+{n}% de XP nas profissões"),
+            Power::GreenThumb => format!("{n}% de chance de colher a plantação em dobro"),
+            Power::QuickBite => format!("O peixe morde {n}% mais rápido"),
+            Power::ExtraPortion => format!("{n}% de chance de render uma porção a mais ao cozinhar"),
+            Power::Homely => format!("Descansar na casa que você construiu dá +{n}% de XP a mais"),
+            Power::QuickGrowth => format!("O que você planta cresce {n}% mais rápido"),
+            Power::DoubleCatch => format!("{n}% de chance de pescar dois peixes de uma vez"),
+            Power::LongMeal => format!("O efeito das comidas dura {n}% mais"),
+            Power::RareCatch => format!("+{n}% de chance de fisgar um peixe mais raro"),
+            Power::HeartyMeal => format!("Comidas e poções curam {n}% mais"),
+            Power::LightWork => format!("Coletar, plantar e pescar gasta {n}% menos fôlego"),
         }
     }
 
@@ -102,7 +150,13 @@ impl Power {
             Power::BreathOnKill => 60,
             Power::LowGuard | Power::LeechCrit | Power::HealOnKill | Power::SkillHeal | Power::Vitality => 30,
             Power::LightStep | Power::DoubleGather => 60,
-            Power::SafePack => 100,
+            Power::SafePack | Power::LongMeal | Power::HeartyMeal => 100,
+            Power::Homely => 10,
+            Power::Guard | Power::Precision => 20,
+            Power::Might => 25,
+            Power::GreenThumb | Power::QuickGrowth | Power::GiantSlayer => 40,
+            Power::QuickBite | Power::DoubleCatch | Power::ExtraPortion | Power::LightWork => 50,
+            Power::Finisher | Power::RareCatch | Power::Craftsman => 60,
             _ => 80,
         }
     }
@@ -116,8 +170,14 @@ pub fn last_stand_secs(n: u32) -> u64 {
     240 - u64::from(n.min(100)) * 12 / 10
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Powers([u32; COUNT]);
+
+impl Default for Powers {
+    fn default() -> Self {
+        Powers([0; COUNT])
+    }
+}
 
 impl Powers {
     pub fn add(&mut self, p: Power, n: u32) {
@@ -151,8 +211,18 @@ impl Powers {
         1.0 + more
     }
 
+    pub fn swing_mult(&self, big: bool, finisher: bool) -> f32 {
+        let when = |on: bool, p: Power| if on { self.pct(p) } else { 0.0 };
+        1.0 + self.pct(Power::Might) + when(big, Power::GiantSlayer) + when(finisher, Power::Finisher)
+    }
+
     pub fn guard_pct(&self, my_hp: u32, my_max: u32) -> u32 {
-        if u64::from(my_hp) * 100 < u64::from(my_max) * u64::from(GUARD_BELOW_PCT) { self.of(Power::LowGuard) } else { 0 }
+        let low = u64::from(my_hp) * 100 < u64::from(my_max) * u64::from(GUARD_BELOW_PCT);
+        self.of(Power::Guard) + if low { self.of(Power::LowGuard) } else { 0 }
+    }
+
+    pub fn hits(&self, p: Power, roll: u32) -> bool {
+        roll % 100 < self.of(p)
     }
 
     pub fn list(&self) -> Vec<(Power, u32)> {
@@ -259,6 +329,28 @@ mod tests {
         assert!((p.damage_mult(50, 100, 100, 100) - 1.0).abs() < 1e-5);
         assert!((p.damage_mult(20, 100, 10, 100) - 1.7).abs() < 1e-5);
         assert_eq!(p.guard_pct(10, 100), 0);
+    }
+
+    #[test]
+    fn steady_strength_adds_to_the_special_moments() {
+        let mut p = Powers::default();
+        assert_eq!(p.swing_mult(true, true), 1.0);
+        for (power, n) in [(Power::Might, 10), (Power::GiantSlayer, 20), (Power::Finisher, 40)] {
+            p.add(power, n);
+        }
+        assert!((p.swing_mult(false, false) - 1.1).abs() < 1e-5);
+        assert!((p.swing_mult(true, false) - 1.3).abs() < 1e-5);
+        assert!((p.swing_mult(true, true) - 1.7).abs() < 1e-5);
+    }
+
+    #[test]
+    fn plain_guard_always_works_and_joins_the_low_life_one() {
+        let mut p = Powers::default();
+        p.add(Power::Guard, 90);
+        assert_eq!(p.guard_pct(100, 100), 20);
+        p.add(Power::LowGuard, 12);
+        assert_eq!((p.guard_pct(100, 100), p.guard_pct(10, 100)), (20, 32));
+        assert!(p.hits(Power::Guard, 119) && !p.hits(Power::Guard, 120) && !p.hits(Power::Homely, 0));
     }
 
     #[test]

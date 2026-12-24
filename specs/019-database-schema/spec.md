@@ -3,7 +3,7 @@
 > **Objective:** Describe every table of the game server: what it stores, its key, how clients receive it and how long rows live.
 
 **Status:** Implemented (with a schema that grew well beyond the 9 tables first planned)
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-24 (account, ledger, jobs and Capital parts)
 
 This spec owns the list of tables. Rules and numbers of each feature belong to its own spec: scheduled jobs 015, reducers 021, gold 010, accounts 014, planting 004, crafting 022, enemies 025.
 
@@ -83,16 +83,26 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64
 ### Talents, story, letters and events (8)
 `talent_pick`, `hero_fire` ([045](../045-talents-and-unique-gear/spec.md)); `tale_line` ([046](../046-story/spec.md)); `region_event`, `event_deed`, `event_clock` ([047](../047-region-events/spec.md)); `letter`, `gear_listing` ([048](../048-letters-and-gear-trade/spec.md)).
 
-### Scheduled tables (9)
-`scheduled_idle_gains`, `scheduled_plant_growth`, `scheduled_voice_cleanup`, `scheduled_market_cleanup`, `scheduled_eco_maintenance`, `scheduled_combat_cleanup`, `scheduled_mob_tick`, `scheduled_combat_tick`, `scheduled_raid_tick`. Intervals are in spec 015. A new database creates rows for the first eight only.
+### Scheduled tables (8)
+`scheduled_idle_gains`, `scheduled_plant_growth`, `scheduled_voice_cleanup`, `scheduled_market_cleanup`, `scheduled_eco_maintenance`, `scheduled_combat_cleanup`, `scheduled_mob_tick`, `scheduled_combat_tick`. Intervals are in spec 015. Missing rows are created by the server itself.
+
+### Server records (6, private except the last)
+`gain_log` ([010](../010-economy/spec.md)), `job_run` and `keeper` ([015](../015-scheduler-security/spec.md)), `farewell` (accounts being deleted), and the public `server_info` (protocol version, [021](../021-server-protocol/spec.md)).
 
 ### Left over from the removed Capital system
-- `capital`, `territory` and `raid_wave` are never filled. The only code that uses them is `retire::run`, which compensates players and empties them.
-- `retire::run` starts only from `raid_tick`, so only on an older database that still has a `scheduled_raid_tick` row. It pays the players, turns old chests into house chests and then deletes that row, so it runs once.
-- `mob` and `combat_event` still carry `capital_id` and `wave_id`, always 0 for new enemies. In `mob`, `step_accum_secs`, `path_idx` and `next_strike_at` are also written as 0 and never read.
+- The tables `capital`, `territory`, `raid_wave` and `scheduled_raid_tick`, their code and three indexes were removed. Publishing works without deleting data only while those four tables are empty; otherwise SpacetimeDB refuses the update and keeps everything as it was.
+- SpacetimeDB cannot drop a column without a manual migration, even in an empty table. So `capital_id` (in `mob`, `combat_event` and `defense_structure`), `wave_id` (in `mob` and `combat_event`), and `step_accum_secs`, `path_idx` and `next_strike_at` in `mob`, stay unused. The index `mob_by_capital` and the name `defense_structure` (house chests) also stay.
+
+### Deleting an account
+- Options has "Apagar conta". The player types the character's name; the server compares it with the caller's own account, so nobody can delete someone else's. It is refused during a fight.
+- The account closes at once: its sessions end, it goes offline and cannot enter. Then, once a second, `account::tick` takes the house down, frees the land, deletes up to 300 rows, and clears the name from planted squares, 2,000 at a time. The last step frees the name and deletes the player.
+- Everything that belongs to the player goes: character, items, gear, chests, letters, chat, friendships, listings, records and the Steam link. The test `no_table_with_an_owner_is_forgotten` fails when a new table with an owner column is not handled.
+
+### Abandoned homes
+Every hour, up to three players who have not entered for 183 days have the house taken down. The material goes back to the bag, land is paid at its resale price, and a letter explains it. The character stays.
 
 ### Indexes
-Besides primary keys there are 45 B-tree indexes: 2 on `player` columns and 43 declared on tables, mostly "by player/owner" and "by hex". `house_block` is the only table indexed by the pair (`hex_q`, `hex_r`). Twelve declared indexes are not used by server code: `capital_by_owner`, `territory_by_owner`, `structure_by_capital`, `wave_by_capital`, `event_by_capital`, `event_by_tick`, `listing_by_seller`, `eco_tx_by_player`, `vehicle_by_player`, `cosmetic_by_player`, `mastery_by_player`, `professions_by_player`. The last four are on columns that client subscriptions filter by.
+Besides primary keys there are 45 B-tree indexes: 2 on `player` columns and 43 declared on tables, mostly "by player/owner" and "by hex". `house_block` is the only table indexed by the pair (`hex_q`, `hex_r`).
 
 ### What each client receives
 Each client chooses its subscriptions. The only server-side filter is in the four `my_...` views, which return just the caller's rows.
@@ -115,17 +125,17 @@ Each client chooses its subscriptions. The only server-side filter is in the fou
 | `viewer` | The player has left the game |
 | `object_removed` | Return time passed and someone comes near again |
 | `scenery_stump` | The tree has regrown (checked every 10 s); a tree only partly cut keeps its row until someone fells it |
-| `transaction`, `scheduled_log` | 90 days and 7 days, in batches by the market cleanup job |
+| `gain_log` and old `transaction` rows; `scheduled_log` | 30 days; 7 days |
 | `hex_tile`, `world_object`, `ground_deco`, `deco_hex` | No age limit. Created when a player first comes near (tiles radius 3, decoration radius 6); objects and decoration go only when gathered or cleared |
-| `player` and everything a player owns | Never by age, and there is no account deletion. `remove_bots` deletes test players |
+| `player` and everything a player owns | Only when the player deletes the account. A home unused for 183 days is taken down |
 
-`transaction` gets one row for every gold, XP, eco or USDT change; USDT rows do not store the amount, and the XP paid by `retire::run` is not recorded. `scheduled_log` gets about 13,300 rows a day at the default intervals even with nobody online, 8,640 of them from the 10-second plant job. No server rule and no Bevy screen reads the three history tables.
+`transaction` is no longer written: `gain_log` replaced it. No game screen reads the history tables.
 
 ## Where it lives
 - Tables: `crates/idlecore-server/src/types/` (`player_tables.rs`, `world_tables.rs`, `economy_tables.rs`, `social_tables.rs`, `hunt_tables.rs`, `quest_tables.rs`, `storage_tables.rs`, `capital_tables.rs`; scheduled tables and shared constants in `mod.rs`)
 - First-run rows: `init` in `crates/idlecore-server/src/lib.rs`; cleanup jobs in `scheduler.rs`
-- History writers: `record` and `record_eco_tx` in `economy.rs`; `audit` in `scheduler.rs`
-- Compensation for the old system: `retire.rs`; chest conversion: `adopt_chest` in `housing.rs`
+- History: `ledger.rs`, called from `economy.rs`, `objects/items.rs`, `loot.rs` and `scroll_market.rs`
+- Account deletion and abandoned homes: `account.rs`, `reducers/account.rs`, rules in `crates/idlecore-core/src/account.rs`; button in `crates/idlecore-client/src/settings/farewell.rs`
 - Map rows on demand: `ensure_tiles_around`, `ensure_deco_around` in `world.rs`
 - Subscriptions: `region_queries`, `own_queries`, `party_queries`, `GLOBAL_QUERIES` in `crates/idlecore-client/src/net/region.rs`
 - Generated client code: `crates/idlecore-client/src/net/gen/`
@@ -143,7 +153,7 @@ Each client chooses its subscriptions. The only server-side filter is in the fou
 | Enforced foreign keys | Not available; checked in reducers |
 | Server-side filters (5 squares for tiles, 3 for voice) | Changed: the client asks for 14 squares around it; `voice_channel` comes whole |
 | Queries under 10 ms, 100+ connections | Not confirmed by this review. A load tool exists (`crates/idlecore-client/src/bin/stress/`) but no test enforces a limit |
-| Archiving of transactions (open question) | Never built |
+| Archiving of transactions (open question) | Changed: deleted after 30 days |
 
 ## Acceptance criteria
 - [x] Every table is declared in `crates/idlecore-server/src/types/` with a primary key.
@@ -152,9 +162,10 @@ Each client chooses its subscriptions. The only server-side filter is in the fou
 - [x] Every table on the test's list of HUD tables is subscribed (test `every_table_the_hud_reads_is_subscribed`).
 - [x] The area is requested again only after moving more than 5 squares (test `resubscribes_only_after_leaving_the_core`).
 - [x] Scheduled jobs read and write tables in the same transaction.
-- [x] Compensation amounts of the old Capital system are covered by tests in `retire.rs`.
-- [ ] History tables have a retention limit.
-- [ ] Tables of the removed Capital system are gone from the schema.
+- [x] A player deletes only their own account, by typing its name (tried on a local server with three accounts; the others stayed intact)
+- [x] A home unused for 183 days is taken down and its material returned (tried on a local server)
+- [x] History tables have a retention limit.
+- [x] Tables of the removed Capital system are gone from the schema (some columns stay, see above).
 - [ ] Query time and 100+ connections are measured against a target.
 
 ## Dúvidas
@@ -173,14 +184,14 @@ Hoje não existe apagar conta: personagem, itens e casa ficam para sempre, e os 
 - b) Só criar o botão "apagar conta".
 - c) Deixar tudo para sempre.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Botão de apagar conta e, após 6 meses sem entrar, desmontar a casa e devolver os materiais. _(2026-12-24)_
 
 **D3. Podemos apagar as tabelas do antigo sistema de Capital?**
 Restam tabelas e colunas sem uso, o código da compensação e uma função e uma imagem do antigo caminho de ataque. O banco de produção foi recriado em 2026-12-23, então não há nada antigo a pagar.
 - a) (recomendado) Apagar tudo.
 - b) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Apagar tudo. _(2026-12-24)_
 
 **D4. As tabelas que nenhuma tela usa devem ficar restritas ao servidor?**
 Hoje 72 das 77 tabelas são públicas, inclusive históricos e controles internos. O cliente Bevy usa pouco mais da metade.
@@ -195,4 +206,4 @@ No repositório não há rotina de cópia de segurança. Como a progressão leva
 - b) Cópia manual antes de cada atualização do servidor.
 - c) Sem backup por enquanto.
 
-**Resposta:** _(aguardando)_
+**Resposta:** Manual, e só quando o dono do projeto pedir. _(2026-12-24)_

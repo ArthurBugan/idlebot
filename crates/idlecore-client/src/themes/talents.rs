@@ -55,10 +55,68 @@ pub fn power_art(p: Power) -> &'static str {
         Power::SkillHeal => cr::BANDAGE,
         Power::GoldFind => cr::GOLD_INGOT,
         Power::DoubleGather => "Gold Sickle",
-        Power::SafePack => idlecore_core::housing::CHEST,
+        Power::SafePack => cr::LEATHER,
         Power::Vitality => "Gold Helmet",
         Power::LightStep => "Fairy Boots",
+        Power::Might => "Gold Sword",
+        Power::Precision => "Wood Bow",
+        Power::GiantSlayer => "Obsidian Axe",
+        Power::Finisher => "Obsidian Sword",
+        Power::Guard => "Gold Chestplate",
+        Power::Craftsman => cr::ANVIL,
+        Power::GreenThumb => "Wheat",
+        Power::QuickBite => cr::BAIT,
+        Power::ExtraPortion => cr::COOKING_POT,
+        Power::Homely => "Honey",
+        Power::QuickGrowth => cr::WATERING_CAN,
+        Power::DoubleCatch => "Salmon",
+        Power::LongMeal => "Pumpkin Soup",
+        Power::RareCatch => "Golden Fish",
+        Power::HeartyMeal => "Golden Banquet",
+        Power::LightWork => cr::PICKAXE,
     }
+}
+
+pub fn path_tint(p: tl::Path) -> Color {
+    match p {
+        tl::Path::Fury => Color::srgb(1.0, 0.56, 0.42),
+        tl::Path::Guardian => Color::srgb(0.56, 0.78, 1.0),
+        tl::Path::Craft => Color::srgb(0.66, 0.90, 0.46),
+    }
+}
+
+pub fn path_line(p: tl::Path, picks: &[u8]) -> String {
+    match (p.bonus(picks), p.next(picks)) {
+        (Some((power, n)), None) => format!("Completo: {}", power.describe(n)),
+        (Some((power, n)), Some((at, more))) => format!("{} ({at} talentos: {more}%)", power.describe(n)),
+        (_, Some((at, n))) => format!("Com {at}: {}", p.power().describe(n)),
+        _ => String::new(),
+    }
+}
+
+fn path_heads(col: &mut ChildSpawnerCommands, t: &Themes, phone: bool) {
+    col.spawn(Node { column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }).with_children(|row| {
+        for path in tl::PATHS {
+            let tint = path_tint(path);
+            let walked = path.walked(&t.picks);
+            row.spawn((
+                Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2)), ..theme::card_node() },
+                BackgroundColor(tint.with_alpha(0.08)),
+                BorderColor::all(tint.with_alpha(0.6)),
+            ))
+            .with_children(|c| {
+                c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|h| {
+                    h.spawn(theme::text(path.label(), if phone { theme::FONT_LABEL } else { theme::FONT_TITLE }, tint));
+                    h.spawn(theme::text(format!("{walked}/{}", tl::TIERS), theme::FONT_LABEL, panel::HEAD_TEXT));
+                });
+                if !phone {
+                    c.spawn(theme::text(path.about(), theme::FONT_CAPTION, theme::TEXT_MUTED));
+                }
+                c.spawn(theme::bar_track(6.0)).with_child(theme::bar_fill(tint, tint.with_alpha(0.7), walked as f32 / tl::STEPS[2] as f32));
+                c.spawn((theme::text(path_line(path, &t.picks), theme::FONT_CAPTION, if path.bonus(&t.picks).is_some() { panel::GOOD } else { panel::BODY_TEXT }), TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary)));
+            });
+        }
+    });
 }
 
 pub fn shown_tier(choice: Option<usize>, level: u32, picks: &[u8]) -> usize {
@@ -67,8 +125,9 @@ pub fn shown_tier(choice: Option<usize>, level: u32, picks: &[u8]) -> usize {
     choice.or(first_free).unwrap_or(open.min(tl::TIERS - 1))
 }
 
-pub fn waiting_line(n: usize) -> String {
+pub fn waiting_line(n: usize, open: usize) -> String {
     match n {
+        0 if open == 0 => "O primeiro talento abre no nível 5".to_string(),
         0 => "Todos os talentos do seu nível já foram escolhidos".to_string(),
         1 => "1 talento para escolher".to_string(),
         n => format!("{n} talentos para escolher"),
@@ -107,7 +166,7 @@ pub fn nudge(t: Res<Themes>, mut net: ResMut<Net>, mut told: Local<Option<usize>
     }
     let n = tl::waiting(t.player_level, &t.picks);
     if n > told.unwrap_or(0) {
-        net.push(NetEvent::Notice(crate::settings::hint(&format!("{}: abra com [U]", waiting_line(n)))));
+        net.push(NetEvent::Notice(crate::settings::hint(&format!("{}: abra com [U]", waiting_line(n, n)))));
     }
     *told = Some(n);
 }
@@ -132,7 +191,7 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, cho
     commands.entity(body).despawn_children().with_children(|col| {
         col.spawn(Node { flex_direction: if phone { FlexDirection::Column } else { FlexDirection::Row }, row_gap: Val::Px(theme::SPACE_3), ..kit::pane_row() }).with_children(|row| {
             row.spawn((if phone { kit::pane_node(0.0) } else { kit::fixed_pane(LIST_W) }, kit::pane_paint())).with_children(|list| {
-                list.spawn(theme::text(waiting_line(tl::waiting(t.player_level, &t.picks)), theme::FONT_LABEL, panel::GOLD_TEXT));
+                list.spawn(theme::text(waiting_line(tl::waiting(t.player_level, &t.picks), tl::open_tiers(t.player_level)), theme::FONT_LABEL, panel::GOLD_TEXT));
                 if phone {
                     list.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|chips| {
                         for n in 0..tl::TIERS {
@@ -146,6 +205,7 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, cho
                 }
             });
             row.spawn(Node { flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..kit::fill_column(theme::SPACE_3) }).with_children(|right| {
+                path_heads(right, &t, phone);
                 right.spawn(Node { flex_grow: 1.3, flex_basis: Val::Px(0.0), column_gap: Val::Px(theme::SPACE_3), min_height: Val::Px(if phone { 190.0 } else { 0.0 }), ..default() }).with_children(|cards| {
                     for i in 0..tl::OPTIONS {
                         card(cards, tier, i, &t, icons);
@@ -175,7 +235,7 @@ fn tier_row(list: &mut ChildSpawnerCommands, n: usize, on: usize, t: &Themes) {
     let open = n < tl::open_tiers(t.player_level);
     let pick = tl::picked(&t.picks, n);
     let (text, color) = match pick {
-        Some(i) => (tl::TALENTS[n][i].name, theme::GOOD),
+        Some(i) => (tl::TALENTS[n][i].name, path_tint(tl::PATHS[i])),
         None if open => ("Escolha um", theme::TEXT_GOLD),
         None => ("Fechado", theme::TEXT_MUTED),
     };
@@ -201,8 +261,8 @@ fn card(cards: &mut ChildSpawnerCommands, tier: usize, i: usize, t: &Themes, ico
     let edge = if mine { theme::GOOD } else if lit { theme::GOLD.with_alpha(0.6) } else { theme::CARD_BORDER };
     cards.spawn((Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_4 + 4.0)), ..theme::card_node() }, theme::card_paint())).insert(BorderColor::all(edge)).with_children(|c| {
         c.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|top| {
-            let size = if crate::touch::is_touch_device() { 56.0 } else { 104.0 };
-            top.spawn(kit::well(size)).with_children(|w| kit::icon(w, icons, power_art(talent.power), if size > 60.0 { 80.0 } else { 40.0 }, lit));
+            let size = if crate::touch::is_touch_device() { 56.0 } else { 64.0 };
+            top.spawn(kit::well(size)).with_children(|w| kit::icon(w, icons, power_art(talent.power), if size > 60.0 { 46.0 } else { 40.0 }, lit));
             top.spawn(theme::text(talent.name, theme::FONT_TITLE, if lit { panel::HEAD_TEXT } else { theme::TEXT_MUTED }));
             top.spawn((theme::text(talent.power.describe(talent.amount), theme::FONT_BODY, if lit { panel::BODY_TEXT } else { theme::TEXT_MUTED }), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
         });
@@ -280,9 +340,17 @@ mod tests {
 
     #[test]
     fn waiting_talents_are_counted_in_words() {
-        assert!(waiting_line(0).starts_with("Todos"));
-        assert_eq!(waiting_line(1), "1 talento para escolher");
-        assert_eq!(waiting_line(3), "3 talentos para escolher");
+        assert!(waiting_line(0, 2).starts_with("Todos"));
+        assert_eq!(waiting_line(0, 0), "O primeiro talento abre no nível 5");
+        assert_eq!(waiting_line(1, 1), "1 talento para escolher");
+        assert_eq!(waiting_line(3, 4), "3 talentos para escolher");
+    }
+
+    #[test]
+    fn each_path_tells_the_next_bonus() {
+        assert_eq!(path_line(tl::Path::Fury, &[]), "Com 3: +3% de dano em todos os golpes");
+        assert_eq!(path_line(tl::Path::Fury, &[1; 4]), "+3% de dano em todos os golpes (6 talentos: 6%)");
+        assert!(path_line(tl::Path::Craft, &[3; 9]).starts_with("Completo: "));
     }
 
     #[test]

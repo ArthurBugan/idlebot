@@ -178,6 +178,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art:
             ));
             bar.spawn((UnderPanel, Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), min_height: Val::Px(22.0), ..default() }, Pickable::IGNORE)).with_children(|notes| {
                 crate::status_hud::spawn_chip(notes, ChipKind::Rested);
+                crate::status_hud::spawn_chip(notes, ChipKind::Meal);
                 notes.spawn((ActiveItemLabel, theme::text("", theme::FONT_HEADING, theme::TEXT_TITLE)));
                 crate::status_hud::spawn_chip(notes, ChipKind::Ammo);
             });

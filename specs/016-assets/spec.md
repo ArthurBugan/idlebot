@@ -15,10 +15,13 @@ The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triang
 - Most world art, village art, furniture and item icons live in packed sheets. `src/art/` finds each picture by key in the baked table; `SlicedAtlas` holds the crops the world uses.
 - Characters need all their sheets loaded before any character appears. Enemies use Bevy texture atlases.
 - The light shader and the UI font (Inter SemiBold) are built into the binary. The FiraSans and Pixelify Sans files are shipped but no code uses them.
-- There is no loading screen, no loading-time measurement and no level-of-detail art. Some decoration, shadows and particles are skipped when zoomed out.
+- **Loading screen** (`src/loading.rs`): covers the game until five essential sheets are ready (login scene, logo, world, items, houses). The bar and text appear only after 0.3 s. A file that fails is named, with "Tentar de novo" and "Continuar assim mesmo". After 10 s the player can go on, and after 30 s the game opens by itself.
+- Any other file that fails is written to the log once and the player gets one notice.
+- **Web page** (`docker/index.html`): shows the download of the game with a percentage, warns after 20 s without progress, and shows an error with "Recarregar" when it fails. The page itself is no longer cached for days.
+- There is no loading-time measurement and no level-of-detail art. Some decoration, shadows and particles are skipped when zoomed out.
 
 ### Characters
-- Five playable looks: Alex, Josh, Lyria, Manu, Tori. `[` and `]` cycle through them while connected, and the choice is saved in the player's `avatar`.
+- Five playable looks: Alex, Josh, Lyria, Manu, Tori. The player chooses one on first entering and pays to change it later ([007](../007-cosmetics/spec.md)), and the choice is saved in the player's `avatar`.
 - Each has 23 sheets: idle, walk, run, seven tools and weapons, throwing, two for the horse, and ten actions (watering, pick up, heal, learn, hurt, dead, four for fishing).
 - Normal frames are 32x32 px; pick-up and fishing frames are 64x64; horse frames are 32x48. Sheets have down, up and side rows, and the side row is mirrored.
 - Frame times: walk 0.12 s, run 0.08 s, idle 0.16 s, attack 0.07 s, horse running 0.09 s, horse idle 0.4 s.
@@ -113,6 +116,7 @@ Tests were read, not run.
 - [ ] All 5 vehicles have art and animation (only the Horse)
 - [ ] Other players are seen riding
 - [ ] Bought hats, auras and trails appear on the character
+- [x] Loading shows progress, names a broken file and never waits forever (tests in `loading.rs`; tried with a damaged file)
 - [ ] Loading time is measured
 - [ ] The art author is credited in the game
 
@@ -128,7 +132,7 @@ Hoje são 17 arquivos que o jogo não usa, e a pasta ainda não foi enviada ao g
 - a) (recomendado) Continuar só com sons livres e deixar essa pasta fora do git e da versão web.
 - b) Usar esses sons, depois de conferir se a licença permite publicá-los na web.
 
-**Resposta:** _(aguardando)_
+**Resposta:** Resolvida: a pasta não existe mais; o jogo continua só com sons livres. _(2026-12-24)_
 
 **D3. O que fazer com Scooter, Motorcycle, Boat e Airplane?**
 Mesma decisão do spec 006: responda em [006, D1](../006-vehicles/spec.md).
@@ -141,11 +145,11 @@ Hoje só você se vê montado; para os outros, seu personagem aparece andando a 
 - a) (recomendado) Sim, mostrar o cavalo para todos.
 - b) Não, deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Já é assim no código: os outros jogadores aparecem montados. Falta conferir em jogo. _(2026-12-24)_
 
 **D6. Quer uma tela de carregamento?**
 Hoje o jogo abre direto e as imagens vão aparecendo. Se um arquivo falhar, nada avisa.
 - a) (recomendado) Sim, uma tela simples com progresso e aviso de erro.
 - b) Não, manter a entrada direta.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Tela simples com progresso e aviso de erro. _(2026-12-24)_

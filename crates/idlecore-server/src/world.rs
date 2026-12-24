@@ -3,62 +3,65 @@ use crate::types::{tile_id_of, hex_tile, deco_hex, HexTile};
 use idlecore_core::earth;
 
 pub const ENSURE_RADIUS: i32 = 3;
+pub const DECO_RADIUS: i32 = 6;
+
+pub fn fresh_tile(q: i32, r: i32) -> Option<HexTile> {
+    let biome = biome_for_hex(q, r)?;
+    let terrain = biome.terrain();
+    Some(HexTile {
+        hex_id: tile_id_of(q, r),
+        hex_q: q,
+        hex_r: r,
+        terrain: earth::terrain_name(terrain).to_string(),
+        elevation: biome.elevation(),
+        eco_rating: earth::eco_rating_for(terrain),
+        is_polluted: false,
+        plant: None,
+        planted_by: None,
+        plots: None,
+        cleaned_at: None,
+        last_interaction: 0,
+    })
+}
+
+pub fn tile(ctx: &ReducerContext, hex_id: u64) -> Option<HexTile> {
+    ctx.db.hex_tile().hex_id().find(hex_id).or_else(|| {
+        let (q, r) = crate::types::hex_coords_of(hex_id);
+        fresh_tile(q, r)
+    })
+}
+
+pub fn keep_tile(ctx: &ReducerContext, tile: HexTile) {
+    if ctx.db.hex_tile().hex_id().find(tile.hex_id).is_some() {
+        ctx.db.hex_tile().hex_id().update(tile);
+    } else {
+        ctx.db.hex_tile().insert(tile);
+    }
+}
 
 pub fn ensure_hex(ctx: &ReducerContext, q: i32, r: i32) -> bool {
     let Some(biome) = biome_for_hex(q, r) else { return false };
-    let hex_id = tile_id_of(q, r);
-    if ctx.db.hex_tile().hex_id().find(hex_id).is_none() {
-        let terrain = biome.terrain();
-        ctx.db.hex_tile().insert(HexTile {
-            hex_id,
-            hex_q: q,
-            hex_r: r,
-            terrain: earth::terrain_name(terrain).to_string(),
-            elevation: biome.elevation(),
-            eco_rating: earth::eco_rating_for(terrain),
-            is_polluted: false,
-            plant: None,
-            planted_by: None,
-            plots: None,
-            cleaned_at: None,
-            last_interaction: 0,
-        });
-    }
-    crate::objects::ensure_objects(ctx, hex_id, biome.terrain());
+    crate::objects::ensure_objects(ctx, tile_id_of(q, r), biome.terrain());
     true
 }
 
-pub const DECO_RADIUS: i32 = 6;
+pub fn patch(q: i32, r: i32, radius: i32) -> impl Iterator<Item = (i32, i32)> {
+    (-radius..=radius).flat_map(move |dr| (-radius..=radius).map(move |dq| (q + dq, r + dr)))
+}
 
 pub fn ensure_deco_around(ctx: &ReducerContext, q: i32, r: i32) {
-    for dr in -DECO_RADIUS..=DECO_RADIUS {
-        for dq in -DECO_RADIUS..=DECO_RADIUS {
-            if !(-DECO_RADIUS..=DECO_RADIUS).contains(&(dq + dr)) {
-                continue;
-            }
-            let (hq, hr) = (q + dq, r + dr);
-            let hex_id = tile_id_of(hq, hr);
-            if ctx.db.deco_hex().hex_id().find(hex_id).is_some_and(|d| d.regrown) {
-                continue;
-            }
-            let Some(biome) = biome_for_hex(hq, hr) else { continue };
-            crate::objects::ensure_deco(ctx, hex_id, hq, hr, biome.terrain());
+    for (hq, hr) in patch(q, r, DECO_RADIUS) {
+        let hex_id = tile_id_of(hq, hr);
+        if ctx.db.deco_hex().hex_id().find(hex_id).is_some_and(|d| d.regrown) {
+            continue;
         }
+        let Some(biome) = biome_for_hex(hq, hr) else { continue };
+        crate::objects::ensure_deco(ctx, hex_id, hq, hr, biome.terrain());
     }
 }
 
 pub fn ensure_tiles_around(ctx: &ReducerContext, q: i32, r: i32) -> usize {
-    let mut count = 0usize;
-    for dr in -ENSURE_RADIUS..=ENSURE_RADIUS {
-        for dq in -(ENSURE_RADIUS + dr)..=(ENSURE_RADIUS + dr) {
-            if (-ENSURE_RADIUS..=ENSURE_RADIUS).contains(&(dq + dr))
-                && ensure_hex(ctx, q + dq, r + dr)
-            {
-                count += 1;
-            }
-        }
-    }
-    count
+    patch(q, r, ENSURE_RADIUS).filter(|t| ensure_hex(ctx, t.0, t.1)).count()
 }
 
 fn biome_for_hex(q: i32, r: i32) -> Option<idlecore_core::earth::Biome> {
@@ -69,6 +72,24 @@ fn biome_for_hex(q: i32, r: i32) -> Option<idlecore_core::earth::Biome> {
 mod tests {
     use super::*;
     use idlecore_core::grid::WorldGrid;
+
+    #[test]
+    fn the_prepared_patch_is_an_even_square() {
+        let all: std::collections::HashSet<(i32, i32)> = patch(10, -4, DECO_RADIUS).collect();
+        assert_eq!(all.len(), 169);
+        for corner in [(16, 2), (4, 2), (16, -10), (4, -10)] {
+            assert!(all.contains(&corner));
+        }
+    }
+
+    #[test]
+    fn a_tile_nobody_touched_is_computed_and_ends_at_the_world_edge() {
+        let v = idlecore_core::villages::VILLAGES[0].center_tile();
+        let t = fresh_tile(v.0, v.1).unwrap();
+        assert_eq!((t.hex_id, t.hex_q, t.hex_r), (tile_id_of(v.0, v.1), v.0, v.1));
+        assert!(t.plots.is_none() && t.last_interaction == 0 && !t.terrain.is_empty());
+        assert!(fresh_tile(9_000_000, 0).is_none());
+    }
 
     #[test]
     fn known_earth_points_resolve_to_expected_terrain_strings() {

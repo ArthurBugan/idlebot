@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 
 pub(super) fn obj_hash(hex_id: u64, slot: u8) -> u64 {
     let mut x = hex_id.wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -113,7 +114,7 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
             ctx.db.object_removed().key().delete(key);
         }
     }
-    let occupied: std::collections::HashSet<u8> = ctx
+    let occupied: HashSet<u8> = ctx
         .db
         .world_object()
         .object_by_hex()
@@ -122,42 +123,38 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
         .chain(ctx.db.object_removed().removed_by_hex().filter(hex_id).map(|r| r.slot))
         .collect();
 
-    use idlecore_core::slots::{slot_at_tile_offset, slot_offset_in_tile, tile_slots};
     let (hq, hr) = crate::types::hex_coords_of(hex_id);
-    let cells: Vec<(i32, i32)> = tile_slots(hq, hr).filter(|c| !idlecore_core::landmarks::covers(c.0, c.1)).collect();
-    let existing: Vec<(f32, f32)> = ctx
+    let used = ctx
         .db
         .world_object()
         .object_by_hex()
         .filter(hex_id)
-        .map(|o| (o.offset_x, o.offset_y))
+        .map(|o| idlecore_core::slots::slot_at_tile_offset(hq, hr, o.offset_x, o.offset_y))
         .collect();
-    let mut used_cells: std::collections::HashSet<(i32, i32)> = existing
-        .iter()
-        .map(|(ox, oy)| slot_at_tile_offset(hq, hr, *ox, *oy))
-        .collect();
+    let new = sprouts(hex_id, terrain, &occupied, used);
+    let created = new.len();
+    for o in new {
+        let cell = idlecore_core::slots::slot_at_tile_offset(hq, hr, o.offset_x, o.offset_y);
+        clear_deco_at(ctx, hex_id, cell.0, cell.1);
+        ctx.db.world_object().insert(o);
+    }
+    created
+}
 
-    let mut created = 0usize;
-    for slot in 0..MAX_OBJECTS_PER_HEX {
-        if occupied.contains(&slot) || cells.is_empty() {
-            continue;
-        }
+pub fn sprouts(hex_id: u64, terrain: TerrainType, occupied: &HashSet<u8>, mut used: HashSet<(i32, i32)>) -> Vec<crate::types::WorldObject> {
+    let mut out = Vec::new();
+    if !hex_wins_spacing(hex_id) {
+        return out;
+    }
+    let (hq, hr) = crate::types::hex_coords_of(hex_id);
+    let cells: Vec<(i32, i32)> = idlecore_core::slots::tile_slots(hq, hr).filter(|c| !idlecore_core::landmarks::covers(c.0, c.1)).collect();
+    for slot in (0..MAX_OBJECTS_PER_HEX).filter(|s| !occupied.contains(s)) {
         let h = obj_hash(hex_id, slot);
         let Some(kind) = natural_spawn(terrain, slot, h) else { continue };
-        let start = (h % cells.len() as u64) as usize;
-        let mut picked = None;
-        for j in 0..cells.len() {
-            let cell = cells[(start + j) % cells.len()];
-            if !used_cells.contains(&cell) {
-                picked = Some(cell);
-                break;
-            }
-        }
-        let Some(cell) = picked else { continue };
-        used_cells.insert(cell);
-        clear_deco_at(ctx, hex_id, cell.0, cell.1);
-        let (offset_x, offset_y) = slot_offset_in_tile(cell.0, cell.1);
-        ctx.db.world_object().insert(crate::types::WorldObject {
+        let Some(cell) = (0..cells.len()).map(|j| cells[((h % cells.len() as u64) as usize + j) % cells.len()]).find(|c| !used.contains(c)) else { continue };
+        used.insert(cell);
+        let (offset_x, offset_y) = idlecore_core::slots::slot_offset_in_tile(cell.0, cell.1);
+        out.push(crate::types::WorldObject {
             object_id: 0,
             hex_id,
             slot,
@@ -167,10 +164,9 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
             mature_at: 0,
             planted_by: None,
             hits: 0,
-            hex_q: crate::types::hex_coords_of(hex_id).0,
-            hex_r: crate::types::hex_coords_of(hex_id).1,
+            hex_q: hq,
+            hex_r: hr,
         });
-        created += 1;
     }
-    created
+    out
 }

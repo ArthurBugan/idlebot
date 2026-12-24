@@ -1,7 +1,9 @@
 use super::*;
+use spacetimedb::Table;
 
 #[reducer]
-pub fn backfill_hex_coords(ctx: &ReducerContext) {
+pub fn backfill_hex_coords(ctx: &ReducerContext) -> Result<(), String> {
+    crate::jobs::admin(ctx)?;
     use crate::types::{defense_structure, ground_deco, world_object};
     for mut o in ctx.db.world_object().iter().filter(|o| (o.hex_q, o.hex_r) == (0, 0) && o.hex_id != 0).collect::<Vec<_>>() {
         (o.hex_q, o.hex_r) = crate::types::hex_coords_of(o.hex_id);
@@ -15,21 +17,32 @@ pub fn backfill_hex_coords(ctx: &ReducerContext) {
         (st.hex_q, st.hex_r) = crate::types::hex_coords_of(st.hex_id);
         ctx.db.defense_structure().structure_id().update(st);
     }
+    Ok(())
 }
 
 #[reducer]
 pub fn spawn_bots(ctx: &ReducerContext, count: u32) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
+    let address = crate::jobs::admin(ctx)?;
     crate::bots::spawn_near(ctx, &address, count)
 }
 
 #[reducer]
 pub fn remove_bots(ctx: &ReducerContext) -> Result<(), String> {
-    if address_of(ctx).is_none() {
-        return Err("Not logged in — connect first".to_string());
-    }
+    crate::jobs::admin(ctx)?;
     crate::bots::remove_all(ctx);
+    Ok(())
+}
+
+#[reducer]
+pub fn run_job(ctx: &ReducerContext, job: String) -> Result<(), String> {
+    use idlecore_core::jobs as jb;
+    crate::jobs::admin(ctx)?;
+    match job.as_str() {
+        jb::HISTORY => crate::scheduler::market_cleanup_tick_body(ctx),
+        jb::UPKEEP => crate::scheduler::eco_maintenance_tick_body(ctx),
+        jb::IDLE => crate::scheduler::idle_gains_tick_body(ctx),
+        jb::RAIN => crate::scheduler::voice_cleanup_tick_body(ctx),
+        _ => return Err(nt::JOB_UNKNOWN.with(&[&job])),
+    }
     Ok(())
 }

@@ -85,7 +85,7 @@ fn logs_spawn_only_in_forested_terrains() {
 
 #[test]
 fn growth_gate_blocks_only_before_maturity() {
-    assert_eq!(growth_block("Grass", 1000, 999).as_deref(), Some("Grass still growing (1s left)"));
+    assert_eq!(growth_block("Grass", 1000, 999).as_deref(), Some("#kind_growing|Grass|1"));
     assert_eq!(growth_block("Grass", 1000, 1000), None, "mature at exact time");
     assert_eq!(growth_block("Grass", 0, 0), None);
     assert!(growth_block("Tree", 600, 1).is_some());

@@ -413,6 +413,11 @@ pub enum WeaponClass {
     Reap,
 }
 
+pub fn strike_angle(raw: f32) -> Option<f32> {
+    use std::f32::consts::{PI, TAU};
+    raw.is_finite().then(|| (raw + PI).rem_euclid(TAU) - PI)
+}
+
 pub fn weapon_class(anim: WeaponAnim) -> WeaponClass {
     match anim {
         WeaponAnim::Bow => WeaponClass::Ranged,
@@ -851,6 +856,19 @@ mod tests {
         }
         assert!(!wild.contains(&GOLDEN_SLIME) && !wild.contains(&GIANT_SLIME));
         assert!(GIANT_CHANCE_PCT + GOLDEN_CHANCE_PCT + PACK_CHANCE_PCT < 50);
+    }
+
+    #[test]
+    fn a_strike_direction_is_kept_inside_one_turn() {
+        use std::f32::consts::{PI, TAU};
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(strike_angle(bad), None);
+        }
+        for a in [0.0, 1.2, -1.2, 3.0, -3.0] {
+            assert!((strike_angle(a).unwrap() - a).abs() < 1e-5);
+            assert!((strike_angle(a + TAU).unwrap() - a).abs() < 1e-5);
+        }
+        assert!(strike_angle(1.0e9).unwrap().abs() <= PI);
     }
 
     #[test]

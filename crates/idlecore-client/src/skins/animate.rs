@@ -297,23 +297,6 @@ pub fn set_pose(skins: &mut PlayerSkins, pose: Option<AttackAnim>) {
     }
 }
 
-pub(crate) fn cycle_skin_dir(skins: &mut PlayerSkins, dir: i32) -> Option<String> {    let cur = skins
-        .selected
-        .as_deref()
-        .and_then(|n| CHARACTERS.iter().position(|c| c == &n));
-    let idx = match cur {
-        Some(i) => (i as i32 + dir).rem_euclid(CHARACTERS.len() as i32) as usize,
-        None => 0,
-    };
-    let name = CHARACTERS[idx].to_string();
-    if skins.selected.as_deref() != Some(name.as_str()) {
-        skins.selected = Some(name.clone());
-        skins.need_bake = true;
-        skins.applied = false;
-    }
-    Some(name)
-}
-
 pub(crate) fn set_skin_by_name(skins: &mut PlayerSkins, name: &str) -> bool {
     if !CHARACTERS.contains(&name) {
         return false;

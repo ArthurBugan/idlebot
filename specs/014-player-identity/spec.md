@@ -38,7 +38,7 @@
 ### Name and character
 - Both are changed in the **Amigos** tab (key `V`).
 - **Display name:** unique, 1 to 20 Latin letters (accents allowed), digits or `_`. Capitals are kept, but "Gil" and "gil" are the same name. It can also not be the account name of somebody else. The first change is free at any time, then one every 30 days (`RENAME_SECS`). A refused change shows its reason.
-- **Character:** Alex, Josh, Lyria, Manu or Tori, free, with the arrows in the tab or `[` and `]`. The server refuses anything else. Old accounts with a shape name get a character at login, and everyone sees the same one. A change is seen at once by players nearby.
+- **Character:** Alex, Josh, Lyria, Manu or Tori. The first choice is free; later changes cost gold ([007](../007-cosmetics/spec.md)), with the button "Personagem" in the tab. The server refuses anything else. Old accounts with a shape name get a character at login, and everyone sees the same one. A change is seen at once by players nearby.
 - The display name is used over the character, in the party, invitations, chat, friends and scroll market.
 - There is no bio. The `bio` column still exists, empty and unused, because removing a column would mean wiping the database.
 

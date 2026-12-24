@@ -6,49 +6,44 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct TeleportPlayerArgs {
-    pub target_q: i32,
-    pub target_r: i32,
+pub(super) struct ChangeHeroArgs {
+    pub hero: String,
 }
 
-impl From<TeleportPlayerArgs> for super::Reducer {
-    fn from(args: TeleportPlayerArgs) -> Self {
-        Self::TeleportPlayer {
-            target_q: args.target_q,
-            target_r: args.target_r,
-        }
+impl From<ChangeHeroArgs> for super::Reducer {
+    fn from(args: ChangeHeroArgs) -> Self {
+        Self::ChangeHero { hero: args.hero }
     }
 }
 
-impl __sdk::InModule for TeleportPlayerArgs {
+impl __sdk::InModule for ChangeHeroArgs {
     type Module = super::RemoteModule;
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for access to the reducer `teleport_player`.
+/// Extension trait for access to the reducer `change_hero`.
 ///
 /// Implemented for [`super::RemoteReducers`].
-pub trait teleport_player {
-    /// Request that the remote module invoke the reducer `teleport_player` to run as soon as possible.
+pub trait change_hero {
+    /// Request that the remote module invoke the reducer `change_hero` to run as soon as possible.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
-    /// /// Use [`teleport_player:teleport_player_then`] to run a callback after the reducer completes.
-    fn teleport_player(&self, target_q: i32, target_r: i32) -> __sdk::Result<()> {
-        self.teleport_player_then(target_q, target_r, |_, _| {})
+    /// /// Use [`change_hero:change_hero_then`] to run a callback after the reducer completes.
+    fn change_hero(&self, hero: String) -> __sdk::Result<()> {
+        self.change_hero_then(hero, |_, _| {})
     }
 
-    /// Request that the remote module invoke the reducer `teleport_player` to run as soon as possible,
+    /// Request that the remote module invoke the reducer `change_hero` to run as soon as possible,
     /// registering `callback` to run when we are notified that the reducer completed.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and its status can be observed with the `callback`.
-    fn teleport_player_then(
+    fn change_hero_then(
         &self,
-        target_q: i32,
-        target_r: i32,
+        hero: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,17 +51,16 @@ pub trait teleport_player {
     ) -> __sdk::Result<()>;
 }
 
-impl teleport_player for super::RemoteReducers {
-    fn teleport_player_then(
+impl change_hero for super::RemoteReducers {
+    fn change_hero_then(
         &self,
-        target_q: i32,
-        target_r: i32,
+        hero: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(TeleportPlayerArgs { target_q, target_r }, callback)
+            .invoke_reducer_with_callback(ChangeHeroArgs { hero }, callback)
     }
 }

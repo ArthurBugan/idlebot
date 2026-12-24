@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use std::collections::{BTreeMap, HashSet};
 
 use spacetimedb::{ReducerContext, Table};
@@ -38,7 +39,7 @@ pub fn set_lock(ctx: &ReducerContext, address: &str, item: &str, locked: bool) -
         return Ok(());
     }
     if !owns(ctx, address, item) {
-        return Err("Você não tem esse item".to_string());
+        return Err(nt::NO_TEM_ITEM.wire());
     }
     if ctx.db.item_lock().key().find(&key).is_none() {
         ctx.db.item_lock().insert(ItemLock { key, player: address.to_string(), item: item.to_string() });
@@ -109,7 +110,7 @@ pub fn pay(ctx: &ReducerContext, p: &Player, needs: &[Need]) -> Result<(), Strin
             Source::Chest(id) => take_from_chest(ctx, id, t.item, t.count),
         };
         if !done {
-            return Err("O material mudou, tente de novo".to_string());
+            return Err(nt::MATERIAL_MUDOU_TENTE.wire());
         }
     }
     Ok(())
@@ -135,7 +136,7 @@ fn take_from_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) 
 fn put_in_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> Result<(), String> {
     match chest_row(ctx, chest_id, item) {
         Some(mut row) => {
-            row.count = row.count.checked_add(count).ok_or("O baú não aguenta tanto")?;
+            row.count = row.count.checked_add(count).ok_or(nt::NO_BAU_AGUENTA_TANTO)?;
             ctx.db.chest_item().key().update(row);
         }
         None => {
@@ -146,27 +147,27 @@ fn put_in_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> 
 }
 
 pub fn stash(ctx: &ReducerContext, address: &str, chest_id: u64, mode: Stash) -> Result<(), String> {
-    let p = find_player(ctx, address).ok_or("Player not found")?;
+    let p = find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, crate::types::now_secs(ctx)) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
-    let s = ctx.db.defense_structure().structure_id().find(chest_id).ok_or("Esse baú não existe mais")?;
+    let s = ctx.db.defense_structure().structure_id().find(chest_id).ok_or(nt::CHEST_GONE)?;
     if !usable_chest(&s.owner, &s.kind, address) {
-        return Err("Só o dono pode usar este baú".to_string());
+        return Err(nt::CHEST_OWNER.wire());
     }
     if !gather::chest_in_reach((p.position_x, p.position_y), chest_pos(&s)) {
-        return Err("Longe demais do baú".to_string());
+        return Err(nt::LONGE_DEMAIS_BAU.wire());
     }
     let mine: Vec<(String, u64)> = ctx.db.player_item().items_by_player().filter(address).map(|i| (i.item, i.count)).collect();
     let kinds: Vec<String> = ctx.db.chest_item().chest_by_structure().filter(chest_id).map(|i| i.item).collect();
     let locked: HashSet<String> = ctx.db.item_lock().locks_by_player().filter(address).map(|l| l.item).collect();
     let plan = bag::stash_plan(&mine, &kinds, mode, |i| locked.contains(i));
     if plan.is_empty() {
-        return Err("Nada para guardar aqui".to_string());
+        return Err(nt::NADA_GUARDAR_AQUI.wire());
     }
     for (item, count) in plan {
         if !remove_item(ctx, address, &item, count) {
-            return Err("A mochila mudou, tente de novo".to_string());
+            return Err(nt::MOCHILA_MUDOU_TENTE.wire());
         }
         put_in_chest(ctx, chest_id, &item, count)?;
     }
@@ -175,17 +176,18 @@ pub fn stash(ctx: &ReducerContext, address: &str, chest_id: u64, mode: Stash) ->
 
 pub fn craft_many(ctx: &ReducerContext, address: &str, recipe_id: &str, times: u32) -> Result<String, String> {
     let address = address.to_lowercase();
-    let recipe = cr::recipe(recipe_id).ok_or("Receita desconhecida")?;
+    let recipe = cr::recipe(recipe_id).ok_or(nt::RECEITA_DESCONHECIDA)?;
     let times = gather::check_batch(times)?;
-    let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
     crate::crafting::check_craft(ctx, &p, recipe)?;
     let short = missing(ctx, &p, &gather::needs(recipe.inputs, times));
     if !short.is_empty() {
         return Err(missing_text(&short));
     }
     let action = craft_action(recipe.station);
-    let smithing = Prof::of_action(action) == Some(Prof::Smithing);
+    let smithing = action == idlecore_core::professions::SMITH_ACTION;
     let cooking = recipe.station.is_cooking();
+    let powers = crate::powers::of(ctx, &address);
     let mut paid = 0;
     for _ in 0..times {
         if !(smithing && crate::professions::perk(ctx, &address, Prof::Smithing)) {
@@ -193,13 +195,16 @@ pub fn craft_many(ctx: &ReducerContext, address: &str, recipe_id: &str, times: u
         }
         match recipe.output {
             Output::Item(item, qty) => {
-                let bonus = cooking && crate::professions::perk(ctx, &address, Prof::Cooking);
+                let bonus = cooking && (crate::professions::perk(ctx, &address, Prof::Cooking) || powers.hits(idlecore_core::powers::Power::ExtraPortion, ctx.random::<u32>()));
                 add_item(ctx, &address, item, u64::from(qty) + u64::from(bonus));
             }
             output => crate::crafting::grant_output(ctx, &address, recipe, output),
         }
-        p = find_player(ctx, &address).ok_or("Player not found")?;
+        p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
         add_xp(ctx, &mut p, crate::types::CRAFT_XP, action);
+        if let Some(prof) = Prof::of_action(action) {
+            crate::professions::gain(ctx, &address, prof, idlecore_core::professions::lesson_xp(recipe));
+        }
     }
     pay(ctx, &p, &gather::needs(recipe.inputs, paid))?;
     crate::quests::record(ctx, &address, idlecore_core::quests::Event::Crafted { recipe, times });

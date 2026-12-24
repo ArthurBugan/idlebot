@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use idlecore_core::action_combat as ac;
 use idlecore_core::powers::{self as pw, Power, Powers};
 use idlecore_core::talents as tl;
@@ -10,7 +11,25 @@ use crate::economy::{find_player, spend_gold};
 use crate::types::{gear, hero_fire, mob, player, skill_loadout, talent_pick, HeroFire, Mob, Player, TalentPick};
 
 fn row(ctx: &ReducerContext, who: &str) -> TalentPick {
-    ctx.db.talent_pick().player().find(who.to_string()).unwrap_or(TalentPick { player: who.to_string(), picks: Vec::new(), saved_ms: 0, charged: false })
+    let Some(old) = ctx.db.talent_pick().player().find(who.to_string()) else {
+        return TalentPick { player: who.to_string(), picks: Vec::new(), saved_ms: 0, charged: false, board: tl::BOARD };
+    };
+    if old.board >= tl::BOARD {
+        return old;
+    }
+    let (picks, back) = tl::on_board(&old.picks, old.board);
+    let now = ctx.db.talent_pick().player().update(TalentPick { picks, board: tl::BOARD, ..old });
+    if back > 0 {
+        crate::letters::send(ctx, who, tl::moved_letter(back));
+    }
+    now
+}
+
+pub fn settle(ctx: &ReducerContext, who: &str) {
+    if ctx.db.talent_pick().player().find(who.to_string()).is_some_and(|r| r.board < tl::BOARD) {
+        row(ctx, who);
+        crate::loot::refresh_stats(ctx, who);
+    }
 }
 
 fn save(ctx: &ReducerContext, r: TalentPick) {
@@ -27,6 +46,7 @@ pub fn of(ctx: &ReducerContext, who: &str) -> Powers {
         return p;
     }
     tl::grant(&row(ctx, who).picks, &mut p);
+    crate::meals::grant(ctx, who, &mut p);
     for (power, n) in ctx.db.gear().gear_by_owner().filter(who).filter(|g| g.equipped).filter_map(|g| pw::item_power(&g.name, g.rarity)) {
         p.add(power, n);
     }
@@ -34,7 +54,7 @@ pub fn of(ctx: &ReducerContext, who: &str) -> Powers {
 }
 
 pub fn pick(ctx: &ReducerContext, who: &str, tier: u8, option: u8) -> Result<(), String> {
-    let p = find_player(ctx, who).ok_or("Jogador não encontrado")?;
+    let p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     let mut r = row(ctx, who);
     r.picks = tl::pick(p.level, &r.picks, tier as usize, option as usize)?;
     save(ctx, r);
@@ -43,14 +63,14 @@ pub fn pick(ctx: &ReducerContext, who: &str, tier: u8, option: u8) -> Result<(),
 }
 
 pub fn reset(ctx: &ReducerContext, who: &str) -> Result<(), String> {
-    let mut p = find_player(ctx, who).ok_or("Jogador não encontrado")?;
+    let mut p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     let mut r = row(ctx, who);
     if tl::count(&r.picks) == 0 {
-        return Err("Nenhum talento escolhido".to_string());
+        return Err(nt::NENHUM_TALENTO.wire());
     }
     let price = tl::reset_cost(&r.picks);
     if p.gold < price {
-        return Err(format!("Refazer os talentos custa {price} de ouro"));
+        return Err(nt::REFAZER_TALENTOS_CUSTA.with(&[&price]));
     }
     spend_gold(ctx, &mut p, price, "reset_talents")?;
     r.picks = Vec::new();
@@ -201,6 +221,7 @@ pub fn pulses(born_ms: u64, now_ms: u64) -> bool {
 }
 
 pub fn tick(ctx: &ReducerContext, now_ms: u64) {
+    crate::meals::tick(ctx, now_ms / 1_000);
     for f in ctx.db.hero_fire().iter().collect::<Vec<HeroFire>>() {
         if f.mob_id > 0 || now_ms >= f.until_ms {
             ctx.db.hero_fire().fire_id().delete(f.fire_id);

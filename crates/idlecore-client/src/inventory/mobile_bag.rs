@@ -194,6 +194,7 @@ pub(super) fn mobile_acts(
         BagAct::Use => {
             let cue = crate::audio::use_cue(&key);
             crate::audio::expect_ok("use", cue);
+            crate::places::travel::hold_for(&key);
             send_reducer(&mut net, |r| r.use_item_then(key, reducer_report("use", tx, 0)));
         }
         BagAct::Learn => send_reducer(&mut net, |r| r.read_scroll_then(key, reducer_report("read_scroll", tx, 0))),

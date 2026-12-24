@@ -34,6 +34,11 @@ pub const POTION: &str = "Healing Potion";
 pub const GREAT_POTION: &str = "Great Healing Potion";
 pub const TONIC: &str = "Stamina Tonic";
 pub const BAIT: &str = "Bait";
+pub const RETURN_SCROLL: &str = "Return Scroll";
+pub const MEAT: &str = "Meat";
+pub const PRIME_MEAT: &str = "Prime Meat";
+pub const PRIME_LEVEL: u32 = 38;
+pub const PRIME_PCT: u64 = 35;
 pub const WORKBENCH: &str = "Workbench";
 pub const FURNACE: &str = "Furnace";
 pub const ANVIL: &str = "Anvil";
@@ -195,7 +200,7 @@ pub fn missing(recipe: &Recipe, have: impl Fn(&str) -> u64, times: u32) -> Vec<(
 pub const TONIC_STAMINA: f32 = 150.0;
 
 pub fn usable(item: &str) -> bool {
-    item == TONIC || heal_of(item).is_some()
+    matches!(item, TONIC | RETURN_SCROLL) || heal_of(item).is_some()
 }
 
 pub fn heal_of(item: &str) -> Option<u32> {
@@ -224,6 +229,18 @@ pub fn heal_of(item: &str) -> Option<u32> {
         "Maki Sushi" => Some(40),
         "Fish Stew" => Some(60),
         "Tarte aux fraises" | "Tarte aux myrtilles" => Some(48),
+        "Meat Skewer" => Some(45),
+        "Farm Omelette" => Some(65),
+        "Fish Pie" => Some(80),
+        "Hunter Stew" => Some(100),
+        "Honey Roast" => Some(120),
+        "Harvest Cauldron" => Some(140),
+        "Creamy Salmon" => Some(165),
+        "Herb Tuna" => Some(190),
+        "Mushroom Risotto" => Some(215),
+        "Jungle Feast" => Some(250),
+        "Glacier Sashimi" => Some(280),
+        "Golden Banquet" => Some(340),
         i if crate::fishing::is_fish(i) => Some(crate::fishing::RAW_FISH_HEAL),
         i => crate::farming::crop(i).map(|c| c.heal).filter(|h| *h > 0),
     }
@@ -246,9 +263,9 @@ pub fn mob_drops(kind: &str) -> &'static [Drop] {
         "Big Slime" | "Giant Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 100, 4, 6), d(COAL, 100, 2, 3), d(COPPER_ORE, 100, 2, 4), d(GOLD_ORE, 60, 1, 2)]; T },
         "Golden Slime" => { const T: &[Drop] = &[d(GOLD_ORE, 100, 2, 4), d(SLIME_GEL, 100, 2, 3)]; T },
         "Wolf" => { const T: &[Drop] = &[d(LEATHER, 80, 1, 2), d(BONE, 55, 1, 2)]; T },
-        "Boar" => { const T: &[Drop] = &[d(LEATHER, 85, 1, 2), d(BONE, 45, 1, 1), d(MUSHROOM, 30, 1, 2)]; T },
+        "Boar" => { const T: &[Drop] = &[d(LEATHER, 85, 1, 2), d(MEAT, 80, 1, 2), d(BONE, 45, 1, 1), d(MUSHROOM, 30, 1, 2)]; T },
         "Hippo" => { const T: &[Drop] = &[d(LEATHER, 100, 2, 3), d(BONE, 80, 1, 3)]; T },
-        "Crow" => { const T: &[Drop] = &[d(FEATHER, 90, 1, 3), d(SEED, 30, 1, 2)]; T },
+        "Crow" => { const T: &[Drop] = &[d(FEATHER, 90, 1, 3), d(MEAT, 45, 1, 1), d(SEED, 30, 1, 2)]; T },
         "Pirate" => { const T: &[Drop] = &[d(METAL_PART, 45, 1, 2), d(GOLD_ORE, 25, 1, 1), d(LEATHER, 40, 1, 1)]; T },
         "Goblin Shaman" => { const T: &[Drop] = &[d(SPORE, 75, 1, 2), d(FEATHER, 50, 1, 2), d(BONE, 50, 1, 1)]; T },
         "Black Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 85, 2, 3), d(COAL, 40, 1, 2)]; T },
@@ -276,6 +293,10 @@ pub fn roll_drops(kind: &str, mut rand: impl FnMut() -> u64) -> Vec<(&'static st
             Some((dr.item, dr.min + (rand() % span) as u32))
         })
         .collect()
+}
+
+pub fn prime_cut(kind: &str, level: u32, roll: u64) -> bool {
+    level >= PRIME_LEVEL && mob_drops(kind).iter().any(|d| d.item == MEAT) && roll % 100 < PRIME_PCT
 }
 
 pub fn deco_yield(kind: &str) -> Option<&'static [(&'static str, u32)]> {
@@ -371,7 +392,7 @@ mod tests {
     fn every_input_is_obtainable() {
         let mut obtainable: std::collections::HashSet<&str> =
             [STICK, FIBER, PEBBLE, MUSHROOM, WOOD, STONE, SEED].into_iter().collect();
-        for k in ["Slime", "Spear Goblin", "Archer Goblin", "Bomb Goblin", "Myconid", "Venom Bloom"] {
+        for k in ["Slime", "Spear Goblin", "Archer Goblin", "Bomb Goblin", "Myconid", "Venom Bloom", "Boar"] {
             for dr in mob_drops(k) {
                 obtainable.insert(dr.item);
             }
@@ -386,6 +407,8 @@ mod tests {
             obtainable.insert(c.name);
         }
         obtainable.insert(ANY_FISH);
+        obtainable.insert(PRIME_MEAT);
+        obtainable.extend(crate::fishing::FISH.iter().map(|f| f.name));
         obtainable.extend(crate::livestock::BREEDS.iter().map(|b| b.product));
         obtainable.extend(crate::makers::MAKERS.iter().map(|m| m.output));
         obtainable.extend(crate::landmarks::REGIONS.iter().map(|r| r.relic));
@@ -405,6 +428,12 @@ mod tests {
                 assert!(obtainable.contains(i), "{} needs unobtainable {}", r.id, i);
             }
         }
+    }
+
+    #[test]
+    fn prime_meat_comes_only_from_strong_game() {
+        assert!(prime_cut("Boar", PRIME_LEVEL, 0) && prime_cut("Crow", 60, 34));
+        assert!(!prime_cut("Boar", PRIME_LEVEL - 1, 0) && !prime_cut("Slime", 60, 0) && !prime_cut("Boar", 60, 35));
     }
 
     #[test]

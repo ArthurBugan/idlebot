@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
@@ -187,6 +188,9 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
     for (item, qty) in idlecore_core::crafting::roll_drops(kind.name, || r.below(1_000_000)) {
         put_material(ctx, m, item, qty, killer, now_s);
     }
+    if idlecore_core::crafting::prime_cut(kind.name, m.mob_level, u64::from(r.below(1_000_000))) {
+        put_material(ctx, m, idlecore_core::crafting::PRIME_MEAT, 1, killer, now_s);
+    }
     if let Some(b) = idlecore_core::blueprints::scroll_drop(m.mob_level, m.elite || boss, biome_of(m), || r.below(1_000_000)) {
         put_material(ctx, m, &idlecore_core::blueprints::scroll_item(b.id), 1, killer, now_s);
     }
@@ -254,6 +258,8 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
                 continue;
             }
             let better = is_upgrade(ctx, &p.address, d.slot, ac::gear_score(d.dmg, d.def, d.hp, d.crit_pct));
+            crate::announce::found(ctx, &p.address, &d.name, d.rarity);
+            crate::ledger::gear(ctx, &p.address, &d.name, 1);
             ctx.db.gear().insert(Gear {
                 gear_id: 0,
                 owner: p.address.clone(),
@@ -317,6 +323,8 @@ fn is_upgrade(ctx: &ReducerContext, owner: &str, slot: u8, candidate: u32) -> bo
 }
 
 pub fn grant_roll(ctx: &ReducerContext, owner: &str, g: ac::GearRoll) -> Gear {
+    crate::ledger::gear(ctx, owner, &g.name, 1);
+    crate::announce::found(ctx, owner, &g.name, g.rarity);
     ctx.db.gear().insert(Gear {
         gear_id: 0,
         owner: owner.to_string(),
@@ -336,6 +344,7 @@ pub fn grant_roll(ctx: &ReducerContext, owner: &str, g: ac::GearRoll) -> Gear {
 }
 
 pub fn grant_common(ctx: &ReducerContext, owner: &str, slot: u8, weapon_id: u8, name: &str, def: u32) -> Gear {
+    crate::ledger::gear(ctx, owner, name, 1);
     ctx.db.gear().insert(Gear {
         gear_id: 0,
         owner: owner.to_string(),
@@ -483,24 +492,25 @@ pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
     }
     let perk = crate::quests::perk(ctx, owner);
     let stars = crate::constellation::chart(ctx, owner);
+    let powers = crate::powers::of(ctx, owner);
     p.gear_dmg = dmg + perk.dmg + cs::bonus(&stars, cs::EDGE);
     p.gear_def = def + perk.def + cs::bonus(&stars, cs::GUARD);
     let extra = hp + perk.hp + cs::bonus(&stars, cs::VITALITY);
-    p.gear_hp = extra + (combat::player_max_hp(p.level) + extra) * crate::powers::of(ctx, owner).of(Power::Vitality) / 100;
-    p.gear_crit = (crit + perk.crit + cs::bonus(&stars, cs::PRECISION)).min(60);
+    p.gear_hp = extra + (combat::player_max_hp(p.level) + extra) * powers.of(Power::Vitality) / 100;
+    p.gear_crit = (crit + perk.crit + cs::bonus(&stars, cs::PRECISION) + powers.of(Power::Precision)).min(60);
     p.armor_look = look;
     p.weapon = weapon.filter(|w| combat::weapon(*w).is_some()).unwrap_or(0);
     ctx.db.player().address().update(p);
 }
 
 pub fn equip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
-    let g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
+    let g = ctx.db.gear().gear_id().find(gear_id).ok_or(nt::NO_ITEM)?;
     if g.owner != owner {
-        return Err("Not your item".to_string());
+        return Err(nt::NOT_YOURS.wire());
     }
     let level = crate::economy::find_player(ctx, owner).map(|p| p.level.max(1)).unwrap_or(1);
     if !g.equipped && !idlecore_core::zones::gear_level_ok(g.item_level, level) {
-        return Err(format!("Requer nível {}", g.item_level.saturating_sub(2)));
+        return Err(nt::REQUER_NIVEL.with(&[&g.item_level.saturating_sub(2)]));
     }
     for mut o in ctx.db.gear().gear_by_owner().filter(owner).filter(|o| o.equipped && o.slot == g.slot) {
         if o.gear_id != g.gear_id {
@@ -518,9 +528,9 @@ pub fn equip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), Stri
 }
 
 pub fn unequip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
-    let mut g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
+    let mut g = ctx.db.gear().gear_id().find(gear_id).ok_or(nt::NO_ITEM)?;
     if g.owner != owner {
-        return Err("Not your item".to_string());
+        return Err(nt::NOT_YOURS.wire());
     }
     if g.equipped {
         let slot = g.slot;
@@ -538,15 +548,16 @@ pub fn unequip(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
 }
 
 pub fn salvage(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
-    let g = ctx.db.gear().gear_id().find(gear_id).ok_or("No such item")?;
+    let g = ctx.db.gear().gear_id().find(gear_id).ok_or(nt::NO_ITEM)?;
     if g.owner != owner {
-        return Err("Not your item".to_string());
+        return Err(nt::NOT_YOURS.wire());
     }
     if crate::storage::gear_locked(ctx, owner, gear_id) {
-        return Err("Item travado: destrave antes de desmontar".to_string());
+        return Err(nt::ITEM_TRAVADO_DESTRAVE.wire());
     }
     let was_weapon = g.equipped && g.slot == ac::SLOT_WEAPON;
     ctx.db.gear().gear_id().delete(gear_id);
+    crate::ledger::gear(ctx, owner, &g.name, -1);
     crate::upgrade::forget(ctx, gear_id);
     let n = 1 + u64::from(g.rarity) * 2 + u64::from(g.item_level / 4);
     add_item(ctx, owner, crate::types::ITEM_BONE, n);

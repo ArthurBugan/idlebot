@@ -1,44 +1,7 @@
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
-    accessor = capital,
-    index(accessor = capital_by_owner, btree(columns = [owner]))
-)]
-pub struct Capital {
-    #[primary_key]
-    #[auto_inc]
-    pub capital_id: u64,
-    pub owner: String,
-    pub hex_id: u64,
-    pub hp: u32,
-    pub level: u32,
-    pub total_xp: u64,
-    pub grace_until: u64,
-    pub placed_at: u64,
-    pub last_raid_at: u64,
-    pub destroyed: bool,
-    pub spawn_q: i32,
-    pub spawn_r: i32,
-    pub path_hexes: Vec<u64>,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(
-    accessor = territory,
-    index(accessor = territory_by_owner, btree(columns = [owner]))
-)]
-pub struct Territory {
-    #[primary_key]
-    pub hex_id: u64,
-    pub owner: String,
-    pub capital_id: u64,
-    pub claimed_at: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(
     accessor = defense_structure,
     public,
-    index(accessor = structure_by_capital, btree(columns = [capital_id])),
     index(accessor = structure_by_hex, btree(columns = [hex_id]))
 )]
 pub struct DefenseStructure {
@@ -161,22 +124,6 @@ pub fn mob_is_active(m: &Mob, now: u64) -> bool {
     m.spawn_at_secs <= now
 }
 
-#[derive(Clone, Debug)]
-#[spacetimedb::table(
-    accessor = raid_wave,
-    index(accessor = wave_by_capital, btree(columns = [capital_id]))
-)]
-pub struct RaidWave {
-    #[primary_key]
-    #[auto_inc]
-    pub wave_id: u64,
-    pub capital_id: u64,
-    pub owner: String,
-    pub opened_at: u64,
-    pub ended_at: Option<u64>,
-    pub outcome: Option<String>,
-}
-
 pub use idlecore_core::combat_event::{
     CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PICKUP, CE_SHOVE, CE_PLAYER_DODGE, CE_PLAYER_HIT,
     CE_PLAYER_HURT, CE_SHOT, CE_SPLASH, 
@@ -185,9 +132,7 @@ pub use idlecore_core::combat_event::{
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = combat_event,
-    public,
-    index(accessor = event_by_capital, btree(columns = [capital_id])),
-    index(accessor = event_by_tick, btree(columns = [tick_at]))
+    public
 )]
 pub struct CombatEvent {
     #[primary_key]

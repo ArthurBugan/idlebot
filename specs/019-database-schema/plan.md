@@ -12,15 +12,14 @@
 - `crates/idlecore-server/src/types/`: table definitions
 - `crates/idlecore-server/src/lib.rs`: first-run rows
 - `crates/idlecore-server/src/scheduler.rs`: cleanup jobs
-- `crates/idlecore-server/src/retire.rs`: compensation for the removed Capital system
+- `crates/idlecore-server/src/account.rs`: account deletion and abandoned homes
 - `crates/idlecore-client/src/net/region.rs`: subscriptions
 - `crates/idlecore-client/src/net/gen/`: generated bindings
 
 The originally planned `idlecore-chain/src/schema.rs` was never created.
 
 ## Not built
-- Retention for `transaction`, `eco_transaction` and `scheduled_log`
-- Removal of the leftover Capital tables
+- Removal of the leftover Capital columns (needs a manual migration)
 - A measured target for query time and connections
 
 ## Related specs

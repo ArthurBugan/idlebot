@@ -13,7 +13,7 @@ use gen::heartbeat_reducer::heartbeat;
 use gen::login_reducer::login;
 use gen::mob_table::MobTableAccess;
 use gen::move_player_reducer::move_player;
-use gen::teleport_player_reducer::teleport_player;
+use gen::place_for_test_reducer::place_for_test;
 use gen::player_strike_reducer::player_strike;
 use gen::player_table::PlayerTableAccess;
 use gen::world_object_table::WorldObjectTableAccess;
@@ -261,14 +261,14 @@ fn spawn_bot(cfg: &Config, address: String, index: usize, shared: &Arc<Shared>, 
         {
             let done = done.clone();
             conn.reducers()
-                .teleport_player_then(tq, tr, move |_ctx, _res| done.store(true, Ordering::Relaxed))
-                .map_err(|e| format!("teleport send: {e}"))?;
+                .place_for_test_then(tq, tr, move |_ctx, _res| done.store(true, Ordering::Relaxed))
+                .map_err(|e| format!("place send: {e}"))?;
         }
         if !wait_for(CONNECT_TIMEOUT, || {
             done.load(Ordering::Relaxed)
                 && conn.db.player().address().find(&address).is_some_and(|p| (p.hex_q, p.hex_r) == (tq, tr))
         }) {
-            return Err("teleport to shared zone failed".to_string());
+            return Err("placing in the shared zone failed: is this a test server with a test_mode row?".to_string());
         }
         me = conn.db.player().address().find(&address).ok_or("player row vanished")?;
     }

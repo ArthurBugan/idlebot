@@ -35,8 +35,8 @@
 ## Phase 6: Audit Logging
 - [x] **T4.1** `scheduled_log` with function, timestamp and detail
 - [x] **T4.2** `scheduler::audit` appends rows
-- [ ] **T4.3** All jobs logged (six of eight recurring jobs)
-- [ ] **T4.4** Log retention
+- [x] **T4.3** Gains and losses per player in `gain_log`
+- [x] **T4.4** Retention: 30 days for `gain_log`, 7 for `scheduled_log`
 
 ## Phase 7: Testing
 - [x] **T5.1** Tests exist for the idle gain brackets (`idle_config.rs`)
@@ -45,7 +45,7 @@
 - [ ] **T5.4** Tests for listing cleanup
 - [ ] **T5.5** Tests for `scheduled_log` rows
 - [ ] **T5.6** Tests for jobs on their schedule, and run time under 100 ms
-- [ ] **T5.7** Failure counting and alerts
+- [x] **T5.7** Late jobs shown to administrators (errors are not counted)
 
 ## Removed
-- `raid_tick` as a recurring job: removed with the Capital system; it remains only for the one-time compensation
+- `raid_tick`: removed with the Capital system

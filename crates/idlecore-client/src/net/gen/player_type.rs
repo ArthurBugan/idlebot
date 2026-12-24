@@ -65,6 +65,9 @@ pub struct Player {
     pub rested_until: u64,
     pub poisoned_until: u64,
     pub empowered_until_ms: u64,
+    pub strike_angle: f32,
+    pub hero_set: bool,
+    pub xp_curve: u8,
 }
 
 impl __sdk::InModule for Player {
@@ -133,6 +136,9 @@ pub struct PlayerCols {
     pub rested_until: __sdk::__query_builder::Col<Player, u64>,
     pub poisoned_until: __sdk::__query_builder::Col<Player, u64>,
     pub empowered_until_ms: __sdk::__query_builder::Col<Player, u64>,
+    pub strike_angle: __sdk::__query_builder::Col<Player, f32>,
+    pub hero_set: __sdk::__query_builder::Col<Player, bool>,
+    pub xp_curve: __sdk::__query_builder::Col<Player, u8>,
 }
 
 impl __sdk::__query_builder::HasCols for Player {
@@ -215,6 +221,9 @@ impl __sdk::__query_builder::HasCols for Player {
             rested_until: __sdk::__query_builder::Col::new(table_name, "rested_until"),
             poisoned_until: __sdk::__query_builder::Col::new(table_name, "poisoned_until"),
             empowered_until_ms: __sdk::__query_builder::Col::new(table_name, "empowered_until_ms"),
+            strike_angle: __sdk::__query_builder::Col::new(table_name, "strike_angle"),
+            hero_set: __sdk::__query_builder::Col::new(table_name, "hero_set"),
+            xp_curve: __sdk::__query_builder::Col::new(table_name, "xp_curve"),
         }
     }
 }

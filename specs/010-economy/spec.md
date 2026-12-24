@@ -31,7 +31,6 @@ This spec owns gold flow and prices. Related topics live in their own specs: idl
 
 - **Party:** gold from roaming enemies is shared with living online members within 40 units. The pool grows 15% per extra member, is divided equally and rounded up. Boss gold is not split.
 - **Idle gains:** a job runs every 5 minutes for offline players. Each absence pays one amount by time away (over 1 min: 5; from 1 h: 30; from 6 h: 50; from 12 h: 75), so an absence never gives more than 75 gold. Rules: [001](../001-idle-gains/spec.md). The amount drops to 90%, 75% and 50% from the 8th, 16th and 31st full day without a recorded spend. Pending gold is received only through "Claim Idle Gains" in the debug panel; login does not pay it.
-- **One-time refund:** the removed Capital system pays `300 + 100 × (level - 1)` gold per capital and 40 gold per obsolete core or scroll, through `retire::run`.
 - **Vehicle refund:** the vehicles removed from the game return their old price ([006](../006-vehicles/spec.md)); old whole-tile planting returns what was paid.
 - Gathering, crafting, fishing, cooking and discovering places give no gold. No NPC buys items.
 
@@ -89,18 +88,18 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 - They use the `eco_points` column and come from pushing back the corruption ([039](../039-corruption/spec.md)). They unlock ranks and premium cosmetics and are never spent.
 
 ### Ledger
-- The `transaction` table stores one row per gold, XP or purification point change made through `economy.rs`: player, time, action, changes and gold balance after.
-- Gap: the capital refund's XP is not recorded.
-- Rows are never deleted. No screen shows the history and the client does not subscribe to it.
-- There is no inflation control. `weekly_audit`, which would log the total gold, is never called.
+- The private table `gain_log` keeps, per player, hour, thing and reason, how much was gained and lost: gold, XP, purification points, items and gear. Rows go away after 30 days, 2,000 at a time.
+- `transaction` is no longer written; its old rows are deleted after 30 days in the same way.
+- The player does not see this history.
+- There is no inflation control.
 
 ## Where it lives
 - Balance changes and ledger: `crates/idlecore-server/src/economy.rs` (`spend_gold`, `add_gold`, `add_eco_points`, `record`)
 - Tables: `crates/idlecore-server/src/types/player_tables.rs` (`Player`), `types/economy_tables.rs` (`Transaction`, `EcoTransaction`, `IdleGain`, `ScrollListing`, `MarketListing`)
 - Server prices: `crates/idlecore-server/src/types/mod.rs`, `cosmetics.rs` (`catalog`), `teleport.rs`
 - Vendor: `idlecore-core/src/shop.rs` (`BASICS`, `DECOR`), `mounts.rs`; server `shop.rs`; client `shop_ui.rs`
-- Shared formulas in `crates/idlecore-core/src/`: `zones.rs` (`kill_gold`), `landmarks.rs` (`chest_gold`), `quests.rs` (`reward`), `upgrade.rs` (`gold_cost`), `shrines.rs` (`cost`), `scroll_market.rs`, `party.rs` (`share_xp`), `idle_config.rs` (`gains_for_time`), `retired.rs`
-- Payments: `crates/idlecore-server/src/` `loot.rs`, `sites.rs`, `quests.rs`, `interactions.rs`, `idle.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `market.rs`, `retire.rs`
+- Shared formulas in `crates/idlecore-core/src/`: `zones.rs` (`kill_gold`), `landmarks.rs` (`chest_gold`), `quests.rs` (`reward`), `upgrade.rs` (`gold_cost`), `shrines.rs` (`cost`), `scroll_market.rs`, `party.rs` (`share_xp`), `idle_config.rs` (`gains_for_time`)
+- Payments: `crates/idlecore-server/src/` `loot.rs`, `sites.rs`, `quests.rs`, `interactions.rs`, `idle.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `market.rs`
 - Client: `crates/idlecore-client/src/ui/panel.rs` (`update_panel_gold`), `market_ui.rs`, `upgrade_ui.rs`, `places/travel.rs`, `net/hud.rs` (debug panel)
 
 ## Differences from the original spec
@@ -117,7 +116,7 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 | Eco Points affect the hex rating | Changed: actions raise points and rating separately; points do not drive the rating |
 | One `execute_action` with an `EconomyAction` enum | Dropped: each server feature charges or pays through `economy.rs` |
 | Ledger for audit | Built, with the gaps listed above |
-| Transaction history available to the player | Never built |
+| Transaction history available to the player | Dropped on purpose (D6): kept 30 days, not shown |
 | Inflation monitoring | Never built (`weekly_audit` is not called) |
 
 ## Acceptance criteria
@@ -134,8 +133,7 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 - [ ] Idle gains pay one bracket per absence
 - [ ] Eco Points can be earned in normal play
 - [ ] Players can obtain and spend USDT
-- [ ] Every gold change is in the ledger
-- [ ] The player can see their transaction history
+- [x] Every gold change made through `economy.rs` is in the ledger, for 30 days
 
 ## Dúvidas
 
@@ -171,4 +169,4 @@ Hoje o servidor guarda quase tudo, sem apagar nada, mas nenhuma tela mostra.
 - a) (recomendado) Não mostrar; guardar 30 dias para conferência e apagar o resto.
 - b) Criar uma tela com os últimos movimentos.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Não mostrar; guardar 30 dias e apagar o resto. _(2026-12-24)_

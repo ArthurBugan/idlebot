@@ -7,9 +7,11 @@ pub fn add_item(ctx: &ReducerContext, address: &str, item: &str, count: u64) {
     match ctx.db.player_item().key().find(key.clone()) {
         Some(mut row) => {
             row.count += count;
+            crate::ledger::note(ctx, address, item, "", count as i64, row.count);
             ctx.db.player_item().key().update(row);
         }
         None => {
+            crate::ledger::note(ctx, address, item, "", count as i64, count);
             ctx.db.player_item().insert(crate::types::PlayerItem {
                 key,
                 player: address.to_string(),
@@ -27,6 +29,7 @@ pub fn remove_item(ctx: &ReducerContext, address: &str, item: &str, count: u64) 
         return false;
     }
     row.count -= count;
+    crate::ledger::note(ctx, address, item, "", -(count as i64), row.count);
     if row.count == 0 {
         ctx.db.player_item().key().delete(row.key);
     } else {

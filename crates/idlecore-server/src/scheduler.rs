@@ -1,6 +1,8 @@
 use idlecore_core::combat_event::STATUS_OFFLINE;
+use idlecore_core::jobs as jb;
 use spacetimedb::{ReducerContext, Table};
-use crate::types::{combat_event, now_secs, player, scheduled_log, transaction, ScheduledLog};
+use crate::jobs;
+use crate::types::{combat_event, now_secs, player, scheduled_log, ScheduledLog};
 
 pub fn audit(ctx: &ReducerContext, function: &str, detail: impl AsRef<str>) {
     ctx.db.scheduled_log().insert(ScheduledLog {
@@ -12,28 +14,23 @@ pub fn audit(ctx: &ReducerContext, function: &str, detail: impl AsRef<str>) {
 }
 
 pub const LOG_KEEP_SECS: u64 = 7 * 86_400;
-pub const HISTORY_KEEP_SECS: u64 = 90 * 86_400;
-pub const PRUNE_BATCH: usize = 20_000;
+pub const PRUNE_BATCH: usize = 2_000;
 
 pub fn stale(at: u64, now: u64, keep_secs: u64) -> bool {
     at + keep_secs < now
 }
 
-fn prune_history(ctx: &ReducerContext) -> usize {
+fn prune_logs(ctx: &ReducerContext) -> usize {
     let now = now_secs(ctx);
     let logs: Vec<u64> = ctx.db.scheduled_log().iter().filter(|l| stale(l.timestamp, now, LOG_KEEP_SECS)).map(|l| l.id).take(PRUNE_BATCH).collect();
-    let moves: Vec<u64> = ctx.db.transaction().iter().filter(|t| stale(t.timestamp, now, HISTORY_KEEP_SECS)).map(|t| t.tx_id).take(PRUNE_BATCH).collect();
-    let gone = logs.len() + moves.len();
-    for id in logs {
+    for id in &logs {
         ctx.db.scheduled_log().id().delete(id);
     }
-    for id in moves {
-        ctx.db.transaction().tx_id().delete(id);
-    }
-    gone
+    logs.len()
 }
 
 pub fn idle_gains_tick_body(ctx: &ReducerContext) {
+    jobs::ran(ctx, jb::IDLE);
     let players: Vec<String> = ctx
         .db
         .player()
@@ -44,24 +41,32 @@ pub fn idle_gains_tick_body(ctx: &ReducerContext) {
     for address in players {
         crate::idle::accrue(ctx, &address);
     }
-    audit(ctx, "idle_gains", format!("{} players checked", ctx.db.player().count()));
 }
 
 pub fn plant_growth_tick_body(ctx: &ReducerContext) {
+    jobs::ran(ctx, jb::PLANTS);
     crate::crafting::clear_regrown_stumps(ctx);
     crate::objects::regrow_deco(ctx);
+    crate::tidy::step(ctx);
 }
 
 pub fn voice_cleanup_tick_body(ctx: &ReducerContext) {
+    jobs::ran(ctx, jb::RAIN);
     crate::voice::cleanup(ctx);
     crate::interactions::water_by_rain(ctx);
+    crate::ledger::prune(ctx);
 }
 
 pub fn market_cleanup_tick_body(ctx: &ReducerContext) {
-    audit(ctx, "market_cleanup", format!("{} old history rows removed", prune_history(ctx)));
+    jobs::ran(ctx, jb::HISTORY);
+    let gone = prune_logs(ctx) + crate::ledger::prune_transactions(ctx);
+    if gone > 0 {
+        audit(ctx, "history_cleanup", format!("{gone} old rows removed"));
+    }
 }
 
 pub fn combat_cleanup_tick_body(ctx: &ReducerContext) {
+    jobs::ran(ctx, jb::EVENTS);
     let now = now_secs(ctx);
     let old: Vec<u64> = ctx
         .db
@@ -77,35 +82,22 @@ pub fn combat_cleanup_tick_body(ctx: &ReducerContext) {
 }
 
 pub fn eco_maintenance_tick_body(ctx: &ReducerContext) {
+    jobs::ran(ctx, jb::UPKEEP);
     crate::vehicles::retire_old(ctx);
     crate::interactions::retire_old_planting(ctx);
     crate::interactions::reclaim_plots(ctx);
     crate::social::forget_absent(ctx);
-    audit(ctx, "eco_maintenance", "abandoned plots reclaimed");
+    crate::account::retire_homes(ctx);
 }
 
 pub fn mob_tick_body(ctx: &ReducerContext) {
-    use crate::types::scheduled_combat_tick;
-    if ctx.db.scheduled_combat_tick().iter().next().is_none() {
-        ctx.db
-            .scheduled_combat_tick()
-            .insert(crate::types::ScheduledCombatTick {
-                scheduled_id: 0,
-                scheduled_at: spacetimedb::ScheduleAt::Interval(
-                    spacetimedb::TimeDuration::from_micros(250_000),
-                ),
-                payload: 0,
-            });
-        audit(ctx, "combat_tick_bootstrap", "250 ms fine clock armed");
-    }
+    jobs::ran(ctx, jb::WORLD);
     crate::combat::tick(ctx);
-}
-
-pub fn raid_tick_body(ctx: &ReducerContext) {
-    crate::retire::run(ctx);
+    crate::account::tick(ctx);
 }
 
 pub fn combat_tick_body(ctx: &ReducerContext) {
+    jobs::ran(ctx, jb::COMBAT);
     crate::combat::combat_tick(ctx);
 }
 
@@ -119,6 +111,5 @@ mod tests {
         assert!(!stale(now, now, LOG_KEEP_SECS));
         assert!(!stale(now - LOG_KEEP_SECS, now, LOG_KEEP_SECS));
         assert!(stale(now - LOG_KEEP_SECS - 1, now, LOG_KEEP_SECS));
-        assert!(HISTORY_KEEP_SECS > LOG_KEEP_SECS);
     }
 }

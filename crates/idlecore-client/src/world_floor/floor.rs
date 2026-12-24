@@ -13,6 +13,7 @@ pub(super) fn slot_hash(sx: i32, sy: i32, salt: u32) -> u32 {
 #[derive(Resource, Default)]
 pub struct SolidFloorTextures {
     pub by_terrain: HashMap<TerrainType, Vec<(Handle<Image>, [f32; 3])>>,
+    pub trail: Vec<Handle<Image>>,
 }
 
 pub fn init_solid_floor_textures(
@@ -35,7 +36,17 @@ pub fn init_solid_floor_textures(
         let variants = make(crate::ground_art::palette(terrain), i as u32 + 1);
         solid.by_terrain.insert(terrain, variants);
     }
+    solid.trail = (0..16).map(|m| images.add(crate::housing::art::trail_image(m))).collect();
     *done = true;
+}
+
+const TRAIL_Z: f32 = FLOOR_TILE_Z + 300.0;
+
+pub fn trail_mask(sx: i32, sy: i32) -> Option<u8> {
+    use crate::housing::art::{E, N, S, W};
+    let web = idlecore_core::trails::near(sx, sy).filter(|w| w.has((sx, sy)))?;
+    let joins = |x: i32, y: i32| web.has((x, y)) || idlecore_core::villages::at(x, y, 0).is_some();
+    Some([(N, 0, 1), (E, 1, 0), (S, 0, -1), (W, -1, 0)].into_iter().filter(|(_, x, y)| joins(sx + x, sy + y)).fold(0, |m, (bit, ..)| m | bit))
 }
 
 pub fn soften_tint(t: [f32; 3], amount: f32) -> [f32; 3] {
@@ -284,6 +295,12 @@ pub fn update_world_floor(
             ))
             .id();
         tiles.live.insert((*sx, *sy), entity);
+        if !matches!(*terrain, TerrainType::Water | TerrainType::City) {
+            if let Some(image) = trail_mask(*sx, *sy).and_then(|m| solid.trail.get(m as usize)) {
+                let dirt = Sprite { image: image.clone(), custom_size: Some(Vec2::splat(SLOT_SIZE * 1.02)), ..default() };
+                commands.entity(entity).with_child((Name::new("trail"), dirt, Transform::from_xyz(0.0, 0.0, TRAIL_Z - z)));
+            }
+        }
         spawned += 1;
 
         if !tiles.standing.contains_key(&(*sx, *sy)) {
@@ -392,6 +409,23 @@ pub fn update_world_floor(
 #[cfg(test)]
 mod tests_floor_variants {
     use super::*;
+
+    #[test]
+    fn trail_pieces_join_each_other_and_vanish_elsewhere() {
+        use crate::housing::art::{E, N, S, W};
+        let web = idlecore_core::trails::of(&idlecore_core::villages::VILLAGES[0]);
+        for (x, y) in web.slots() {
+            let m = trail_mask(x, y).unwrap();
+            assert_ne!(m, 0, "lonely piece at {x},{y}");
+            for (bit, back, dx, dy) in [(N, S, 0, 1), (S, N, 0, -1), (E, W, 1, 0), (W, E, -1, 0)] {
+                if m & bit != 0 {
+                    assert!(trail_mask(x + dx, y + dy).is_none_or(|n| n & back != 0));
+                }
+            }
+        }
+        assert_eq!(trail_mask(0, 0), None);
+        assert!(TRAIL_Z > FLOOR_TILE_Z + 4096.0 * 0.05 && TRAIL_Z < -39_000.0);
+    }
 
     #[test]
     fn cell_variant_is_deterministic_and_in_range() {

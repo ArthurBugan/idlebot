@@ -11,9 +11,13 @@ There are two separate markets in the code. Only the first can be used by a play
 
 ### 1. Scroll market (what players use)
 
-**What can be sold:** recipe scrolls only (items `Scroll:<recipe id>`). Resources, food and building blocks are refused. Gear is sold in the same window, with its own rules ([048](../048-letters-and-gear-trade/spec.md)). Scrolls drop from monsters, elites and bosses, come from ruin and lair chests and story chapters, or are written by a player who already knows the recipe, for 3 Fiber + 1 Stick (see [022](../022-crafting/spec.md)).
+**What can be sold:** recipe scrolls only (items `Scroll:<recipe id>`). Resources, food and building blocks are refused. Gear is sold in the same window, with its own rules ([048](../048-letters-and-gear-trade/spec.md)). Scrolls drop from monsters, elites and bosses, come from ruin and lair chests and story chapters, or are written by a player who already knows the recipe, for materials that rise with the recipe (see "Copying a recipe").
 
-**Opening it:** the "Mercado" tab, with `K` (default key), from any place in the world once logged in, or with the interact key (`T`) at the "Quadro do mercado" in a village. The gamepad reaches it by cycling the panel tabs. The village board opens the same global market.
+**Opening it:** the "Mercado" tab, with `K` (default key), from any place in the world once logged in, to see the offers, or with the interact key (`T`) at the "Quadro do mercado" in a village. The gamepad reaches it by cycling the panel tabs. The village board opens the same global market.
+
+**Where trading works:** listing, buying and cancelling, for scrolls and gear, only work within 6.5 units of the "Quadro do mercado" of any village. The server checks the position. Away from it the window shows the offers, a notice that says where to go, and disabled buttons.
+
+**Copying a recipe:** every copy costs `3 + level / 2` Fiber plus one more material: Stick for simple recipes, Copper Ingot (from 2) or Iron Ingot (from 5) for the middle ones, and `10 + (level - 30)` Gold Ingot from level 30 on and for every recipe that only comes from bosses, chests and chapters. Material comes from the bag and from own chests in reach.
 
 **Selling**
 - One scroll per listing. The scroll leaves the bag when listed; listing is free.
@@ -80,6 +84,9 @@ Scroll market:
 - [x] Buying moves gold and scroll, and cancelling returns the scroll (code only, no test)
 - [x] The village board opens the market tab (confirmed in code; `boards_open_their_panels` skips that check when the village is far from the render origin, which is the test's default)
 - [ ] Search or filter in the window
+- [x] Trading needs a market board near (`at_board`, checked by the server)
+- [x] Copying a scroll costs more for better recipes (`copy_cost`)
+- [x] The seller is told when an offer expires (letter; text in `unsold_text`)
 - [x] Seller is told about a sale (letter, checked on a local server)
 
 Template market:
@@ -100,11 +107,11 @@ Hoje só pergaminhos de receita podem ser vendidos. Opções: (a) liberar també
 
 **D3. Quem já sabe uma receita rara deve poder copiar o pergaminho sem limite?**
 Hoje quem conhece a receita escreve quantos pergaminhos quiser por 3 Fibras e 1 Graveto, inclusive os de equipamento de ouro, que só vêm de chefes, baús de ruínas e covis e capítulos da história, e têm preço sugerido de 600 de ouro. Isso tende a derrubar o preço dos raros. Opções: (a) cobrar materiais mais caros conforme o nível da receita (recomendado); (b) proibir a cópia dos pergaminhos de chefe; (c) deixar como está.
-**Resposta:** _(aguardando)_
+**Resposta:** a). Cobrar materiais mais caros conforme o nível da receita. _(2026-12-24)_
 
 **D4. O mercado deve abrir em qualquer lugar ou só na vila?**
 Hoje a tecla K abre o mercado em qualquer lugar, então o quadro da vila é só um atalho. Opções: (a) ver as ofertas em qualquer lugar, mas comprar e vender só no quadro da vila, para dar motivo de voltar lá (recomendado); (b) deixar tudo em qualquer lugar; (c) abrir só na vila.
-**Resposta:** _(aguardando)_
+**Resposta:** a). Ver as ofertas em qualquer lugar; comprar e vender só no quadro da vila. _(2026-12-24)_
 
 **D5. O vendedor deve ser avisado quando vender?**
 Hoje o ouro entra na conta sem nenhuma mensagem, mesmo se ele estiver fora do jogo. Opções: (a) avisar na hora e mostrar um resumo das vendas ao entrar (recomendado); (b) avisar só quem está jogando; (c) não avisar.

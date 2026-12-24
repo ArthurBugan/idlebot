@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::corruption as co;
@@ -44,7 +45,7 @@ pub fn has_station(ctx: &ReducerContext, p: &Player, station: Station) -> bool {
 }
 
 fn village_of(p: &Player) -> Result<&'static Village, String> {
-    vl::here(p.position_x, p.position_y).ok_or_else(|| "Você precisa estar em uma vila".to_string())
+    vl::here(p.position_x, p.position_y).ok_or_else(|| nt::ESTAR_VILA.wire())
 }
 
 fn thank(ctx: &ReducerContext, village: u8, who: &str, points: u64) {
@@ -64,19 +65,19 @@ fn thank(ctx: &ReducerContext, village: u8, who: &str, points: u64) {
 }
 
 pub fn donate(ctx: &ReducerContext, who: &str, work: u8, item: &str, qty: u64) -> Result<(), String> {
-    let work = Work::from_u8(work).ok_or("Obra desconhecida")?;
-    let mut p = find_player(ctx, who).ok_or("Player not found")?;
+    let work = Work::from_u8(work).ok_or(nt::OBRA_DESCONHECIDA)?;
+    let mut p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now_secs(ctx)) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     let v = village_of(&p)?;
     if crate::corruption::taken_over_near(ctx, v) {
-        return Err("Obras paradas: a corrupção tomou uma área vizinha".to_string());
+        return Err(nt::OBRAS_PARADAS.wire());
     }
     let old = row(ctx, v.id, work);
     let mut r = old.clone().unwrap_or(VillageWork { key: wk::key(v.id, work), village: v.id, work: work as u8, stage: 0, given: Vec::new() });
     if r.stage >= wk::MAX_STAGE {
-        return Err("Esta obra já está completa".to_string());
+        return Err(nt::OBRA_COMPLETA.wire());
     }
     let have = if item == wk::GOLD { p.gold } else { count_item(ctx, who, item) };
     let (given, took) = wk::give(work, r.stage, &r.given, item, qty.min(have));
@@ -86,7 +87,7 @@ pub fn donate(ctx: &ReducerContext, who: &str, work: u8, item: &str, qty: u64) -
     if item == wk::GOLD {
         spend_gold(ctx, &mut p, took, "village_work")?;
     } else if crate::storage::is_locked(ctx, who, item) || !remove_item(ctx, who, item, took) {
-        return Err("Material travado: destrave antes de doar".to_string());
+        return Err(nt::MATERIAL_TRAVADO.wire());
     }
     r.given = given;
     if wk::done(work, r.stage, &r.given) {
@@ -109,15 +110,15 @@ pub fn donate(ctx: &ReducerContext, who: &str, work: u8, item: &str, qty: u64) -
 
 pub fn pray(ctx: &ReducerContext, who: &str) -> Result<(), String> {
     let now = now_secs(ctx);
-    let p = find_player(ctx, who).ok_or("Player not found")?;
+    let p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     let v = village_of(&p)?;
     let stage = stage(ctx, v.id, Work::Monument);
     if stage == 0 {
-        return Err("O monumento ainda não foi construído".to_string());
+        return Err(nt::NO_MONUMENTO_FOI.wire());
     }
     let last = ctx.db.blessing().player().find(who.to_string()).map_or(0, |b| b.prayed_at);
     if !wk::can_pray(last, now) {
-        return Err("Você já recebeu a bênção de hoje".to_string());
+        return Err(nt::RECEBEU_BENCAO_HOJE.wire());
     }
     crate::corruption::bless(ctx, who, wk::prayer_minutes(stage) * 60, now);
     if let Some(mut b) = ctx.db.blessing().player().find(who.to_string()) {

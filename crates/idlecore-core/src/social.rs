@@ -23,6 +23,28 @@ pub fn hero_of(address: &str, avatar: &str) -> &'static str {
     })
 }
 
+pub const HERO_PRICE: u64 = 500;
+
+pub fn hero_cost(chosen: bool) -> u64 {
+    if chosen { HERO_PRICE } else { 0 }
+}
+
+pub fn hero_named(raw: &str) -> Option<&'static str> {
+    HEROES.iter().find(|h| **h == raw).copied()
+}
+
+pub fn hero_refusal(hero: &str, now: &str, chosen: bool, gold: u64) -> Option<String> {
+    if hero_named(hero).is_none() {
+        Some("Esse personagem não existe".into())
+    } else if chosen && hero == now {
+        Some("Você já usa esse personagem".into())
+    } else if gold < hero_cost(chosen) {
+        Some(format!("Trocar de personagem custa {HERO_PRICE} de ouro"))
+    } else {
+        None
+    }
+}
+
 pub fn name_key(raw: &str) -> String {
     raw.trim().to_lowercase()
 }
@@ -82,6 +104,17 @@ mod tests {
         assert_eq!(hero_of("ana", "tori"), "Tori");
         assert_eq!(hero_of("ana", "Tetrahedron"), hero_of("ana", ""));
         assert!(HEROES.contains(&hero_of("beto", "?")));
+    }
+
+    #[test]
+    fn the_first_hero_is_free_and_the_next_ones_cost_gold() {
+        assert_eq!((hero_cost(false), hero_cost(true)), (0, HERO_PRICE));
+        assert_eq!(hero_refusal("Tori", "Alex", false, 0), None);
+        assert_eq!(hero_refusal("Alex", "Alex", false, 0), None);
+        assert!(hero_refusal("Alex", "Alex", true, 9_999).is_some());
+        assert!(hero_refusal("Tori", "Alex", true, HERO_PRICE - 1).unwrap().contains("500"));
+        assert_eq!(hero_refusal("Tori", "Alex", true, HERO_PRICE), None);
+        assert!(hero_refusal("tori", "Alex", false, 0).is_some() && hero_refusal("Rei", "Alex", true, 9_999).is_some());
     }
 
     #[test]

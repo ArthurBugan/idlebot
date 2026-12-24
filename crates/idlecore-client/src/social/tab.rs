@@ -6,7 +6,6 @@ use super::profile::{self, Profile, Viewing};
 use super::{Field, Social, TextEntry};
 use crate::market_ui::{button_with, row_node};
 use crate::net::gen::befriend_reducer::befriend;
-use crate::net::gen::choose_hero_reducer::choose_hero;
 use crate::net::gen::party_leave_reducer::party_leave;
 use crate::net::gen::silence_reducer::silence;
 use crate::net::gen::unfriend_reducer::unfriend;
@@ -29,7 +28,7 @@ enum Btn {
     See(String),
     Type(Field),
     Confirm,
-    Hero(i32),
+    Hero,
     Invite(String),
     Befriend(String),
     Unfriend(String),
@@ -50,6 +49,7 @@ struct Look {
     me: String,
     name: Option<(String, u64)>,
     hero: &'static str,
+    free: bool,
     days: u64,
     friends: Vec<(String, String, u8, bool)>,
     muted: Vec<(String, String)>,
@@ -88,6 +88,7 @@ fn gather(net: &Net, social: &Social, entry: &TextEntry, viewing: &Viewing) -> O
     near.sort_by_key(|n| n.name.to_lowercase());
     Some(Look {
         hero: so::hero_of(&me, &mine.avatar),
+        free: !mine.hero_set,
         days: social.name.as_ref().map_or(0, |n| so::days(so::rename_wait(n.1, crate::time_ext::now_unix_secs()))),
         me,
         name: social.name.clone(),
@@ -146,10 +147,9 @@ fn mine(col: &mut ChildSpawnerCommands, look: &Look) {
         } else {
             r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
                 t.spawn(theme::text(name, theme::FONT_TITLE, panel::GOLD_TEXT));
-                t.spawn(theme::text(format!("Personagem: {}", look.hero), 11.0, panel::MUTED_TEXT));
+                t.spawn(theme::text(if look.free { format!("Personagem: {} · escolha grátis", look.hero) } else { format!("Personagem: {}", look.hero) }, 11.0, panel::MUTED_TEXT));
             });
-            btn(r, "<", Btn::Hero(-1), ButtonKind::Secondary);
-            btn(r, ">", Btn::Hero(1), ButtonKind::Secondary);
+            btn(r, "Personagem", Btn::Hero, ButtonKind::Secondary);
             if look.days == 0 {
                 btn(r, "Trocar nome", Btn::Type(Field::Rename), ButtonKind::Secondary);
             }
@@ -344,7 +344,7 @@ fn rebuild(
     *last = Some(look);
 }
 
-fn clicks(q: Query<(&Interaction, &Btn), Changed<Interaction>>, mut net: ResMut<Net>, mut entry: ResMut<TextEntry>, mut viewing: ResMut<Viewing>, mut skins: ResMut<crate::skins::PlayerSkins>) {
+fn clicks(q: Query<(&Interaction, &Btn), Changed<Interaction>>, mut net: ResMut<Net>, mut entry: ResMut<TextEntry>, mut viewing: ResMut<Viewing>, mut pick: ResMut<crate::skins::pick::HeroPick>) {
     for (_, b) in q.iter().filter(|(i, _)| **i == Interaction::Pressed) {
         let tx = net.sender();
         match b.clone() {
@@ -355,11 +355,7 @@ fn clicks(q: Query<(&Interaction, &Btn), Changed<Interaction>>, mut net: ResMut<
                 }
             }
             Btn::Confirm => entry.submit(),
-            Btn::Hero(step) => {
-                if let Some(hero) = crate::skins::cycle_skin_dir(&mut skins, step) {
-                    send_reducer(&mut net, |r| r.choose_hero_then(hero, reducer_report("choose_hero", tx, 0)));
-                }
-            }
+            Btn::Hero => pick.show(),
             Btn::Invite(who) => crate::party_hud::invite(&mut net, who),
             Btn::Befriend(who) => send_reducer(&mut net, |r| r.befriend_then(who, reducer_report("befriend", tx, 0))),
             Btn::Unfriend(who) => send_reducer(&mut net, |r| r.unfriend_then(who, reducer_report("unfriend", tx, 0))),

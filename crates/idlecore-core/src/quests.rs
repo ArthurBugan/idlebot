@@ -236,7 +236,7 @@ impl Objective {
             },
             Gear(_) => "Receitas [G], perto de uma Bigorna".to_string(),
             Upgrade(_) => "Clique no equipamento na mochila e use Aprimoramento Arcano".to_string(),
-            Home(_) => "Construa em [B] e use [T] na cama. Móveis aumentam o conforto".to_string(),
+            Home(_) => "Construa em [B], depois de comprar um terreno ali mesmo, e use [T] na cama. Móveis aumentam o conforto".to_string(),
             Fish => "Faça uma Vara de pesca e use perto da água".to_string(),
             Harvest => "Are com a enxada, plante, regue e espere crescer".to_string(),
             Cook => "Use uma Fogueira ou uma Panela em Receitas [G]".to_string(),

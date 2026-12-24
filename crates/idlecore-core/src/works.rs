@@ -62,21 +62,21 @@ impl Work {
 
     pub fn needs(self, stage: u8) -> &'static [Need] {
         match (self, stage) {
-            (Work::Forge, 0) => &[(GOLD, 300), (cr::STONE, 120), (cr::COAL, 40)],
-            (Work::Forge, 1) => &[(GOLD, 1_200), (cr::IRON_INGOT, 40), (cr::WOOD, 200)],
-            (Work::Forge, 2) => &[(GOLD, 4_000), (cr::GOLD_INGOT, 30), (cr::IRON_INGOT, 80)],
-            (Work::Market, 0) => &[(GOLD, 300), (cr::WOOD, 150), (cr::ROPE, 20)],
-            (Work::Market, 1) => &[(GOLD, 1_200), (cr::WOOD, 300), (cr::LEATHER, 60)],
-            (Work::Market, 2) => &[(GOLD, 4_000), (cr::GOLD_INGOT, 30), (cr::ROPE, 100)],
-            (Work::Greenhouse, 0) => &[(GOLD, 200), (cr::WOOD, 120), (cr::SEED, 60)],
-            (Work::Greenhouse, 1) => &[(GOLD, 1_000), (cr::STONE, 200), (cr::FIBER, 200)],
-            (Work::Greenhouse, 2) => &[(GOLD, 3_000), (cr::COPPER_INGOT, 60), (cr::IRON_INGOT, 40)],
-            (Work::Wall, 0) => &[(GOLD, 300), (cr::STONE, 200), (cr::WOOD, 100)],
-            (Work::Wall, 1) => &[(GOLD, 1_500), (cr::STONE, 500), (cr::IRON_INGOT, 40)],
-            (Work::Wall, 2) => &[(GOLD, 5_000), (cr::STONE, 1_000), (cr::IRON_INGOT, 120)],
-            (Work::Monument, 0) => &[(GOLD, 500), (cr::STONE, 150), (cr::BONE, 60)],
-            (Work::Monument, 1) => &[(GOLD, 2_000), (cr::COPPER_INGOT, 60), (cr::BONE, 150)],
-            (Work::Monument, 2) => &[(GOLD, 6_000), (cr::GOLD_INGOT, 50), (cr::FEATHER, 150)],
+            (Work::Forge, 0) => &[(GOLD, 600), (cr::STONE, 240), (cr::COAL, 80)],
+            (Work::Forge, 1) => &[(GOLD, 2_400), (cr::IRON_INGOT, 80), (cr::WOOD, 400)],
+            (Work::Forge, 2) => &[(GOLD, 8_000), (cr::GOLD_INGOT, 60), (cr::IRON_INGOT, 160)],
+            (Work::Market, 0) => &[(GOLD, 600), (cr::WOOD, 300), (cr::ROPE, 40)],
+            (Work::Market, 1) => &[(GOLD, 2_400), (cr::WOOD, 600), (cr::LEATHER, 120)],
+            (Work::Market, 2) => &[(GOLD, 8_000), (cr::GOLD_INGOT, 60), (cr::ROPE, 200)],
+            (Work::Greenhouse, 0) => &[(GOLD, 400), (cr::WOOD, 240), (cr::SEED, 120)],
+            (Work::Greenhouse, 1) => &[(GOLD, 2_000), (cr::STONE, 400), (cr::FIBER, 400)],
+            (Work::Greenhouse, 2) => &[(GOLD, 6_000), (cr::COPPER_INGOT, 120), (cr::IRON_INGOT, 80)],
+            (Work::Wall, 0) => &[(GOLD, 600), (cr::STONE, 400), (cr::WOOD, 200)],
+            (Work::Wall, 1) => &[(GOLD, 3_000), (cr::STONE, 1_000), (cr::IRON_INGOT, 80)],
+            (Work::Wall, 2) => &[(GOLD, 10_000), (cr::STONE, 2_000), (cr::IRON_INGOT, 240)],
+            (Work::Monument, 0) => &[(GOLD, 1_000), (cr::STONE, 300), (cr::BONE, 120)],
+            (Work::Monument, 1) => &[(GOLD, 4_000), (cr::COPPER_INGOT, 120), (cr::BONE, 300)],
+            (Work::Monument, 2) => &[(GOLD, 12_000), (cr::GOLD_INGOT, 100), (cr::FEATHER, 300)],
             _ => &[],
         }
     }
@@ -204,19 +204,27 @@ mod tests {
     fn donations_stop_at_what_is_missing() {
         let (given, took) = give(Work::Forge, 0, &[], cr::STONE, 100);
         assert_eq!((given.clone(), took), (vec![0, 100, 0], 100));
-        let (given, took) = give(Work::Forge, 0, &given, cr::STONE, 100);
-        assert_eq!((given[1], took), (120, 20));
+        let (given, took) = give(Work::Forge, 0, &given, cr::STONE, 200);
+        assert_eq!((given[1], took), (240, 140));
         assert_eq!(give(Work::Forge, 0, &given, "Feather", 9).1, 0);
-        assert_eq!(left(Work::Forge, 0, &given, cr::COAL), 40);
+        assert_eq!(left(Work::Forge, 0, &given, cr::COAL), 80);
         assert!(!done(Work::Forge, 0, &given));
-        assert!(done(Work::Forge, 0, &[300, 120, 40]));
+        assert!(done(Work::Forge, 0, &[600, 240, 80]));
         assert!(!done(Work::Forge, MAX_STAGE, &[]));
+    }
+
+    #[test]
+    fn gifts_from_before_the_price_rise_still_count() {
+        let (given, took) = give(Work::Forge, 0, &[300, 119, 40], GOLD, 1_000);
+        assert_eq!((given, took), (vec![600, 119, 40], 300));
+        assert_eq!(left(Work::Monument, 2, &[6_000, 50, 150], GOLD), 6_000);
+        assert!(ALL.iter().all(|w| (2_400..=12_000).contains(&w.needs(2)[0].1)));
     }
 
     #[test]
     fn progress_is_the_average_of_the_needs() {
         assert_eq!(progress(Work::Wall, 0, &[]), 0.0);
-        assert!((progress(Work::Wall, 0, &[300, 100, 0]) - 0.5).abs() < 1e-6);
+        assert!((progress(Work::Wall, 0, &[600, 200, 0]) - 0.5).abs() < 1e-6);
         assert_eq!(progress(Work::Wall, MAX_STAGE, &[]), 1.0);
     }
 

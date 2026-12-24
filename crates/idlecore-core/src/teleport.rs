@@ -1,1 +1,0 @@
-pub const TELEPORT_BASE_COST: u64 = 100;

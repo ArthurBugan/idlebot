@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use idlecore_core::combat_event::STATUS_ONLINE;
 use idlecore_core::social as so;
 use spacetimedb::{ReducerContext, Table, ViewContext};
@@ -64,16 +65,16 @@ pub fn rename(ctx: &ReducerContext, me: &str, raw: &str) -> Result<(), String> {
     let now = now_secs(ctx);
     let mine = ctx.db.hero_name().player().find(me.to_string());
     if mine.as_ref().is_some_and(|m| m.shown == name) {
-        return Err("Esse já é o seu nome".into());
+        return Err(nt::NOME.wire());
     }
     let wait = mine.as_ref().map_or(0, |m| so::rename_wait(m.changed_at, now));
     if wait > 0 {
-        return Err(format!("Você pode trocar de nome de novo em {} dias", so::days(wait)));
+        return Err(nt::TROCAR_NOME_NOVO.with(&[&so::days(wait)]));
     }
     if taken(ctx, &key, me) {
-        return Err(format!("O nome {name} já está em uso"));
+        return Err(nt::NAME_TAKEN.with(&[&name]));
     }
-    let mut p = find_player(ctx, me).ok_or("Jogador não encontrado")?;
+    let mut p = find_player(ctx, me).ok_or(nt::NO_PLAYER)?;
     let row = HeroName { player: me.to_string(), key, shown: name.clone(), changed_at: now };
     if mine.is_some() {
         ctx.db.hero_name().player().update(row);
@@ -85,10 +86,20 @@ pub fn rename(ctx: &ReducerContext, me: &str, raw: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn choose_hero(ctx: &ReducerContext, me: &str, hero: &str) -> Result<(), String> {
-    let hero = so::HEROES.iter().find(|h| **h == hero).ok_or("Esse personagem não existe")?;
-    let mut p = find_player(ctx, me).ok_or("Jogador não encontrado")?;
+pub fn choose_hero(ctx: &ReducerContext, me: &str, hero: &str, pay: bool) -> Result<(), String> {
+    let mut p = find_player(ctx, me).ok_or(nt::NO_PLAYER)?;
+    if p.hero_set && !pay {
+        return Err(nt::TROQUE_PERSONAGEM_ABA.wire());
+    }
+    if let Some(no) = so::hero_refusal(hero, &p.avatar, p.hero_set, p.gold) {
+        return Err(no);
+    }
+    let cost = so::hero_cost(p.hero_set);
+    if cost > 0 {
+        crate::economy::spend_gold(ctx, &mut p, cost, "hero_change")?;
+    }
     p.avatar = hero.to_string();
+    p.hero_set = true;
     ctx.db.player().address().update(p);
     Ok(())
 }
@@ -106,19 +117,19 @@ pub fn hears(speaker: &Player, other: &Player) -> bool {
 }
 
 pub fn say(ctx: &ReducerContext, me: &str, channel: u8, raw: &str) -> Result<(), String> {
-    let text = so::clean_text(raw).ok_or("Escreva algo antes de enviar")?;
-    let p = find_player(ctx, me).ok_or("Jogador não encontrado")?;
+    let text = so::clean_text(raw).ok_or(nt::ESCREVA_ALGO_ANTES)?;
+    let p = find_player(ctx, me).ok_or(nt::NO_PLAYER)?;
     let at_ms = now_ms(ctx);
     let old = ctx.db.chat_pace().player().find(me.to_string());
     let (window, count) = old.as_ref().map_or((0, 0), |o| (o.window, o.count));
-    let (window, count) = so::pace(window, count, at_ms).ok_or("Espere um pouco para falar de novo")?;
+    let (window, count) = so::pace(window, count, at_ms).ok_or(nt::ESPERE_POUCO_FALAR)?;
     let mut ears: Vec<String> = match channel {
         so::NEAR => crate::player::online_players(ctx).filter(|o| hears(&p, o)).map(|o| o.address).collect(),
         so::PARTY => {
-            let id = crate::party::party_of(ctx, me).ok_or("Você não está em um grupo")?;
+            let id = crate::party::party_of(ctx, me).ok_or(nt::NO_GRUPO)?;
             crate::party::members(ctx, id)
         }
-        _ => return Err("Canal desconhecido".into()),
+        _ => return Err(nt::CANAL_DESCONHECIDO.wire()),
     };
     ears.retain(|a| a != me && crate::quests::takes_part(a) && !silenced(ctx, a, me));
     ears.push(me.to_string());
@@ -136,6 +147,7 @@ pub fn say(ctx: &ReducerContext, me: &str, channel: u8, raw: &str) -> Result<(),
 }
 
 pub fn sweep(ctx: &ReducerContext) {
+    crate::announce::sweep(ctx);
     let now = now_ms(ctx);
     let old: Vec<u64> = ctx.db.chat_line().iter().filter(|l| l.at_ms + so::CHAT_KEEP_MS < now).map(|l| l.id).collect();
     for id in old {
@@ -163,11 +175,11 @@ fn full(ctx: &ReducerContext, owner: &str) -> bool {
 pub fn befriend(ctx: &ReducerContext, me: &str, raw: &str) -> Result<(), String> {
     let other = who(ctx, raw).ok_or(UNKNOWN)?;
     if other == me {
-        return Err("Esse jogador é você".into());
+        return Err(nt::JOGADOR.wire());
     }
     match ctx.db.friend_tie().key().find(pair(me, &other)).map(|t| t.state) {
-        Some(so::FRIENDS) => return Err(format!("{} já é seu amigo", shown(ctx, &other))),
-        Some(so::ASKED) => return Err("Seu pedido já foi enviado".into()),
+        Some(so::FRIENDS) => return Err(nt::AMIGO.with(&[&shown(ctx, &other)])),
+        Some(so::ASKED) => return Err(nt::PEDIDO_FOI_ENVIADO.wire()),
         Some(_) => {
             tie(ctx, me, &other, so::FRIENDS);
             tie(ctx, &other, me, so::FRIENDS);
@@ -176,13 +188,13 @@ pub fn befriend(ctx: &ReducerContext, me: &str, raw: &str) -> Result<(), String>
         None => {}
     }
     if silenced(ctx, me, &other) {
-        return Err("Você silenciou esse jogador".into());
+        return Err(nt::SILENCIOU_JOGADOR.wire());
     }
     if full(ctx, me) {
-        return Err("Sua lista de amigos está cheia".into());
+        return Err(nt::LISTA_AMIGOS_CHEIA.wire());
     }
     if silenced(ctx, &other, me) || full(ctx, &other) {
-        return Err("Esse jogador não pode receber pedidos agora".into());
+        return Err(nt::NO_JOGADOR_RECEBER_B.wire());
     }
     tie(ctx, me, &other, so::ASKED);
     tie(ctx, &other, me, so::WAITING);
@@ -208,7 +220,7 @@ pub fn silence(ctx: &ReducerContext, me: &str, other: &str, on: bool) -> Result<
         return Ok(());
     }
     if ctx.db.muted().muted_by().filter(me).count() >= so::MAX_MUTED {
-        return Err("Sua lista de silenciados está cheia".into());
+        return Err(nt::LISTA_SILENCIADOS.wire());
     }
     ctx.db.muted().insert(Muted { key, owner: me.to_string(), other: other.to_string() });
     ctx.db.party_invitation().key().delete(pair(me, other));
@@ -218,7 +230,7 @@ pub fn silence(ctx: &ReducerContext, me: &str, other: &str, on: bool) -> Result<
     Ok(())
 }
 
-fn viewer_of(ctx: &ViewContext) -> Option<String> {
+pub fn viewer_of(ctx: &ViewContext) -> Option<String> {
     ctx.db.viewer().identity().find(ctx.sender()).map(|v| v.player)
 }
 

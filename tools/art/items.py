@@ -90,6 +90,10 @@ CAKE = ["......r.....", ".....rRr....", "...wwwwww...", ".wwwwwwwwww.", "wwrwwww
 BOWL = ["..aabbaaca..", ".acaabbaaba.", "abaacaabaaca", "oooooooooooo", "oyooooooooob", ".oyooooooob.", "..ooooooob..", "...bbbbbb..."]
 SUSHI = ["..kkkkk.....", ".kwwwwwk....", "kwwrrwwwk...", "kwrRrwwwkkk.", "kwwrrwwwwwwk", ".kwwwwwwggwk", "..kkkkwwgGwk", "...kwwwwggwk", "...kwwwwwwk.", "....kkkkkk.."]
 TART = ["...yyyyyy...", ".yyrRrrRryy.", "yyrrRrRrrryy", "yRrrrrrrRrry", "yrrRrrRrrrRy", "oyrrrRrrrryo", "ooyyrrrryyoo", ".booyyyyoob.", "..bboooobb.."]
+PLATE = ["...rrr.rrr..", "..rRRrrRRrg.", ".grRwRrRwRrg", ".gGrrrGrrrg.", "wwwwwwwwwwww", ".lwwwwwwwwl.", "..llllllll.."]
+SKEWER = ["..........b.", ".......rr.b.", "......rRRb..", ".....wrRbr..", "....wwobr...", "..rrwob.....", ".rRRrb......", ".rRrbr......", "..rbr.......", "..b.........", ".b.........."]
+OMELETTE = ["...yyyyyy...", ".yyYYYYYyyy.", "yyYYrYYgYYyy", "yYYgYYYYrYyo", "yyYYYrYYYyyo", ".oyyyyyyyoo.", "...oooooo..."]
+FEAST = [".....rrrr...", "...rrRRRRr..", "..rRRwRRRrr.", ".grRRRRRRrrw", "gGrrRRRrrgww", "GgGrrrrrgGg.", "yyyyyyyyyyyy", ".oyyyyyyyyo.", "..oooooooo.."]
 BUTTER = ["....wwwwww..", "..wwyyyyyyww", ".wyyyyyyyyyo", "wwwwwwwwwyoo", "wyyyyyyywyoo", "wyyyyyyywyo.", "wyyyyyyywo..", "oooooooooo.."]
 ROPE = ["...yyoyyo...", ".yo......oy.", "yo.yyoyyo.oo", "o.yo....oy.o", "y.o......o.y", "y.y......y.o", "o.oy....yo.y", "oo.oyyoyy.oy", ".yo......oyo", "...oyyoyyo.y", "..........yo", ".........oy."]
 ARROW = [".........lww", "........lwww", ".........mwl", "........o.d.", ".......o....", "......o.....", ".....o......", "....o.......", "r..o........", "rRo.........", "RRr.........", ".rRrr......."]
@@ -209,6 +213,23 @@ def foods(a):
     crust = {"y": (244, 200, 126), "o": (206, 146, 78), "b": (150, 92, 48)}
     a.add("item_Tarte aux fraises", icon(drawn(TART, {**crust, "r": (200, 40, 54), "R": (255, 120, 110)}), ink=True))
     a.add("item_Tarte aux myrtilles", icon(drawn(TART, {**crust, "r": (72, 62, 168), "R": (138, 134, 226)}), ink=True))
+    leaf = {"g": (106, 190, 78), "G": (48, 124, 66)}
+    china = {**leaf, "w": (255, 252, 240), "l": (192, 203, 220)}
+    seared = {"r": (124, 62, 34), "R": (196, 118, 66)}
+    a.add("item_Meat", food(2, 0))
+    a.add("item_Prime Meat", food(0, 1))
+    a.add("item_Meat Skewer", icon(drawn(SKEWER, {**WOOD, **seared, "w": (250, 226, 170)}), ink=True))
+    a.add("item_Farm Omelette", icon(drawn(OMELETTE, {**leaf, "y": (250, 200, 80), "Y": (255, 232, 140), "o": (206, 140, 50), "r": (228, 59, 68)}), ink=True))
+    a.add("item_Fish Pie", icon(drawn(TART, {**crust, "r": (92, 168, 200), "R": (244, 226, 180)}), ink=True))
+    a.add("item_Hunter Stew", dish((134, 72, 42), (248, 148, 40), (106, 190, 78)))
+    a.add("item_Honey Roast", food(1, 1))
+    a.add("item_Harvest Cauldron", dish((250, 146, 40), (250, 224, 92), (48, 144, 66)))
+    a.add("item_Creamy Salmon", icon(drawn(PLATE, {**china, "r": (226, 108, 84), "R": (255, 168, 138)}), ink=True))
+    a.add("item_Herb Tuna", icon(drawn(PLATE, {**china, "r": (128, 30, 52), "R": (204, 66, 88)}), ink=True))
+    a.add("item_Mushroom Risotto", dish((255, 240, 204), (150, 92, 58), (240, 214, 160)))
+    a.add("item_Jungle Feast", icon(drawn(FEAST, {**leaf, **seared, "w": (255, 244, 224), "y": WOOD["y"], "o": WOOD["o"]}), ink=True))
+    a.add("item_Glacier Sashimi", icon(drawn(PLATE, {**china, "r": (96, 190, 226), "R": (184, 238, 250), "l": (124, 160, 200)}), ink=True))
+    a.add("item_Golden Banquet", icon(drawn(FEAST, {**leaf, "r": (214, 132, 30), "R": (255, 200, 70), "w": (255, 250, 200), "y": (255, 214, 64), "o": (190, 120, 20)}), ink=True))
     for name, tones in FISH.items():
         a.add(f"item_{name}", tinted(food(7, 2), tones))
 

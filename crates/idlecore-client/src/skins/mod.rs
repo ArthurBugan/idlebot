@@ -10,6 +10,7 @@ mod action;
 mod animate;
 mod remote;
 pub mod portrait;
+pub mod pick;
 #[cfg(test)]
 mod asset_paths;
 use layers::*;
@@ -183,6 +184,7 @@ pub struct SkinsPlugin;
 impl Plugin for SkinsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerSkins>();
+        pick::register(app);
         app.add_systems(Update, (
             setup_skins,
             portrait::animate.after(setup_skins),

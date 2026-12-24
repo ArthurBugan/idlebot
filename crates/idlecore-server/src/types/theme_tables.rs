@@ -169,6 +169,18 @@ pub struct TalentPick {
     pub picks: Vec<u8>,
     pub saved_ms: u64,
     pub charged: bool,
+    #[default(0)]
+    pub board: u8,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = player_meal, public)]
+pub struct PlayerMeal {
+    #[primary_key]
+    pub player: String,
+    pub food: String,
+    #[index(btree)]
+    pub until: u64,
 }
 
 #[derive(Clone, Debug)]

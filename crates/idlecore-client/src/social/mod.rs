@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
+use idlecore_core::news as nw;
 use idlecore_core::social as so;
 use spacetimedb_sdk::Table;
 
@@ -30,6 +31,7 @@ const REPEAT_SECS: f64 = 4.0;
 pub enum Voice {
     Near,
     Party,
+    News,
     Note,
 }
 
@@ -87,12 +89,17 @@ impl Social {
         for r in rows {
             self.last_id = r.id;
             let age = if self.ready { 0 } else { now_ms.saturating_sub(r.at_ms) };
-            let voice = if r.channel == so::PARTY { Voice::Party } else { Voice::Near };
+            let voice = match r.channel {
+                so::PARTY => Voice::Party,
+                nw::CHANNEL => Voice::News,
+                _ => Voice::Near,
+            };
+            let text = if voice == Voice::News { nw::fill(&r.text, crate::net::forge::gear_label) } else { r.text };
             if voice == Voice::Near && age < BUBBLE_MS {
-                self.bubbles.insert(r.from.clone(), (r.text.clone(), now + (BUBBLE_MS - age) as f64 / 1000.0));
+                self.bubbles.insert(r.from.clone(), (text.clone(), now + (BUBBLE_MS - age) as f64 / 1000.0));
             }
             heard += usize::from(self.owner.as_deref() != Some(r.from.as_str()) && age == 0);
-            self.add(Line { from: r.from, name: r.name, voice, text: r.text, born: now - age as f64 / 1000.0 });
+            self.add(Line { from: r.from, name: r.name, voice, text, born: now - age as f64 / 1000.0 });
         }
         heard
     }
@@ -136,7 +143,7 @@ fn open_keys(keys: Res<ButtonInput<KeyCode>>, net: Res<Net>, zoom: Res<crate::pl
         return;
     }
     if entry.editing() {
-        let hidden = !entry.is(Field::Say) && !panel.is_open(Tab::Social);
+        let hidden = entry.writing() && !entry.is(Field::Say) && !entry.is(Field::Erase) && !panel.is_open(Tab::Social);
         if hidden {
             entry.close();
         }
@@ -194,7 +201,7 @@ fn sync(time: Res<Time<Real>>, mut net: ResMut<Net>, mut social: ResMut<Social>,
     social.ready = true;
 }
 
-fn submit(mut entry: ResMut<TextEntry>, mut social: ResMut<Social>, mut net: ResMut<Net>) {
+fn submit(mut entry: ResMut<TextEntry>, mut farewell: ResMut<crate::settings::Farewell>, mut social: ResMut<Social>, mut net: ResMut<Net>) {
     if entry.switch {
         entry.switch = false;
         social.party = !social.party && social.grouped;
@@ -207,6 +214,7 @@ fn submit(mut entry: ResMut<TextEntry>, mut social: ResMut<Social>, mut net: Res
             send_reducer(&mut net, |r| r.say_then(channel, text, reducer_report("say", tx, 0)));
         }
         Field::Friend => send_reducer(&mut net, |r| r.befriend_then(text, reducer_report("befriend", tx, 0))),
+        Field::Erase => farewell.typed = text,
         Field::Rename => send_reducer(&mut net, |r| r.rename_hero_then(text, reducer_report("rename_hero", tx, 0))),
     }
 }
@@ -250,6 +258,15 @@ mod tests {
         assert_eq!(s.hear(vec![row(1, "beto", so::NEAR, 1_000), row(2, "caio", so::PARTY, 99_999)], 50.0, 100_000), 0);
         assert!(s.bubbles.is_empty());
         assert!(s.lines[0].born < 0.0 && s.lines[1].voice == Voice::Party);
+    }
+
+    #[test]
+    fn news_have_their_own_voice_and_no_bubble() {
+        let mut s = Social { owner: Some("ana".into()), ready: true, ..default() };
+        let line = nw::upgrade_line("Beto", "Wood Helmet", 12);
+        assert_eq!(s.hear(vec![ChatLine { text: line, ..row(1, "beto", nw::CHANNEL, 0) }], 1.0, 0), 1);
+        assert!(s.bubbles.is_empty());
+        assert_eq!((s.lines[0].voice, s.lines[0].text.as_str()), (Voice::News, "Beto aprimorou Elmo de madeira para +12!"));
     }
 
     #[test]
