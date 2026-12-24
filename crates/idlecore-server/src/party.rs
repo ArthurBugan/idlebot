@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use idlecore_core::combat_event::STATUS_ONLINE;
 use crate::economy::find_player;
 use crate::types::{now_secs, party_invitation, party_member, player, PartyInvite, PartyMember, Player};
@@ -47,31 +48,31 @@ fn clear_invites_to(ctx: &ReducerContext, to: &str) {
 }
 
 pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> {
-    let to = crate::social::who(ctx, to).ok_or("Jogador não encontrado")?;
+    let to = crate::social::who(ctx, to).ok_or(nt::NO_PLAYER)?;
     if to == from {
-        return Err("Você não pode convidar a si mesmo".into());
+        return Err(nt::NO_CONVIDAR_SI_MESMO.wire());
     }
-    let me = find_player(ctx, from).ok_or("Jogador não encontrado")?;
-    let other = find_player(ctx, &to).ok_or("Jogador não encontrado")?;
+    let me = find_player(ctx, from).ok_or(nt::NO_PLAYER)?;
+    let other = find_player(ctx, &to).ok_or(nt::NO_PLAYER)?;
     if other.status != STATUS_ONLINE {
-        return Err("Esse jogador não está online".into());
+        return Err(nt::NO_JOGADOR_ONLINE.wire());
     }
     if crate::social::silenced(ctx, &to, from) {
-        return Err("Esse jogador não pode receber convites agora".into());
+        return Err(nt::NO_JOGADOR_RECEBER.wire());
     }
     if !crate::social::friends(ctx, from, &to) && (me.position_x - other.position_x).hypot(me.position_y - other.position_y) > pt::INVITE_REACH {
-        return Err("Chegue mais perto para convidar".into());
+        return Err(nt::CHEGUE_PERTO_CONVIDAR.wire());
     }
     if let (Some(a), Some(b)) = (party_of(ctx, from), party_of(ctx, &to)) {
         if a == b {
-            return Err("Vocês já estão no mesmo grupo".into());
+            return Err(nt::VOCES_ESTAO_MESMO.wire());
         }
     }
     if party_of(ctx, &to).is_some() {
-        return Err(format!("{} já está em outro grupo", crate::social::shown(ctx, &to)));
+        return Err(nt::OUTRO_GRUPO.with(&[&crate::social::shown(ctx, &to)]));
     }
     if party_of(ctx, from).is_some_and(|pid| members(ctx, pid).len() >= pt::MAX_MEMBERS) {
-        return Err("Seu grupo está cheio".into());
+        return Err(nt::GRUPO_CHEIO.wire());
     }
     let key = format!("{to}|{from}");
     let row = PartyInvite { key: key.clone(), from: from.to_string(), to, sent_at: now_secs(ctx), from_name: Some(crate::social::shown(ctx, from)) };
@@ -85,10 +86,10 @@ pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> 
 
 pub fn accept(ctx: &ReducerContext, me: &str, from: &str) -> Result<(), String> {
     let key = format!("{me}|{}", from.to_lowercase());
-    let inv = ctx.db.party_invitation().key().find(&key).ok_or("O convite expirou")?;
+    let inv = ctx.db.party_invitation().key().find(&key).ok_or(nt::CONVITE_EXPIROU)?;
     ctx.db.party_invitation().key().delete(key);
     if now_secs(ctx) > inv.sent_at + pt::INVITE_TTL_SECS {
-        return Err("O convite expirou".into());
+        return Err(nt::CONVITE_EXPIROU.wire());
     }
     if party_of(ctx, me).is_some() {
         leave(ctx, me)?;
@@ -102,7 +103,7 @@ pub fn accept(ctx: &ReducerContext, me: &str, from: &str) -> Result<(), String> 
         }
     };
     if members(ctx, pid).len() >= pt::MAX_MEMBERS {
-        return Err("O grupo está cheio".into());
+        return Err(nt::GRUPO_CHEIO_B.wire());
     }
     join(ctx, me, pid);
     clear_invites_to(ctx, me);
@@ -115,7 +116,7 @@ pub fn decline(ctx: &ReducerContext, me: &str, from: &str) -> Result<(), String>
 }
 
 pub fn leave(ctx: &ReducerContext, me: &str) -> Result<(), String> {
-    let pid = party_of(ctx, me).ok_or("Você não está em um grupo")?;
+    let pid = party_of(ctx, me).ok_or(nt::NO_GRUPO)?;
     ctx.db.party_member().player().delete(me.to_string());
     let rest = members(ctx, pid);
     if rest.len() == 1 {
@@ -127,19 +128,19 @@ pub fn leave(ctx: &ReducerContext, me: &str) -> Result<(), String> {
 pub fn revive(ctx: &ReducerContext, me: &str, target: &str) -> Result<(), String> {
     let target = target.to_lowercase();
     let now = now_secs(ctx);
-    let p = find_player(ctx, me).ok_or("Jogador não encontrado")?;
+    let p = find_player(ctx, me).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".into());
+        return Err(nt::DEAD.wire());
     }
     if !same_party(ctx, me, &target) || me == target {
-        return Err("Só dá para reviver colegas do grupo".into());
+        return Err(nt::SO_REVIVER_COLEGAS.wire());
     }
-    let mut t = find_player(ctx, &target).ok_or("Jogador não encontrado")?;
+    let mut t = find_player(ctx, &target).ok_or(nt::NO_PLAYER)?;
     if crate::combat::is_alive(&t, now) {
-        return Err("Seu colega não está caído".into());
+        return Err(nt::NO_COLEGA_CAIDO.wire());
     }
     if (p.position_x - t.position_x).hypot(p.position_y - t.position_y) > pt::REVIVE_REACH {
-        return Err("Chegue mais perto para reviver".into());
+        return Err(nt::CHEGUE_PERTO_REVIVER.wire());
     }
     t.death_until = 0;
     t.player_hp = pt::revive_hp(crate::combat::max_hp_of(&t));

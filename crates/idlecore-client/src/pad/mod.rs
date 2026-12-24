@@ -145,10 +145,10 @@ struct Things<'w> {
     menu: ResMut<'w, crate::settings::SettingsMenu>,
     panel: ResMut<'w, CommandPanel>,
     house: ResMut<'w, crate::housing::HouseBuild>,
-    minimap: Res<'w, crate::minimap::MinimapState>,
     zoom: Res<'w, CameraZoom>,
     inv: ResMut<'w, crate::inventory::Inventory>,
     entry: ResMut<'w, crate::social::TextEntry>,
+    welcome: Res<'w, crate::welcome::Welcome>,
 }
 
 impl Things<'_> {
@@ -160,7 +160,7 @@ impl Things<'_> {
             panel: self.panel.open,
             map: self.zoom.scale < crate::world_map::SHOW_BELOW_ZOOM,
             house: self.house.active,
-            minimap: self.minimap.expanded,
+            welcome: self.welcome.is_open(),
         }
     }
 }
@@ -346,23 +346,25 @@ fn walk_menus(
     widgets: Widgets,
     parents: Query<&ChildOf>,
     menu_root: Query<Entity, With<crate::settings::MenuRoot>>,
-    (minimap_root, panel_root): (Query<Entity, With<crate::minimap::MinimapRoot>>, Query<Entity, With<crate::ui::panel::PanelFrame>>),
-    login_roots: Query<Entity, Or<(With<crate::net::login::LoginPageRoot>, With<hud::Keyboard>)>>,
-    (login_button, keyboards): (Query<Entity, With<crate::net::login::LoginButton>>, Query<Entity, With<hud::Keyboard>>),
+    (panel_root, welcome_root, first_choice): (Query<Entity, With<crate::ui::panel::PanelFrame>>, Query<Entity, With<crate::welcome::WelcomeRoot>>, Query<Entity, With<crate::welcome::FirstChoice>>),
+    login_roots: Query<Entity, Or<(With<crate::net::login::LoginPageRoot>, With<hud::Keyboard>, With<crate::skins::pick::PickRoot>)>>,
+    (login_button, keyboards, picks): (Query<Entity, With<crate::net::login::LoginButton>>, Query<Entity, With<hud::Keyboard>>, Query<Entity, With<crate::skins::pick::PickRoot>>),
     mut lists: Query<(Entity, &mut ScrollPosition, &ComputedNode, &UiGlobalTransform, &Node, &InheritedVisibility)>,
 ) {
     if !pad.active || pad.mode != Mode::Ui {
         return;
     }
     let Ok(mut window) = windows.single_mut() else { return };
-    let scope: Option<Vec<Entity>> = if things.entry.editing() {
+    let scope: Option<Vec<Entity>> = if things.entry.held {
+        Some(login_roots.iter().filter(|e| picks.contains(*e)).collect())
+    } else if things.entry.editing() {
         Some(keyboards.iter().collect())
     } else if things.net.address.is_none() {
         Some(login_roots.iter().collect())
     } else if things.menu.open {
         Some(menu_root.iter().collect())
-    } else if !things.panel.open {
-        Some(minimap_root.iter().collect())
+    } else if things.welcome.is_open() {
+        Some(welcome_root.iter().collect())
     } else if things.panel.tab != Tab::Inventory {
         Some(panel_root.iter().collect())
     } else {
@@ -393,7 +395,7 @@ fn walk_menus(
     let old = pad.focus.filter(|_| !pad.fresh).and_then(|f| spots.iter().find(|s| s.id == f)).copied();
     let mut now = match old {
         Some(s) => Some(s),
-        None if pad.fresh => login_button.single().ok().filter(|_| things.net.address.is_none()).and_then(|b| spots.iter().find(|s| s.id == b).copied()).or_else(|| nav::first(&spots)),
+        None if pad.fresh => login_button.single().ok().filter(|_| things.net.address.is_none()).or_else(|| first_choice.single().ok()).and_then(|b| spots.iter().find(|s| s.id == b).copied()).or_else(|| nav::first(&spots)),
         None => nav::nearest(&spots, pad.at * window.scale_factor()),
     };
     let mut roll = -pad.right.y * 900.0 * time.delta_secs().min(0.05);

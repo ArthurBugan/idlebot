@@ -20,6 +20,8 @@ pub fn gain(ctx: &ReducerContext, address: &str, prof: Prof, amount: u64) {
     if amount == 0 {
         return;
     }
+    let more = crate::powers::of(ctx, address).of(idlecore_core::powers::Power::Craftsman);
+    let amount = amount + (amount * u64::from(more)).div_ceil(100);
     let k = key(address, prof);
     match ctx.db.profession_xp().key().find(&k) {
         Some(mut row) => {

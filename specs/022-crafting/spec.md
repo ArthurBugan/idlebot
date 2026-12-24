@@ -77,13 +77,13 @@ A player starts with no recipes. Known recipes are saved per player and there ar
 2. **Scrolls.** Hold a recipe scroll and press T to consume it and learn the recipe. An already known recipe is refused and the scroll is kept.
 3. **Quest chapters** reward fixed scrolls, so a chapter goal never depends on luck.
 
-Scroll sources: 3% from normal enemies, 25% from elites, plus bosses and the chests of ruins and lairs (cave chests give ore and coal instead). Iron gear scrolls drop in Desert, City and Mountain; copper gear, anvil and metal part scrolls in Forest, Taiga, Grass and Grassland; the rest anywhere, limited to the enemy's level + 4. Scrolls of recipes that use Gold Ingot, which includes every material above Gold, come only from bosses, those chests and quests; a boss gives recipes up to 10 levels above its own.
+Scroll sources: 3% from normal enemies, 25% from elites, plus bosses and the chests of ruins and lairs (cave chests give ore and coal instead). Iron gear scrolls drop in Desert, City and Mountain; copper gear, anvil and metal part scrolls in Forest, Taiga, Grass and Grassland; the rest anywhere, limited to the enemy's level + 4; for dishes, the Cooking level counts too. Scrolls of recipes that use Gold Ingot, which includes every material above Gold, come only from bosses, those chests and quests; a boss gives recipes up to 10 levels above its own.
 
 A player who knows a recipe can write its scroll for 3 Fiber and 1 Stick, anywhere. Scrolls are the only item sold on the scroll market (see 010).
 
 ### Crafting
 
-- The **Receitas** tab opens with **G**, or with T on a station. It lists only known recipes, grouped by station, with owned and needed amounts, level and profession requirements, and "X of 140" progress. Ingredients the player has never had show as "???".
+- The **Receitas** tab opens with **G**, or with T on a station. It lists only known recipes, grouped by station, with owned and needed amounts, level and profession requirements, and "X of 156" progress. Ingredients the player has never had show as "???".
 - Buttons: Criar (1), ×5 and Máx. The server accepts 1 to 99 per request.
 - The server checks: recipe known, player level, station in range, profession level, materials.
 - **Materials** come from the bag first, then from the player's own chests within 30 m, nearest first. Locking an item does not stop crafting from using it.
@@ -100,11 +100,12 @@ A player who knows a recipe can write its scroll for 3 Fiber and 1 Stick, anywhe
 | Woodcutting | 1% | +1 Wood |
 | Mining | 1% | +1 of the first item, which is Stone, or Pebble without a pickaxe |
 | Cooking | 1% | +1 portion per unit |
-| Smithing (Furnace, Anvil) | 0.8% | unit costs no material; the full cost must still be available |
+| Smithing (trained at Workbench, Furnace and Anvil) | 0.8% at Furnace and Anvil | unit costs no material; the full cost must still be available |
 
-Required at the Anvil, by material: Smithing 5 for Iron, 12 Gold, 14 Platinum, 16 Crimson, 18 Frost, 20 Shadow, 22 Fairy, 24 Obsidian. Also Cooking 4 for Cooking Pot recipes with 3 ingredients.
+Required at the Anvil, by material: Smithing 5 for Iron, 12 Gold, 18 Platinum, 24 Crimson, 30 Frost, 36 Shadow, 42 Fairy, 48 Obsidian. Also Smithing 2 for the anvil, 3 for metal parts and iron ingots, 10 for gold ingots.
+Cooking: Rice Bowl 3, Salad 4, Pumpkin Soup 5, Vegetable Mix 6, Maki Sushi 8, Fish Stew 10, tarts 12, Cake 16; the meals below go from 7 to 50. Each craft gives extra profession points: 2 × the level it asks for (spec 017).
 
-### Recipes (140)
+### Recipes (156)
 
 **Hand:** Rope (3 Fiber) · Wood Sword, "Espada de madeira" (4 Stick, 1 Rope) · Workbench (6 Stick, 4 Pebble, 1 Rope) · Bandage (2 Fiber, 1 SlimeGel) · Campfire (4 Stick, 4 Pebble, 2 Wood)
 
@@ -179,6 +180,26 @@ There is no Wood armour recipe.
 | Fish Stew | 2 any fish, 1 Potato, 1 Onion | 60 |
 | Strawberry tart, Blueberry tart | 3 of the fruit, 2 Wheat | 48 |
 
+**Meals** (Cooking Pot, except the skewer, which also works on a campfire). Besides life, they give an effect of spec 045 for some minutes:
+
+| Meal | Culinária | Cost | Life | Effect |
+|---|---|---|---|---|
+| Meat Skewer (Espetinho de carne) | 7 | 2 Meat, 1 Onion, 1 Stick | 45 | Might 3, 8 min |
+| Farm Omelette (Omelete da fazenda) | 14 | 3 Egg, 1 Cheese, 1 Tomato | 65 | LightWork 15, 10 min |
+| Fish Pie (Torta de peixe) | 18 | 3 any fish, 2 Wheat, 1 Butter | 80 | QuickBite 15, DoubleCatch 6, 10 min |
+| Hunter Stew (Cozido do caçador) | 22 | 3 Meat, 2 Potato, 2 Carrot, 1 Onion | 100 | Might 5, Vitality 4, 12 min |
+| Honey Roast (Assado com mel) | 26 | 4 Meat, 2 Honey, 2 Beetroot | 120 | Vitality 8, 12 min |
+| Harvest Cauldron (Caldeirão da colheita) | 30 | 2 Pumpkin, 2 Corn, 2 Cabbage, 1 Butter | 140 | GreenThumb 10, DoubleGather 8, 15 min |
+| Creamy Salmon (Salmão ao creme) | 34 | 2 Salmon, 1 Milk, 1 Butter, 2 Potato | 165 | Guard 4, Vitality 6, 15 min |
+| Herb Tuna (Atum com ervas raras) | 38 | 2 Tuna, 1 RareHerb, 2 Sunflower | 190 | Precision 4, Might 6, 15 min |
+| Mushroom Risotto (Risoto de cogumelos) | 41 | 4 Rice, 8 Mushroom, 4 Spore, 2 Cheese | 215 | BreathOnKill 10, HasteOnKill 4, 20 min |
+| Jungle Feast (Banquete da selva) | 44 | 3 Prime Meat, 4 Rice, 3 Tomato, 2 RareHerb | 250 | Might 9, Vitality 8, 20 min |
+| Glacier Sashimi (Sashimi glacial) | 47 | 3 Glacier Fish, 3 Rice, 2 RareHerb | 280 | Guard 7, Precision 5, 25 min |
+| Golden Banquet (Banquete dourado) | 50 | 1 Golden Fish, 3 Prime Meat, 1 Cake, 3 RareHerb | 340 | Might 10, Guard 7, GoldFind 15, 30 min |
+
+- One meal at a time: another meal replaces it, and the same one starts its time again. The bar shows its name and time left. Meals can be eaten with full life. No effect passes half of its limit by food alone, and no meal lasts more than 60 minutes.
+- Meat drops from boars (80%, 1 or 2) and vultures (45%, 1). Prime Meat is an extra 35% chance from the same animals from level 38 up.
+
 Bandage restores 25, Healing Potion 60, raw Mushroom 6, raw fish 5, raw crops 3 to 8 (Wheat and Rice cannot be eaten raw). Hold the item and press T to use it.
 
 ### Stations in the world
@@ -200,7 +221,8 @@ Bandage restores 25, Healing Potion 60, raw Mushroom 6, raw fish 5, raw crops 3 
 - Digging: `crates/idlecore-core/src/dig.rs`, `crates/idlecore-server/src/dig.rs`
 - Discovery and scrolls: `crates/idlecore-core/src/blueprints.rs` (`inspiration`, `scroll_drop`, `boss_scroll`)
 - Paying from bag and chests: `crates/idlecore-core/src/gather.rs` (`plan`, `max_times`)
-- Professions: `crates/idlecore-core/src/professions.rs`
+- Professions: `crates/idlecore-core/src/professions.rs` (`NEEDS`)
+- Meals: `crates/idlecore-core/src/meals.rs`, `crates/idlecore-server/src/meals.rs`; table `player_meal`
 - Trees and decorations: `crates/idlecore-core/src/scenery.rs`, `world_deco.rs`; object names in `world_object.rs`
 - Server: `crates/idlecore-server/src/crafting.rs`, `storage.rs` (`craft_many`, `pay`), `objects/` (`gather.rs`, `planting.rs`, `spawn.rs`), `fishing.rs`, `professions.rs`
 - Reducers: `crates/idlecore-server/src/reducers/gathering.rs`, `reducers/storage.rs` (`craft_batch`). `craft_recipe` (1 to 20) still exists; the Bevy client does not call it
@@ -219,7 +241,7 @@ Bandage restores 25, Healing Potion 60, raw Mushroom 6, raw fish 5, raw crops 3 
 | Unknown combination fails with "nothing happened" | Dropped with the grid |
 | Recipes never listed in the UI | Changed: hidden until learned, then listed |
 | Log counts as Wood | Dropped: no recipe uses Log |
-| 4 recipes, one station | Changed: 140 recipes, 5 stations plus hands |
+| 4 recipes, one station | Changed: 156 recipes, 5 stations plus hands |
 | Discovery not saved | Changed: saved per player in `recipe_known` |
 | No tool tiers or durability | Changed: every tool improves with its material; still no durability |
 | Tool in hand acts on the selected slot | Changed: the best tool owned is used by itself; only the hoe must be equipped or in hand |
@@ -237,6 +259,7 @@ Bandage restores 25, Healing Potion 60, raw Mushroom 6, raw fish 5, raw crops 3 
 - [x] Materials come from the bag, then the nearest own chest (`the_bag_pays_first_then_the_nearest_chest`, `only_my_own_storage_chests_count`)
 - [x] A request without enough materials consumes nothing (`craft_many`; no direct test)
 - [x] Professions gate advanced recipes (`advanced_recipes_need_craft_levels`)
+- [x] Meals get better with the Cooking level and stay inside the limits (`harder_meals_last_longer_and_heal_more`, `every_meal_is_cooked_heals_and_stays_modest`, `a_meal_never_passes_the_limit_of_an_effect`)
 - [x] Collected decorations come back within hours (`picked_plants_come_back_within_hours`)
 - [x] Every station can be picked up again in the client (`every_station_comes_back_as_its_own_item`, `a_tap_uses_the_station_and_a_long_press_packs_it`)
 - [x] Only the player who placed a station picks it up (`only_who_placed_a_station_picks_it_up`)

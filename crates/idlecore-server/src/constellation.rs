@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::constellation as cs;
@@ -29,21 +30,21 @@ fn save(ctx: &ReducerContext, who: &str, nodes: Vec<u8>) {
 }
 
 pub fn light(ctx: &ReducerContext, who: &str, node: u8) -> Result<(), String> {
-    let p = find_player(ctx, who).ok_or("Player not found")?;
+    let p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     let next = cs::light(p.total_xp, &chart(ctx, who), node as usize)?;
     save(ctx, who, next);
     Ok(())
 }
 
 pub fn reset(ctx: &ReducerContext, who: &str) -> Result<(), String> {
-    let mut p = find_player(ctx, who).ok_or("Player not found")?;
+    let mut p = find_player(ctx, who).ok_or(nt::NO_PLAYER)?;
     let now = chart(ctx, who);
     if cs::spent(&now) == 0 {
-        return Err("Nenhuma estrela acesa".to_string());
+        return Err(nt::NENHUMA_ESTRELA_ACESA.wire());
     }
     let price = cs::reset_cost(&now);
     if p.gold < price {
-        return Err(format!("Apagar as estrelas custa {price} de ouro"));
+        return Err(nt::APAGAR_ESTRELAS_CUSTA.with(&[&price]));
     }
     spend_gold(ctx, &mut p, price, "reset_stars")?;
     save(ctx, who, Vec::new());

@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_gold, add_xp};
 use crate::types::{player, hex_tile, thirsty_hex, ThirstyHex,
@@ -31,10 +32,10 @@ fn interaction_checks(
     last_action_at: u64,
 ) -> Result<(), String> {
     if dist_to_hex > 1 {
-        return Err("Hex is out of interaction range (1 hex)".to_string());
+        return Err(nt::TOO_FAR.wire());
     }
     if now.saturating_sub(last_action_at) < ACTION_COOLDOWN_SECS {
-        return Err(format!("Action cooldown ({}s)", ACTION_COOLDOWN_SECS));
+        return Err(nt::WAIT.wire());
     }
     Ok(())
 }
@@ -46,17 +47,13 @@ fn preflight(
 ) -> Result<(crate::types::Player, HexTile), String> {
     let now = now_secs(ctx);
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
 
     let (hq, hr) = crate::types::hex_coords_of(hex_id);
     crate::world::ensure_hex(ctx, hq, hr);
     let dist = crate::types::tile_distance(p.hex_q, p.hex_r, hq, hr);
-    let hex = ctx
-        .db
-        .hex_tile()
-        .hex_id()
-        .find(hex_id)
-        .ok_or_else(|| "Hex not found".to_string())?;
+    let hex = crate::world::tile(ctx, hex_id)
+        .ok_or_else(|| nt::NO_PLACE.wire())?;
     interaction_checks(dist, now, p.last_action_at)?;
 
     p.last_action_at = now;
@@ -65,7 +62,7 @@ fn preflight(
 
 fn commit_hex(ctx: &ReducerContext, mut hex: HexTile, now: u64) {
     hex.last_interaction = now;
-    ctx.db.hex_tile().hex_id().update(hex);
+    crate::world::keep_tile(ctx, hex);
 }
 
 fn load_plot_map(hex: &HexTile) -> std::collections::HashMap<String, PlotState> {
@@ -98,19 +95,22 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
         Ok(v) => v,
         Err(e) => return Outcome::err(e),
     };
+    if let Err(e) = crate::land::guest(ctx, &p.address, (hex.hex_q, hex.hex_r)) {
+        return Outcome::err(e);
+    }
     if !crate::objects::has_tool(ctx, &p.address, idlecore_core::crafting::HOE) {
-        return Outcome::err("You need a Hoe to till the soil — craft one first");
+        return Outcome::err(nt::HOE_NEEDED.wire());
     }
 
     if !idlecore_core::farming::TILLABLE.contains(&hex.terrain.as_str()) {
-        return Outcome::err(format!("Cannot till {} terrain", hex.terrain));
+        return Outcome::err(nt::CANNOT_TILL.wire());
     }
     if crate::housing::built_at(ctx, slot_x, slot_y) || idlecore_core::landmarks::covers(slot_x, slot_y) {
-        return Outcome::err("Já existe uma construção aqui");
+        return Outcome::err(nt::EXISTE_CONSTRUCAO_AQUI.wire());
     }
     let mut plots = load_plot_map(&hex);
     if plots.get(&PlotState::key(slot_x, slot_y)).map(|p| p.tilled).unwrap_or(false) {
-        return Outcome::err("This soil is already tilled");
+        return Outcome::err(nt::TILLED.wire());
     }
     let width = idlecore_core::materials::furrows(crate::objects::tool_tier(ctx, &p.address, idlecore_core::player_combat::WeaponAnim::Hoe)).max(1);
     let row = furrow(hex.hex_q, hex.hex_r, (slot_x, slot_y), width, |(x, y)| {
@@ -149,13 +149,13 @@ pub fn plant_plot(
     let mut plots = load_plot_map(&hex);
     let key = PlotState::key(slot_x, slot_y);
     let Some(mut plot) = plots.get(&key).cloned() else {
-        return Outcome::err("Till the soil first with a Hoe");
+        return Outcome::err(nt::TILL_FIRST.wire());
     };
     if !plot.tilled {
-        return Outcome::err("Soil not tilled — use a Hoe first");
+        return Outcome::err(nt::NOT_TILLED.wire());
     }
     if plot.kind.is_some() {
-        return Outcome::err("This plot is already planted");
+        return Outcome::err(nt::PLANTED.wire());
     }
     let requested = kind.unwrap_or_else(|| ITEM_SEED.to_string());
     let (crop, seed_item) = match idlecore_core::farming::crop_of_seed(&requested) {
@@ -178,6 +178,7 @@ pub fn plant_plot(
     let built = crate::housing::farm_buildings(ctx, &p.address);
     let glass = idlecore_core::makers::greenhouse_near((slot_x, slot_y), built.iter().map(|b| (b.0.as_str(), b.1)));
     let growth = idlecore_core::constellation::cut(crop.growth_secs, if glass { idlecore_core::makers::GREENHOUSE_CUT_PCT } else { 0 });
+    let growth = idlecore_core::constellation::cut(growth, crate::powers::of(ctx, &p.address).of(idlecore_core::powers::Power::QuickGrowth));
     plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, growth);
     plot.planted_by = Some(p.address.clone());
     plots.insert(key, plot.clone());
@@ -204,10 +205,10 @@ pub fn water_plot(
     let mut plots = load_plot_map(&hex);
     let key = PlotState::key(slot_x, slot_y);
     let Some(mut plot) = plots.get(&key).cloned() else {
-        return Outcome::err("No plot here — till the soil first");
+        return Outcome::err(nt::NO_PLOT_TILL.wire());
     };
     let Some(kind) = plot.kind.clone() else {
-        return Outcome::err("Nothing planted here to water");
+        return Outcome::err(nt::NOTHING_TO_WATER.wire());
     };
     let now = now_secs(ctx);
     if let Some(wa) = plot.watered_at {
@@ -239,23 +240,20 @@ pub fn harvest_plot(
     let mut plots = load_plot_map(&hex);
     let key = PlotState::key(slot_x, slot_y);
     let Some(plot) = plots.get(&key).cloned() else {
-        return Outcome::err("No plot here");
+        return Outcome::err(nt::NO_PLOT.wire());
     };
     let Some(kind) = plot.kind.clone() else {
-        return Outcome::err("Nothing planted here to harvest");
+        return Outcome::err(nt::NOTHING_TO_HARVEST.wire());
     };
     let Some(watered_at) = plot.watered_at else {
-        return Outcome::err("This crop needs water before it can grow");
+        return Outcome::err(nt::CROP_THIRSTY.wire());
     };
     if now < plot.mature_at(watered_at) {
-        return Outcome::err(format!(
-            "Still growing ({}s left)",
-            plot.mature_at(watered_at).saturating_sub(now)
-        ));
+        return Outcome::err(nt::STILL_GROWING.with(&[&plot.mature_at(watered_at).saturating_sub(now)]));
     }
     let planter = plot.planted_by.clone().unwrap_or_default();
     if planter != p.address {
-        return Outcome::err("Not your plant — only the planter earns the harvest");
+        return Outcome::err(nt::NOT_YOUR_PLANT.wire());
     }
 
     plots.insert(key, PlotState::fallow(now));
@@ -268,7 +266,8 @@ pub fn harvest_plot(
     if let Some(crop) = idlecore_core::farming::crop(&kind) {
         let (qty, seed_back) = idlecore_core::farming::harvest_yield(crop, ctx.random::<u64>());
         let qty = qty + u32::from(crate::objects::reaped(ctx, &p.address));
-        let qty = if crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Farming) { qty * 2 } else { qty };
+        let green = crate::powers::of(ctx, &p.address).hits(idlecore_core::powers::Power::GreenThumb, ctx.random::<u32>());
+        let qty = if green || crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Farming) { qty * 2 } else { qty };
         crate::objects::add_item(ctx, &p.address, crop.name, qty as u64);
         crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Harvested { crop: crop.name });
         produce = format!(" +{qty} {}", crop.label);
@@ -381,13 +380,13 @@ mod tests {
     #[test]
     fn mock_non_adjacent_hex_rejected() {
         let err = interaction_checks(2, 1000, 990).unwrap_err();
-        assert!(err.contains("out of interaction range"));
+        assert!(nt::is(&err, nt::TOO_FAR));
     }
 
     #[test]
     fn mock_action_cooldown_rejected() {
         let err = interaction_checks(1, 1000, 1000).unwrap_err();
-        assert!(err.contains("cooldown"));
+        assert!(nt::is(&err, nt::WAIT));
     }
 }
 

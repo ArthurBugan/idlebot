@@ -17,6 +17,8 @@ pub enum Page {
     General,
     Keys,
     Pad,
+    Account,
+    Server,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,11 +38,14 @@ pub struct SettingsMenu {
     swallow: bool,
     leaving: bool,
     left: bool,
+    typing: bool,
+    erase: bool,
 }
 
 impl SettingsMenu {
     pub fn toggle(&mut self) {
-        *self = SettingsMenu { open: !self.open, page: self.page, capture: Capture::Idle, swallow: true, leaving: false, left: false };
+        let page = if self.page == Page::Account { Page::General } else { self.page };
+        *self = SettingsMenu { open: !self.open, page, swallow: true, ..default() };
     }
 
     pub fn turn_page(&mut self) {
@@ -48,7 +53,7 @@ impl SettingsMenu {
         self.page = match self.page {
             Page::General => Page::Keys,
             Page::Keys => Page::Pad,
-            Page::Pad => Page::General,
+            _ => Page::General,
         };
     }
 
@@ -116,7 +121,7 @@ pub fn escape_step(v: EscapeView) -> EscapeStep {
 pub struct OpenThings<'w> {
     panel: ResMut<'w, CommandPanel>,
     house: Res<'w, crate::housing::HouseBuild>,
-    minimap: ResMut<'w, crate::minimap::MinimapState>,
+    welcome: Res<'w, crate::welcome::Welcome>,
     zoom: Res<'w, CameraZoom>,
     pan: ResMut<'w, crate::plugins::camera::MapPan>,
     glide: ResMut<'w, crate::plugins::camera::ZoomGlide>,
@@ -124,19 +129,15 @@ pub struct OpenThings<'w> {
 
 impl OpenThings<'_> {
     fn other_panel(&self) -> bool {
-        self.panel.open || self.house.active
+        self.panel.open || self.house.active || self.welcome.is_open()
     }
 
     fn map(&self) -> bool {
-        self.minimap.expanded || self.zoom.scale < crate::world_map::SHOW_BELOW_ZOOM
+        self.zoom.scale < crate::world_map::SHOW_BELOW_ZOOM
     }
 
     fn close_map(&mut self) {
-        if self.minimap.expanded {
-            self.minimap.expanded = false;
-        } else {
-            crate::plugins::camera::return_to_hero(&self.zoom, &mut self.pan, &mut self.glide, CameraZoom::default().scale);
-        }
+        crate::plugins::camera::return_to_hero(&self.zoom, &mut self.pan, &mut self.glide, CameraZoom::default().scale);
     }
 }
 
@@ -265,6 +266,8 @@ enum Click {
     ResetGeneral,
     ResetKeys,
     Leave,
+    TypeName,
+    Erase,
 }
 
 fn press(click: Click, menu: &mut SettingsMenu, s: &mut Settings) {
@@ -298,18 +301,32 @@ fn press(click: Click, menu: &mut SettingsMenu, s: &mut Settings) {
         Click::Cancel => {}
         Click::ResetGeneral => *s = Settings { keys: s.keys, ..Settings::DEFAULT },
         Click::Leave => (menu.leaving, menu.left) = (!leaving, leaving),
+        Click::TypeName => menu.typing = true,
+        Click::Erase => menu.erase = true,
         Click::ResetKeys => s.keys = keys::KeyMap::DEFAULT,
     }
 }
 
-fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut menu: ResMut<SettingsMenu>, mut settings: ResMut<Settings>, mut net: ResMut<crate::net::plugin::Net>) {
+fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut menu: ResMut<SettingsMenu>, mut settings: ResMut<Settings>, mut net: ResMut<crate::net::plugin::Net>, mut farewell: ResMut<super::Farewell>, mut entry: ResMut<crate::social::TextEntry>) {
     if !menu.open {
         return;
     }
+    let before = menu.page;
     for (i, click) in &q {
         if *i == Interaction::Pressed {
             press(*click, &mut menu, &mut settings);
         }
+    }
+    if menu.page != before {
+        *farewell = super::Farewell::default();
+        entry.close();
+    }
+    if std::mem::take(&mut menu.typing) {
+        entry.open(crate::social::Field::Erase);
+    }
+    if std::mem::take(&mut menu.erase) {
+        entry.close();
+        farewell.send(&mut net);
     }
     if menu.left {
         menu.toggle();
@@ -349,7 +366,7 @@ struct ClashOnly;
 struct CaptureOnly;
 
 pub fn register(app: &mut App) {
-    app.init_resource::<SettingsMenu>().add_systems(Startup, spawn_menu).add_systems(Update, (clicks, sync_menu).chain());
+    app.init_resource::<SettingsMenu>().add_systems(Startup, spawn_menu).add_systems(Update, (clicks, sync_menu, super::farewell::sync, super::jobs::sync).chain()).init_resource::<super::Farewell>();
 }
 
 fn button(p: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, click: Click) {
@@ -477,6 +494,7 @@ fn card(card: &mut ChildSpawnerCommands) {
         button(h, "Geral", ButtonKind::Secondary, Click::Page(Page::General));
         button(h, "Teclas", ButtonKind::Secondary, Click::Page(Page::Keys));
         button(h, "Controle", ButtonKind::Secondary, Click::Page(Page::Pad));
+        h.spawn((super::jobs::AdminOnly, Interaction::default(), Click::Page(Page::Server), Node { display: Display::None, ..theme::button_node() }, theme::button_paint(ButtonKind::Secondary, true), children![theme::button_label("Servidor", ButtonKind::Secondary, true)]));
         button(h, "X", ButtonKind::Danger, Click::Close);
     });
     card.spawn(body_node(Page::General)).with_children(|b| {
@@ -496,7 +514,38 @@ fn card(card: &mut ChildSpawnerCommands) {
         b.spawn(footer_node()).with_children(|f| {
             button(f, "Restaurar padrão", ButtonKind::Secondary, Click::ResetGeneral);
             f.spawn((Interaction::default(), Click::Leave, theme::button_node(), theme::button_paint(ButtonKind::Danger, true), children![(LeaveText, theme::button_label(leave_text(false), ButtonKind::Danger, true))]));
+            button(f, "Apagar conta", ButtonKind::Danger, Click::Page(Page::Account));
         });
+    });
+    card.spawn(body_node(Page::Account)).with_children(|b| {
+        b.spawn(theme::section_header_in(Node { flex_shrink: 0.0, ..theme::section_header_node() }, "Apagar conta"));
+        for line in super::farewell::WARNING {
+            b.spawn((theme::text(line, theme::FONT_BODY, theme::TEXT_BODY), Node { flex_shrink: 0.0, ..default() }));
+        }
+        row(b, "Seu personagem", |r| {
+            r.spawn((super::farewell::MyName, theme::text("", theme::FONT_BODY, theme::TEXT_GOLD)));
+        });
+        row(b, "Digite o nome dele", |r| {
+            r.spawn((
+                Interaction::default(),
+                Click::TypeName,
+                Node { min_width: Val::Px(200.0), ..theme::button_node() },
+                theme::button_paint(ButtonKind::Secondary, true),
+                children![(super::farewell::TypedName, theme::button_label("", ButtonKind::Secondary, true))],
+            ));
+        });
+        b.spawn(footer_node()).with_children(|f| {
+            button(f, "Voltar", ButtonKind::Secondary, Click::Page(Page::General));
+            f.spawn((super::farewell::EraseButton, Interaction::default(), Click::Erase, theme::button_node(), theme::button_paint(ButtonKind::Danger, false), children![theme::button_label("Apagar para sempre", ButtonKind::Danger, false)]));
+        });
+    });
+    card.spawn(body_node(Page::Server)).with_children(|b| {
+        b.spawn(theme::section_header_in(Node { flex_shrink: 0.0, ..theme::section_header_node() }, "Trabalhos automáticos"));
+        for job in &idlecore_core::jobs::JOBS {
+            row(b, job.label, |r| {
+                r.spawn((super::jobs::JobText(job), theme::text("", theme::FONT_BODY, theme::TEXT_GOLD)));
+            });
+        }
     });
     card.spawn(body_node(Page::Keys)).with_children(|b| {
         let mut group = "";

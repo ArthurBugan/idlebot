@@ -92,6 +92,12 @@ pub struct Player {
     pub poisoned_until: u64,
     #[default(0)]
     pub empowered_until_ms: u64,
+    #[default(0.0)]
+    pub strike_angle: f32,
+    #[default(false)]
+    pub hero_set: bool,
+    #[default(0)]
+    pub xp_curve: u8,
 }
 
 #[derive(Clone, Debug)]

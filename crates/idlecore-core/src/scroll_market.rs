@@ -7,6 +7,12 @@ pub const MAX_LISTINGS: usize = 10;
 pub const LISTING_TTL_SECS: u64 = 48 * 3600;
 pub const PRICE_STEP: u64 = 10;
 
+pub const TOO_FAR: &str = "Vá até o quadro do mercado de uma vila para comprar e vender";
+
+pub fn at_board(x: f64, y: f64) -> bool {
+    crate::villages::reaches(x, y, crate::villages::MARKET).is_some()
+}
+
 pub fn tradeable(item: &str) -> bool {
     blueprints::scroll_of(item).is_some()
 }
@@ -61,6 +67,17 @@ pub fn step_price(price: u64, up: bool) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deals_only_happen_beside_a_village_board() {
+        for v in &crate::villages::VILLAGES {
+            let b = v.slot_of(crate::villages::MARKET);
+            let (x, y) = crate::housing::slot_center_global(b.0, b.1);
+            assert!(at_board(x, y) && at_board(x + crate::villages::REACH - 0.5, y));
+            assert!(!at_board(x + crate::villages::REACH + 1.0, y));
+        }
+        assert!(!at_board(0.0, 0.0));
+    }
 
     #[test]
     fn only_scrolls_trade() {

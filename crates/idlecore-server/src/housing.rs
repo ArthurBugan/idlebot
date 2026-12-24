@@ -1,18 +1,20 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::crafting::Station;
-use idlecore_core::housing::{self as hs, Cell, Layer, Piece, Role, Room, Tier};
+use idlecore_core::housing::{self as hs, Cell, Layer, Piece, Room, Tier};
+use idlecore_core::land::{Hold, Plot, Soil};
 use idlecore_core::scenery as sc;
 use idlecore_core::slots::{slot_offset_in_tile, slot_tile};
 
 use crate::economy::find_player;
+use crate::land::hold_of;
 use crate::objects::{add_item, clear_deco_at};
 use crate::types::{
-    defense_structure, hex_tile, house_block, now_secs, player, player_home, scenery_stump, tile_id_of,
+    defense_structure, house_block, now_secs, player, player_home, scenery_stump, tile_id_of,
     world_object, DefenseStructure, HouseBlock, Player, PlayerHome, SceneryStump,
 };
 
-const SPAWN_CLEARING: i32 = 3;
 const NEVER_REGROW_SECS: u64 = sc::BUILT_OVER_SECS * 2;
 
 fn block_at(ctx: &ReducerContext, sx: i32, sy: i32, layer: Layer) -> Option<HouseBlock> {
@@ -78,67 +80,73 @@ fn room_at(ctx: &ReducerContext, sx: i32, sy: i32) -> Option<Room> {
     })
 }
 
-pub fn may_touch(owner: &str, me: &str, same_party: bool) -> bool {
-    owner == me || same_party
-}
-
-fn allowed(ctx: &ReducerContext, owner: &str, me: &str) -> bool {
-    may_touch(owner, me, owner != me && crate::party::same_party(ctx, owner, me))
-}
-
-pub fn near_spawn(q: i32, r: i32, spawn: (i32, i32)) -> bool {
-    hs::slot_gap((q, r), spawn) <= SPAWN_CLEARING
-}
-
 fn ready_player(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Result<Player, String> {
-    let p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    let p = find_player(ctx, &address.to_lowercase()).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now_secs(ctx)) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     let (x, y) = hs::slot_center_global(sx, sy);
     if (x - p.position_x).hypot(y - p.position_y) > hs::REACH {
-        return Err("Longe demais para construir".to_string());
+        return Err(nt::LONGE_DEMAIS_CONSTRUIR.wire());
     }
     Ok(p)
 }
 
-fn check_ground(ctx: &ReducerContext, me: &str, (sx, sy): (i32, i32), piece: &Piece) -> Result<(), String> {
-    let (q, r) = slot_tile(sx, sy);
-    let hex_id = tile_id_of(q, r);
-    crate::world::ensure_hex(ctx, q, r);
-    let tile = ctx.db.hex_tile().hex_id().find(hex_id).ok_or("Hex not found")?;
-    if tile.terrain == "Water" {
-        return Err("Não dá para construir na água".to_string());
+struct Yard<'a> {
+    ctx: &'a ReducerContext,
+    me: &'a str,
+}
+
+impl hs::Ground for Yard<'_> {
+    fn block(&self, at: (i32, i32), layer: Layer) -> Option<hs::Placed> {
+        let b = block_at(self.ctx, at.0, at.1, layer)?;
+        Some(hs::Placed { piece: hs::get(&b.kind)?, look: hs::split(&b.kind).1, hold: hold_of(self.ctx, &b.owner, self.me) })
     }
-    if idlecore_core::villages::no_building(sx, sy) {
-        return Err("Aqui é área da vila: construa mais longe".to_string());
+
+    fn solid(&self, at: (i32, i32)) -> Option<&'static Piece> {
+        solid_at(self.ctx, at.0, at.1)
     }
-    if idlecore_core::landmarks::covers(sx, sy) {
-        return Err("Não dá para construir num lugar antigo".to_string());
+
+    fn soil(&self, plot: Plot) -> Soil {
+        crate::land::soil(self.ctx, plot)
     }
-    if tile.terrain == "City" || near_spawn(q, r, idlecore_core::earth::resolve_spawn_tile()) {
-        return Err("Aqui é área da vila: construa mais longe".to_string());
+
+    fn land(&self, plot: Plot) -> Option<Hold> {
+        crate::land::hold(self.ctx, plot, self.me)
     }
-    if near_blocks(ctx, q, r).any(|b| hs::slot_gap((b.slot_x, b.slot_y), (sx, sy)) <= hs::NEIGHBOR_GAP && !allowed(ctx, &b.owner, me)) {
-        return Err("Perto demais da construção de outro jogador".to_string());
+
+    fn tilled(&self, at: (i32, i32)) -> bool {
+        let (q, r) = slot_tile(at.0, at.1);
+        let tile = crate::world::tile(self.ctx, tile_id_of(q, r));
+        let plots = tile.and_then(|t| t.plots).map(|j| crate::types::plot_map_from_json(&j)).unwrap_or_default();
+        plots.get(&crate::types::PlotState::key(at.0, at.1)).is_some_and(|p| p.tilled)
     }
-    let plots = tile.plots.as_deref().map(crate::types::plot_map_from_json).unwrap_or_default();
-    if plots.get(&crate::types::PlotState::key(sx, sy)).is_some_and(|p| p.tilled) {
-        return Err("Há uma plantação aqui".to_string());
+
+    fn objects(&self, plot: Plot) -> Vec<((f32, f32), bool)> {
+        let here = self.ctx.db.world_object().object_by_hex().filter(tile_id_of(plot.0, plot.1));
+        here.map(|o| ((o.offset_x, o.offset_y), Station::of_object(&o.kind).is_some())).collect()
     }
-    let (ox, oy) = slot_offset_in_tile(sx, sy);
-    for o in ctx.db.world_object().object_by_hex().filter(hex_id) {
-        if (o.offset_x - ox).abs() > 1.0 || (o.offset_y - oy).abs() > 1.0 {
-            continue;
-        }
-        if Station::of_object(&o.kind).is_none() {
-            return Err("Limpe o terreno primeiro".to_string());
-        }
-        if piece.layer() == Layer::Solid {
-            return Err("Esse espaço já está ocupado".to_string());
-        }
+
+    fn tree(&self, at: (i32, i32)) -> bool {
+        sc::tree_at_slot(at.0, at.1).is_some() && stump_row(self.ctx, at.0, at.1).is_none_or(|s| s.regrow_at <= now_secs(self.ctx))
     }
-    Ok(())
+
+    fn people(&self) -> Vec<((f64, f64), bool)> {
+        crate::player::online_players(self.ctx).map(|p| ((p.position_x, p.position_y), hold_of(self.ctx, &p.address, self.me).shared())).collect()
+    }
+
+    fn placed(&self) -> usize {
+        self.ctx.db.house_block().house_block_by_owner().filter(self.me).count()
+    }
+
+    fn crowded(&self, at: (i32, i32)) -> bool {
+        let (q, r) = slot_tile(at.0, at.1);
+        near_blocks(self.ctx, q, r).any(|b| {
+            hs::slot_gap((b.slot_x, b.slot_y), at) <= hs::NEIGHBOR_GAP
+                && hold_of(self.ctx, &b.owner, self.me) == Hold::Other
+                && !self.land((b.hex_q, b.hex_r)).is_some_and(Hold::shared)
+        })
+    }
 }
 
 fn stump_row(ctx: &ReducerContext, sx: i32, sy: i32) -> Option<SceneryStump> {
@@ -149,7 +157,7 @@ fn claim_tree_spot(ctx: &ReducerContext, sx: i32, sy: i32, now: u64) -> Result<(
     if sc::tree_at_slot(sx, sy).is_none() {
         return Ok(());
     }
-    let mut row = stump_row(ctx, sx, sy).filter(|s| s.regrow_at > now).ok_or("Corte a árvore primeiro")?;
+    let mut row = stump_row(ctx, sx, sy).filter(|s| s.regrow_at > now).ok_or(nt::CORTE_ARVORE_PRIMEIRO)?;
     row.regrow_at = now + NEVER_REGROW_SECS;
     ctx.db.scenery_stump().key().update(row);
     Ok(())
@@ -222,6 +230,7 @@ pub fn adopt_chest(ctx: &ReducerContext, mut s: DefenseStructure) {
     let row = house_row(sx, sy, piece.layer(), piece.id.to_string(), s.owner.clone(), s.built_at);
     ctx.db.defense_structure().structure_id().update(s.clone());
     ctx.db.house_block().insert(row);
+    crate::land::grant(ctx, (q, r));
     crate::quests::know_piece(ctx, &s.owner, hs::CHEST);
 }
 
@@ -236,58 +245,21 @@ fn refund(ctx: &ReducerContext, address: &str, piece: &Piece) {
     }
 }
 
-fn check_bystanders(ctx: &ReducerContext, me: &Player, sx: i32, sy: i32, piece: &Piece) -> Result<(), String> {
-    if !piece.blocks_mob() {
-        return Ok(());
-    }
-    let (cx, cy) = hs::slot_center_global(sx, sy);
-    let half = idlecore_core::slots::SLOT_SIZE as f64 * 0.5 + hs::BODY_RADIUS;
-    for p in crate::player::online_players(ctx) {
-        let (dx, dy) = ((p.position_x - cx).abs(), (p.position_y - cy).abs());
-        if piece.blocks_player() && dx < half && dy < half {
-            return Err("Tem alguém no caminho".to_string());
-        }
-        let slot = hs::slot_at_global(p.position_x, p.position_y);
-        if hs::slot_gap(slot, (sx, sy)) <= hs::BYSTANDER_GAP && !allowed(ctx, &p.address, &me.address) {
-            return Err("Outro jogador está perto demais".to_string());
-        }
-    }
-    Ok(())
-}
-
 pub fn place(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, kind: &str) -> Result<(), String> {
-    let piece = hs::buildable(kind).ok_or("Peça desconhecida")?;
+    let piece = hs::buildable(kind).ok_or(nt::PECA_DESCONHECIDA)?;
     let look = hs::split(kind).1;
     let p = ready_player(ctx, address, sx, sy)?;
     let me = p.address.clone();
     let now = now_secs(ctx);
     let layer = piece.layer();
     let cells: Vec<(i32, i32)> = piece.cells((sx, sy)).collect();
-    let old = block_at(ctx, sx, sy, layer);
-    if let Some(b) = &old {
-        if !allowed(ctx, &b.owner, &me) {
-            return Err("Essa construção é de outro jogador".to_string());
-        }
-        if !hs::get(&b.kind).is_none_or(|o| piece.swaps(look, o, hs::split(&b.kind).1)) {
-            return Err("Esse espaço já está ocupado".to_string());
-        }
-    }
+    crate::land::settle(ctx);
     for c in &cells {
-        if piece.big() && block_at(ctx, c.0, c.1, layer).is_some() {
-            return Err("Essa construção precisa de mais espaço livre".to_string());
-        }
-        check_ground(ctx, &me, *c, piece)?;
-        check_bystanders(ctx, &p, c.0, c.1, piece)?;
+        let (q, r) = slot_tile(c.0, c.1);
+        crate::world::ensure_hex(ctx, q, r);
     }
-    if piece.role == Role::Hang && !piece_at(ctx, sx, sy, Layer::Solid).is_some_and(Piece::holds_hang) {
-        return Err(NEEDS_WALL.to_string());
-    }
-    if piece.role == Role::Roof && !hs::roof_supported(sx, sy, |x, y| solid_at(ctx, x, y).is_some_and(Piece::encloses)) {
-        return Err("O telhado precisa de uma parede por perto".to_string());
-    }
-    if old.is_none() && ctx.db.house_block().house_block_by_owner().filter(&me).count() + cells.len() > hs::MAX_BLOCKS {
-        return Err(format!("Limite de {} blocos por jogador", hs::MAX_BLOCKS));
-    }
+    hs::permit(&Yard { ctx, me: &me }, (p.position_x, p.position_y), (sx, sy), piece, look).map_err(hs::Refusal::text)?;
+    let old = block_at(ctx, sx, sy, layer);
     for c in &cells {
         claim_tree_spot(ctx, c.0, c.1, now)?;
     }
@@ -295,7 +267,7 @@ pub fn place(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, kind: &str) 
     if let Some(b) = old {
         clear_block(ctx, &b, &me);
     }
-    crate::storage::pay(ctx, &p, &idlecore_core::gather::needs(piece.cost, 1)).map_err(|_| "Faltam materiais para essa peça".to_string())?;
+    crate::storage::pay(ctx, &p, &idlecore_core::gather::needs(piece.cost, 1)).map_err(|_| nt::FALTAM_MATERIAIS_PECA.wire())?;
     for c in &cells {
         let (q, r) = slot_tile(c.0, c.1);
         clear_deco_at(ctx, tile_id_of(q, r), c.0, c.1);
@@ -314,8 +286,6 @@ pub fn place(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, kind: &str) 
     crate::quests::know_piece(ctx, &me, piece.id);
     Ok(())
 }
-
-const NEEDS_WALL: &str = "Isso se pendura em uma parede ou janela sua";
 
 fn clear_block(ctx: &ReducerContext, b: &HouseBlock, refund_to: &str) {
     ctx.db.house_block().key().delete(b.key);
@@ -349,29 +319,42 @@ fn whole_piece(ctx: &ReducerContext, b: HouseBlock) -> HouseBlock {
 }
 
 pub fn remove(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, layer: u8) -> Result<(), String> {
-    let layer = Layer::from_u8(layer).ok_or("Camada inválida")?;
+    let layer = Layer::from_u8(layer).ok_or(nt::CAMADA_INVALIDA)?;
     ready_player(ctx, address, sx, sy)?;
-    let b = whole_piece(ctx, block_at(ctx, sx, sy, layer).ok_or("Não há nada para remover aqui")?);
+    let b = whole_piece(ctx, block_at(ctx, sx, sy, layer).ok_or(nt::NO_HA_NADA_REMOVER)?);
     let me = address.to_lowercase();
-    if !allowed(ctx, &b.owner, &me) {
-        return Err("Essa construção é de outro jogador".to_string());
-    }
-    clear_block(ctx, &b, &b.owner);
-    if layer == Layer::Solid {
+    hs::may_remove(&b.kind, hold_of(ctx, &b.owner, &me), crate::land::hold(ctx, (b.hex_q, b.hex_r), &me)).map_err(hs::Refusal::text)?;
+    pull_down(ctx, &b);
+    Ok(())
+}
+
+fn pull_down(ctx: &ReducerContext, b: &HouseBlock) {
+    clear_block(ctx, b, &b.owner);
+    if b.layer == Layer::Solid as u8 {
         drop_hang(ctx, b.slot_x, b.slot_y);
     }
-    let cells: Vec<_> = hs::get(&b.kind).map_or_else(|| vec![(sx, sy)], |p| p.cells((b.slot_x, b.slot_y)).collect());
+    let cells: Vec<_> = hs::get(&b.kind).map_or_else(|| vec![(b.slot_x, b.slot_y)], |p| p.cells((b.slot_x, b.slot_y)).collect());
     for c in cells {
         release_tree_spot(ctx, c.0, c.1, now_secs(ctx));
     }
-    Ok(())
+}
+
+pub fn dismantle_all(ctx: &ReducerContext, address: &str) -> usize {
+    let mine: Vec<HouseBlock> = ctx.db.house_block().house_block_by_owner().filter(address).collect();
+    let count = mine.len();
+    for b in mine {
+        if ctx.db.house_block().key().find(b.key).is_some() {
+            pull_down(ctx, &whole_piece(ctx, b));
+        }
+    }
+    count
 }
 
 pub fn own_block(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Result<(Player, HouseBlock), String> {
     let p = ready_player(ctx, address, sx, sy)?;
-    let b = block_at(ctx, sx, sy, Layer::Solid).ok_or("Não há nada aqui")?;
+    let b = block_at(ctx, sx, sy, Layer::Solid).ok_or(nt::NO_HA_NADA_AQUI)?;
     if b.owner != p.address {
-        return Err("Essa construção é de outro jogador".to_string());
+        return Err(nt::CONSTRUCAO_OUTRO.wire());
     }
     Ok((p, b))
 }
@@ -381,23 +364,23 @@ pub fn farm_buildings(ctx: &ReducerContext, owner: &str) -> Vec<(String, (i32, i
 }
 
 pub fn rest_in_bed(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Result<(), String> {
-    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or(nt::NO_PLAYER)?;
     let now = now_secs(ctx);
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     if solid_at(ctx, sx, sy).is_none_or(|b| !b.is_bed()) {
-        return Err("Não há cama aqui".to_string());
+        return Err(nt::NO_HA_CAMA_AQUI.wire());
     }
     let bed = hs::slot_center_global(sx, sy);
     let here = (p.position_x, p.position_y);
     if (bed.0 - here.0).hypot(bed.1 - here.1) > hs::BED_REACH || !clear_shot(ctx, here, bed) {
-        return Err("Longe demais da cama".to_string());
+        return Err(nt::LONGE_DEMAIS_CAMA.wire());
     }
     if p.hostile_until > now {
-        return Err("Não dá para dormir em combate".to_string());
+        return Err(nt::NO_DORMIR_COMBATE.wire());
     }
-    let room = room_at(ctx, sx, sy).ok_or("A cama precisa estar dentro de um cômodo")?;
+    let room = room_at(ctx, sx, sy).ok_or(nt::CAMA_ESTAR_DENTRO)?;
     let tier = room.tier().ok_or_else(|| room.status())?;
     p.rested_until = p.rested_until.max(now + tier.rest_secs());
     p.player_hp = crate::combat::max_hp_of(&p);
@@ -417,7 +400,9 @@ pub fn home_tier(rested_until: u64, home: Option<&PlayerHome>) -> Option<Tier> {
 }
 
 pub fn rested_xp_pct(ctx: &ReducerContext, p: &Player) -> u64 {
-    hs::rested_xp_pct(home_tier(p.rested_until, ctx.db.player_home().player().find(&p.address).as_ref()))
+    let tier = home_tier(p.rested_until, ctx.db.player_home().player().find(&p.address).as_ref());
+    let homely = if tier.is_some() { crate::powers::of(ctx, &p.address).of(idlecore_core::powers::Power::Homely) } else { 0 };
+    hs::rested_xp_pct(tier) + u64::from(homely)
 }
 
 pub fn unbind_home(ctx: &ReducerContext, address: &str) {
@@ -445,13 +430,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_owner_and_the_party_touch_a_house() {
-        assert!(may_touch("ana", "ana", false));
-        assert!(may_touch("ana", "bia", true));
-        assert!(!may_touch("ana", "bia", false));
-    }
-
-    #[test]
     fn old_chests_stay_only_where_a_chest_may_stand() {
         assert!(chest_fits(900_000, 0, false));
         assert!(!chest_fits(900_000, 0, true));
@@ -465,13 +443,6 @@ mod tests {
         assert_eq!(row.key, hs::block_key(-5, 9, Layer::Solid));
         assert_eq!((row.hex_q, row.hex_r), slot_tile(-5, 9));
         assert_eq!((row.kind.as_str(), row.owner.as_str(), row.placed_at), (hs::CHEST, "ana", 7));
-    }
-
-    #[test]
-    fn spawn_area_stays_open() {
-        assert!(near_spawn(10, 10, (10, 10)));
-        assert!(near_spawn(13, 7, (10, 10)));
-        assert!(!near_spawn(14, 10, (10, 10)));
     }
 
     #[test]

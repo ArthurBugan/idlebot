@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
@@ -65,8 +66,8 @@ pub fn aim_angle(dir_x: f32, dir_y: f32) -> f32 {
 }
 
 pub fn equip_skill(ctx: &ReducerContext, addr: &str, slot: u8, skill_id: String) -> Result<(), String> {
-    let slot = Slot::from_u8(slot).ok_or("Espaço de habilidade inválido")?;
-    let p = crate::economy::find_player(ctx, addr).ok_or("Player not found")?;
+    let slot = Slot::from_u8(slot).ok_or(nt::ESPACO_HABILIDADE)?;
+    let p = crate::economy::find_player(ctx, addr).ok_or(nt::NO_PLAYER)?;
     let levels = levels_of(ctx, &p.address, p.level);
     let next = sk::equip(&load(ctx, &p.address), slot, skill_id.trim(), &levels).map_err(str::to_string)?;
     save(ctx, &p.address, &next);
@@ -74,14 +75,14 @@ pub fn equip_skill(ctx: &ReducerContext, addr: &str, slot: u8, skill_id: String)
 }
 
 pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: f32) -> Result<(), String> {
-    let slot = Slot::from_u8(slot).ok_or("Espaço de habilidade inválido")?;
+    let slot = Slot::from_u8(slot).ok_or(nt::ESPACO_HABILIDADE)?;
     let now = now_secs(ctx);
     let now_ms_val = now_ms(ctx);
-    let mut p = crate::economy::find_player(ctx, &addr.to_lowercase()).ok_or("Player not found")?;
+    let mut p = crate::economy::find_player(ctx, &addr.to_lowercase()).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Dead — respawn timer is still running".to_string());
+        return Err(nt::DEAD.wire());
     }
-    let weapon = combat::weapon(p.weapon).ok_or("Weapon tier vanished — unequipped")?;
+    let weapon = combat::weapon(p.weapon).ok_or(nt::WEAPON_GONE)?;
     let levels = levels_of(ctx, &p.address, p.level);
     let loadout = load(ctx, &p.address);
     let skill = sk::check_use(&loadout, slot, ms::weapon_type(p.weapon), &levels, now_ms_val + 80).map_err(sk::block_message)?;
@@ -89,7 +90,7 @@ pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: 
     let ammo = weapon.ammo.filter(|_| sk::needs_ammo(skill, class == ac::WeaponClass::Ranged));
     if let Some(ammo) = ammo {
         if crate::objects::count_item(ctx, &p.address, ammo) < 1 {
-            return Err(format!("No {} — craft more in the forge", ammo));
+            return Err(nt::CRAFT_MORE.with(&[&ammo]));
         }
     }
     crate::vehicles::fight(ctx, &mut p)?;
@@ -105,6 +106,8 @@ pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: 
     sw.dmg_mult *= 1.0 + cs::bonus(&stars, cs::FURY) as f32 / 100.0;
     sw.size *= 1.0 + cs::bonus(&stars, cs::SWEEP) as f32 / 100.0;
     let mastery = crate::mastery::level_of(ctx, &p.address, p.weapon);
+    let angle = aim_angle(dir_x, dir_y);
+    p.strike_angle = angle;
     p.attack_cd_until_ms = now_ms_val + ms::recovery_ms(mastery, sw.recovery_ms);
     p.move_lock_until_ms = now_ms_val + sw.commit_ms;
     if skill.guard_ms > 0 {
@@ -127,7 +130,7 @@ pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: 
         p.grace_until = 0;
     }
     ctx.db.player().address().update(p.clone());
-    crate::combat::resolve_swing_at(ctx, &p, weapon, aim_angle(dir_x, dir_y), sw, now_ms_val, boost, sk::aim_reach(skill), false);
+    crate::combat::resolve_swing_at(ctx, &p, weapon, angle, sw, now_ms_val, boost, sk::aim_reach(skill), false);
     crate::powers::after_skill(ctx, &p.address);
     Ok(())
 }

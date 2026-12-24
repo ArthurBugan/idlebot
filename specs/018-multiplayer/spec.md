@@ -73,7 +73,7 @@ Members also share access to locked ground loot and may edit each other's house 
 - Test companions (up to 12 bots) exist only in a server built with the `dev_tools` feature, never in the public one.
 
 ### Capacity and latency
-- The game sets no player limit. The `stress` tool simulates 10, 25, 50, 100, 200, 300 and 500 clients by default, and on 2026-12-24 100 simulated players ran for 40 s on a local server (Mac) with no errors: 99% of moves answered within 25 ms, with one processor core about 92% busy, so 100 is close to the limit of that machine.
+- The game sets no player limit. The `stress` tool simulates 10, 25, 50, 100, 200, 300 and 500 clients by default, and on 2026-12-24 100 simulated players ran for 40 s on a local server (Mac) with no errors: 99% of moves answered within 25 ms, with one processor core about 92% busy, so 100 is close to the limit of that machine. The goal is 100 players at once. The tool refuses any address that is not local (`refuses_remote_servers`).
 - Ping is measured every 3 s and shown on screen: green up to 80 ms, yellow up to 160 ms, red above.
 
 ## Where it lives
@@ -159,4 +159,4 @@ O plano dizia 100. Existe uma ferramenta de teste, mas nenhum resultado guardado
 - b) Meta menor no começo, por exemplo 30.
 - c) Meta maior, de 300 ou mais, com mais trabalho no servidor.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Meta de 100, medida em servidor separado antes de abrir ao público. _(2026-12-24)_

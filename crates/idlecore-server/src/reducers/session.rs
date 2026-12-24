@@ -1,6 +1,6 @@
 use super::*;
 
-const OUT: &str = "Entre no jogo primeiro";
+const OUT: nt::Notice = nt::ENTER_FIRST;
 
 #[reducer]
 pub fn rename_hero(ctx: &ReducerContext, name: String) -> Result<(), String> {
@@ -9,7 +9,12 @@ pub fn rename_hero(ctx: &ReducerContext, name: String) -> Result<(), String> {
 
 #[reducer]
 pub fn choose_hero(ctx: &ReducerContext, hero: String) -> Result<(), String> {
-    crate::social::choose_hero(ctx, &address_of(ctx).ok_or(OUT)?, &hero)
+    crate::social::choose_hero(ctx, &address_of(ctx).ok_or(OUT)?, &hero, false)
+}
+
+#[reducer]
+pub fn change_hero(ctx: &ReducerContext, hero: String) -> Result<(), String> {
+    crate::social::choose_hero(ctx, &address_of(ctx).ok_or(OUT)?, &hero, true)
 }
 
 #[reducer]

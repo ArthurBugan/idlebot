@@ -185,6 +185,7 @@ pub(super) fn interact_key_press(
         if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::usable(i)) {
             let item = item.to_string();
             let cue = crate::audio::use_cue(&item);
+            crate::places::travel::hold_for(&item);
             crate::net::hud::send_reducer(&mut net, |r| {
                 crate::audio::expect_ok("use", cue);
                 r.use_item_then(item.clone(), crate::net::hud::reducer_report("use", tx.clone(), hex_id))
@@ -394,21 +395,16 @@ pub(super) fn interact_key_press(
             });
             return;
         }
-        let hex_opt = {
+        let stored_plots = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
                 net.push(NetEvent::ServerMessage("Você não está conectado".to_string()));
                 return;
             };
-            conn.db.hex_tile().hex_id().find(&hex_id)
-        };
-        let Some(hex) = hex_opt else {
-            net.push(NetEvent::ServerMessage("Nada para usar aqui".to_string()));
-            return;
+            conn.db.hex_tile().hex_id().find(&hex_id).and_then(|h| h.plots)
         };
         let slot_key = format!("{}:{}", target.slot_x, target.slot_y);
-        let plots: std::collections::HashMap<String, ClientPlotState> = hex
-            .plots
+        let plots: std::collections::HashMap<String, ClientPlotState> = stored_plots
             .as_deref()
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default();
@@ -499,11 +495,18 @@ fn held_seed(item: Option<&str>) -> bool {
     item.is_some_and(|i| i == idlecore_core::crafting::SEED || idlecore_core::farming::crop_of_seed(i).is_some())
 }
 
+pub fn terrain_of(stored: Option<&str>, hex_id: u64) -> Option<String> {
+    let t = idlecore_core::grid::TileCoord::from_id(hex_id);
+    stored.map(str::to_string).or_else(|| idlecore_core::earth::terrain_at_tile(t.x, t.y).map(|t| idlecore_core::earth::terrain_name(t).to_string()))
+}
+
 fn tillable_slot(net: &Net, hex_id: u64, sx: i32, sy: i32) -> bool {
     let guard = net.conn.lock().unwrap();
-    let Some(hex) = guard.as_ref().and_then(|c| c.db.hex_tile().hex_id().find(&hex_id)) else { return false };
-    let plots: HashMap<String, ClientPlotState> = hex.plots.as_deref().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
-    soil_takes_a_hoe(&hex.terrain) && !plots.get(&format!("{sx}:{sy}")).is_some_and(|p| p.tilled)
+    let Some(conn) = guard.as_ref() else { return false };
+    let hex = conn.db.hex_tile().hex_id().find(&hex_id);
+    let Some(terrain) = terrain_of(hex.as_ref().map(|h| h.terrain.as_str()), hex_id) else { return false };
+    let plots: HashMap<String, ClientPlotState> = hex.and_then(|h| h.plots).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    soil_takes_a_hoe(&terrain) && !plots.get(&format!("{sx}:{sy}")).is_some_and(|p| p.tilled)
 }
 
 pub fn stump_blocks(net: &Net, sx: i32, sy: i32) -> bool {
@@ -597,5 +600,9 @@ mod tests {
         inv.gear.get_mut("gear:1").unwrap().base = "Iron Shovel".into();
         assert!(owns_shovel(&inv));
         assert!(soil_takes_a_hoe("Grass") && !soil_takes_a_hoe("Water"));
+        let v = idlecore_core::villages::VILLAGES[0].center_tile();
+        let id = idlecore_core::grid::TileCoord::new(v.0, v.1).to_id();
+        assert!(soil_takes_a_hoe(&terrain_of(None, id).unwrap()), "a tile with no row still takes a hoe");
+        assert_eq!(terrain_of(Some("Water"), id).as_deref(), Some("Water"));
     }
 }

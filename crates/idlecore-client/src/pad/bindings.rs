@@ -17,15 +17,14 @@ pub struct Screens {
     pub panel: bool,
     pub map: bool,
     pub house: bool,
-    pub minimap: bool,
+    pub welcome: bool,
 }
 
 pub fn mode(s: Screens) -> Mode {
     match s {
-        Screens { logged_out: true, .. } | Screens { typing: true, .. } | Screens { menu: true, .. } | Screens { panel: true, .. } => Mode::Ui,
+        Screens { logged_out: true, .. } | Screens { typing: true, .. } | Screens { menu: true, .. } | Screens { panel: true, .. } | Screens { welcome: true, .. } => Mode::Ui,
         Screens { map: true, .. } => Mode::Map,
         Screens { house: true, .. } => Mode::Build,
-        Screens { minimap: true, .. } => Mode::Ui,
         _ => Mode::World,
     }
 }
@@ -188,12 +187,13 @@ pub fn badge_label(key: KeyCode) -> Option<&'static str> {
     }
 }
 
-const PHRASES: [(&str, &str); 9] = [
+const PHRASES: [(&str, &str); 10] = [
     ("[Shift]+[P]", "[{LT}+{Select}]"),
     ("[Shift + direito]", "[{LT}+{X}]"),
     ("[Botão direito]", "[{X}]"),
     ("Dois cliques trocam · Botão direito equipa · [T] usa · Alt+clique trava", "[{A}] pega e solta · [{X}] equipa · [T] usa · botão Travar protege"),
     (crate::housing::BUILD_HINT, "Analógico direito mira. [{A}] coloca, [{X}] remove e devolve o material. [↑] e [↓] trocam a peça, [{Y}] troca a cor."),
+    (crate::housing::LAND_HINT, "Analógico direito mira. [{A}] escolhe, [{Y}] compra os escolhidos, [{X}] vende um terreno vazio. [{LB}] e [{RB}] trocam a aba."),
     ("Clique marca um lugar · botão direito arrasta · roda aproxima", "[{A}] marca · [{X}] viaja · analógico direito arrasta · [{LT}] e [{RT}] mudam o zoom"),
     ("Clique na Bancada", "Escolha a Bancada"),
     ("Fechar [B]", "Fechar [{B}]"),
@@ -253,6 +253,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
         ("Colocar e remover", "{A} e {X}"),
         ("Trocar de aba", "{LB} e {RB}"),
         ("Trocar de peça", "Cima e baixo"),
+        ("Comprar terrenos escolhidos", "{Y}"),
     ]),
 ];
 
@@ -298,11 +299,11 @@ mod tests {
     fn the_topmost_screen_decides_the_mode() {
         let s = Screens::default();
         assert_eq!(mode(s), Mode::World);
-        assert_eq!(mode(Screens { minimap: true, ..s }), Mode::Ui);
-        assert_eq!(mode(Screens { house: true, minimap: true, ..s }), Mode::Build);
+        assert_eq!(mode(Screens { house: true, ..s }), Mode::Build);
         assert_eq!(mode(Screens { map: true, house: true, ..s }), Mode::Map);
         assert_eq!(mode(Screens { menu: true, map: true, ..s }), Mode::Ui);
         assert_eq!(mode(Screens { logged_out: true, ..s }), Mode::Ui);
+        assert_eq!(mode(Screens { welcome: true, ..s }), Mode::Ui);
         assert_eq!(mode(Screens { typing: true, house: true, ..s }), Mode::Ui);
     }
 

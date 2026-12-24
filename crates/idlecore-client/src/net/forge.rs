@@ -66,6 +66,9 @@ pub fn item_label(item: &str) -> &str {
         cr::GREAT_POTION => "Grande poção de cura",
         cr::TONIC => "Tônico de fôlego",
         cr::BAIT => "Isca",
+        cr::RETURN_SCROLL => "Pergaminho de retorno",
+        cr::MEAT => "Carne",
+        cr::PRIME_MEAT => "Carne nobre",
         idlecore_core::livestock::FEED => "Ração",
         idlecore_core::livestock::EGG => "Ovo",
         idlecore_core::livestock::MILK => "Leite",
@@ -168,8 +171,15 @@ fn times_to_send(times: u32, possible: u32) -> Option<u32> {
     }
 }
 
+pub fn food_line(item: &str) -> Option<String> {
+    let heal = cr::heal_of(item)?;
+    let gives = idlecore_core::meals::meal(item).map(|m| format!("\n{}", m.describe())).unwrap_or_default();
+    Some(format!("Recupera {heal} de vida{gives}"))
+}
+
 fn output_line(b: &Blueprint) -> String {
     match b.recipe.output {
+        Output::Item(food, _) if cr::heal_of(food).is_some() => food_line(food).unwrap_or_default(),
         Output::Item(_, q) if q > 1 => format!("Rende {q} unidades"),
         Output::Item(..) => String::new(),
         Output::Weapon(id) => idlecore_core::player_combat::weapon(id)

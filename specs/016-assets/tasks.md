@@ -13,6 +13,7 @@
 - [ ] **T2.2** Vehicle `.glb` loading: dropped, `AssetManager` is not wired
 - [ ] **T2.3** Cosmetic `.glb` loading: dropped, files never existed
 - [ ] **T2.4** Plant `.glb` loading: dropped, replaced by sprites
+- [x] **T2.5** Loading screen with progress and errors, in the game and on the web page
 
 ## Phase 3: Vehicles
 - [x] **T3.1** Horse sprites, idle and running

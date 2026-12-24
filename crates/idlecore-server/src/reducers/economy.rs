@@ -1,36 +1,27 @@
+use idlecore_core::notices as nt;
 use super::*;
 
 #[reducer]
-pub fn teleport_player(ctx: &ReducerContext, target_q: i32, target_r: i32) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    let (x, y) = crate::teleport::teleport(ctx, &address, target_q, target_r)?;
-    tracing::info!("TELEPORT: {address} -> ({target_q},{target_r}) at ({x},{y})");
-    Ok(())
-}
-
-#[reducer]
 pub fn buy_vehicle(ctx: &ReducerContext, vehicle_type: String) -> Result<(), String> {
-    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::vehicles::buy_vehicle(ctx, &address, &vehicle_type)
 }
 
 #[reducer]
 pub fn care_vehicle(ctx: &ReducerContext, vehicle_type: String) -> Result<(), String> {
-    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::vehicles::care(ctx, &address, &vehicle_type)
 }
 
 #[reducer]
 pub fn equip_vehicle(ctx: &ReducerContext, vehicle_type: String) -> Result<(), String> {
-    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::vehicles::equip_vehicle(ctx, &address, &vehicle_type)
 }
 
 #[reducer]
 pub fn shop_buy(ctx: &ReducerContext, item: String, lots: u32) -> Result<(), String> {
-    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::shop::buy(ctx, &address, &item, lots)
 }
 
@@ -50,10 +41,9 @@ pub fn equip_cosmetic(ctx: &ReducerContext, cosmetic_id: u32) {
 }
 
 #[reducer]
-pub fn claim_idle_gains(ctx: &ReducerContext) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::idle::claim(ctx, &address) {
-        Ok((xp, gold)) => tracing::info!("IDLE-CLAIMED: {address} +{xp} XP +{gold}G"),
-        Err(e) => tracing::warn!("IDLE-CLAIM-REJECTED {address}: {e}"),
-    }
+pub fn claim_idle_gains(ctx: &ReducerContext) -> Result<(), String> {
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
+    let (xp, gold) = crate::idle::claim(ctx, &address)?;
+    tracing::info!("IDLE-CLAIMED: {address} +{xp} XP +{gold}G");
+    Ok(())
 }

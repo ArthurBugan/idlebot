@@ -5,14 +5,18 @@
 **Status:** Partially implemented
 **Reviewed against code:** 2026-12-22
 
-The server can sell and equip hats, auras and trails, but no client screen calls it and nothing purchased is ever drawn. What players can really do today is switch between five free characters.
+The server can sell and equip hats, auras and trails, but no client screen calls it and nothing purchased is ever drawn. What players can really do today is choose one of five characters.
 
 ## Current behaviour
 
 ### What the player can use or see
 
-- **Free character choice.** Five characters: Alex, Josh, Lyria, Manu, Tori. `]` goes to the next, `[` to the previous (both can be rebound in settings), or the arrows in the Amigos tab (`V`). It costs nothing and has no requirement. The choice is saved in `player.avatar` and restored at login.
-  - A new account gets one of the five, picked from the account name. Everyone sees the same one.
+- **Character choice.** Five characters: Alex, Josh, Lyria, Manu, Tori. The choice is saved in `player.avatar` and restored at login.
+  - On first entering the game, a window shows the five characters moving; a new account (no XP yet) must choose one. It is free.
+  - An account that existed before this window sees it at login too, and may leave it for later ("Decidir depois"). The free choice waits for it.
+  - Later changes cost **500 gold**, with the button "Personagem" in the Amigos tab (`V`), in the same window. The server checks the character, the gold and that it is a different one.
+  - Arrows, `A`/`D` or `1` to `5` select, `Enter` confirms, `Esc` leaves; mouse, touch and controller also work. The `[` and `]` keys no longer change the character.
+  - Until the first choice, the account shows one of the five, picked from its name. Everyone sees the same one.
   - Players nearby see a change at once.
 - **Look that comes from play, not from a shop:**
   - Equipped helmet, chest, legs and boots recolour the character by material, for the player and for others (gear list: spec 033).
@@ -44,8 +48,8 @@ The reducers `buy_cosmetic(category, tier)` and `equip_cosmetic(cosmetic_id)` ar
 
 ## Where it lives
 
-- Server: `crates/idlecore-server/src/cosmetics.rs` (`catalog`, `buy_cosmetic`, `equip_cosmetic`); reducers in `src/reducers/economy.rs`; `CosmeticOwned` and `Player` in `src/types/player_tables.rs` (tables: spec 019); `choose_hero` in `src/social.rs`.
-- Client, characters: `crates/idlecore-client/src/skins/` (`CHARACTERS`, `cycle_skin_dir`, `set_skin_by_name`, `RemoteSkin::for_player`); `src/net/hud.rs` (`cycle_character_keyboard`, `HudAction::AvatarNext`); `src/settings/keys.rs` (`look_prev`, `look_next`).
+- Server: `crates/idlecore-server/src/cosmetics.rs` (`catalog`, `buy_cosmetic`, `equip_cosmetic`); reducers in `src/reducers/economy.rs`; `CosmeticOwned` and `Player` in `src/types/player_tables.rs` (tables: spec 019); `choose_hero` in `src/social.rs`, behind the reducers `choose_hero` (first, free) and `change_hero` (paid); `player.hero_set` records the first choice.
+- Client, characters: `crates/idlecore-client/src/skins/` (`CHARACTERS`, `set_skin_by_name`, `RemoteSkin::for_player`); `src/skins/pick.rs` (the window); `src/social/tab.rs` (the button). Rules and price: `HERO_PRICE` and `hero_refusal` in `crates/idlecore-core/src/social.rs`.
 - Client, effects: `src/armor_look.rs`, `src/gear_glow.rs`, `src/plugins/player.rs` (`aura_config`, `update_aura_light`), `src/assets.rs` (`CosmeticLayers`, `toggle_cosmetic_layers`).
 - Client subscription to the player's own `player_cosmetic` rows: `src/net/region.rs`. The rows are received but not used.
 - Core: `crates/idlecore-core/src/glow.rs` (used); `src/cosmetic.rs`, and `cosmetic_paths` and `cosmetic_shape` in `src/assets.rs` (not wired).
@@ -74,7 +78,7 @@ The reducers `buy_cosmetic(category, tier)` and `equip_cosmetic(cosmetic_id)` ar
 - [x] The server charges the listed gold price and refuses when the balance is short (`spend_gold`; no server test for cosmetics)
 - [x] Purchases are stored permanently in `player_cosmetic` (no server test)
 - [x] Cosmetics give no stat (confirmed by reading the code; the core test `test_no_gameplay_advantage` does not actually check this)
-- [x] The player can switch between five free characters and the choice is saved
+- [x] A new account chooses its character, and later changes cost gold (`the_first_hero_is_free_and_the_next_ones_cost_gold`, `a_new_account_must_choose_and_an_old_one_may_wait`)
 - [ ] Rare and legendary tiers
 - [ ] Gifting cosmetics to another player
 
@@ -86,14 +90,14 @@ Hoje o servidor sabe vender, mas não existe tela para comprar e nada aparece no
 - b) Deixar parado e voltar ao assunto mais tarde.
 - c) Remover a loja e ficar só com personagens, armaduras e brilhos.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Deixar parado e voltar ao assunto mais tarde. _(2026-12-24)_
 
 **D2. Como o jogador consegue os cosméticos?**
 Hoje tudo custa ouro, e os premium também pedem pontos de purificação.
 - a) (recomendado) Conquistar jogando (chefes, missões, coleções, profissões) e comprar alguns com ouro.
 - b) Tudo por ouro.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Conquistar jogando e comprar alguns com ouro, quando a loja for retomada. _(2026-12-24)_
 
 **D3. Auras compradas devem existir junto com o brilho do equipamento?**
 Hoje o equipamento já brilha a partir do +6 e mostra o esforço do jogador. Uma aura comprada pode ser confundida com ele.
@@ -101,7 +105,7 @@ Hoje o equipamento já brilha a partir do +6 e mostra o esforço do jogador. Uma
 - b) Vender auras com visual bem diferente do brilho.
 - c) A aura comprada substitui o brilho do equipamento.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Não vender auras. _(2026-12-24)_
 
 **D4. Como deve ser a escolha do personagem?**
 Hoje os cinco personagens são grátis e trocam a qualquer momento com `[` e `]`. A conta nova não escolhe nenhum, e por isso pode aparecer diferente para os outros.
@@ -109,7 +113,7 @@ Hoje os cinco personagens são grátis e trocam a qualquer momento com `[` e `]`
 - b) Escolher ao criar a conta e pagar ouro para trocar.
 - c) Manter só as teclas, com um personagem padrão igual para todos verem.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Escolher ao criar a conta e pagar ouro para trocar. _(2026-12-24)_
 
 **D5. Como ficam as raridades e os presentes?**
 Você já respondeu "sim" para itens raros e lendários e para presentear outros jogadores. Nada disso foi feito.
@@ -117,7 +121,7 @@ Você já respondeu "sim" para itens raros e lendários e para presentear outros
 - b) Os dois já na primeira versão.
 - c) Desistir dos presentes e manter só as raridades.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Raridade na primeira versão da loja; presentes depois. _(2026-12-24)_
 
 **D6. O chapéu básico deve continuar exigindo 500 pontos ecológicos?**
 **Resposta:** não. O básico custa só ouro; os premium pedem pontos de purificação (100, 500 ou 1.000). _(2026-12-23)_

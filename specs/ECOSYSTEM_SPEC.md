@@ -199,4 +199,4 @@ Hoje nada mede quanto ouro existe no jogo, e os eventos do plano original (prima
 - (b) Fazer logo um evento, como uma semana de XP em dobro.
 - (c) Deixar os dois fora por enquanto.
 
-**Resposta:** _(aguardando)_
+**Resposta:** c). Os dois ficam fora por enquanto. _(2026-12-24)_

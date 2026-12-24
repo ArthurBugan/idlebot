@@ -16,6 +16,7 @@ pub struct TaleState {
     pub step: u32,
     pub accepted: bool,
     pub bag: Bag,
+    pub plot: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +30,14 @@ pub enum Stage {
 impl TaleState {
     pub fn tale(&self) -> Option<&'static Tale> {
         tl::tale(self.step)
+    }
+
+    pub fn bridge(&self) -> Option<&'static str> {
+        tl::needs_bridge(self.plot, self.step, self.accepted).then_some(tl::BRIDGE)
+    }
+
+    pub fn known(&self) -> Option<&'static str> {
+        self.bridge().or_else(|| tl::learned(self.step))
     }
 
     pub fn stage(&self, level: u32) -> Option<Stage> {
@@ -68,8 +77,8 @@ pub fn errand_line(t: &Tale) -> String {
         Errand::Carry(to) => format!("Fale com {} da vila", to.the()),
         Errand::Clear(k, 1) => format!("Limpe 1 {} e abra o baú ({})", site(k), t.place),
         Errand::Clear(k, n) => format!("Limpe {n} {} e abra os baús ({})", if k == SiteKind::Lair { "covis".to_string() } else { format!("{}s", site(k)) }, t.place),
-        Errand::Dive(n) => format!("Chegue ao andar {n} das Profundezas"),
-        Errand::Boss => format!("Vença {}", idlecore_core::landmarks::REGIONS.iter().find(|r| r.place == t.place).map_or("o chefe", |r| r.boss_name)),
+        Errand::Dive(n) => format!("Vença o andar {n} das Profundezas"),
+        Errand::Boss => idlecore_core::landmarks::REGIONS.iter().find(|r| r.place == t.place).map_or_else(|| "Vença o chefe".into(), |r| format!("Vença o chefe {}", r.boss_name)),
     }
 }
 
@@ -135,7 +144,7 @@ mod tests {
     use super::*;
 
     fn state(step: u32, accepted: bool, count: u32) -> TaleState {
-        TaleState { step, accepted, bag: Bag { count, ..Bag::default() } }
+        TaleState { step, accepted, bag: Bag { count, ..Bag::default() }, plot: tl::PLOT }
     }
 
     #[test]
@@ -147,6 +156,14 @@ mod tests {
         assert_eq!(state(4, false, 0).stage(1), Some(Stage::TooEarly));
         assert_eq!(state(4, false, 0).stage(8), Some(Stage::Offer));
         assert_eq!(state(999, false, 0).stage(60), None);
+    }
+
+    #[test]
+    fn the_journal_recalls_what_is_known_and_bridges_the_old_story() {
+        assert_eq!(state(2, false, 0).known(), None);
+        assert_eq!(state(9, false, 0).known(), tl::learned(9));
+        assert_eq!(TaleState { plot: 0, ..state(9, false, 0) }.known(), Some(tl::BRIDGE));
+        assert_eq!(TaleState { plot: 0, ..state(0, false, 0) }.bridge(), None);
     }
 
     #[test]

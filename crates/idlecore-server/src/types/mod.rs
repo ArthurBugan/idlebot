@@ -7,22 +7,30 @@ mod economy_tables;
 mod social_tables;
 mod folk_tables;
 mod chat_tables;
+mod server_tables;
 mod capital_tables;
 mod storage_tables;
 mod quest_tables;
 mod hunt_tables;
 mod theme_tables;
+mod map_tables;
+mod travel_tables;
+mod land_tables;
 pub use player_tables::*;
 pub use world_tables::*;
 pub use economy_tables::*;
 pub use social_tables::*;
 pub use folk_tables::*;
 pub use chat_tables::*;
+pub use server_tables::*;
 pub use capital_tables::*;
 pub use storage_tables::*;
 pub use quest_tables::*;
 pub use hunt_tables::*;
 pub use theme_tables::*;
+pub use map_tables::*;
+pub use travel_tables::*;
+pub use land_tables::*;
 
 pub fn now_secs(ctx: &ReducerContext) -> u64 {
     ctx.timestamp.to_micros_since_unix_epoch() as u64 / 1_000_000
@@ -112,27 +120,11 @@ pub struct ScheduledCombatTick {
     pub payload: u64,
 }
 
-#[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(raid_tick), accessor = scheduled_raid_tick)]
-pub struct ScheduledRaidTick {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub payload: u64,
-}
-
 pub const RESPAWN_MIN_SECS: u64 = 10 * 60;
 pub const RESPAWN_MAX_SECS: u64 = 60 * 60;
 pub const HARVEST_CONFLICT_COOLDOWN: u64 = 3;
 pub const ACTION_COOLDOWN_SECS: u64 = 1;
-pub const RAPID_LOGIN_BAN_SECS: u64 = 90 * 24 * 3600;
-pub const RAPID_LOGIN_WINDOW_SECS: u64 = 300;
-pub const IDLE_DECAY_GRACE_SECS: u64 = 7 * 24 * 3600;
 pub const STARTING_GOLD: u64 = 100;
-
-pub use idlecore_core::teleport::TELEPORT_BASE_COST;
-pub const TELEPORT_COOLDOWN_SECS: u64 = 60;
 
 pub const MAX_OBJECTS_PER_HEX: u8 = 6;
 pub use idlecore_core::world_object::{OBJ_CRAFT_BENCH, OBJ_GRASS, OBJ_LOG, OBJ_ROCK, OBJ_TREE};
@@ -205,11 +197,6 @@ pub fn eco_maintenance_tick(ctx: &ReducerContext, _row: ScheduledEcoMaintenance)
 #[reducer]
 pub fn mob_tick(ctx: &ReducerContext, _row: ScheduledMobTick) {
     crate::scheduler::mob_tick_body(ctx);
-}
-
-#[reducer]
-pub fn raid_tick(ctx: &ReducerContext, _row: ScheduledRaidTick) {
-    crate::scheduler::raid_tick_body(ctx);
 }
 
 #[reducer]

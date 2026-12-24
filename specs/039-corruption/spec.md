@@ -63,4 +63,4 @@ Hoje ela só cresce onde há jogadores, para ninguém voltar e achar tudo tomado
 - a) (recomendado) Manter assim.
 - b) Crescer devagar no mundo todo.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Manter assim. _(2026-12-24)_

@@ -49,6 +49,11 @@ pub(super) fn register_net_callbacks(
     conn.db.house_block().on_insert(|_ctx, _row| crate::housing::mark_changed());
     conn.db.house_block().on_update(|_ctx, _old, _new| crate::housing::mark_changed());
     conn.db.house_block().on_delete(|_ctx, _row| crate::housing::mark_changed());
+    conn.db.land_plot().on_insert(|_ctx, _row| crate::housing::mark_changed());
+    conn.db.land_plot().on_update(|_ctx, _old, _new| crate::housing::mark_changed());
+    conn.db.land_plot().on_delete(|_ctx, _row| crate::housing::mark_changed());
+    conn.db.party_member().on_insert(|_ctx, _row| crate::housing::mark_changed());
+    conn.db.party_member().on_delete(|_ctx, _row| crate::housing::mark_changed());
 
     conn.subscription_builder()
         .on_error({

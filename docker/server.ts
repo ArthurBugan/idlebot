@@ -67,8 +67,8 @@ const server = Bun.serve({
       } else if (file.name.endsWith(".gz")) {
         headers["content-encoding"] = "gzip";
       }
-      // Don't cache the code/glue; assets are content-addressed by the loader.
-      if (ext === ".wasm" || ext === ".js") {
+      if (ext === ".wasm") headers["x-full-size"] = String(Bun.file("public" + path).size);
+      if (ext === ".wasm" || ext === ".js" || ext === ".html") {
         headers["cache-control"] = "no-cache";
       } else {
         headers["cache-control"] = "public, max-age=604800";

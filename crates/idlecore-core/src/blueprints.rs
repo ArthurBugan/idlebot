@@ -2,7 +2,6 @@ use crate::earth::Biome;
 use crate::crafting::{self as cr, Recipe, Station, RECIPES};
 
 pub const SCROLL_PREFIX: &str = "Scroll:";
-pub const SCROLL_COST: &[(&str, u32)] = &[(cr::FIBER, 3), (cr::STICK, 1)];
 pub const MOB_SCROLL_PCT: u64 = 3;
 pub const ELITE_SCROLL_PCT: u64 = 25;
 
@@ -36,6 +35,11 @@ impl Blueprint {
 
     pub fn level(&self) -> u32 {
         cr::required_level(self.recipe)
+    }
+
+    pub fn tier(&self) -> u32 {
+        let cooked = crate::professions::requirement(self.recipe).filter(|_| self.recipe.station.is_cooking());
+        self.level().max(cooked.map_or(0, |n| n.1))
     }
 
     pub fn inspiration_pct(&self) -> u64 {
@@ -90,8 +94,20 @@ pub fn boss_only(b: &Blueprint) -> bool {
     uses(b, cr::GOLD_INGOT)
 }
 
+pub fn copy_cost(b: &Blueprint) -> Vec<crate::gather::Need> {
+    let [_, copper, iron, gold, ..] = crate::materials::CRAFT_LEVELS;
+    let level = if boss_only(b) { b.level().max(gold) } else { b.level() };
+    let metal = match level {
+        l if l >= gold => (cr::GOLD_INGOT, 10 + l - gold),
+        l if l >= iron => (cr::IRON_INGOT, 5 + (l - iron) / 3),
+        l if l >= copper => (cr::COPPER_INGOT, 2 + (l - copper) / 3),
+        l => (cr::STICK, l.max(1)),
+    };
+    vec![(cr::FIBER, u64::from(3 + level / 2)), (metal.0, u64::from(metal.1))]
+}
+
 pub fn home_biomes(b: &Blueprint) -> Option<&'static [Biome]> {
-    if b.level() <= 6 {
+    if b.tier() <= 6 {
         return None;
     }
     if b.recipe.station.is_cooking() {
@@ -116,7 +132,7 @@ pub fn drops_in(b: &Blueprint, biome: Option<Biome>) -> bool {
 }
 
 pub fn region_pool(mob_level: u32, biome: Option<Biome>) -> Vec<Blueprint> {
-    all().filter(|b| !boss_only(b) && b.level() <= mob_level.max(1) + 4 && drops_in(b, biome)).collect()
+    all().filter(|b| !boss_only(b) && b.tier() <= mob_level.max(1) + 4 && drops_in(b, biome)).collect()
 }
 
 pub fn boss_pool(boss_level: u32) -> Vec<Blueprint> {
@@ -178,6 +194,19 @@ mod tests {
     }
 
     #[test]
+    fn copying_a_scroll_costs_more_for_better_recipes() {
+        let cost = |id: &str| copy_cost(&get(id).unwrap());
+        assert_eq!(cost("rope"), vec![(cr::FIBER, 3), (cr::STICK, 1)]);
+        assert_eq!(cost("copper_sword")[1], (cr::COPPER_INGOT, 2));
+        assert_eq!(cost("iron_sword")[1], (cr::IRON_INGOT, 5));
+        assert_eq!(cost("gold_sword")[1], (cr::GOLD_INGOT, 10));
+        assert!(all().filter(boss_only).all(|b| copy_cost(&b).iter().any(|c| c.0 == cr::GOLD_INGOT && c.1 >= 10)));
+        let mut sorted: Vec<Blueprint> = all().filter(boss_only).collect();
+        sorted.sort_by_key(|b| b.level());
+        assert!(sorted.windows(2).all(|w| copy_cost(&w[1])[1].1 >= copy_cost(&w[0])[1].1));
+    }
+
+    #[test]
     fn every_material_up_to_obsidian_can_be_learned_from_a_boss_of_its_level() {
         for (i, (material, _)) in crate::player_combat::WEA_MATERIALS.iter().enumerate().skip(4) {
             let mine: Vec<Blueprint> = all().filter(|b| b.recipe.name.starts_with(material)).collect();
@@ -206,7 +235,7 @@ mod tests {
 
     #[test]
     fn early_recipes_drop_everywhere() {
-        for b in all().filter(|b| b.level() <= 6 && !boss_only(b)) {
+        for b in all().filter(|b| b.tier() <= 6 && !boss_only(b)) {
             for biome in [Biome::Grass, Biome::Desert, Biome::PolarIce] {
                 assert!(drops_in(&b, Some(biome)), "{}", b.id);
             }

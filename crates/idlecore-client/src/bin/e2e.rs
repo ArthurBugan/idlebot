@@ -8,17 +8,31 @@ mod gen;
 use gen::login;
 use gen::move_player;
 use gen::player_table::PlayerTableAccess;
-use gen::teleport_player;
+use gen::place_for_test;
 use gen::choose_hero;
 use spacetimedb_sdk::__codegen::TableLike;
 use spacetimedb_sdk::DbContext;
 
 
-const URI: &str = "https://db.nestfeed.app";
+const LOCAL: &str = "http://127.0.0.1:3127";
 const DB: &str = "nestfeed";
 const TIMEOUT: Duration = Duration::from_secs(25);
 
+fn uri() -> &'static str {
+    static URI: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    URI.get_or_init(|| std::env::var("E2E_URI").unwrap_or_else(|_| LOCAL.to_string()))
+}
+
+fn is_test_server(uri: &str) -> bool {
+    let host = uri.split("://").nth(1).unwrap_or(uri).split(['/', ':']).next().unwrap_or("");
+    matches!(host, "127.0.0.1" | "localhost")
+}
+
 fn main() {
+    if !is_test_server(uri()) {
+        println!("FAIL: e2e runs only on a local test server, not {}", uri());
+        std::process::exit(1);
+    }
     let args: Vec<String> = std::env::args().collect();
     let tag = args
         .get(1)
@@ -32,7 +46,7 @@ fn main() {
     let conn = connect();
     conn.subscription_builder().subscribe_to_all_tables();
 
-    println!("[1] connecting to {URI} db={DB}");
+    println!("[1] connecting to {} db={DB}", uri());
     if !await_active(&conn) {
         println!("FAIL: connect handshake did not complete");
         std::process::exit(1);
@@ -54,15 +68,15 @@ fn main() {
         println!("[3] PASS: player row replicated (gold=100, level=1)");
     }
 
-    let (tq, tr) = unique_teleport_target(&hero_a);
-    println!("[4] teleport({tq},{tr}) round trip");
+    let (tq, tr) = unique_place(&hero_a);
+    println!("[4] place({tq},{tr}) round trip");
     let sent = Instant::now();
     let mut rtt: Option<Duration> = None;
     if let Err(e) = conn
         .reducers()
-        .teleport_player_then(tq, tr, move |_ctx, _res| {})
+        .place_for_test_then(tq, tr, move |_ctx, _res| {})
     {
-        failures.push(format!("teleport send failed: {e}"));
+        failures.push(format!("placing send failed: {e}"));
     } else {
         let moved = wait_until_fine(&conn, TIMEOUT, || {
             conn.db
@@ -74,15 +88,15 @@ fn main() {
         });
         rtt = Some(Instant::now() - sent);
         if !moved {
-            failures.push("teleport position never replicated".to_string());
+            failures.push("placing position never replicated".to_string());
         } else {
-            println!("[4] PASS: teleport replicated");
+            println!("[4] PASS: placing replicated");
             let ms = rtt.unwrap().as_secs_f64() * 1000.0;
             let budget = 250.0;
             if ms <= budget {
-                println!("[4] PASS: teleport RTT {ms:.0} ms <= {budget} ms (018 T6.2)");
+                println!("[4] PASS: placing RTT {ms:.0} ms <= {budget} ms (018 T6.2)");
             } else {
-                failures.push(format!("018 T6.2: teleport RTT {ms:.0} ms > {budget} ms budget"));
+                failures.push(format!("018 T6.2: placing RTT {ms:.0} ms > {budget} ms budget"));
             }
         }
     }
@@ -92,7 +106,7 @@ fn main() {
     let conn_b = {
         let token_b = token_b.clone();
         match gen::DbConnection::builder()
-            .with_uri(URI)
+            .with_uri(uri())
             .with_database_name(DB)
             .on_connect({
                 move |_ctx, _identity, t| {
@@ -118,7 +132,7 @@ fn main() {
     let token_b = token_b.lock().unwrap().clone();
     if let Some(token) = token_b {
         let conn2 = match gen::DbConnection::builder()
-            .with_uri(URI)
+            .with_uri(uri())
             .with_database_name(DB)
             .with_token(Some(token))
             .build()
@@ -166,7 +180,7 @@ fn main() {
 
     if failures.is_empty() {
         println!(
-            "PASS: integration smoke complete (teleport RTT ~{} ms)",
+            "PASS: integration smoke complete (placing RTT ~{} ms)",
             rtt.map(|d| d.as_millis()).unwrap_or(0)
         );
     } else {
@@ -177,7 +191,7 @@ fn main() {
     }
 }
 
-fn unique_teleport_target(tag: &str) -> (i32, i32) {
+fn unique_place(tag: &str) -> (i32, i32) {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in tag.bytes() {
         h ^= u64::from(b);
@@ -190,13 +204,13 @@ fn unique_teleport_target(tag: &str) -> (i32, i32) {
 
 fn connect() -> gen::DbConnection {
     match gen::DbConnection::builder()
-        .with_uri(URI)
+        .with_uri(uri())
         .with_database_name(DB)
         .build()
     {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("SKIP: cannot connect to {URI} ({e})");
+            eprintln!("SKIP: cannot connect to {} ({e})", uri());
             std::process::exit(2);
         }
     }
@@ -232,7 +246,7 @@ fn economy_phases(
     }
     println!("[5] PASS: hero B row replicated (gold=100)");
 
-    println!("[6] move_player(1,0) at speed 5");
+    println!("[6] move_player at speed 5");
     let prev = conn
         .db
         .player()
@@ -240,28 +254,15 @@ fn economy_phases(
         .find(|p| p.address == hero)
         .map(|p| (p.position_x, p.position_y))
         .unwrap_or((0.0, 0.0));
-    if let Err(e) = conn.reducers().move_player_then(
-        1.0,
-        0.0,
-        5.0,
-        1.0,
-        prev.0 + 4.0,
-        prev.1,
-        move |_ctx, _res| {},
-    ) {
-        failures.push(format!("move_player send failed: {e}"));
-    }
-    let moved = wait_until(conn, TIMEOUT, || {
-        conn.db
-            .player()
-            .iter()
-            .find(|p| p.address == hero)
-            .map(|p| {
-                let dx = p.position_x - prev.0;
-                let dy = p.position_y - prev.1;
-                dx * dx + dy * dy > 0.25
-            })
-            .unwrap_or(false)
+    let moved = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].into_iter().any(|(dx, dy): (f32, f32)| {
+        let to = (prev.0 + 4.0 * f64::from(dx), prev.1 + 4.0 * f64::from(dy));
+        if let Err(e) = conn.reducers().move_player_then(dx, dy, 5.0, 1.0, to.0, to.1, move |_ctx, _res| {}) {
+            println!("move_player send failed: {e}");
+            return false;
+        }
+        wait_until(conn, Duration::from_secs(5), || {
+            conn.db.player().iter().any(|p| p.address == hero && (p.position_x - prev.0).hypot(p.position_y - prev.1) > 0.5)
+        })
     });
     let final_pos = conn
         .db
@@ -368,4 +369,15 @@ fn connect_and_login(conn: &gen::DbConnection, hero: &str) -> bool {
         return false;
     }
     wait_until(conn, TIMEOUT, || acked.load(Ordering::Relaxed)) && ok.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_test_server;
+
+    #[test]
+    fn only_a_local_server_is_tested() {
+        assert!(is_test_server("http://127.0.0.1:3127") && is_test_server("http://localhost:3000/x"));
+        assert!(!is_test_server("https://db.nestfeed.app") && !is_test_server("https://localhost.nestfeed.app"));
+    }
 }

@@ -49,6 +49,7 @@ pub struct Themes {
     pub chart: Vec<u8>,
     pub picks: Vec<u8>,
     pub powers: idlecore_core::powers::Powers,
+    pub meal: Option<(&'static idlecore_core::meals::Meal, u64)>,
     pub total_xp: u64,
     pub gold: u64,
     pub works: HashMap<u32, (u8, Vec<u64>)>,
@@ -152,15 +153,20 @@ fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>) {
         .collect();
     t.purity = me.eco_points;
     t.gold = me.gold;
-    t.total_xp = me.total_xp;
+    t.total_xp = idlecore_core::progression::on_curve(me.total_xp, me.xp_curve);
     t.player_level = me.level;
     (t.blessed_until, t.prayed_at) = conn.db.blessing().player().find(&address).map_or((0, 0), |b| (b.until, b.prayed_at));
     t.chart = conn.db.star_chart().player().find(&address).map(|c| c.nodes).unwrap_or_default();
-    t.picks = conn.db.talent_pick().player().find(&address).map(|c| c.picks).unwrap_or_default();
+    t.picks = conn.db.talent_pick().player().find(&address).map(|c| idlecore_core::talents::on_board(&c.picks, c.board).0).unwrap_or_default();
     let mut powers = idlecore_core::powers::Powers::default();
     idlecore_core::talents::grant(&t.picks, &mut powers);
     for (power, n) in conn.db.gear().iter().filter(|g| g.equipped && g.owner == address).filter_map(|g| idlecore_core::powers::item_power(&g.name, g.rarity)) {
         powers.add(power, n);
+    }
+    let clock = crate::time_ext::now_unix_secs();
+    t.meal = conn.db.player_meal().player().find(&address).filter(|m| m.until > clock).and_then(|m| Some((idlecore_core::meals::meal(&m.food)?, m.until)));
+    if let Some((meal, _)) = t.meal {
+        meal.grant(&mut powers);
     }
     t.powers = powers;
     let works: HashMap<u32, (u8, Vec<u64>)> = conn.db.village_work().iter().map(|w| (w.key, (w.stage, w.given))).collect();

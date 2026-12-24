@@ -228,7 +228,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ))
                 .with_children(|card| {
                     card.spawn(theme::inner_rim(4.0, panel::FRAME_RADIUS - 4.0));
-                    card.spawn((Text::new("A Estrela Partida caiu. Junte os pedaços."), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
+                    card.spawn((Text::new("A corrupção acordou. Descubra quem respondeu ao chamado."), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
                     card.spawn((
                         LoginNamePart,
                         Text::new("Nome do aventureiro"),

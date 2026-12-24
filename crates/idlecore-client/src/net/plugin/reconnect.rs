@@ -88,6 +88,9 @@ impl Net {
 }
 
 pub(super) fn keep_the_line(time: Res<Time<Real>>, mut net: ResMut<Net>) {
+    if net.outdated {
+        return;
+    }
     let status = net.status.clone();
     match net.line.step(&status, time.delta_secs()) {
         LineStep::Rest => {}

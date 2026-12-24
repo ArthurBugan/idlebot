@@ -12,6 +12,7 @@ pub struct TaleLine {
     pub count: u32,
     pub accepted: bool,
     pub since: u64,
+    pub plot: u8,
 }
 
 impl __sdk::InModule for TaleLine {
@@ -27,6 +28,7 @@ pub struct TaleLineCols {
     pub count: __sdk::__query_builder::Col<TaleLine, u32>,
     pub accepted: __sdk::__query_builder::Col<TaleLine, bool>,
     pub since: __sdk::__query_builder::Col<TaleLine, u64>,
+    pub plot: __sdk::__query_builder::Col<TaleLine, u8>,
 }
 
 impl __sdk::__query_builder::HasCols for TaleLine {
@@ -38,6 +40,7 @@ impl __sdk::__query_builder::HasCols for TaleLine {
             count: __sdk::__query_builder::Col::new(table_name, "count"),
             accepted: __sdk::__query_builder::Col::new(table_name, "accepted"),
             since: __sdk::__query_builder::Col::new(table_name, "since"),
+            plot: __sdk::__query_builder::Col::new(table_name, "plot"),
         }
     }
 }

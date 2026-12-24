@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::collection as col;
@@ -134,7 +135,7 @@ pub fn unpaid(d: &QuestDaily) -> Vec<usize> {
 }
 
 pub(crate) fn pay(ctx: &ReducerContext, player: &str, r: &Reward, action: &str) -> Result<(), String> {
-    let mut p = find_player(ctx, player).ok_or("Jogador não encontrado")?;
+    let mut p = find_player(ctx, player).ok_or(nt::NO_PLAYER)?;
     add_gold(ctx, &mut p, r.gold, action);
     if r.xp > 0 {
         add_xp(ctx, &mut p, r.xp, action);
@@ -150,7 +151,7 @@ pub fn sync(ctx: &ReducerContext, player: &str) -> Result<(), String> {
         return Ok(());
     }
     let me = player.to_string();
-    let level = find_player(ctx, player).ok_or("Jogador não encontrado")?.level.max(1);
+    let level = find_player(ctx, player).ok_or(nt::NO_PLAYER)?.level.max(1);
     if ctx.db.quest_line().player().find(&me).is_none() {
         let built: std::collections::HashSet<String> = ctx.db.house_block().house_block_by_owner().filter(player).map(|b| b.kind).collect();
         for kind in built {
@@ -184,13 +185,13 @@ pub fn know_piece(ctx: &ReducerContext, player: &str, kind: &str) {
 }
 
 pub fn claim_chapter(ctx: &ReducerContext, player: &str, chapter: u8) -> Result<(), String> {
-    let line = ctx.db.quest_line().player().find(player.to_string()).ok_or("Diário vazio")?;
+    let line = ctx.db.quest_line().player().find(player.to_string()).ok_or(nt::DIARIO_VAZIO)?;
     if line.chapter != chapter {
-        return Err("Essa recompensa já foi recebida".to_string());
+        return Err(nt::RECOMPENSA_FOI.wire());
     }
-    let c = q::chapter(chapter).ok_or("Você já terminou a história")?;
+    let c = q::chapter(chapter).ok_or(nt::TERMINOU_HISTORIA)?;
     if !q::chapter_done(chapter, &line.counts) {
-        return Err("Ainda faltam objetivos neste capítulo".to_string());
+        return Err(nt::FALTAM_OBJETIVOS_NESTE.wire());
     }
     pay(ctx, player, &c.reward(), "quest_chapter")?;
     let next = line_at(ctx, player, chapter + 1);
@@ -205,18 +206,18 @@ fn today(ctx: &ReducerContext, player: &str) -> Result<QuestDaily, String> {
         .player()
         .find(player.to_string())
         .filter(|d| d.day == q::day_of(now_secs(ctx)))
-        .ok_or_else(|| "As tarefas de hoje já mudaram".to_string())
+        .ok_or_else(|| nt::TAREFAS_HOJE_MUDARAM.wire())
 }
 
 pub fn claim_daily(ctx: &ReducerContext, player: &str, slot: u8) -> Result<(), String> {
     let mut d = today(ctx, player)?;
     let i = slot as usize;
-    let t = d.tasks.get(i).and_then(|t| q::Task::from_u8(*t)).ok_or("Tarefa desconhecida")?;
+    let t = d.tasks.get(i).and_then(|t| q::Task::from_u8(*t)).ok_or(nt::TAREFA_DESCONHECIDA)?;
     if d.claimed.get(i).copied().unwrap_or(true) {
-        return Err("Essa recompensa já foi recebida".to_string());
+        return Err(nt::RECOMPENSA_FOI.wire());
     }
     if !q::daily_done(&d.tasks, &d.counts, d.level, i) {
-        return Err("Essa tarefa ainda não terminou".to_string());
+        return Err(nt::NO_TAREFA_TERMINOU.wire());
     }
     d.claimed[i] = true;
     let reward = t.reward(d.level);
@@ -226,15 +227,15 @@ pub fn claim_daily(ctx: &ReducerContext, player: &str, slot: u8) -> Result<(), S
 
 pub fn swapped(mut d: QuestDaily, slot: usize, caps: &Caps) -> Result<QuestDaily, String> {
     if d.rerolled {
-        return Err("Você já trocou uma tarefa hoje".to_string());
+        return Err(nt::TROCOU_TAREFA_HOJE.wire());
     }
     if slot >= d.tasks.len() {
-        return Err("Tarefa desconhecida".to_string());
+        return Err(nt::TAREFA_DESCONHECIDA.wire());
     }
     if q::daily_done(&d.tasks, &d.counts, d.level, slot) {
-        return Err("Essa tarefa já está pronta".to_string());
+        return Err(nt::TAREFA_PRONTA.wire());
     }
-    let t = q::reroll(&d.player, d.day, &Caps { level: d.level, ..*caps }, &d.tasks).ok_or("Não há outra tarefa para você hoje")?;
+    let t = q::reroll(&d.player, d.day, &Caps { level: d.level, ..*caps }, &d.tasks).ok_or(nt::NO_HA_OUTRA_TAREFA)?;
     d.tasks[slot] = t as u8;
     d.counts[slot] = 0;
     d.rerolled = true;
@@ -259,15 +260,15 @@ fn seen(ctx: &ReducerContext, player: &str) -> col::Seen {
 
 pub fn claim_set(ctx: &ReducerContext, player: &str, set_id: &str) -> Result<(), String> {
     if !takes_part(player) {
-        return Err("Coleção indisponível".to_string());
+        return Err(nt::COLECAO_INDISPONIVEL.wire());
     }
-    let set = col::set(set_id).ok_or("Coleção desconhecida")?;
+    let set = col::set(set_id).ok_or(nt::COLECAO_DESCONHECIDA)?;
     let key = format!("{player}|{}", set.id);
     if ctx.db.collection_perk().key().find(&key).is_some() {
-        return Err("Esse bônus já é seu".to_string());
+        return Err(nt::BONUS.wire());
     }
     if !seen(ctx, player).complete(&set.entries) {
-        return Err("Ainda faltam descobertas nesta coleção".to_string());
+        return Err(nt::FALTAM_DESCOBERTAS.wire());
     }
     ctx.db.collection_perk().insert(CollectionPerk { key, player: player.to_string(), set_id: set.id, claimed_at: now_secs(ctx) });
     crate::loot::refresh_stats(ctx, player);

@@ -5,7 +5,7 @@
 ## Architecture
 - Gold is the currency in use. USDT and Eco Points exist as balances but cannot be obtained in normal play.
 - The server decides every amount. Each feature charges or pays through `crates/idlecore-server/src/economy.rs`.
-- Ledger: `transaction` table. Vehicle upkeep is not recorded in it.
+- Ledger: private `gain_log`, one row per player, hour, thing and reason, kept 30 days.
 - Spends check the balance first, so no balance goes negative.
 
 ## Files
@@ -17,7 +17,7 @@
 - 001-idle-gains, 004-interactions, 014-player-identity
 
 ## Not built
-- Transaction history for the player
+- Inflation control
 - A way to obtain USDT
 - Inflation monitoring
 - Integration tests for the full earn and spend cycle

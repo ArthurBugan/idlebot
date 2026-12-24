@@ -146,7 +146,7 @@ fn cell_is_wide(cell: &Cell) -> bool {
 
 fn show_keyboard(pad: Res<Pad>, net: Res<Net>, entry: Res<TextEntry>, mut root: Query<&mut Node, With<Keyboard>>) {
     if let Ok(mut node) = root.single_mut() {
-        display(&mut node, pad.active && (net.address.is_none() || entry.editing()));
+        display(&mut node, pad.active && (net.address.is_none() || entry.writing()));
     }
 }
 
@@ -158,10 +158,10 @@ fn type_name(mut page: ResMut<LoginPage>, mut entry: ResMut<TextEntry>, keys: Qu
         match *cell {
             Cell::Letter(c) => {
                 let c = if *upper { c.to_ascii_uppercase() } else { c };
-                if entry.editing() { entry.push(c) } else { page.push(c) }
+                if entry.writing() { entry.push(c) } else { page.push(c) }
             }
             Cell::Erase => {
-                if entry.editing() { entry.buffer.pop() } else { page.buffer.pop() };
+                if entry.writing() { entry.buffer.pop() } else { page.buffer.pop() };
             }
             Cell::Space => entry.push(' '),
             Cell::Send => entry.submit(),

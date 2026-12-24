@@ -33,6 +33,7 @@
 
 ## Phase 5: Maintenance
 - [x] **T5.1** Cleanup of `combat_event`, `ground_item`, invitations and listings
-- [ ] **T5.2** Retention for history tables
-- [ ] **T5.3** Remove leftover Capital tables and columns
+- [x] **T5.2** Retention for history tables
+- [x] **T5.3** Remove leftover Capital tables (columns cannot be dropped)
+- [x] **T5.5** Account deletion and abandoned homes
 - [ ] **T5.4** Measure query time and 100+ connections against a target

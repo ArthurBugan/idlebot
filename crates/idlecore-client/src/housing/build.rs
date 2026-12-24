@@ -2,6 +2,10 @@ use bevy::prelude::*;
 use idlecore_core::housing::{self as hs, Group, Layer, Piece, Role, PIECES};
 
 use super::art::{ArtKey, HouseArt};
+use super::ask::{about_chest, Asking};
+use super::ground::{stored_kinds, Here};
+use super::label::Pointed;
+use super::land::{self, LandPick, LAND_HINT};
 use super::view::{art_key, place_sprite, UNIT};
 use super::{slot_of, HouseMap, Reveal, Slot};
 use crate::inventory::{stock_line, Inventory, NearChests};
@@ -15,6 +19,8 @@ use crate::ui::theme;
 #[derive(Resource)]
 pub struct HouseBuild {
     pub active: bool,
+    pub land: bool,
+    pub wait_release: bool,
     pub group: Group,
     pick: [usize; Group::ALL.len()],
     looks: std::collections::HashMap<usize, u8>,
@@ -24,7 +30,7 @@ pub struct HouseBuild {
 impl Default for HouseBuild {
     fn default() -> Self {
         let first = |g: Group| PIECES.iter().position(|p| p.group() == g).unwrap_or(0);
-        Self { active: false, group: Group::Structure, pick: Group::ALL.map(first), looks: default(), last: None }
+        Self { active: false, land: false, wait_release: false, group: Group::Structure, pick: Group::ALL.map(first), looks: default(), last: None }
     }
 }
 
@@ -65,11 +71,15 @@ impl HouseBuild {
     }
 
     pub fn choose(&mut self, i: usize) {
+        self.land = false;
         self.group = PIECES[i].group();
         self.pick[self.group as usize] = i;
     }
 
     pub fn step(&mut self, by: i32) {
+        if self.land {
+            return;
+        }
         let mine: Vec<usize> = (0..PIECES.len()).filter(|i| PIECES[*i].group() == self.group).collect();
         let at = mine.iter().position(|i| *i == self.pick[self.group as usize]).unwrap_or(0) as i32;
         self.pick[self.group as usize] = mine[(at + by).rem_euclid(mine.len() as i32) as usize];
@@ -77,7 +87,12 @@ impl HouseBuild {
 
     pub fn turn(&mut self, step: i32) {
         let n = Group::ALL.len() as i32;
-        self.group = Group::ALL[(self.group as i32 + step).rem_euclid(n) as usize];
+        let now = if self.land { n } else { self.group as i32 };
+        let next = (now + step).rem_euclid(n + 1);
+        self.land = next == n;
+        if !self.land {
+            self.group = Group::ALL[next as usize];
+        }
     }
 }
 
@@ -85,35 +100,38 @@ pub fn removal_order(selected: Layer) -> [Layer; 5] {
     [selected, Layer::Hang, Layer::Solid, Layer::Floor, Layer::Roof]
 }
 
-pub fn problem(map: &HouseMap, me: Vec2, s: Slot, (piece, look): (&Piece, u8), have: impl Fn(&str) -> u64) -> Option<String> {
-    let c = Vec2::from(idlecore_core::slots::slot_center(s.0, s.1));
-    if c.distance(me) as f64 > hs::REACH {
-        return Some("Longe demais: chegue mais perto".to_string());
-    }
-    if piece.cells(s).any(|c| idlecore_core::landmarks::covers(c.0, c.1)) {
-        return Some("Não dá para construir num lugar antigo".to_string());
-    }
-    let old = map.get(s, piece.layer());
-    if old.is_some_and(|o| !piece.swaps(look, o, map.look(s, piece.layer()))) {
-        return Some("Esse espaço já está ocupado".to_string());
-    }
-    if piece.big() && piece.cells(s).any(|c| map.get(c, piece.layer()).is_some()) {
-        return Some(format!("Precisa de {} por {} espaços livres", piece.size.0, piece.size.1));
-    }
-    if piece.role == Role::Hang && !map.get(s, Layer::Solid).is_some_and(Piece::holds_hang) {
-        return Some("Isso se pendura em uma parede ou janela".to_string());
+pub fn problem(here: &Here, me: Vec2, s: Slot, (piece, look): (&Piece, u8), have: impl Fn(&str) -> u64) -> Option<String> {
+    let map = here.map;
+    if let Err(no) = hs::permit(here, crate::floating_origin::local_to_server(me), s, piece, look) {
+        return Some(no.text());
     }
     if piece.role == Role::Hang && !super::view::faces_front(map, s) {
         return Some("Só dá para pendurar na parede vista de frente".to_string());
     }
-    if piece.role == Role::Roof && !hs::roof_supported(s.0, s.1, |x, y| map.encloses((x, y))) {
-        return Some("O telhado precisa de uma parede por perto".to_string());
-    }
+    let old = map.get(s, piece.layer());
     let missing = piece.missing(|i| have(i) + old.map_or(0, |o| o.cost.iter().filter(|c| c.0 == i).map(|c| u64::from(c.1)).sum()));
     (!missing.is_empty()).then(|| {
         let list: Vec<String> = missing.iter().map(|(i, n)| format!("{n} {}", item_label(i))).collect();
         format!("Falta: {}", list.join(", "))
     })
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Aim<'w, 's> {
+    windows: Query<'w, 's, &'static Window>,
+    cameras: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<Camera2d>>,
+    widgets: Query<'w, 's, &'static Interaction>,
+    minimap: Res<'w, crate::minimap::MinimapState>,
+}
+
+impl Aim<'_, '_> {
+    pub fn world(&self) -> Option<Vec2> {
+        if self.widgets.iter().any(|i| *i != Interaction::None) || crate::minimap::cursor_on_minimap(&self.windows, &self.minimap) {
+            return None;
+        }
+        let (camera, xf) = self.cameras.single().ok()?;
+        camera.viewport_to_world_2d(xf, self.windows.single().ok()?.cursor_position()?).ok()
+    }
 }
 
 #[derive(Component)]
@@ -146,7 +164,11 @@ pub enum HouseClick {
     Group(Group),
     Piece(usize),
     Look(u8),
+    Land(bool),
 }
+
+#[derive(Component)]
+pub struct HintFor(bool);
 
 fn text(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(s.into()), TextFont { font: panel::ui_font().into(), font_size: FontSize::Px(size), ..default() }, TextColor(color))
@@ -159,6 +181,7 @@ const SWATCH: f32 = 46.0;
 const SWATCH_GAP: f32 = 5.0;
 const SWATCHES_WIDE: usize = 6;
 const SETTLE_FRAMES: u8 = 3;
+pub(super) const RECHECK: f32 = 0.15;
 
 pub fn chip_top(boss: Option<(f32, f32)>) -> f32 {
     boss.map_or(CHIP_TOP, |(top, height)| (top + height + 8.0).max(CHIP_TOP))
@@ -202,7 +225,9 @@ pub fn spawn_house_ui(mut commands: Commands) {
             p.spawn((HouseTabs, Node { column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, flex_shrink: 0.0, ..default() }));
             p.spawn((HouseBody, panel::scroll_area(), Node { flex_grow: 1.0, overflow: Overflow::scroll_y(), min_height: Val::Px(0.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() }));
             p.spawn((HouseStatus, text("", theme::FONT_BODY, theme::TEXT_GOLD)));
-            p.spawn((crate::settings::HintText(BUILD_HINT), text(BUILD_HINT, theme::FONT_LABEL, theme::TEXT_MUTED)));
+            for (land, hint) in [(false, BUILD_HINT), (true, LAND_HINT)] {
+                p.spawn((HintFor(land), crate::settings::HintText(hint), text(hint, theme::FONT_LABEL, theme::TEXT_MUTED), Node { display: if land { Display::None } else { Display::Flex }, ..default() }));
+            }
         });
     commands.spawn((
         Name::new("room-chip"),
@@ -226,12 +251,12 @@ pub fn spawn_house_ui(mut commands: Commands) {
     ));
 }
 
-pub fn house_keys(keys: Res<ButtonInput<KeyCode>>, net: Res<Net>, name_edit: Option<Res<crate::social::TextEntry>>, mut build: ResMut<HouseBuild>, mut panel: ResMut<CommandPanel>) {
+pub fn house_keys(keys: Res<ButtonInput<KeyCode>>, net: Res<Net>, name_edit: Option<Res<crate::social::TextEntry>>, ask: Res<Asking>, mut build: ResMut<HouseBuild>, mut panel: ResMut<CommandPanel>) {
     if net.address.is_none() || name_edit.is_some_and(|e| e.editing()) {
         return;
     }
     build.follow(&mut panel, keys.just_pressed(KeyCode::KeyB));
-    if !build.active {
+    if !build.active || ask.0.is_some() {
         return;
     }
     if keys.just_pressed(KeyCode::Escape) || panel.open {
@@ -243,7 +268,7 @@ pub fn house_keys(keys: Res<ButtonInput<KeyCode>>, net: Res<Net>, name_edit: Opt
     if keys.just_pressed(KeyCode::KeyE) {
         build.turn(1);
     }
-    if keys.just_pressed(KeyCode::KeyR) && build.next_look() {
+    if keys.just_pressed(KeyCode::KeyR) && !build.land && build.next_look() {
         crate::audio::emit(crate::audio::Cue::UiConfirm, 0.25);
     }
 }
@@ -256,6 +281,7 @@ pub fn house_clicks(clicks: Query<(&Interaction, &HouseClick), Changed<Interacti
         match *click {
             HouseClick::Close => build.active = false,
             HouseClick::Group(g) => build.group = g,
+            HouseClick::Land(on) => build.land = on,
             HouseClick::Piece(i) => build.choose(i),
             HouseClick::Look(n) => build.dress(n),
         }
@@ -263,32 +289,25 @@ pub fn house_clicks(clicks: Query<(&Interaction, &HouseClick), Changed<Interacti
     }
 }
 
+type Checked = (Slot, &'static str, u8, u64);
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn house_cursor(
     mut commands: Commands,
+    time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
-    windows: Query<&Window>,
-    cameras: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
-    widgets: Query<&Interaction>,
-    minimap: Res<crate::minimap::MinimapState>,
+    aim: Aim,
     me: Res<PlayerTransform>,
-    inv: Res<Inventory>,
-    near: Res<NearChests>,
-    map: Res<HouseMap>,
+    (inv, near, map): (Res<Inventory>, Res<NearChests>, Res<HouseMap>),
     mut art: ResMut<HouseArt>,
     mut images: ResMut<Assets<Image>>,
-    mut build: ResMut<HouseBuild>,
+    (mut build, mut ask, mut pointed): (ResMut<HouseBuild>, ResMut<Asking>, ResMut<Pointed>),
     mut net: ResMut<Net>,
     mut ghosts: Query<(Entity, &mut Sprite, &mut Transform), With<Ghost>>,
     mut status: Query<(&mut Text, &mut TextColor), With<HouseStatus>>,
+    mut checked: Local<Option<(Checked, f32, Option<String>)>>,
 ) {
-    let on_ui = widgets.iter().any(|i| *i != Interaction::None) || crate::minimap::cursor_on_minimap(&windows, &minimap);
-    let cursor = (build.active && !on_ui)
-        .then(|| {
-            let (camera, xf) = cameras.single().ok()?;
-            camera.viewport_to_world_2d(xf, windows.single().ok()?.cursor_position()?).ok()
-        })
-        .flatten();
+    let cursor = (build.active && !build.land && ask.0.is_none()).then(|| aim.world()).flatten();
     let Some(cursor) = cursor else {
         for (e, ..) in &ghosts {
             commands.entity(e).despawn();
@@ -300,17 +319,20 @@ pub fn house_cursor(
     let raise = if piece.role == Role::Roof { super::art::WALL_PX as f32 * UNIT } else { 0.0 };
     let slot = under(slot_of(cursor - Vec2::Y * raise), piece);
     let here = me.translation.truncate();
-    let issue = problem(&map, here, slot, (piece, look), |i| near.with_bag(&inv, i));
-    let same = map.get(slot, piece.layer()).is_some_and(|o| o.id == piece.id) && map.look(slot, piece.layer()) == look;
+    let key = (slot, piece.id, look, map.version);
+    let now = time.elapsed_secs();
+    if checked.as_ref().is_none_or(|c| c.0 != key || now - c.1 > RECHECK) {
+        let guard = net.conn.lock().unwrap();
+        let ground = Here { map: &map, conn: guard.as_ref() };
+        *checked = Some((key, now, problem(&ground, here, slot, (piece, look), |i| near.with_bag(&inv, i))));
+        let below = slot_of(cursor);
+        let seen = super::label::about(&map, below, removal_order(piece.layer()), |o| guard.as_ref().map_or_else(|| o.to_string(), |c| crate::social::name_of(c, o)));
+        pointed.point(seen, now);
+    }
+    let issue = checked.as_ref().and_then(|c| c.2.clone());
     if let Ok((mut t, mut color)) = status.single_mut() {
-        let want = match (&issue, same) {
-            (Some(p), false) => p.clone(),
-            _ => format!("{} · pronto para colocar", full_name(piece, look)),
-        };
-        if t.0 != want {
-            t.0 = want;
-        }
-        color.set_if_neq(TextColor(if issue.is_some() && !same { theme::BAD } else { theme::GOOD }));
+        t.set_if_neq(Text(issue.clone().unwrap_or_else(|| format!("{} · pronto para colocar", full_name(piece, look)))));
+        color.set_if_neq(TextColor(if issue.is_some() { theme::BAD } else { theme::GOOD }));
     }
     if let Some((image, size)) = art.get(art_key(&map, slot, piece, look, false, false), &mut images) {
         let at = place_sprite(piece, slot, slot.1) + Vec3::Z * if piece.role == Role::Floor { 1.0 } else { 0.4 };
@@ -330,6 +352,10 @@ pub fn house_cursor(
             }
         }
     }
+    if build.wait_release {
+        build.wait_release = mouse.pressed(MouseButton::Left) || mouse.pressed(MouseButton::Right);
+        return;
+    }
     let removing = mouse.pressed(MouseButton::Right);
     if !removing && !mouse.pressed(MouseButton::Left) {
         build.last = None;
@@ -342,6 +368,18 @@ pub fn house_cursor(
     build.last = Some((slot, removing));
     let tx = net.sender();
     let (sx, sy) = slot;
+    let stored = |s: Slot| net.conn.lock().unwrap().as_ref().map_or(0, |c| stored_kinds(c, s));
+    let question = if removing {
+        removal_order(piece.layer()).into_iter().find(|l| map.get(slot, *l).is_some()).filter(|_| map.owner(slot, Layer::Solid) == Some(map.me.as_str())).and_then(|l| about_chest(&map, slot, l, None, stored))
+    } else if issue.is_none() {
+        about_chest(&map, slot, piece.layer(), Some((piece, look)), stored)
+    } else {
+        None
+    };
+    if question.is_some() {
+        ask.0 = question;
+        return;
+    }
     if removing {
         let Some(layer) = removal_order(piece.layer()).into_iter().find(|l| map.get(slot, *l).is_some()) else { return };
         use crate::net::gen::remove_block_reducer::remove_block;
@@ -363,7 +401,7 @@ fn icon_key(piece: &Piece, look: u8) -> ArtKey {
     ArtKey { mask, ..ArtKey::looked(piece, look) }
 }
 
-fn full_name(piece: &Piece, look: u8) -> String {
+pub(super) fn full_name(piece: &Piece, look: u8) -> String {
     piece.look_name(look).map_or_else(|| piece.label.to_string(), |l| format!("{} · {l}", piece.label))
 }
 
@@ -377,16 +415,18 @@ fn cost_line(piece: &Piece, inv: &Inventory, near: &NearChests) -> String {
     piece.cost.iter().map(|(i, n)| stock_line(item_label(i), near.with_bag(inv, i), u64::from(*n), near.count(i))).collect::<Vec<_>>().join(" · ")
 }
 
-type UiKey = (Group, &'static str, u8, Vec<String>, bool);
+type UiKey = (Group, &'static str, u8, Vec<String>, bool, Option<land::Face>);
 
 pub fn rebuild_house_ui(
     mut commands: Commands,
     build: Res<HouseBuild>,
     inv: Res<Inventory>,
     near: Res<NearChests>,
+    (map, pick): (Res<HouseMap>, Res<LandPick>),
     mut art: ResMut<HouseArt>,
     mut images: ResMut<Assets<Image>>,
-    mut root: Query<&mut Node, With<HouseRoot>>,
+    mut root: Query<&mut Node, (With<HouseRoot>, Without<HintFor>)>,
+    mut hints: Query<(&HintFor, &mut Node), Without<HouseRoot>>,
     body: Query<Entity, With<HouseBody>>,
     tabs: Query<Entity, With<HouseTabs>>,
     mut scroll: Query<&mut ScrollPosition, With<HouseBody>>,
@@ -402,20 +442,31 @@ pub fn rebuild_house_ui(
     }
     let can = |p: &Piece| p.missing(|i| near.with_bag(&inv, i)).is_empty();
     let ready = art.sources.is_some();
-    let key: UiKey = (build.group, build.piece().id, build.look(), PIECES.iter().filter(|p| p.group() == build.group).map(|p| cost_line(p, &inv, &near)).collect(), ready);
+    let key: UiKey = (build.group, build.piece().id, build.look(), PIECES.iter().filter(|p| p.group() == build.group).map(|p| cost_line(p, &inv, &near)).collect(), ready, build.land.then(|| land::face(&map, &pick)));
     if shown.as_ref() == Some(&key) {
         return;
     }
-    if shown.as_ref().is_some_and(|k| k.0 != key.0) {
+    if shown.as_ref().is_some_and(|k| k.0 != key.0 || k.5.is_some() != key.5.is_some()) {
         for mut s in &mut scroll {
             s.0.y = 0.0;
         }
     }
+    for (hint, mut n) in &mut hints {
+        let want = if hint.0 == build.land { Display::Flex } else { Display::None };
+        if n.display != want {
+            n.display = want;
+        }
+    }
+    let face = key.5.clone();
     *shown = Some(key);
     let (Ok(body), Ok(tabs)) = (body.single(), tabs.single()) else { return };
     commands.entity(tabs).despawn_children();
     commands.entity(tabs).with_children(|tabs| {
-        for g in Group::ALL {
+        for (on, label) in [(false, "Peças"), (true, "Terreno")] {
+            let kind = if on == build.land { theme::ButtonKind::Primary } else { theme::ButtonKind::Secondary };
+            tabs.spawn((Interaction::default(), HouseClick::Land(on), Node { width: Val::Percent(49.0), padding: UiRect::axes(Val::Px(2.0), Val::Px(5.0)), ..theme::button_node() }, theme::button_paint(kind, true), children![theme::button_label(label, kind, true)]));
+        }
+        for g in Group::ALL.into_iter().filter(|_| !build.land) {
             let kind = if g == build.group { theme::ButtonKind::Primary } else { theme::ButtonKind::Secondary };
             tabs.spawn((
                 Interaction::default(),
@@ -428,6 +479,10 @@ pub fn rebuild_house_ui(
     });
     commands.entity(body).despawn_children();
     commands.entity(body).with_children(|b| {
+        if let Some(f) = &face {
+            land::panel(b, f);
+            return;
+        }
         for (i, p) in PIECES.iter().enumerate().filter(|(_, p)| p.group() == build.group) {
             let picked = p.id == build.piece().id;
             let icon = art.get(icon_key(p, build.look_of(i)), &mut images);
@@ -590,6 +645,10 @@ mod tests {
     use super::super::tests::house;
     use super::*;
 
+    fn at(map: &HouseMap) -> Here<'_> {
+        Here { map, conn: None }
+    }
+
     fn center(s: Slot) -> Vec2 {
         Vec2::from(idlecore_core::slots::slot_center(s.0, s.1))
     }
@@ -622,10 +681,26 @@ mod tests {
         let m = house(6, 5);
         let wall = hs::get("wall_stone").unwrap();
         let rich = |_: &str| 99;
-        assert_eq!(problem(&m, center((8, 0)), (8, 0), (wall, 0), rich), None);
-        assert!(problem(&m, center((8, 0)), (40, 0), (wall, 0), rich).unwrap().contains("Longe"));
-        assert!(problem(&m, center((8, 0)), (8, 0), (wall, 0), |_| 0).unwrap().contains("2 Pedra"));
-        assert!(problem(&m, center((20, 0)), (20, 0), (hs::get("roof_slate").unwrap(), 0), rich).unwrap().contains("parede"));
+        assert_eq!(problem(&at(&m), center((8, 0)), (8, 0), (wall, 0), rich), None);
+        assert!(problem(&at(&m), center((8, 0)), (40, 0), (wall, 0), rich).unwrap().contains("Longe"));
+        assert!(problem(&at(&m), center((8, 0)), (8, 0), (wall, 0), |_| 0).unwrap().contains("2 Pedra"));
+        assert!(problem(&at(&m), center((20, 0)), (20, 0), (hs::get("roof_slate").unwrap(), 0), rich).unwrap().contains("parede"));
+    }
+
+    #[test]
+    fn the_preview_says_whose_land_and_whose_house_it_is() {
+        let mut m = house(6, 5);
+        let wall = hs::get("wall_stone").unwrap();
+        let say = |m: &HouseMap, s: Slot| problem(&at(m), center(s), s, (wall, 0), |_| 99).unwrap_or_default();
+        m.lots.remove(&(2, 0));
+        assert!(say(&m, (8, 0)).contains("Compre este terreno"));
+        m.lots.insert((2, 0), super::super::Lot { owner: "caio".into(), paid: 0 });
+        assert!(say(&m, (8, 0)).contains("outro jogador"));
+        m.friends.insert("caio".into());
+        assert_eq!(say(&m, (8, 0)), "");
+        m.put_owned((0, 2), hs::get("wall_wood").unwrap(), 0, "bia");
+        assert!(say(&m, (0, 2)).contains("construção é de outro jogador"));
+        assert!(problem(&at(&m), center((1, 0)), (1, 0), (hs::get("wall_wood").unwrap(), 0), |_| 99).unwrap().contains("já está aqui"));
     }
 
     #[test]
@@ -633,8 +708,8 @@ mod tests {
         let m = house(6, 5);
         let window = hs::get("window_wood").unwrap();
         let have = |i: &str| u64::from(i == idlecore_core::crafting::STONE);
-        assert_eq!(problem(&m, center((0, 2)), (0, 2), (window, 0), have), None);
-        assert!(problem(&m, center((0, 2)), (0, 2), (hs::get("wall_wood").unwrap(), 0), |_| 99).is_some());
+        assert_eq!(problem(&at(&m), center((0, 2)), (0, 2), (window, 0), have), None);
+        assert!(problem(&at(&m), center((0, 2)), (0, 2), (hs::get("wall_wood").unwrap(), 0), |_| 99).is_some());
     }
 
     #[test]
@@ -656,7 +731,10 @@ mod tests {
         b.turn(1);
         assert_eq!(b.group, Group::Room);
         b.turn(5);
-        assert_eq!(b.group, Group::Structure);
+        assert!(b.land && b.piece().id != hs::BED);
+        b.step(1);
+        b.turn(1);
+        assert!(!b.land && b.group == Group::Structure);
         b.turn(2);
         assert_eq!(b.piece().id, hs::BED);
     }
@@ -691,7 +769,7 @@ mod tests {
     fn big_pieces_need_room_and_wall_pieces_need_a_wall() {
         let m = house(6, 5);
         let rich = |_: &str| 99;
-        let say = |id: &str, s: Slot, look: u8| problem(&m, center(s), s, (hs::get(id).unwrap(), look), rich);
+        let say = |id: &str, s: Slot, look: u8| problem(&at(&m), center(s), s, (hs::get(id).unwrap(), look), rich);
         assert_eq!(say("barn", (8, 0), 0), None);
         assert!(say("barn", (-2, 1), 0).unwrap().contains("3 por 2"));
         assert!(say("picture", (3, 2), 0).unwrap().contains("pendura"));

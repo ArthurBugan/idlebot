@@ -28,7 +28,7 @@ pub fn spawn_compass(mut commands: Commands, icons: Res<IconSet>) {
             Node { position_type: PositionType::Absolute, width: Val::Px(HALF * 2.0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_1), display: Display::None, ..default() },
         ))
         .with_children(|c| {
-            c.spawn((CompassArrow, Pickable::IGNORE, Node { width: Val::Px(28.0), height: Val::Px(28.0), ..default() }, ImageNode::new(icons.get(Icon::Arrow, false, false)), UiTransform::default()));
+            c.spawn((CompassArrow, Pickable::IGNORE, Node { width: Val::Px(28.0), height: Val::Px(28.0), ..default() }, ImageNode::new(icons.get(Icon::Arrow, false, super::icons::Badge::None)), UiTransform::default()));
             c.spawn((CompassText, Pickable::IGNORE, theme::text("", theme::FONT_LABEL, theme::TEXT_GOLD)));
         });
 }
@@ -54,6 +54,7 @@ pub fn update_compass(
     windows: Query<&Window>,
     me: Res<crate::player::PlayerTransform>,
     mut places: ResMut<Places>,
+    voyage: Res<super::voyage::Voyage>,
     mut root: Query<&mut Node, With<Compass>>,
     mut arrow: Query<&mut UiTransform, With<CompassArrow>>,
     mut text: Query<&mut Text, With<CompassText>>,
@@ -61,9 +62,9 @@ pub fn update_compass(
     let (Ok(mut node), Ok(window)) = (root.single_mut(), windows.single()) else { return };
     let here = crate::floating_origin::local_to_server(me.translation.truncate());
     let ready = net.address.is_some() && places.me != (0.0, 0.0);
-    let goal = places.personal.filter(|_| ready);
+    let goal = places.personal.or(voyage.guide()).filter(|_| ready);
     let dir = goal.and_then(|g| heading(here, g));
-    if goal.is_some() && dir.is_none() {
+    if places.personal.is_some() && goal.is_some() && dir.is_none() {
         places.set_personal(None);
         net.push(NetEvent::Notice("Você chegou ao seu marcador".to_string()));
     }

@@ -25,6 +25,7 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM party_invitation",
     "SELECT * FROM my_chat",
     "SELECT * FROM my_friends",
+    "SELECT * FROM my_explored",
     "SELECT * FROM my_muted",
     "SELECT * FROM my_name",
     "SELECT * FROM world_boss",
@@ -70,6 +71,8 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         hex("ground_deco"),
         hex("defense_structure"),
         hex("house_block"),
+        hex("land_plot"),
+        format!("SELECT * FROM land_plot WHERE owner = '{addr}'"),
         hex("site_boss"),
         hex("farm_animal"),
         hex("maker"),
@@ -109,6 +112,9 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
         format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
         format!("SELECT * FROM site_visit WHERE player = '{addr}'"),
+        format!("SELECT * FROM village_log WHERE player = '{addr}'"),
+        format!("SELECT * FROM village_log WHERE player = '{addr}'"),
+        format!("SELECT * FROM travel_glow WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}", cx - reach, cx + reach, cy - reach, cy + reach),
         format!("SELECT * FROM dig_log WHERE player = '{addr}'"),
         format!("SELECT * FROM quest_line WHERE player = '{addr}'"),
         format!("SELECT * FROM letter WHERE player = '{addr}'"),
@@ -120,6 +126,7 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM blessing WHERE player = '{addr}'"),
         format!("SELECT * FROM star_chart WHERE player = '{addr}'"),
         format!("SELECT * FROM talent_pick WHERE player = '{addr}'"),
+        format!("SELECT * FROM player_meal WHERE player = '{addr}'"),
         format!("SELECT * FROM depth_best WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
         format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
@@ -289,10 +296,10 @@ mod tests {
         for table in [
             "player", "mob", "world_object", "ground_item", "player_item", "gear", "gear_upgrade", "recipe_known",
             "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast", "mob_hazard", "weapon_mastery", "profession_xp", "player_stamina", "skill_loadout",
-            "house_block", "site_boss", "site_state", "site_visit", "item_lock", "chest_item", "defense_structure",
+            "house_block", "land_plot", "site_boss", "site_state", "site_visit", "item_lock", "chest_item", "defense_structure",
             "quest_line", "quest_daily", "tale_line", "letter", "gear_listing", "region_event", "event_deed", "collection_tally", "collection_perk",
             "player_home", "corruption", "corruption_spot", "village_work", "work_donor", "depth_run", "depth_diver", "depth_record", "depth_best",
-            "blessing", "star_chart", "talent_pick", "hero_fire", "dig_log",
+            "blessing", "star_chart", "talent_pick", "player_meal", "hero_fire", "dig_log", "village_log", "travel_glow", "idle_gain",
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }

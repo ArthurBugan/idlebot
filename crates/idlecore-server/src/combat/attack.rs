@@ -1,23 +1,25 @@
+use idlecore_core::notices as nt;
 use super::*;
 use idlecore_core::materials as mt;
 use idlecore_core::powers::Power;
 
 pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<(), String> {
+    let angle = ac::strike_angle(angle).ok_or(nt::DIRECAO_INVALIDA)?;
     let now = now_secs(ctx);
     let now_ms_val = now_ms(ctx);
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
     if !is_alive(&p, now) {
-        return Err("Dead — respawn timer is still running".to_string());
+        return Err(nt::DEAD.wire());
     }
     if p.attack_cd_until_ms > now_ms_val + 120 {
-        return Err("Attack cooldown".to_string());
+        return Err(nt::ATTACK_WAIT.wire());
     }
     crate::vehicles::fight(ctx, &mut p)?;
-    let weapon = combat::weapon(p.weapon).ok_or("Weapon tier vanished — unequipped".to_string())?;
+    let weapon = combat::weapon(p.weapon).ok_or(nt::WEAPON_GONE.wire())?;
     if let Some(ammo) = weapon.ammo {
         if crate::objects::count_item(ctx, &p.address, ammo) < 1 {
-            return Err(format!("No {} — craft more in the forge", ammo));
+            return Err(nt::CRAFT_MORE.with(&[&ammo]));
         }
         crate::objects::remove_item(ctx, &p.address, ammo, 1);
     }
@@ -27,6 +29,7 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
     let recovery = ms::recovery_ms(crate::mastery::level_of(ctx, &p.address, p.weapon), sw.recovery_ms);
     let (sw, boost) = take_empower(&mut p, sw, now_ms_val);
     let boost = boost * crate::powers::take_skill_empower(ctx, &p.address, &crate::powers::of(ctx, &p.address));
+    p.strike_angle = angle;
     p.combo_step = step;
     p.attack_cd_until_ms = now_ms_val + recovery;
     p.combo_until_ms = now_ms_val + recovery + ac::COMBO_WINDOW_MS;
@@ -121,8 +124,9 @@ pub(crate) fn resolve_swing_at(
     for (_, m) in victims {
         let gear_crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
         let crit = gear_crit || (ms::crit_unlocked(mastery) && ms::crit_hits(mastery, ctx.random::<u32>()));
+        let big = powers.has(Power::GiantSlayer) && (m.elite || ac::is_colossal(&m.kind) || crate::world_boss::is_boss(ctx, m.mob_id) || crate::sites::is_boss(ctx, m.mob_id));
         let punish = m.ai_state == ac::AI_RECOVER || m.ai_state == ac::AI_STAGGER && crate::roam::has_poise(&m);
-        let force = sw.dmg_mult * mt::effect_mult(effect, m.hp, m.max_hp.max(m.hp), ctx.random::<u32>()) * powers.damage_mult(m.hp, m.max_hp.max(m.hp), my_hp, my_max);
+        let force = sw.dmg_mult * mt::effect_mult(effect, m.hp, m.max_hp.max(m.hp), ctx.random::<u32>()) * powers.damage_mult(m.hp, m.max_hp.max(m.hp), my_hp, my_max) * powers.swing_mult(big, finisher);
         let base = ms::apply_damage(ac::hit_damage(weapon.dmg, p.gear_dmg, force, crit), mastery);
         let base = ((base as f32 * idlecore_core::zones::outgoing_gap_mult(m.mob_level, p.level)).round() as u32).max(1);
         let dmg = powered(if punish { (base as f32 * ac::PUNISH_MULT).round() as u32 } else { base }, power);
@@ -226,15 +230,15 @@ pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Resul
     let now = now_secs(ctx);
     let now_ms_val = now_ms(ctx);
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
     if !is_alive(&p, now) {
-        return Err("Dead — respawn timer is still running".to_string());
+        return Err(nt::DEAD.wire());
     }
     if crate::vehicles::swimming(&p) {
-        return Err("Não dá para esquivar nadando".to_string());
+        return Err(nt::NO_ESQUIVAR_NADANDO.wire());
     }
     if p.dodge_cd_until_ms > now_ms_val {
-        return Err("Dodge cooldown".to_string());
+        return Err(nt::DODGE_WAIT.wire());
     }
     crate::stamina::try_spend(ctx, &p.address, idlecore_core::stamina::Use::Dodge, now_ms_val)?;
     if p.grace_until > now {
@@ -253,12 +257,12 @@ pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Resul
 }
 
 pub fn equip_weapon(ctx: &ReducerContext, address: &str, tier: u8) -> Result<(), String> {
-    let weapon = combat::weapon(tier).ok_or_else(|| format!("Unknown weapon tier {tier}"))?;
+    let weapon = combat::weapon(tier).ok_or_else(|| nt::WEAPON_UNKNOWN.wire())?;
     let now = now_secs(ctx);
     let p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
     if !is_alive(&p, now) {
-        return Err("Dead — respawn timer is still running".to_string());
+        return Err(nt::DEAD.wire());
     }
     if tier == 0 {
         let held: Vec<crate::types::Gear> = ctx
@@ -275,6 +279,6 @@ pub fn equip_weapon(ctx: &ReducerContext, address: &str, tier: u8) -> Result<(),
     }
     let _ = weapon;
     let piece = crate::loot::best_of_weapon(ctx, &p.address, tier)
-        .ok_or_else(|| "Você não tem essa arma — crie na mesa de crafting".to_string())?;
+        .ok_or_else(|| nt::NO_TEM_ARMA_CRIE_MESA.wire())?;
     crate::loot::equip(ctx, &p.address, piece.gear_id)
 }

@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::mounts::{self as mt, Mount};
@@ -23,12 +24,12 @@ pub fn sailing(p: &Player) -> bool {
 }
 
 pub fn at_vendor(p: &Player) -> Result<(), String> {
-    vl::reaches(p.position_x, p.position_y, vl::VENDOR).map(|_| ()).ok_or_else(|| "Chegue perto do mercador da vila".to_string())
+    vl::reaches(p.position_x, p.position_y, vl::VENDOR).map(|_| ()).ok_or_else(|| nt::CHEGUE_PERTO_MERCADOR.wire())
 }
 
 pub fn buy_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), String> {
-    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
-    let m = mt::get(name).ok_or("Isso não está à venda")?;
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or(nt::NO_PLAYER)?;
+    let m = mt::get(name).ok_or(nt::NO_VENDA)?;
     at_vendor(&p)?;
     if let Some(why) = m.buy_refusal(owned(ctx, &p.address, m).is_some(), p.level, p.gold) {
         return Err(why);
@@ -49,16 +50,16 @@ pub fn buy_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<()
 }
 
 pub fn care(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), String> {
-    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
-    let m = mt::get(name).ok_or("Isso não precisa de cuidados")?;
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or(nt::NO_PLAYER)?;
+    let m = mt::get(name).ok_or(nt::NO_CUIDADOS)?;
     at_vendor(&p)?;
-    let mut row = owned(ctx, &p.address, m).ok_or_else(|| format!("Você ainda não tem: {}", m.label))?;
+    let mut row = owned(ctx, &p.address, m).ok_or_else(|| nt::NO_TEM_B.with(&[&m.label]))?;
     let cost = m.care_cost(row.durability);
     if cost == 0 {
-        return Err(format!("{} já está em perfeito estado", m.label));
+        return Err(nt::PERFEITO_ESTADO.with(&[&m.label]));
     }
     if p.gold < cost {
-        return Err(format!("Falta ouro: custa {cost}"));
+        return Err(nt::GOLD_SHORT.with(&[&cost]));
     }
     spend_gold(ctx, &mut p, cost, "vehicle_care")?;
     row.durability = mt::FULL;
@@ -75,36 +76,36 @@ fn open_land(ctx: &ReducerContext, sx: i32, sy: i32) -> bool {
 }
 
 pub fn equip_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), String> {
-    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now_secs(ctx)) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     let here = (p.position_x, p.position_y);
     if name == ON_FOOT {
         if sailing(&p) {
-            let at = mt::closest_slot(here.0, here.1, mt::SHORE_REACH, |x, y| open_land(ctx, x, y)).ok_or("Chegue perto da margem para desembarcar")?;
+            let at = mt::closest_slot(here.0, here.1, mt::SHORE_REACH, |x, y| open_land(ctx, x, y)).ok_or(nt::CHEGUE_PERTO_MARGEM)?;
             crate::villages::put(&mut p, at);
         }
         p.vehicle = ON_FOOT.to_string();
         ctx.db.player().address().update(p);
         return Ok(());
     }
-    let m = mt::get(name).ok_or("Isso não serve de montaria")?;
-    let row = owned(ctx, &p.address, m).ok_or_else(|| format!("Você ainda não tem: {}", m.label))?;
+    let m = mt::get(name).ok_or(nt::NO_SERVE_MONTARIA)?;
+    let row = owned(ctx, &p.address, m).ok_or_else(|| nt::NO_TEM_B.with(&[&m.label]))?;
     if let Some(why) = m.ride_refusal(row.durability, row.ready_at_ms, now_ms(ctx)) {
         return Err(why);
     }
     if idlecore_core::depths::inside(here.0, here.1) {
-        return Err("Não dá para montar nas profundezas".to_string());
+        return Err(nt::NO_MONTAR_PROFUNDEZAS.wire());
     }
     if m.name == mt::BOAT {
         if sailing(&p) {
             return Ok(());
         }
-        let at = mt::closest_slot(here.0, here.1, mt::SHORE_REACH, mt::afloat).ok_or("Chegue perto da água para embarcar")?;
+        let at = mt::closest_slot(here.0, here.1, mt::SHORE_REACH, mt::afloat).ok_or(nt::CHEGUE_PERTO_AGUA)?;
         crate::villages::put(&mut p, at);
     } else if sailing(&p) {
-        return Err("Desembarque primeiro".to_string());
+        return Err(nt::DESEMBARQUE_PRIMEIRO.wire());
     } else if swimming(&p) {
         return Err(mt::NO_SWIM_WORK.to_string());
     }
@@ -131,7 +132,7 @@ pub fn dismount(ctx: &ReducerContext, p: &mut Player) {
 
 pub fn fight(ctx: &ReducerContext, p: &mut Player) -> Result<(), String> {
     if sailing(p) {
-        return Err("Não dá para lutar no barco".to_string());
+        return Err(nt::NO_LUTAR_BARCO.wire());
     }
     if swimming(p) {
         return Err(mt::NO_SWIM_FIGHT.to_string());

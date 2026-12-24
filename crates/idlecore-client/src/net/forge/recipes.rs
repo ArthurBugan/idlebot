@@ -74,7 +74,7 @@ pub fn station_icon(station: Option<Station>) -> &'static str {
 pub fn shelf(station: Option<Station>, known: &std::collections::HashSet<String>) -> Vec<usize> {
     let all = blueprints();
     let mut list: Vec<usize> = (0..all.len()).filter(|i| station.is_none_or(|s| all[*i].recipe.station == s)).collect();
-    list.sort_by_key(|i| (!known.contains(all[*i].id), all[*i].level(), *i));
+    list.sort_by_key(|i| (!known.contains(all[*i].id), all[*i].tier(), *i));
     list
 }
 
@@ -163,7 +163,7 @@ fn side_and_grid(
             g.spawn((Tile(i), Interaction::default(), kit::well(TILE))).entry::<Node>().and_modify(|mut n| n.width = Val::Auto).entity().with_children(|t| {
                 kit::icon(t, icons, output_name(b), TILE * 0.66, known);
                 if !known {
-                    t.spawn((theme::text(format!("Nv {}", b.level()), 10.0, theme::TEXT_BODY), Node { position_type: PositionType::Absolute, right: Val::Px(3.0), bottom: Val::Px(0.0), ..default() }));
+                    t.spawn((theme::text(tier_badge(b), 10.0, theme::TEXT_BODY), Node { position_type: PositionType::Absolute, right: Val::Px(3.0), bottom: Val::Px(0.0), ..default() }));
                 }
             });
         }
@@ -224,6 +224,16 @@ fn needs(b: &Blueprint, view: &CraftView, inv: &Inventory, near: &NearChests) ->
         .collect()
 }
 
+fn copy_needs(b: &Blueprint, inv: &Inventory, near: &NearChests) -> Vec<Need> {
+    let one = |(item, need): (&'static str, u64)| Need { item, name: item_label(item).to_string(), have: near.with_bag(inv, item), need, chests: near.count(item) };
+    bp::copy_cost(b).into_iter().map(one).collect()
+}
+
+fn copy_line(needs: &[Need]) -> String {
+    let list: Vec<String> = needs.iter().map(|n| format!("{} {}/{}", n.name, n.have, n.need)).collect();
+    format!("Gasta {}. Serve para vender ou trocar.", list.join(" e "))
+}
+
 pub fn blocker(b: &Blueprint, here: bool, level: u32, prof: Option<(String, bool)>, times: u32) -> Option<String> {
     if level < b.level() {
         Some(format!("Requer nível {}", b.level()))
@@ -243,6 +253,7 @@ struct Face {
     recipe: usize,
     known: bool,
     needs: Vec<Need>,
+    copy: Vec<Need>,
     times: u32,
     blocker: Option<String>,
     icons: bool,
@@ -273,6 +284,7 @@ fn detail(
         recipe,
         known: view.recipes.contains(b.id),
         needs: needs(b, &view, &inv, &near),
+        copy: copy_needs(b, &inv, &near),
         times,
         blocker: blocker(b, here, view.level, pu::requirement_line(b.recipe, &levels), times),
         icons: icons.is_some(),
@@ -286,7 +298,7 @@ fn detail(
             h.spawn(kit::well(72.0)).with_children(|w| kit::icon(w, icons, output_name(b), 52.0, face.known));
             h.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_shrink: 1.0, min_width: Val::Px(0.0), ..default() }).with_children(|t| {
                 t.spawn(theme::text(if face.known { b.label } else { "Receita desconhecida" }, theme::FONT_TITLE, theme::TEXT_TITLE));
-                t.spawn(theme::text(format!("{} · nível {}", b.recipe.station.label(), b.level()), theme::FONT_LABEL, theme::TEXT_MUTED));
+                t.spawn(theme::text(station_line(b), theme::FONT_LABEL, theme::TEXT_MUTED));
             });
         });
         if face.known {
@@ -296,6 +308,24 @@ fn detail(
         }
     });
     *shown = Some(face);
+}
+
+pub fn tier_badge(b: &Blueprint) -> String {
+    match cooking_need(b) {
+        Some(n) => format!("Cul. {n}"),
+        None => format!("Nv {}", b.level()),
+    }
+}
+
+pub fn station_line(b: &Blueprint) -> String {
+    match cooking_need(b) {
+        Some(n) => format!("{} · Culinária {n}", b.recipe.station.label()),
+        None => format!("{} · nível {}", b.recipe.station.label(), b.level()),
+    }
+}
+
+fn cooking_need(b: &Blueprint) -> Option<u32> {
+    (b.tier() > b.level()).then(|| b.tier())
 }
 
 fn known_detail(col: &mut ChildSpawnerCommands, b: &Blueprint, face: &Face, icons: Option<&ItemIcons>) {
@@ -332,8 +362,9 @@ fn known_detail(col: &mut ChildSpawnerCommands, b: &Blueprint, face: &Face, icon
             button(r, times_label(n, face.times), Act::Make(id, n), ButtonKind::Primary, ready && times_to_send(n, face.times).is_some());
         }
     });
-    col.spawn(Node::default()).with_children(|r| button(r, "Copiar em pergaminho".to_string(), Act::Copy(id), ButtonKind::Secondary, true));
-    col.spawn(theme::text("Gasta 3 Fibras e 1 Graveto. Serve para vender ou trocar.", theme::FONT_CAPTION, theme::TEXT_MUTED));
+    let paid = face.copy.iter().all(|n| n.have >= n.need);
+    col.spawn(Node::default()).with_children(|r| button(r, "Copiar em pergaminho".to_string(), Act::Copy(id), ButtonKind::Secondary, paid));
+    col.spawn(theme::text(copy_line(&face.copy), theme::FONT_CAPTION, if paid { theme::TEXT_MUTED } else { theme::BAD }));
 }
 
 fn unknown_detail(col: &mut ChildSpawnerCommands, b: &Blueprint, icons: Option<&ItemIcons>) {
@@ -399,6 +430,17 @@ mod tests {
     }
 
     #[test]
+    fn copying_shows_what_it_costs_from_bag_and_chests() {
+        let mut inv = Inventory::default();
+        inv.counts.insert(cr::GOLD_INGOT.into(), 4);
+        let mut near = NearChests::default();
+        near.totals.insert(cr::GOLD_INGOT.into(), 3);
+        let n = copy_needs(&bp::get("gold_sword").unwrap(), &inv, &near);
+        assert_eq!((n[1].have, n[1].need), (7, 10));
+        assert!(copy_line(&n).contains("7/10"));
+    }
+
+    #[test]
     fn pressing_a_tile_or_a_station_changes_the_choice() {
         let mut app = App::new();
         app.init_resource::<Choice>().add_systems(Update, choose);
@@ -408,6 +450,14 @@ mod tests {
         app.update();
         let pick = app.world().resource::<Choice>();
         assert_eq!((pick.recipe, pick.station), (Some(7), Some(Station::Anvil)));
+    }
+
+    #[test]
+    fn hard_dishes_show_the_cooking_level_they_ask_for() {
+        let of = |id: &str| idlecore_core::blueprints::all().find(|b| b.id == id).unwrap();
+        assert_eq!((tier_badge(&of("golden_banquet")), tier_badge(&of("bread"))), ("Cul. 50".to_string(), "Nv 1".to_string()));
+        assert_eq!(station_line(&of("jungle_feast")), "Panela · Culinária 44");
+        assert!(station_line(&of("iron_sword")).ends_with("nível 18"));
     }
 
     #[test]

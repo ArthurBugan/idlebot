@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use super::*;
 
 #[reducer]
@@ -15,7 +16,7 @@ pub fn voice_leave(ctx: &ReducerContext, hex_id: u64) {
 #[reducer]
 pub fn party_invite(ctx: &ReducerContext, target: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::party::invite(ctx, &address, &target)
 }
@@ -23,7 +24,7 @@ pub fn party_invite(ctx: &ReducerContext, target: String) -> Result<(), String> 
 #[reducer]
 pub fn party_accept(ctx: &ReducerContext, from: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::party::accept(ctx, &address, &from)
 }
@@ -31,7 +32,7 @@ pub fn party_accept(ctx: &ReducerContext, from: String) -> Result<(), String> {
 #[reducer]
 pub fn party_decline(ctx: &ReducerContext, from: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::party::decline(ctx, &address, &from)
 }
@@ -39,7 +40,7 @@ pub fn party_decline(ctx: &ReducerContext, from: String) -> Result<(), String> {
 #[reducer]
 pub fn party_leave(ctx: &ReducerContext) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::party::leave(ctx, &address)
 }
@@ -47,7 +48,7 @@ pub fn party_leave(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn revive_ally(ctx: &ReducerContext, target: String) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
+        return Err(nt::ENTER_FIRST.wire());
     };
     crate::party::revive(ctx, &address, &target)
 }

@@ -24,6 +24,7 @@ pub mod skills;
 pub mod upgrade;
 pub mod glow;
 pub mod housing;
+pub mod land;
 pub mod landmarks;
 pub mod quests;
 pub mod collection;
@@ -36,6 +37,7 @@ pub mod pets;
 pub mod weather;
 pub mod bridges;
 pub mod social;
+pub mod news;
 pub mod shrines;
 pub mod corruption;
 pub mod constellation;
@@ -44,6 +46,7 @@ pub mod tales;
 pub mod region_events;
 pub mod gear_market;
 pub mod talents;
+pub mod meals;
 pub mod works;
 pub mod depths;
 pub mod dig;
@@ -52,15 +55,18 @@ pub mod professions;
 pub mod combat_clock;
 pub mod daylight;
 pub mod progression;
-pub mod teleport;
 pub mod terrain;
 pub mod idle_config;
 pub mod mounts;
+pub mod pace;
+pub mod trails;
+pub mod explored;
 pub mod world_gen;
 pub mod earth;
 pub mod world_detail;
 pub mod world_deco;
 pub mod crafting;
+pub mod crossing;
 pub mod gather;
 pub mod bag;
 pub mod blueprints;
@@ -70,7 +76,11 @@ pub mod fight;
 pub mod fishing;
 pub mod zones;
 pub mod mob_config;
-pub mod retired;
+pub mod account;
+pub mod jobs;
+pub mod ledger;
+pub mod notices;
+pub mod protocol;
 #[cfg(feature = "bevy")]
 pub mod assets;
 
@@ -101,9 +111,13 @@ pub enum Vehicle {
 
 impl Vehicle {
     pub fn speed_multiplier(&self) -> f32 {
-        mounts::speed_of(match self {
+        mounts::speed_of(self.mount())
+    }
+
+    pub fn mount(&self) -> &'static str {
+        match self {
             Vehicle::Bicycle => mounts::HORSE,
             Vehicle::Boat => mounts::BOAT,
-        })
+        }
     }
 }

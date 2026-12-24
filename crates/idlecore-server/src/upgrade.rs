@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::upgrade as up;
@@ -21,34 +22,37 @@ pub fn forget_owner(ctx: &ReducerContext, owner: &str) {
 }
 
 pub fn upgrade(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), String> {
-    let g = ctx.db.gear().gear_id().find(gear_id).ok_or("Item não encontrado")?;
+    let g = ctx.db.gear().gear_id().find(gear_id).ok_or(nt::NO_ITEM_ENCONTRADO)?;
     if g.owner != owner {
-        return Err("Esse item não é seu".to_string());
+        return Err(nt::NOT_YOURS.wire());
     }
     let row = ctx.db.gear_upgrade().gear_id().find(gear_id);
     let (level, progress) = row.as_ref().map(|u| (u.level, u.progress)).unwrap_or((0, 0));
     if level >= up::MAX_LEVEL {
-        return Err(format!("Já está no máximo (+{})", up::MAX_LEVEL));
+        return Err(nt::MAX_UPGRADE.with(&[&up::MAX_LEVEL]));
     }
     let grade = up::grade_for_rarity(g.rarity);
     let item = grade.item();
     if count_item(ctx, owner, &item) == 0 {
-        return Err(format!("Precisa de {}", grade.label()));
+        return Err(nt::NEEDS.with(&[&grade.label()]));
     }
-    let mut p = crate::economy::find_player(ctx, owner).ok_or("Jogador não encontrado")?;
+    let mut p = crate::economy::find_player(ctx, owner).ok_or(nt::NO_PLAYER)?;
     let cost = crate::works::upgrade_cost(ctx, &p, up::gold_cost(level));
     if p.gold < cost {
-        return Err(format!("Ouro insuficiente (precisa de {cost})"));
+        return Err(nt::GOLD_SHORT.with(&[&cost]));
     }
     if !remove_item(ctx, owner, &item, 1) {
-        return Err(format!("Precisa de {}", grade.label()));
+        return Err(nt::NEEDS.with(&[&grade.label()]));
     }
     crate::economy::spend_gold(ctx, &mut p, cost, "gear_upgrade")?;
     let roll = (ctx.random::<u64>() % 100) as u32;
     let (level, progress) = match up::attempt(level, progress, roll) {
-        up::Outcome::Success { level } => (level, 0),
+        up::Outcome::Success { level } => {
+            crate::announce::upgraded(ctx, owner, &g.name, level);
+            (level, 0)
+        }
         up::Outcome::Fail { level, progress } => (level, progress),
-        up::Outcome::Maxed => return Err("Já está no máximo".to_string()),
+        up::Outcome::Maxed => return Err(nt::MAXIMO.wire()),
     };
     let next = GearUpgrade { gear_id, owner: owner.to_string(), level, progress };
     match row {
@@ -68,10 +72,10 @@ pub fn upgrade(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
 }
 
 pub fn combine(ctx: &ReducerContext, owner: &str, from: &str) -> Result<(), String> {
-    let grade = up::grade_of_item(from).ok_or("Aprimoramento desconhecido")?;
-    let target = up::combine_target(grade).ok_or("Esse já é o grau mais alto")?;
+    let grade = up::grade_of_item(from).ok_or(nt::APRIMORAMENTO)?;
+    let target = up::combine_target(grade).ok_or(nt::GRAU_ALTO)?;
     if !remove_item(ctx, owner, &grade.item(), up::COMBINE_COST) {
-        return Err(format!("Precisa de {} × {}", up::COMBINE_COST, grade.label()));
+        return Err(nt::NEEDS_MANY.with(&[&up::COMBINE_COST, &grade.label()]));
     }
     add_item(ctx, owner, &target.item(), 1);
     Ok(())

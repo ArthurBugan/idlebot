@@ -1,48 +1,32 @@
-use spacetimedb::ReducerContext;
-use crate::economy::spend_gold;
-use crate::types::{
-    tile_center, now_secs, player, TELEPORT_BASE_COST, TELEPORT_COOLDOWN_SECS,
-};
+use idlecore_core::notices as nt;
+use spacetimedb::{ReducerContext, Table};
 
-pub fn teleport_cost(level: u32) -> u64 {
-    let l = level.max(1) as f64;
-    (TELEPORT_BASE_COST as f64 * l.sqrt()).floor() as u64
+use crate::types::{player, test_mode, tile_center};
+
+pub fn allowed(steam_required: bool, test_mode: bool) -> bool {
+    test_mode && !steam_required
 }
 
-pub fn teleport(
-    ctx: &ReducerContext,
-    address: &str,
-    target_q: i32,
-    target_r: i32,
-) -> Result<(f64, f64), String> {
-    let now = now_secs(ctx);
-    let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
-
-    if crate::depths::diving(ctx, &p.address).is_some() {
-        return Err("Saia das profundezas primeiro".to_string());
+pub fn place(ctx: &ReducerContext, address: &str, q: i32, r: i32) -> Result<(), String> {
+    if !allowed(crate::steam::required(ctx), ctx.db.test_mode().count() > 0) {
+        return Err(nt::SO_FUNCIONA_SERVIDOR.wire());
     }
-    if now.saturating_sub(p.last_action_at) < TELEPORT_COOLDOWN_SECS {
-        return Err(format!(
-            "Teleport on cooldown ({}s left)",
-            TELEPORT_COOLDOWN_SECS - now.saturating_sub(p.last_action_at)
-        ));
+    if !crate::world::ensure_hex(ctx, q, r) {
+        return Err(nt::NO_PLACE.wire());
     }
-
-    if !crate::world::ensure_hex(ctx, target_q, target_r) {
-        return Err("Destination hex does not exist".to_string());
-    }
-
-    let cost = teleport_cost(p.level);
-    if let Err(e) = spend_gold(ctx, &mut p, cost, "teleport") {
-        return Err(e);
-    }
-
-    let (x, y) = tile_center(target_q, target_r);
-    p.last_action_at = now;
-    crate::villages::put(&mut p, (x, y));
+    let mut p = crate::economy::find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
+    crate::villages::put(&mut p, tile_center(q, r));
     ctx.db.player().address().update(p);
+    Ok(())
+}
 
-    tracing::info!("TELEPORT player={} to ({},{}) cost={}G", address, target_q, target_r, cost);
-    Ok((x, y))
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn players_are_placed_only_on_a_test_server_without_steam() {
+        assert!(allowed(false, true));
+        assert!(!allowed(false, false) && !allowed(true, true) && !allowed(true, false));
+    }
 }

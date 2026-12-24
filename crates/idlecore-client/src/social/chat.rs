@@ -79,6 +79,7 @@ fn color(voice: Voice) -> Color {
     match voice {
         Voice::Near => theme::TEXT_GOLD,
         Voice::Party => Color::srgb(0.55, 0.80, 1.0),
+        Voice::News => theme::GOLD_BRIGHT,
         Voice::Note => panel::MUTED_TEXT,
     }
 }
@@ -122,6 +123,7 @@ fn rebuild(
             let head = match l.voice {
                 Voice::Near => format!("{}: ", l.name),
                 Voice::Party => format!("[Grupo] {}: ", l.name),
+                Voice::News => format!("[{}] ", l.name),
                 Voice::Note => String::new(),
             };
             let body = if l.voice == Voice::Note { panel::BODY_TEXT } else { panel::HEAD_TEXT };

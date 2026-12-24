@@ -11,8 +11,6 @@ use crate::time_ext::Instant;
 enum HudAction {
     Connect,
     ClaimIdle,
-    Teleport,
-    AvatarNext,
 }
 
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
@@ -37,8 +35,7 @@ const HUD_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_mill
 
 impl Plugin for NetHudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<super::plugin::ServerLatency>()
-            .init_resource::<HudThrottle>()
+        app.init_resource::<HudThrottle>()
             .add_systems(Startup, spawn_hud)
             .add_systems(
                 Update,
@@ -47,7 +44,6 @@ impl Plugin for NetHudPlugin {
                     hud_buttons,
                     hud_button_tint,
                     scroll_log_box,
-                    cycle_character_keyboard,
                 ),
             );
     }
@@ -147,8 +143,6 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         for (label, action) in [
             ("Connect & Login", HudAction::Connect),
             ("Claim Idle Gains", HudAction::ClaimIdle),
-            ("Teleport (hex)", HudAction::Teleport),
-            ("Avatar -> Next", HudAction::AvatarNext),
         ] {
             parent
                 .spawn((
@@ -232,8 +226,6 @@ fn hud_button_tint(
 fn update_hud_text(
     mut throttle: ResMut<HudThrottle>,
     net: Res<Net>,
-    minimap_state: Res<crate::minimap::MinimapState>,
-    latency: Res<super::plugin::ServerLatency>,
     player: Option<Query<&ClientPlayer>>,
     mut status_q: Query<&mut Text, (With<HudStatusText>, Without<HudStatsText>, Without<HudLogText>)>,
     mut stats_q: Query<&mut Text, (With<HudStatsText>, Without<HudStatusText>, Without<HudLogText>)>,
@@ -299,15 +291,8 @@ fn update_hud_text(
                 .map(|v| format!("{v:?}"))
                 .unwrap_or_else(|| "None".to_string())
         ));
-        if p.level < 100 {
-            let need = 100u64 * (p.level as u64) * (p.level as u64);
-            stats.push_str(&format!(
-                "\nXP {}/{} to Level {}",
-                p.xp.min(need),
-                need,
-                p.level + 1
-            ));
-        }
+        let (label, into, needed, _) = crate::inventory::xp_view(p.xp);
+        stats.push_str(&format!("\n{label}: {into}/{needed} XP"));
         if let (Some(conn), Some(mine)) = (&*net.conn.lock().unwrap(), &net.address) {
             if let Some(g) = conn.db.idle_gain().player().find(mine) {
                 if g.pending_gold > 0 || g.pending_xp > 0 {
@@ -320,8 +305,8 @@ fn update_hud_text(
         }
         if let Some(conn) = &*net.conn.lock().unwrap() {
             let hex_id = crate::net::plugin::Net::hex_id_at(p.position.x, p.position.y);
-            if let Some(h) = conn.db.hex_tile().hex_id().find(&hex_id) {
-                let mats = idlecore_core::earth::materials_for_name(&h.terrain);
+            if let Some(terrain) = crate::net::plugin::terrain_of(conn.db.hex_tile().hex_id().find(&hex_id).as_ref().map(|h| h.terrain.as_str()), hex_id) {
+                let mats = idlecore_core::earth::materials_for_name(&terrain);
                 if !mats.is_empty() {
                     let list = mats
                         .iter()
@@ -364,16 +349,6 @@ fn update_hud_text(
                  stats.push_str(&format!("\nOwned: {}", display.join(", ")));
              }
         }
-        match minimap_state.selected_hex {
-            Some((q, r)) => {
-                let cost = (100.0 * (p.level as f32).sqrt()) as u64;
-                stats.push_str(&format!("\nTeleport -> hex ({q},{r}) cost {cost}G"));
-            }
-            None => {}
-        }
-    }
-    if let Some(avg) = latency.window.avg_ms() {
-        stats.push_str(&format!("\nNet: {:.0} ms avg ({} samples)", avg, latency.window.sample_count()));
     }
     if let Ok(mut t) = stats_q.single_mut() {
         t.0 = stats;
@@ -458,20 +433,6 @@ pub(crate) fn reducer_report(name: &'static str, tx: std::sync::mpsc::Sender<Net
     }
 }
 
-fn teleport_report(name: &'static str, tx: std::sync::mpsc::Sender<NetEvent>, q: i32, r: i32) -> impl FnOnce(&super::gen::ReducerEventContext, Result<Result<(), String>, spacetimedb_sdk::__codegen::InternalError>) + Send + 'static {
-    move |_ctx, res| {
-        let (ok, msg) = match &res {
-            Ok(Ok(())) => (true, format!("teleport ok -> hex ({q},{r})")),
-            Ok(Err(e)) => (false, e.clone()),
-            Err(e) => (false, format!("send error: {e}")),
-        };
-        if ok {
-            let _ = tx.send(NetEvent::Teleported { q, r });
-        }
-        let _ = tx.send(NetEvent::ReducerResult { name, ok, msg });
-    }
-}
-
 pub(crate) fn send_reducer(
     net: &mut Net,
     f: impl FnOnce(&RemoteReducers) -> Result<(), spacetimedb_sdk::Error>,
@@ -498,34 +459,8 @@ pub(crate) fn send_reducer(
     }
 }
 
-pub(crate) fn try_send_teleport(
-    net: &mut Net,
-    minimap_state: &mut crate::minimap::MinimapState,
-    latency: &mut super::plugin::ServerLatency,
-) -> bool {
-    let Some((q, r)) = minimap_state.selected_hex else {
-        let _ = net.sender().send(NetEvent::ServerMessage(
-            "Escolha antes um lugar no mapa".to_string(),
-        ));
-        return false;
-    };
-    let tx = net.sender();
-    latency.note_request();
-    send_reducer(net, |reducers| {
-        reducers.teleport_player_then(q, r, teleport_report("teleport", tx.clone(), q, r))
-    });
-    minimap_state.selected_hex = None;
-    minimap_state.selected_px = None;
-    true
-}
-
 fn hud_buttons(
     mut net: ResMut<Net>,
-    mut minimap_state: ResMut<crate::minimap::MinimapState>,
-    mut latency: ResMut<super::plugin::ServerLatency>,
-    mut skins: ResMut<crate::skins::PlayerSkins>,
-    inventory: Res<crate::inventory::Inventory>,
-    action_target: Res<crate::world_floor::ActionTarget>,
     _player: Option<Query<&ClientPlayer>>,
     mut interactions: Query<(&Interaction, &HudAction), Changed<Interaction>>,
 ) {
@@ -550,17 +485,6 @@ fn hud_buttons(
                     HudAction::ClaimIdle => {
                         send_reducer(&mut net, |r| r.claim_idle_gains_then(reducer_report("claim_idle_gains", tx.clone(), 0)));
                     }
-                    HudAction::Teleport => {
-                        crate::net::hud::try_send_teleport(&mut net, &mut minimap_state, &mut latency);
-                    }
-                    HudAction::AvatarNext => {
-                        if let Some(skin_name) = crate::skins::cycle_skin_dir(&mut skins, 1) {
-                            send_reducer(&mut net, |r| r.choose_hero_then(
-                                skin_name,
-                                reducer_report("choose_hero", tx.clone(), 0),
-                            ));
-                        }
-                    }
                     HudAction::Connect => {}
                 }
             }
@@ -580,29 +504,5 @@ pub(super) fn toggle_debug_hud(
     let want = if state.0 { Display::Flex } else { Display::None };
     if let Ok(mut node) = panel.single_mut() {
         node.display = want;
-    }
-}
-
-pub(super) fn cycle_character_keyboard(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut skins: ResMut<crate::skins::PlayerSkins>,
-    mut net: ResMut<Net>,
-) {
-    let dir = if keys.just_pressed(KeyCode::BracketRight) {
-        1
-    } else if keys.just_pressed(KeyCode::BracketLeft) {
-        -1
-    } else {
-        return;
-    };
-    if net.conn.lock().unwrap().is_none() {
-        return;
-    }
-    if let Some(skin_name) = crate::skins::cycle_skin_dir(&mut skins, dir) {
-        let tx = net.sender();
-        send_reducer(&mut net, |r| r.choose_hero_then(
-                                skin_name,
-                                reducer_report("choose_hero", tx.clone(), 0),
-        ));
     }
 }

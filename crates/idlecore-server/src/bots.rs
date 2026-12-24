@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use idlecore_core::combat_event::STATUS_ONLINE;
 use spacetimedb::{ReducerContext, Table};
 use idlecore_core::crafting::{self as cr, Output, Station};
@@ -46,13 +47,13 @@ fn rng(ctx: &ReducerContext) -> u64 {
 }
 
 pub fn spawn_near(ctx: &ReducerContext, caller: &str, count: u32) -> Result<(), String> {
-    let me = crate::economy::find_player(ctx, caller).ok_or("Player not found")?;
+    let me = crate::economy::find_player(ctx, caller).ok_or(nt::NO_PLAYER)?;
     let now = crate::types::now_secs(ctx);
     let existing: Vec<String> = ctx.db.bot().iter().map(|b| b.address).collect();
     let free = MAX_BOTS.saturating_sub(existing.len());
     let n = (count as usize).clamp(1, 8).min(free);
     if n == 0 {
-        return Err(format!("Já existem {MAX_BOTS} bots"));
+        return Err(nt::EXISTEM_BOTS.with(&[&MAX_BOTS]));
     }
     let mut made = 0;
     for name in NAMES {

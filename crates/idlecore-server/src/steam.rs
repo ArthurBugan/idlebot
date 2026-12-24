@@ -1,6 +1,7 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 use spacetimedb::{ReducerContext, Table};
 
+use idlecore_core::notices as nt;
 use idlecore_core::ticket::{self as tk, Ticket};
 
 use crate::types::{auth_key, now_secs, player, steam_account, steam_session, SteamAccount, SteamSession};
@@ -39,9 +40,9 @@ fn taken(ctx: &ReducerContext, address: &str) -> bool {
 pub fn login(ctx: &ReducerContext, raw: &str, name: &str) -> Result<(), String> {
     let now = now_secs(ctx);
     let me = ctx.sender().to_string();
-    let t = Ticket::parse(raw).ok_or("Login da Steam inválido")?;
+    let t = Ticket::parse(raw).ok_or(nt::STEAM_REFUSED)?;
     if !ctx.db.auth_key().iter().any(|k| signed_by(&t, &k.public_key)) {
-        return Err("Login da Steam inválido".to_string());
+        return Err(nt::STEAM_REFUSED.into());
     }
     if let Some(why) = t.refusal(&me, now) {
         return Err(why.to_string());
@@ -55,7 +56,7 @@ pub fn login(ctx: &ReducerContext, raw: &str, name: &str) -> Result<(), String> 
                 None => {
                     let name = tk::clean_name(name)?;
                     if taken(ctx, &name) || ctx.db.player().address().find(name.clone()).is_some() || crate::social::taken(ctx, &name, &name) {
-                        return Err(format!("O nome {name} já está em uso"));
+                        return Err(nt::NAME_TAKEN.with(&[&name]));
                     }
                     name
                 }
@@ -70,7 +71,7 @@ pub fn login(ctx: &ReducerContext, raw: &str, name: &str) -> Result<(), String> 
 
 pub fn resume(ctx: &ReducerContext) -> Result<(), String> {
     let me = ctx.sender().to_string();
-    let address = session_address(ctx, &me).ok_or("Entre com a Steam para jogar")?;
+    let address = session_address(ctx, &me).ok_or(nt::ENTER_STEAM)?;
     if let Some(s) = ctx.db.steam_session().identity().find(me.clone()) {
         open_session(ctx, &me, s.steam_id, now_secs(ctx));
     }
@@ -79,6 +80,15 @@ pub fn resume(ctx: &ReducerContext) -> Result<(), String> {
 
 pub fn forget(ctx: &ReducerContext) {
     ctx.db.steam_session().identity().delete(ctx.sender().to_string());
+}
+
+pub fn close(ctx: &ReducerContext, address: &str) {
+    let Some(account) = ctx.db.steam_account().address().find(address.to_string()) else { return };
+    let open: Vec<String> = ctx.db.steam_session().iter().filter(|s| s.steam_id == account.steam_id).map(|s| s.identity).collect();
+    for i in open {
+        ctx.db.steam_session().identity().delete(i);
+    }
+    ctx.db.steam_account().steam_id().delete(account.steam_id);
 }
 
 #[cfg(test)]

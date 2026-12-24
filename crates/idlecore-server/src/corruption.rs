@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use std::collections::{BTreeMap, HashMap};
 
 use spacetimedb::{rand::Rng, ReducerContext, Table};
@@ -285,8 +286,8 @@ pub fn purify_refusal(alive: bool, distance: f64, guards: u32) -> Option<&'stati
 
 pub fn purify(ctx: &ReducerContext, address: &str, spot_id: u64) -> Result<(), String> {
     let now = now_secs(ctx);
-    let mut p = find_player(ctx, address).ok_or("Player not found")?;
-    let s = ctx.db.corruption_spot().spot_id().find(spot_id).ok_or("Essa fenda já foi fechada")?;
+    let mut p = find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
+    let s = ctx.db.corruption_spot().spot_id().find(spot_id).ok_or(nt::FENDA_FOI_FECHADA)?;
     let guards = ctx.db.mob().iter().filter(|m| m.pack_id == co::spot_pack(spot_id)).count() as u32;
     let away = dist((p.position_x, p.position_y), (s.x, s.y));
     if let Some(why) = purify_refusal(crate::combat::is_alive(&p, now), away, guards) {

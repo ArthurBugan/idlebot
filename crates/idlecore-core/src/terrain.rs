@@ -77,6 +77,15 @@ impl TerrainType {
         *self != TerrainType::Water
     }
 
+    pub fn pace(&self) -> f32 {
+        match self {
+            TerrainType::Mountain => 0.9,
+            TerrainType::TropicalRainforest => 0.92,
+            TerrainType::City => 1.08,
+            _ => 1.0,
+        }
+    }
+
     pub fn is_water(&self) -> bool {
         matches!(self, TerrainType::Water)
     }

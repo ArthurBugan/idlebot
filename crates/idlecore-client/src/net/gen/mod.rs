@@ -18,10 +18,11 @@ pub mod boss_hit_table;
 pub mod boss_hit_type;
 pub mod bot_type;
 pub mod buy_cosmetic_reducer;
+pub mod buy_land_reducer;
 pub mod buy_vehicle_reducer;
 pub mod call_pet_reducer;
-pub mod capital_type;
 pub mod care_vehicle_reducer;
+pub mod change_hero_reducer;
 pub mod chat_line_type;
 pub mod chat_pace_type;
 pub mod chest_deposit_reducer;
@@ -55,6 +56,7 @@ pub mod deco_hex_type;
 pub mod deco_regrow_type;
 pub mod defense_structure_table;
 pub mod defense_structure_type;
+pub mod delete_account_reducer;
 pub mod depth_best_table;
 pub mod depth_best_type;
 pub mod depth_diver_table;
@@ -79,6 +81,9 @@ pub mod equip_weapon_reducer;
 pub mod event_clock_type;
 pub mod event_deed_table;
 pub mod event_deed_type;
+pub mod explored_block_type;
+pub mod explored_type;
+pub mod farewell_type;
 pub mod farm_animal_table;
 pub mod farm_animal_type;
 pub mod finish_tale_reducer;
@@ -89,6 +94,7 @@ pub mod fishing_cast_type;
 pub mod folk_sell_reducer;
 pub mod friend_card_type;
 pub mod friend_tie_type;
+pub mod gain_log_type;
 pub mod gather_deco_reducer;
 pub mod gather_object_reducer;
 pub mod gear_listing_table;
@@ -116,6 +122,12 @@ pub mod item_known_table;
 pub mod item_known_type;
 pub mod item_lock_table;
 pub mod item_lock_type;
+pub mod job_card_type;
+pub mod job_run_type;
+pub mod keeper_type;
+pub mod land_plot_table;
+pub mod land_plot_type;
+pub mod land_setup_type;
 pub mod letter_table;
 pub mod letter_type;
 pub mod light_star_reducer;
@@ -143,10 +155,13 @@ pub mod move_player_reducer;
 pub mod muted_card_type;
 pub mod muted_type;
 pub mod my_chat_table;
+pub mod my_explored_table;
 pub mod my_friends_table;
+pub mod my_jobs_table;
 pub mod my_muted_table;
 pub mod my_name_table;
 pub mod name_card_type;
+pub mod news_pace_type;
 pub mod object_removed_type;
 pub mod open_site_chest_reducer;
 pub mod party_accept_reducer;
@@ -164,6 +179,7 @@ pub mod pick_up_station_reducer;
 pub mod ping_reducer;
 pub mod place_animal_reducer;
 pub mod place_block_reducer;
+pub mod place_for_test_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
 pub mod plant_plot_reducer;
@@ -174,6 +190,8 @@ pub mod player_home_table;
 pub mod player_home_type;
 pub mod player_item_table;
 pub mod player_item_type;
+pub mod player_meal_table;
+pub mod player_meal_type;
 pub mod player_stamina_table;
 pub mod player_stamina_type;
 pub mod player_strike_reducer;
@@ -190,7 +208,6 @@ pub mod quest_daily_table;
 pub mod quest_daily_type;
 pub mod quest_line_table;
 pub mod quest_line_type;
-pub mod raid_wave_type;
 pub mod read_letter_reducer;
 pub mod read_scroll_reducer;
 pub mod recipe_known_table;
@@ -206,8 +223,10 @@ pub mod reset_talents_reducer;
 pub mod respawn_point_table;
 pub mod respawn_point_type;
 pub mod rest_in_bed_reducer;
+pub mod resting_ground_type;
 pub mod resume_reducer;
 pub mod revive_ally_reducer;
+pub mod sail_to_village_reducer;
 pub mod salvage_gear_reducer;
 pub mod say_reducer;
 pub mod scenery_stump_table;
@@ -220,10 +239,12 @@ pub mod scheduled_log_type;
 pub mod scheduled_market_cleanup_type;
 pub mod scheduled_mob_tick_type;
 pub mod scheduled_plant_growth_type;
-pub mod scheduled_raid_tick_type;
 pub mod scheduled_voice_cleanup_type;
 pub mod scroll_listing_table;
 pub mod scroll_listing_type;
+pub mod sell_land_reducer;
+pub mod server_info_table;
+pub mod server_info_type;
 pub mod set_item_lock_reducer;
 pub mod shop_buy_reducer;
 pub mod silence_reducer;
@@ -244,13 +265,15 @@ pub mod tale_line_table;
 pub mod tale_line_type;
 pub mod talent_pick_table;
 pub mod talent_pick_type;
-pub mod teleport_player_reducer;
 pub mod tend_animal_reducer;
 pub mod tend_maker_reducer;
-pub mod territory_type;
+pub mod test_mode_type;
 pub mod thirsty_hex_type;
+pub mod tidy_mark_type;
 pub mod till_reducer;
 pub mod transaction_type;
+pub mod travel_glow_table;
+pub mod travel_glow_type;
 pub mod travel_to_shrine_reducer;
 pub mod unequip_gear_reducer;
 pub mod unfriend_reducer;
@@ -259,6 +282,8 @@ pub mod use_item_reducer;
 pub mod use_skill_reducer;
 pub mod vehicle_owned_type;
 pub mod viewer_type;
+pub mod village_log_table;
+pub mod village_log_type;
 pub mod village_work_table;
 pub mod village_work_type;
 pub mod voice_channel_table;
@@ -288,10 +313,11 @@ pub use boss_hit_table::*;
 pub use boss_hit_type::BossHit;
 pub use bot_type::Bot;
 pub use buy_cosmetic_reducer::buy_cosmetic;
+pub use buy_land_reducer::buy_land;
 pub use buy_vehicle_reducer::buy_vehicle;
 pub use call_pet_reducer::call_pet;
-pub use capital_type::Capital;
 pub use care_vehicle_reducer::care_vehicle;
+pub use change_hero_reducer::change_hero;
 pub use chat_line_type::ChatLine;
 pub use chat_pace_type::ChatPace;
 pub use chest_deposit_reducer::chest_deposit;
@@ -325,6 +351,7 @@ pub use deco_hex_type::DecoHex;
 pub use deco_regrow_type::DecoRegrow;
 pub use defense_structure_table::*;
 pub use defense_structure_type::DefenseStructure;
+pub use delete_account_reducer::delete_account;
 pub use depth_best_table::*;
 pub use depth_best_type::DepthBest;
 pub use depth_diver_table::*;
@@ -349,6 +376,9 @@ pub use equip_weapon_reducer::equip_weapon;
 pub use event_clock_type::EventClock;
 pub use event_deed_table::*;
 pub use event_deed_type::EventDeed;
+pub use explored_block_type::ExploredBlock;
+pub use explored_type::Explored;
+pub use farewell_type::Farewell;
 pub use farm_animal_table::*;
 pub use farm_animal_type::FarmAnimal;
 pub use finish_tale_reducer::finish_tale;
@@ -359,6 +389,7 @@ pub use fishing_cast_type::FishingCast;
 pub use folk_sell_reducer::folk_sell;
 pub use friend_card_type::FriendCard;
 pub use friend_tie_type::FriendTie;
+pub use gain_log_type::GainLog;
 pub use gather_deco_reducer::gather_deco;
 pub use gather_object_reducer::gather_object;
 pub use gear_listing_table::*;
@@ -386,6 +417,12 @@ pub use item_known_table::*;
 pub use item_known_type::ItemKnown;
 pub use item_lock_table::*;
 pub use item_lock_type::ItemLock;
+pub use job_card_type::JobCard;
+pub use job_run_type::JobRun;
+pub use keeper_type::Keeper;
+pub use land_plot_table::*;
+pub use land_plot_type::LandPlot;
+pub use land_setup_type::LandSetup;
 pub use letter_table::*;
 pub use letter_type::Letter;
 pub use light_star_reducer::light_star;
@@ -413,10 +450,13 @@ pub use move_player_reducer::move_player;
 pub use muted_card_type::MutedCard;
 pub use muted_type::Muted;
 pub use my_chat_table::*;
+pub use my_explored_table::*;
 pub use my_friends_table::*;
+pub use my_jobs_table::*;
 pub use my_muted_table::*;
 pub use my_name_table::*;
 pub use name_card_type::NameCard;
+pub use news_pace_type::NewsPace;
 pub use object_removed_type::ObjectRemoved;
 pub use open_site_chest_reducer::open_site_chest;
 pub use party_accept_reducer::party_accept;
@@ -434,6 +474,7 @@ pub use pick_up_station_reducer::pick_up_station;
 pub use ping_reducer::ping;
 pub use place_animal_reducer::place_animal;
 pub use place_block_reducer::place_block;
+pub use place_for_test_reducer::place_for_test;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
 pub use plant_plot_reducer::plant_plot;
@@ -444,6 +485,8 @@ pub use player_home_table::*;
 pub use player_home_type::PlayerHome;
 pub use player_item_table::*;
 pub use player_item_type::PlayerItem;
+pub use player_meal_table::*;
+pub use player_meal_type::PlayerMeal;
 pub use player_stamina_table::*;
 pub use player_stamina_type::PlayerStamina;
 pub use player_strike_reducer::player_strike;
@@ -460,7 +503,6 @@ pub use quest_daily_table::*;
 pub use quest_daily_type::QuestDaily;
 pub use quest_line_table::*;
 pub use quest_line_type::QuestLine;
-pub use raid_wave_type::RaidWave;
 pub use read_letter_reducer::read_letter;
 pub use read_scroll_reducer::read_scroll;
 pub use recipe_known_table::*;
@@ -476,8 +518,10 @@ pub use reset_talents_reducer::reset_talents;
 pub use respawn_point_table::*;
 pub use respawn_point_type::RespawnPoint;
 pub use rest_in_bed_reducer::rest_in_bed;
+pub use resting_ground_type::RestingGround;
 pub use resume_reducer::resume;
 pub use revive_ally_reducer::revive_ally;
+pub use sail_to_village_reducer::sail_to_village;
 pub use salvage_gear_reducer::salvage_gear;
 pub use say_reducer::say;
 pub use scenery_stump_table::*;
@@ -490,10 +534,12 @@ pub use scheduled_log_type::ScheduledLog;
 pub use scheduled_market_cleanup_type::ScheduledMarketCleanup;
 pub use scheduled_mob_tick_type::ScheduledMobTick;
 pub use scheduled_plant_growth_type::ScheduledPlantGrowth;
-pub use scheduled_raid_tick_type::ScheduledRaidTick;
 pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
 pub use scroll_listing_table::*;
 pub use scroll_listing_type::ScrollListing;
+pub use sell_land_reducer::sell_land;
+pub use server_info_table::*;
+pub use server_info_type::ServerInfo;
 pub use set_item_lock_reducer::set_item_lock;
 pub use shop_buy_reducer::shop_buy;
 pub use silence_reducer::silence;
@@ -514,13 +560,15 @@ pub use tale_line_table::*;
 pub use tale_line_type::TaleLine;
 pub use talent_pick_table::*;
 pub use talent_pick_type::TalentPick;
-pub use teleport_player_reducer::teleport_player;
 pub use tend_animal_reducer::tend_animal;
 pub use tend_maker_reducer::tend_maker;
-pub use territory_type::Territory;
+pub use test_mode_type::TestMode;
 pub use thirsty_hex_type::ThirstyHex;
+pub use tidy_mark_type::TidyMark;
 pub use till_reducer::till;
 pub use transaction_type::Transaction;
+pub use travel_glow_table::*;
+pub use travel_glow_type::TravelGlow;
 pub use travel_to_shrine_reducer::travel_to_shrine;
 pub use unequip_gear_reducer::unequip_gear;
 pub use unfriend_reducer::unfriend;
@@ -529,6 +577,8 @@ pub use use_item_reducer::use_item;
 pub use use_skill_reducer::use_skill;
 pub use vehicle_owned_type::VehicleOwned;
 pub use viewer_type::Viewer;
+pub use village_log_table::*;
+pub use village_log_type::VillageLog;
 pub use village_work_table::*;
 pub use village_work_type::VillageWork;
 pub use voice_channel_table::*;
@@ -566,6 +616,11 @@ pub enum Reducer {
         category: String,
         tier: String,
     },
+    BuyLand {
+        qs: Vec<i32>,
+        rs: Vec<i32>,
+        price: u64,
+    },
     BuyVehicle {
         vehicle_type: String,
     },
@@ -574,6 +629,9 @@ pub enum Reducer {
     },
     CareVehicle {
         vehicle_type: String,
+    },
+    ChangeHero {
+        hero: String,
     },
     ChestDeposit {
         chest_id: u64,
@@ -620,6 +678,9 @@ pub enum Reducer {
         times: u32,
     },
     CuddlePet,
+    DeleteAccount {
+        typed: String,
+    },
     DepthEnter {
         from_checkpoint: bool,
     },
@@ -737,6 +798,10 @@ pub enum Reducer {
         slot_y: i32,
         kind: String,
     },
+    PlaceForTest {
+        q: i32,
+        r: i32,
+    },
     PlaceStation {
         hex_id: u64,
         slot_x: i32,
@@ -797,12 +862,17 @@ pub enum Reducer {
     ReviveAlly {
         target: String,
     },
+    SailToVillage,
     SalvageGear {
         gear_id: u64,
     },
     Say {
         channel: u8,
         text: String,
+    },
+    SellLand {
+        q: i32,
+        r: i32,
     },
     SetItemLock {
         item: String,
@@ -818,10 +888,6 @@ pub enum Reducer {
     },
     TakeAnimal {
         animal_id: u64,
-    },
-    TeleportPlayer {
-        target_q: i32,
-        target_r: i32,
     },
     TendAnimal {
         animal_id: u64,
@@ -882,9 +948,11 @@ impl __sdk::Reducer for Reducer {
             Reducer::AdoptPet { .. } => "adopt_pet",
             Reducer::Befriend { .. } => "befriend",
             Reducer::BuyCosmetic { .. } => "buy_cosmetic",
+            Reducer::BuyLand { .. } => "buy_land",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
             Reducer::CallPet { .. } => "call_pet",
             Reducer::CareVehicle { .. } => "care_vehicle",
+            Reducer::ChangeHero { .. } => "change_hero",
             Reducer::ChestDeposit { .. } => "chest_deposit",
             Reducer::ChestQuickStack { .. } => "chest_quick_stack",
             Reducer::ChestStoreMaterials { .. } => "chest_store_materials",
@@ -899,6 +967,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::CraftBatch { .. } => "craft_batch",
             Reducer::CraftRecipe { .. } => "craft_recipe",
             Reducer::CuddlePet => "cuddle_pet",
+            Reducer::DeleteAccount { .. } => "delete_account",
             Reducer::DepthEnter { .. } => "depth_enter",
             Reducer::DepthLeave => "depth_leave",
             Reducer::DepthNext => "depth_next",
@@ -938,6 +1007,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::Ping => "ping",
             Reducer::PlaceAnimal { .. } => "place_animal",
             Reducer::PlaceBlock { .. } => "place_block",
+            Reducer::PlaceForTest { .. } => "place_for_test",
             Reducer::PlaceStation { .. } => "place_station",
             Reducer::PlantGrass { .. } => "plant_grass",
             Reducer::PlantPlot { .. } => "plant_plot",
@@ -957,13 +1027,14 @@ impl __sdk::Reducer for Reducer {
             Reducer::RestInBed { .. } => "rest_in_bed",
             Reducer::Resume => "resume",
             Reducer::ReviveAlly { .. } => "revive_ally",
+            Reducer::SailToVillage => "sail_to_village",
             Reducer::SalvageGear { .. } => "salvage_gear",
             Reducer::Say { .. } => "say",
+            Reducer::SellLand { .. } => "sell_land",
             Reducer::SetItemLock { .. } => "set_item_lock",
             Reducer::ShopBuy { .. } => "shop_buy",
             Reducer::Silence { .. } => "silence",
             Reducer::TakeAnimal { .. } => "take_animal",
-            Reducer::TeleportPlayer { .. } => "teleport_player",
             Reducer::TendAnimal { .. } => "tend_animal",
             Reducer::TendMaker { .. } => "tend_maker",
             Reducer::Till { .. } => "till",
@@ -999,6 +1070,13 @@ impl __sdk::Reducer for Reducer {
                     tier: tier.clone(),
                 })
             }
+            Reducer::BuyLand { qs, rs, price } => {
+                __sats::bsatn::to_vec(&buy_land_reducer::BuyLandArgs {
+                    qs: qs.clone(),
+                    rs: rs.clone(),
+                    price: price.clone(),
+                })
+            }
             Reducer::BuyVehicle { vehicle_type } => {
                 __sats::bsatn::to_vec(&buy_vehicle_reducer::BuyVehicleArgs {
                     vehicle_type: vehicle_type.clone(),
@@ -1011,6 +1089,9 @@ impl __sdk::Reducer for Reducer {
                 __sats::bsatn::to_vec(&care_vehicle_reducer::CareVehicleArgs {
                     vehicle_type: vehicle_type.clone(),
                 })
+            }
+            Reducer::ChangeHero { hero } => {
+                __sats::bsatn::to_vec(&change_hero_reducer::ChangeHeroArgs { hero: hero.clone() })
             }
             Reducer::ChestDeposit {
                 chest_id,
@@ -1083,6 +1164,11 @@ impl __sdk::Reducer for Reducer {
                 })
             }
             Reducer::CuddlePet => __sats::bsatn::to_vec(&cuddle_pet_reducer::CuddlePetArgs {}),
+            Reducer::DeleteAccount { typed } => {
+                __sats::bsatn::to_vec(&delete_account_reducer::DeleteAccountArgs {
+                    typed: typed.clone(),
+                })
+            }
             Reducer::DepthEnter { from_checkpoint } => {
                 __sats::bsatn::to_vec(&depth_enter_reducer::DepthEnterArgs {
                     from_checkpoint: from_checkpoint.clone(),
@@ -1261,6 +1347,12 @@ impl __sdk::Reducer for Reducer {
                 slot_y: slot_y.clone(),
                 kind: kind.clone(),
             }),
+            Reducer::PlaceForTest { q, r } => {
+                __sats::bsatn::to_vec(&place_for_test_reducer::PlaceForTestArgs {
+                    q: q.clone(),
+                    r: r.clone(),
+                })
+            }
             Reducer::PlaceStation {
                 hex_id,
                 slot_x,
@@ -1357,6 +1449,9 @@ impl __sdk::Reducer for Reducer {
                     target: target.clone(),
                 })
             }
+            Reducer::SailToVillage => {
+                __sats::bsatn::to_vec(&sail_to_village_reducer::SailToVillageArgs {})
+            }
             Reducer::SalvageGear { gear_id } => {
                 __sats::bsatn::to_vec(&salvage_gear_reducer::SalvageGearArgs {
                     gear_id: gear_id.clone(),
@@ -1365,6 +1460,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::Say { channel, text } => __sats::bsatn::to_vec(&say_reducer::SayArgs {
                 channel: channel.clone(),
                 text: text.clone(),
+            }),
+            Reducer::SellLand { q, r } => __sats::bsatn::to_vec(&sell_land_reducer::SellLandArgs {
+                q: q.clone(),
+                r: r.clone(),
             }),
             Reducer::SetItemLock { item, locked } => {
                 __sats::bsatn::to_vec(&set_item_lock_reducer::SetItemLockArgs {
@@ -1387,12 +1486,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::TakeAnimal { animal_id } => {
                 __sats::bsatn::to_vec(&take_animal_reducer::TakeAnimalArgs {
                     animal_id: animal_id.clone(),
-                })
-            }
-            Reducer::TeleportPlayer { target_q, target_r } => {
-                __sats::bsatn::to_vec(&teleport_player_reducer::TeleportPlayerArgs {
-                    target_q: target_q.clone(),
-                    target_r: target_r.clone(),
                 })
             }
             Reducer::TendAnimal { animal_id } => {
@@ -1507,13 +1600,16 @@ pub struct DbUpdate {
     idle_gain: __sdk::TableUpdate<IdleGain>,
     item_known: __sdk::TableUpdate<ItemKnown>,
     item_lock: __sdk::TableUpdate<ItemLock>,
+    land_plot: __sdk::TableUpdate<LandPlot>,
     letter: __sdk::TableUpdate<Letter>,
     maker: __sdk::TableUpdate<Maker>,
     mob: __sdk::TableUpdate<Mob>,
     mob_blast: __sdk::TableUpdate<MobBlast>,
     mob_hazard: __sdk::TableUpdate<MobHazard>,
     my_chat: __sdk::TableUpdate<ChatLine>,
+    my_explored: __sdk::TableUpdate<ExploredBlock>,
     my_friends: __sdk::TableUpdate<FriendCard>,
+    my_jobs: __sdk::TableUpdate<JobCard>,
     my_muted: __sdk::TableUpdate<MutedCard>,
     my_name: __sdk::TableUpdate<NameCard>,
     party_invitation: __sdk::TableUpdate<PartyInvite>,
@@ -1523,6 +1619,7 @@ pub struct DbUpdate {
     player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_home: __sdk::TableUpdate<PlayerHome>,
     player_item: __sdk::TableUpdate<PlayerItem>,
+    player_meal: __sdk::TableUpdate<PlayerMeal>,
     player_stamina: __sdk::TableUpdate<PlayerStamina>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     profession_xp: __sdk::TableUpdate<ProfessionXp>,
@@ -1533,6 +1630,7 @@ pub struct DbUpdate {
     respawn_point: __sdk::TableUpdate<RespawnPoint>,
     scenery_stump: __sdk::TableUpdate<SceneryStump>,
     scroll_listing: __sdk::TableUpdate<ScrollListing>,
+    server_info: __sdk::TableUpdate<ServerInfo>,
     site_boss: __sdk::TableUpdate<SiteBoss>,
     site_state: __sdk::TableUpdate<SiteState>,
     site_visit: __sdk::TableUpdate<SiteVisit>,
@@ -1540,6 +1638,8 @@ pub struct DbUpdate {
     star_chart: __sdk::TableUpdate<StarChart>,
     tale_line: __sdk::TableUpdate<TaleLine>,
     talent_pick: __sdk::TableUpdate<TalentPick>,
+    travel_glow: __sdk::TableUpdate<TravelGlow>,
+    village_log: __sdk::TableUpdate<VillageLog>,
     village_work: __sdk::TableUpdate<VillageWork>,
     voice_channel: __sdk::TableUpdate<VoiceChannel>,
     weapon_mastery: __sdk::TableUpdate<WeaponMastery>,
@@ -1641,6 +1741,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "item_lock" => db_update
                     .item_lock
                     .append(item_lock_table::parse_table_update(table_update)?),
+                "land_plot" => db_update
+                    .land_plot
+                    .append(land_plot_table::parse_table_update(table_update)?),
                 "letter" => db_update
                     .letter
                     .append(letter_table::parse_table_update(table_update)?),
@@ -1659,9 +1762,15 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "my_chat" => db_update
                     .my_chat
                     .append(my_chat_table::parse_table_update(table_update)?),
+                "my_explored" => db_update
+                    .my_explored
+                    .append(my_explored_table::parse_table_update(table_update)?),
                 "my_friends" => db_update
                     .my_friends
                     .append(my_friends_table::parse_table_update(table_update)?),
+                "my_jobs" => db_update
+                    .my_jobs
+                    .append(my_jobs_table::parse_table_update(table_update)?),
                 "my_muted" => db_update
                     .my_muted
                     .append(my_muted_table::parse_table_update(table_update)?),
@@ -1689,6 +1798,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "player_item" => db_update
                     .player_item
                     .append(player_item_table::parse_table_update(table_update)?),
+                "player_meal" => db_update
+                    .player_meal
+                    .append(player_meal_table::parse_table_update(table_update)?),
                 "player_stamina" => db_update
                     .player_stamina
                     .append(player_stamina_table::parse_table_update(table_update)?),
@@ -1719,6 +1831,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(scroll_listing_table::parse_table_update(table_update)?),
+                "server_info" => db_update
+                    .server_info
+                    .append(server_info_table::parse_table_update(table_update)?),
                 "site_boss" => db_update
                     .site_boss
                     .append(site_boss_table::parse_table_update(table_update)?),
@@ -1740,6 +1855,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "talent_pick" => db_update
                     .talent_pick
                     .append(talent_pick_table::parse_table_update(table_update)?),
+                "travel_glow" => db_update
+                    .travel_glow
+                    .append(travel_glow_table::parse_table_update(table_update)?),
+                "village_log" => db_update
+                    .village_log
+                    .append(village_log_table::parse_table_update(table_update)?),
                 "village_work" => db_update
                     .village_work
                     .append(village_work_table::parse_table_update(table_update)?),
@@ -1871,6 +1992,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.item_lock = cache
             .apply_diff_to_table::<ItemLock>("item_lock", &self.item_lock)
             .with_updates_by_pk(|row| &row.key);
+        diff.land_plot = cache
+            .apply_diff_to_table::<LandPlot>("land_plot", &self.land_plot)
+            .with_updates_by_pk(|row| &row.hex_id);
         diff.letter = cache
             .apply_diff_to_table::<Letter>("letter", &self.letter)
             .with_updates_by_pk(|row| &row.letter_id);
@@ -1907,6 +2031,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.player_item = cache
             .apply_diff_to_table::<PlayerItem>("player_item", &self.player_item)
             .with_updates_by_pk(|row| &row.key);
+        diff.player_meal = cache
+            .apply_diff_to_table::<PlayerMeal>("player_meal", &self.player_meal)
+            .with_updates_by_pk(|row| &row.player);
         diff.player_stamina = cache
             .apply_diff_to_table::<PlayerStamina>("player_stamina", &self.player_stamina)
             .with_updates_by_pk(|row| &row.player);
@@ -1937,6 +2064,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.scroll_listing = cache
             .apply_diff_to_table::<ScrollListing>("scroll_listing", &self.scroll_listing)
             .with_updates_by_pk(|row| &row.listing_id);
+        diff.server_info = cache
+            .apply_diff_to_table::<ServerInfo>("server_info", &self.server_info)
+            .with_updates_by_pk(|row| &row.id);
         diff.site_boss = cache
             .apply_diff_to_table::<SiteBoss>("site_boss", &self.site_boss)
             .with_updates_by_pk(|row| &row.mob_id);
@@ -1958,6 +2088,12 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.talent_pick = cache
             .apply_diff_to_table::<TalentPick>("talent_pick", &self.talent_pick)
             .with_updates_by_pk(|row| &row.player);
+        diff.travel_glow = cache
+            .apply_diff_to_table::<TravelGlow>("travel_glow", &self.travel_glow)
+            .with_updates_by_pk(|row| &row.glow_id);
+        diff.village_log = cache
+            .apply_diff_to_table::<VillageLog>("village_log", &self.village_log)
+            .with_updates_by_pk(|row| &row.player);
         diff.village_work = cache
             .apply_diff_to_table::<VillageWork>("village_work", &self.village_work)
             .with_updates_by_pk(|row| &row.key);
@@ -1977,7 +2113,10 @@ impl __sdk::DbUpdate for DbUpdate {
             .apply_diff_to_table::<WorldObject>("world_object", &self.world_object)
             .with_updates_by_pk(|row| &row.object_id);
         diff.my_chat = cache.apply_diff_to_table::<ChatLine>("my_chat", &self.my_chat);
+        diff.my_explored =
+            cache.apply_diff_to_table::<ExploredBlock>("my_explored", &self.my_explored);
         diff.my_friends = cache.apply_diff_to_table::<FriendCard>("my_friends", &self.my_friends);
+        diff.my_jobs = cache.apply_diff_to_table::<JobCard>("my_jobs", &self.my_jobs);
         diff.my_muted = cache.apply_diff_to_table::<MutedCard>("my_muted", &self.my_muted);
         diff.my_name = cache.apply_diff_to_table::<NameCard>("my_name", &self.my_name);
 
@@ -2074,6 +2213,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "item_lock" => db_update
                     .item_lock
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "land_plot" => db_update
+                    .land_plot
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "letter" => db_update
                     .letter
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2092,8 +2234,14 @@ impl __sdk::DbUpdate for DbUpdate {
                 "my_chat" => db_update
                     .my_chat
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_explored" => db_update
+                    .my_explored
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_friends" => db_update
                     .my_friends
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_jobs" => db_update
+                    .my_jobs
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_muted" => db_update
                     .my_muted
@@ -2121,6 +2269,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player_item" => db_update
                     .player_item
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "player_meal" => db_update
+                    .player_meal
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player_stamina" => db_update
                     .player_stamina
@@ -2152,6 +2303,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "server_info" => db_update
+                    .server_info
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "site_boss" => db_update
                     .site_boss
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2172,6 +2326,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "talent_pick" => db_update
                     .talent_pick
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "travel_glow" => db_update
+                    .travel_glow
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "village_log" => db_update
+                    .village_log
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "village_work" => db_update
                     .village_work
@@ -2291,6 +2451,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "item_lock" => db_update
                     .item_lock
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "land_plot" => db_update
+                    .land_plot
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "letter" => db_update
                     .letter
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2309,8 +2472,14 @@ impl __sdk::DbUpdate for DbUpdate {
                 "my_chat" => db_update
                     .my_chat
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_explored" => db_update
+                    .my_explored
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_friends" => db_update
                     .my_friends
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_jobs" => db_update
+                    .my_jobs
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_muted" => db_update
                     .my_muted
@@ -2338,6 +2507,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player_item" => db_update
                     .player_item
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "player_meal" => db_update
+                    .player_meal
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player_stamina" => db_update
                     .player_stamina
@@ -2369,6 +2541,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "server_info" => db_update
+                    .server_info
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "site_boss" => db_update
                     .site_boss
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2389,6 +2564,12 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "talent_pick" => db_update
                     .talent_pick
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "travel_glow" => db_update
+                    .travel_glow
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "village_log" => db_update
+                    .village_log
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "village_work" => db_update
                     .village_work
@@ -2452,13 +2633,16 @@ pub struct AppliedDiff<'r> {
     idle_gain: __sdk::TableAppliedDiff<'r, IdleGain>,
     item_known: __sdk::TableAppliedDiff<'r, ItemKnown>,
     item_lock: __sdk::TableAppliedDiff<'r, ItemLock>,
+    land_plot: __sdk::TableAppliedDiff<'r, LandPlot>,
     letter: __sdk::TableAppliedDiff<'r, Letter>,
     maker: __sdk::TableAppliedDiff<'r, Maker>,
     mob: __sdk::TableAppliedDiff<'r, Mob>,
     mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
     mob_hazard: __sdk::TableAppliedDiff<'r, MobHazard>,
     my_chat: __sdk::TableAppliedDiff<'r, ChatLine>,
+    my_explored: __sdk::TableAppliedDiff<'r, ExploredBlock>,
     my_friends: __sdk::TableAppliedDiff<'r, FriendCard>,
+    my_jobs: __sdk::TableAppliedDiff<'r, JobCard>,
     my_muted: __sdk::TableAppliedDiff<'r, MutedCard>,
     my_name: __sdk::TableAppliedDiff<'r, NameCard>,
     party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
@@ -2468,6 +2652,7 @@ pub struct AppliedDiff<'r> {
     player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_home: __sdk::TableAppliedDiff<'r, PlayerHome>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
+    player_meal: __sdk::TableAppliedDiff<'r, PlayerMeal>,
     player_stamina: __sdk::TableAppliedDiff<'r, PlayerStamina>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     profession_xp: __sdk::TableAppliedDiff<'r, ProfessionXp>,
@@ -2478,6 +2663,7 @@ pub struct AppliedDiff<'r> {
     respawn_point: __sdk::TableAppliedDiff<'r, RespawnPoint>,
     scenery_stump: __sdk::TableAppliedDiff<'r, SceneryStump>,
     scroll_listing: __sdk::TableAppliedDiff<'r, ScrollListing>,
+    server_info: __sdk::TableAppliedDiff<'r, ServerInfo>,
     site_boss: __sdk::TableAppliedDiff<'r, SiteBoss>,
     site_state: __sdk::TableAppliedDiff<'r, SiteState>,
     site_visit: __sdk::TableAppliedDiff<'r, SiteVisit>,
@@ -2485,6 +2671,8 @@ pub struct AppliedDiff<'r> {
     star_chart: __sdk::TableAppliedDiff<'r, StarChart>,
     tale_line: __sdk::TableAppliedDiff<'r, TaleLine>,
     talent_pick: __sdk::TableAppliedDiff<'r, TalentPick>,
+    travel_glow: __sdk::TableAppliedDiff<'r, TravelGlow>,
+    village_log: __sdk::TableAppliedDiff<'r, VillageLog>,
     village_work: __sdk::TableAppliedDiff<'r, VillageWork>,
     voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
     weapon_mastery: __sdk::TableAppliedDiff<'r, WeaponMastery>,
@@ -2569,13 +2757,20 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<IdleGain>("idle_gain", &self.idle_gain, event);
         callbacks.invoke_table_row_callbacks::<ItemKnown>("item_known", &self.item_known, event);
         callbacks.invoke_table_row_callbacks::<ItemLock>("item_lock", &self.item_lock, event);
+        callbacks.invoke_table_row_callbacks::<LandPlot>("land_plot", &self.land_plot, event);
         callbacks.invoke_table_row_callbacks::<Letter>("letter", &self.letter, event);
         callbacks.invoke_table_row_callbacks::<Maker>("maker", &self.maker, event);
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
         callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
         callbacks.invoke_table_row_callbacks::<MobHazard>("mob_hazard", &self.mob_hazard, event);
         callbacks.invoke_table_row_callbacks::<ChatLine>("my_chat", &self.my_chat, event);
+        callbacks.invoke_table_row_callbacks::<ExploredBlock>(
+            "my_explored",
+            &self.my_explored,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<FriendCard>("my_friends", &self.my_friends, event);
+        callbacks.invoke_table_row_callbacks::<JobCard>("my_jobs", &self.my_jobs, event);
         callbacks.invoke_table_row_callbacks::<MutedCard>("my_muted", &self.my_muted, event);
         callbacks.invoke_table_row_callbacks::<NameCard>("my_name", &self.my_name, event);
         callbacks.invoke_table_row_callbacks::<PartyInvite>(
@@ -2597,6 +2792,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<PlayerHome>("player_home", &self.player_home, event);
         callbacks.invoke_table_row_callbacks::<PlayerItem>("player_item", &self.player_item, event);
+        callbacks.invoke_table_row_callbacks::<PlayerMeal>("player_meal", &self.player_meal, event);
         callbacks.invoke_table_row_callbacks::<PlayerStamina>(
             "player_stamina",
             &self.player_stamina,
@@ -2639,6 +2835,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.scroll_listing,
             event,
         );
+        callbacks.invoke_table_row_callbacks::<ServerInfo>("server_info", &self.server_info, event);
         callbacks.invoke_table_row_callbacks::<SiteBoss>("site_boss", &self.site_boss, event);
         callbacks.invoke_table_row_callbacks::<SiteState>("site_state", &self.site_state, event);
         callbacks.invoke_table_row_callbacks::<SiteVisit>("site_visit", &self.site_visit, event);
@@ -2650,6 +2847,8 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<StarChart>("star_chart", &self.star_chart, event);
         callbacks.invoke_table_row_callbacks::<TaleLine>("tale_line", &self.tale_line, event);
         callbacks.invoke_table_row_callbacks::<TalentPick>("talent_pick", &self.talent_pick, event);
+        callbacks.invoke_table_row_callbacks::<TravelGlow>("travel_glow", &self.travel_glow, event);
+        callbacks.invoke_table_row_callbacks::<VillageLog>("village_log", &self.village_log, event);
         callbacks.invoke_table_row_callbacks::<VillageWork>(
             "village_work",
             &self.village_work,
@@ -3425,13 +3624,16 @@ impl __sdk::SpacetimeModule for RemoteModule {
         idle_gain_table::register_table(client_cache);
         item_known_table::register_table(client_cache);
         item_lock_table::register_table(client_cache);
+        land_plot_table::register_table(client_cache);
         letter_table::register_table(client_cache);
         maker_table::register_table(client_cache);
         mob_table::register_table(client_cache);
         mob_blast_table::register_table(client_cache);
         mob_hazard_table::register_table(client_cache);
         my_chat_table::register_table(client_cache);
+        my_explored_table::register_table(client_cache);
         my_friends_table::register_table(client_cache);
+        my_jobs_table::register_table(client_cache);
         my_muted_table::register_table(client_cache);
         my_name_table::register_table(client_cache);
         party_invitation_table::register_table(client_cache);
@@ -3441,6 +3643,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_cosmetic_table::register_table(client_cache);
         player_home_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
+        player_meal_table::register_table(client_cache);
         player_stamina_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
         profession_xp_table::register_table(client_cache);
@@ -3451,6 +3654,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         respawn_point_table::register_table(client_cache);
         scenery_stump_table::register_table(client_cache);
         scroll_listing_table::register_table(client_cache);
+        server_info_table::register_table(client_cache);
         site_boss_table::register_table(client_cache);
         site_state_table::register_table(client_cache);
         site_visit_table::register_table(client_cache);
@@ -3458,6 +3662,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         star_chart_table::register_table(client_cache);
         tale_line_table::register_table(client_cache);
         talent_pick_table::register_table(client_cache);
+        travel_glow_table::register_table(client_cache);
+        village_log_table::register_table(client_cache);
         village_work_table::register_table(client_cache);
         voice_channel_table::register_table(client_cache);
         weapon_mastery_table::register_table(client_cache);
@@ -3495,13 +3701,16 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "idle_gain",
         "item_known",
         "item_lock",
+        "land_plot",
         "letter",
         "maker",
         "mob",
         "mob_blast",
         "mob_hazard",
         "my_chat",
+        "my_explored",
         "my_friends",
+        "my_jobs",
         "my_muted",
         "my_name",
         "party_invitation",
@@ -3511,6 +3720,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player_cosmetic",
         "player_home",
         "player_item",
+        "player_meal",
         "player_stamina",
         "player_vehicle",
         "profession_xp",
@@ -3521,6 +3731,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "respawn_point",
         "scenery_stump",
         "scroll_listing",
+        "server_info",
         "site_boss",
         "site_state",
         "site_visit",
@@ -3528,6 +3739,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "star_chart",
         "tale_line",
         "talent_pick",
+        "travel_glow",
+        "village_log",
         "village_work",
         "voice_channel",
         "weapon_mastery",

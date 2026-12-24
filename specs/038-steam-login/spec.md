@@ -59,11 +59,11 @@ Hoje não existe. A conta fica ligada ao aparelho por 30 dias.
 - a) (recomendado) Sim, nas Opções.
 - b) Não.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Não. _(2026-12-24)_
 
 **D2. Quando o jogo for vendido na loja da Steam, o login deve ser automático?**
 Hoje sempre passa pelo navegador. Dentro da Steam dá para entrar sem clicar em nada, mas isso exige o cadastro do jogo na Steam.
 - a) (recomendado) Sim, quando houver a página na loja.
 - b) Manter só o navegador.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Sim, quando houver a página na loja. _(2026-12-24)_

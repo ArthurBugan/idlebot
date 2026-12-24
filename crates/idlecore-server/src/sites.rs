@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use std::collections::{BTreeMap, HashSet};
 
 use spacetimedb::{rand::Rng, ReducerContext, Table};
@@ -181,25 +182,25 @@ pub fn on_guard_down(ctx: &ReducerContext, m: &Mob, killer: &str, now: u64) {
 
 pub fn open_chest(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     let now = now_secs(ctx);
-    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     let here = (p.position_x, p.position_y);
-    let s = inside(here).ok_or("Não há baú aqui")?;
+    let s = inside(here).ok_or(nt::NO_HA_BAU_AQUI)?;
     let c = s.chest();
     let at = hs::slot_center_global(c.0, c.1);
     if (at.0 - here.0).hypot(at.1 - here.1) > lm::CHEST_REACH || !crate::housing::clear_shot(ctx, here, at) {
-        return Err("Longe demais do baú".to_string());
+        return Err(nt::LONGE_DEMAIS_BAU.wire());
     }
     if ctx.db.site_state().key().find(s.key()).is_none_or(|t| t.cleared_until <= now) {
-        return Err("Derrote os guardiões primeiro".to_string());
+        return Err(nt::DERROTE_GUARDIOES.wire());
     }
     discover(ctx, p.clone(), &s, now);
-    p = find_player(ctx, &p.address).ok_or("Player not found")?;
-    let mut v = ctx.db.site_visit().key().find(visit_key(&s, &p.address)).ok_or("Lugar desconhecido")?;
+    p = find_player(ctx, &p.address).ok_or(nt::NO_PLAYER)?;
+    let mut v = ctx.db.site_visit().key().find(visit_key(&s, &p.address)).ok_or(nt::LUGAR_DESCONHECIDO)?;
     if !lm::chest_ready(v.opened_at, now) {
-        return Err("Você já abriu este baú. Volte amanhã".to_string());
+        return Err(nt::ABRIU_BAU_VOLTE_AMANHA.wire());
     }
     v.opened_at = now;
     ctx.db.site_visit().key().update(v);

@@ -93,7 +93,18 @@ fn attach_blob_shadows(
                 Transform::from_xyz(0.0, 0.12, -0.3),
             ))
             .id();
-        commands.entity(e).insert(BlobShadow).add_child(shadow);
+        commands.queue(move |world: &mut World| wear_shadow(world, e, shadow));
+    }
+}
+
+fn wear_shadow(world: &mut World, body: Entity, shadow: Entity) {
+    match world.get_entity_mut(body) {
+        Ok(mut body) => {
+            body.insert(BlobShadow).add_child(shadow);
+        }
+        Err(_) => {
+            world.despawn(shadow);
+        }
     }
 }
 
@@ -182,6 +193,18 @@ fn update_sun_shadows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_body_that_just_left_takes_no_shadow_and_leaves_none_behind() {
+        let mut w = World::new();
+        let (here, gone) = (w.spawn_empty().id(), w.spawn_empty().id());
+        let (a, b) = (w.spawn(Blob).id(), w.spawn(Blob).id());
+        w.despawn(gone);
+        wear_shadow(&mut w, here, a);
+        wear_shadow(&mut w, gone, b);
+        assert!(w.get::<BlobShadow>(here).is_some() && w.get::<ChildOf>(a).is_some_and(|c| c.parent() == here));
+        assert!(w.get_entity(b).is_err());
+    }
 
     #[test]
     fn shadows_skip_props_that_are_already_gone() {

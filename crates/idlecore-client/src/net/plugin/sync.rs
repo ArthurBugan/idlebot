@@ -16,33 +16,8 @@ pub(super) fn net_frame_tick(net: Res<Net>) {
     }
 }
 
-pub(super) fn net_drain(
-    mut net: ResMut<Net>,
-    mut burst: ResMut<crate::assets::BurstFx>,
-    mut latency: ResMut<ServerLatency>,
-    mut player_transform: ResMut<crate::player::PlayerTransform>,
-    mut bodies: Query<
-        (&mut Transform, &mut crate::player::ClientPlayer),
-        With<crate::plugins::player::PhysicsBody>,
-    >,
-) {
-    let teleports = net.drain();
-    if teleports.is_empty() {
-        return;
-    }
-    let Ok((mut transform, mut player)) = bodies.single_mut() else {
-        return;
-    };
-    for (q, r) in teleports {
-        let (wx, wy) =
-            idlecore_core::grid::WorldGrid::tile_center_local(q, r);
-        transform.translation = Vec3::new(wx, wy, crate::world_floor::prop_depth(wy) + 0.5);
-        player.position = Vec3::new(wx, wy, 0.0);
-        player.current_hex = Some(crate::player::CurrentHex { x: q, y: r });
-        player_transform.translation = transform.translation;
-        burst.request(Vec3::new(wx, wy, 0.0));
-        latency.resolve();
-    }
+pub(super) fn net_drain(mut net: ResMut<Net>) {
+    net.drain();
 }
 
 #[derive(Resource)]

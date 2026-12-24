@@ -8,7 +8,9 @@ pub fn tick(ctx: &ReducerContext) {
     crate::party::expire_invites(ctx, now);
     crate::world_boss::tick(ctx, now);
     crate::sites::tick(ctx, now);
+    crate::shrines::tick(ctx, now);
     crate::scroll_market::expire(ctx, now);
+    crate::land::settle(ctx);
     crate::corruption::tick(ctx, now);
     crate::depths::tick(ctx, now);
     crate::region_events::tick(ctx, now);

@@ -63,6 +63,7 @@ pub struct QuestLog {
     pub line: Option<Line>,
     pub daily: Option<Daily>,
     pub tale: Option<tale::TaleState>,
+    pub sea: Option<(u8, idlecore_core::crossing::Stage)>,
     pub pins: Vec<Track>,
     pub hidden: bool,
     pub level: u32,
@@ -141,7 +142,8 @@ impl QuestLog {
         let auto = [main.next(), main.next(), day.next()].into_iter().flatten().chain(main).chain(day);
         let mut picked: Vec<Track> = self.pins.iter().copied().filter(open).collect();
         let story = tale::tracked(self);
-        let room = q::TRACKED_MAX - usize::from(story.is_some());
+        let sea = sea_tracked(self.sea);
+        let room = q::TRACKED_MAX - usize::from(story.is_some()) - usize::from(sea.is_some());
         for t in auto {
             if picked.len() >= room {
                 break;
@@ -150,8 +152,15 @@ impl QuestLog {
                 picked.push(t);
             }
         }
-        story.into_iter().chain(picked.into_iter().filter_map(|t| self.show(t))).collect()
+        story.into_iter().chain(sea).chain(picked.into_iter().filter_map(|t| self.show(t))).collect()
     }
+}
+
+fn sea_tracked(sea: Option<(u8, idlecore_core::crossing::Stage)>) -> Option<Tracked> {
+    use idlecore_core::crossing::{step, Stage};
+    let (village, stage) = sea.filter(|s| s.1 != Stage::Fare)?;
+    let v = idlecore_core::villages::get(village)?;
+    Some(Tracked { label: step(v, stage), have: 0, need: 1, daily: false })
 }
 
 pub fn news(old: &QuestLog, line: &Line, daily: Option<&Daily>) -> Vec<String> {
@@ -274,8 +283,8 @@ fn sync_tale(time: Res<Time>, net: Res<Net>, inventory: Res<crate::inventory::In
         let Some(conn) = guard.as_ref() else { return };
         let row = conn.db.tale_line().player().find(&me);
         let deepest = conn.db.depth_best().player().find(&me).map_or(0, |d| d.best);
-        let (step, accepted, count) = row.map_or((0, false, 0), |r| (r.step, r.accepted, r.count));
-        tale::TaleState { step, accepted, bag: idlecore_core::tales::Bag { count, deepest, item: 0 } }
+        let (step, accepted, count, plot) = row.map_or((0, false, 0, idlecore_core::tales::PLOT), |r| (r.step, r.accepted, r.count, r.plot));
+        tale::TaleState { step, accepted, bag: idlecore_core::tales::Bag { count, deepest, item: 0 }, plot }
     };
     if let Some(idlecore_core::tales::Errand::Bring(item, _)) = now.tale().map(|t| t.errand) {
         now.bag.item = inventory.counts.get(item).copied().unwrap_or(0);
@@ -407,6 +416,15 @@ mod tests {
             daily: Some(Daily { day: 1, level: 10, tasks: vec![0, 2, 3], counts: vec![0; 3], claimed: vec![false; 3], rerolled: false }),
             ..default()
         }
+    }
+
+    #[test]
+    fn the_crossing_is_tracked_only_after_the_fare_is_paid() {
+        use idlecore_core::crossing::Stage;
+        assert_eq!(sea_tracked(None), None);
+        assert_eq!(sea_tracked(Some((1, Stage::Fare))), None);
+        assert!(sea_tracked(Some((1, Stage::Walk))).unwrap().label.contains("a pé"));
+        assert!(sea_tracked(Some((1, Stage::Paid))).unwrap().label.contains("Pescador"));
     }
 
     #[test]

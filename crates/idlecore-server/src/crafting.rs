@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 use idlecore_core::action_combat as ac;
 use idlecore_core::crafting::{self as cr, Output, Station};
@@ -57,30 +58,24 @@ pub fn inspire(ctx: &ReducerContext, address: &str, gained: &str) {
 
 pub fn write_scroll(ctx: &ReducerContext, address: &str, id: &str) -> Result<(), String> {
     let address = address.to_lowercase();
-    let b = bp::get(id).ok_or("Receita desconhecida")?;
+    let b = bp::get(id).ok_or(nt::RECEITA_DESCONHECIDA)?;
     if !knows_blueprint(ctx, &address, b.id) {
-        return Err("Você ainda não conhece essa receita".to_string());
+        return Err(nt::NO_CONHECE_RECEITA.wire());
     }
-    for (i, n) in bp::SCROLL_COST {
-        if count_item(ctx, &address, i) < *n as u64 {
-            return Err(format!("Pergaminho precisa de {} Fibras e {} Graveto", bp::SCROLL_COST[0].1, bp::SCROLL_COST[1].1));
-        }
-    }
-    for (i, n) in bp::SCROLL_COST {
-        remove_item(ctx, &address, i, *n as u64);
-    }
+    let p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
+    crate::storage::pay(ctx, &p, &bp::copy_cost(&b)).map_err(|_| nt::FALTAM_MATERIAIS.wire())?;
     add_item(ctx, &address, &bp::scroll_item(b.id), 1);
     Ok(())
 }
 
 pub fn read_scroll(ctx: &ReducerContext, address: &str, item: &str) -> Result<String, String> {
     let address = address.to_lowercase();
-    let b = bp::scroll_of(item).ok_or("Isso não é um pergaminho de receita")?;
+    let b = bp::scroll_of(item).ok_or(nt::NO_PERGAMINHO_RECEITA)?;
     if count_item(ctx, &address, item) == 0 {
-        return Err("Você não tem esse pergaminho".to_string());
+        return Err(nt::NO_TEM_PERGAMINHO.wire());
     }
     if knows_blueprint(ctx, &address, b.id) {
-        return Err(format!("Você já conhece {}", b.label));
+        return Err(nt::CONHECE.with(&[&b.label]));
     }
     remove_item(ctx, &address, item, 1);
     learn_blueprint(ctx, &address, b.id);
@@ -140,19 +135,19 @@ fn grant_piece(ctx: &ReducerContext, address: &str, slot: u8, weapon_id: u8, nam
 
 pub fn check_craft(ctx: &ReducerContext, p: &Player, recipe: &cr::Recipe) -> Result<(), String> {
     if !knows_blueprint(ctx, &p.address, recipe.id) {
-        return Err("Você ainda não descobriu essa receita".to_string());
+        return Err(nt::NO_DESCOBRIU_RECEITA.wire());
     }
     let need = cr::required_level(recipe);
     if p.level.max(1) < need {
-        return Err(format!("Requer nível {need}"));
+        return Err(nt::REQUER_NIVEL.with(&[&need]));
     }
     if !station_near(ctx, p, recipe.station) {
-        return Err(format!("Precisa estar perto de uma {}", recipe.station.label()));
+        return Err(nt::ESTAR_PERTO.with(&[&recipe.station.label()]));
     }
     if let Some((prof, need)) = idlecore_core::professions::requirement(recipe) {
         let have = crate::professions::level(ctx, &p.address, prof);
         if have < need {
-            return Err(format!("Requer {} nível {need} (você tem {have})", prof.label()));
+            return Err(nt::REQUER_NIVEL_TEM.with(&[&prof.label(), &need, &have]));
         }
     }
     Ok(())
@@ -163,8 +158,8 @@ pub fn craft_recipe(ctx: &ReducerContext, address: &str, recipe_id: &str, times:
 }
 
 pub fn place_station(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32, item: &str) -> Result<(), String> {
-    let station = Station::of_item(item).ok_or("Esse item não é uma estação")?;
-    let kind = station.object_kind().ok_or("Esse item não é uma estação")?;
+    let station = Station::of_item(item).ok_or(nt::NO_ITEM_ESTACAO)?;
+    let kind = station.object_kind().ok_or(nt::NO_ITEM_ESTACAO)?;
     let object_id = crate::objects::place_object_from_item(ctx, address, hex_id, slot_x, slot_y, item, kind)?;
     if station == Station::Campfire {
         if let Some(mut p) = find_player(ctx, &address.to_lowercase()) {
@@ -205,15 +200,15 @@ pub fn rest_at_campfire(ctx: &ReducerContext, p: &mut Player, object_id: u64) {
 
 pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<(), String> {
     let address = address.to_lowercase();
-    let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, crate::types::now_secs(ctx)) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
-    let d = ctx.db.ground_deco().deco_id().find(deco_id).ok_or("Já foi coletado")?;
-    let yields = cr::deco_yield(&d.kind).ok_or("Nada para coletar")?;
+    let d = ctx.db.ground_deco().deco_id().find(deco_id).ok_or(nt::FOI_COLETADO)?;
+    let yields = cr::deco_yield(&d.kind).ok_or(nt::NADA_COLETAR)?;
     let (x, y) = object_world_pos(d.hex_id, d.offset_x, d.offset_y);
     if (x - p.position_x).hypot(y - p.position_y) > cr::DECO_REACH {
-        return Err("Longe demais".to_string());
+        return Err(nt::TOO_FAR.wire());
     }
     crate::objects::pick_deco(ctx, d.clone());
     let plenty = crate::constellation::harvest_mult(ctx, &address);
@@ -228,22 +223,22 @@ pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<
 pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i32) -> Result<String, String> {
     use idlecore_core::scenery as sc;
     let address = address.to_lowercase();
-    let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
     let now = crate::types::now_secs(ctx);
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
-    let spot = sc::tree_at_slot(slot_x, slot_y).ok_or("Não há árvore aqui")?;
+    let spot = sc::tree_at_slot(slot_x, slot_y).ok_or(nt::NO_HA_ARVORE_AQUI)?;
     let (q, r) = idlecore_core::slots::slot_tile(slot_x, slot_y);
     let (cx, cy) = crate::types::tile_center(q, r);
     let (ox, oy) = sc::trunk_offset_in_tile(slot_x, slot_y, &spot);
     if (cx + ox as f64 - p.position_x).hypot(cy + oy as f64 - p.position_y) > sc::CHOP_REACH {
-        return Err("Longe demais".to_string());
+        return Err(nt::TOO_FAR.wire());
     }
     let key = sc::stump_key(slot_x, slot_y);
     let mut row = ctx.db.scenery_stump().key().find(key).unwrap_or(SceneryStump { key, slot_x, slot_y, hits: 0, regrow_at: 0 });
     if row.regrow_at > now {
-        return Err("Só sobrou o toco".to_string());
+        return Err(nt::SO_SOBROU_TOCO.wire());
     }
     let axe = crate::objects::tool_tier(ctx, &address, WeaponAnim::Axe);
     row.hits = row.hits.saturating_add(mt::chop_power(axe));
@@ -294,25 +289,33 @@ pub fn clear_regrown_stumps(ctx: &ReducerContext) {
 pub fn use_item(ctx: &ReducerContext, address: &str, item: &str) -> Result<(), String> {
     let address = address.to_lowercase();
     if !cr::usable(item) {
-        return Err("Esse item não pode ser usado".to_string());
+        return Err(nt::NO_ITEM_USADO.wire());
     }
-    let heal = cr::heal_of(item).unwrap_or(0);
+    if item == cr::RETURN_SCROLL {
+        return crate::shrines::read_return(ctx, &address);
+    }
+    let powers = crate::powers::of(ctx, &address);
+    let heal = idlecore_core::meals::healed(cr::heal_of(item).unwrap_or(0), powers.of(idlecore_core::powers::Power::HeartyMeal));
+    let feast = idlecore_core::meals::meal(item).is_some();
     let breath = if item == cr::TONIC { cr::TONIC_STAMINA } else { idlecore_core::stamina::food_stamina(heal) };
-    let mut p = find_player(ctx, &address).ok_or("Player not found")?;
+    let mut p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
     let now = crate::types::now_secs(ctx);
     if !crate::combat::is_alive(&p, now) {
-        return Err("Morto".to_string());
+        return Err(nt::DEAD.wire());
     }
     let max = crate::combat::max_hp_of(&p);
     let cur = crate::combat::hp_of(&p);
     let refreshed = crate::stamina::restore(ctx, &address, breath, crate::types::now_ms(ctx));
-    if (heal == 0 || cur >= max) && !refreshed {
+    if (heal == 0 || cur >= max) && !refreshed && !feast {
         return Err(if heal == 0 { "Fôlego cheio" } else { "Vida cheia" }.to_string());
     }
     if !remove_item(ctx, &address, item, 1) {
-        return Err(format!("Sem {item}"));
+        return Err(nt::SEM.with(&[&item]));
     }
     p.player_hp = (cur + heal).min(max);
     ctx.db.player().address().update(p);
+    if feast {
+        crate::meals::start(ctx, &address, item, &powers);
+    }
     Ok(())
 }

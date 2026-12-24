@@ -6,11 +6,14 @@ use crate::floating_origin::local_to_server;
 use crate::ui::panel::{CommandPanel, Tab};
 
 mod compass;
+pub mod explored;
+pub mod friends;
 pub mod icons;
 pub mod map;
 pub mod marks;
 mod store;
 pub mod travel;
+pub mod voyage;
 
 pub use marks::Places;
 
@@ -104,7 +107,7 @@ pub fn minimap_pixels(places: &Places, to_img: impl Fn(f64, f64) -> (i64, i64), 
         }
         for py in 0..icons::SIZE {
             for px in 0..icons::SIZE {
-                if let Some(c) = icons::badged(m.icon, m.spent, m.shrine.is_some(), px, py) {
+                if let Some(c) = icons::badged(m.icon, m.spent, m.badge(), px, py) {
                     out.push((x - half + px as i64, y - half + py as i64, [c[0], c[1], c[2], 255]));
                 }
             }
@@ -145,17 +148,22 @@ pub struct PlacesPlugin;
 impl Plugin for PlacesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Places>()
+            .init_resource::<explored::Explored>()
+            .init_resource::<voyage::Voyage>()
             .init_resource::<icons::IconSet>()
             .add_systems(Startup, (icons::paint_icons, (map::spawn_map_ui, compass::spawn_compass)).chain().in_set(MapUiSet))
             .add_systems(
                 Update,
                 (
+                    voyage::sync,
+                    voyage::play_glows,
                     marks::refresh_marks,
                     travel::snap_after_jump,
                     map::open_from_shrine,
                     map::map_buttons,
                     map::map_clicks,
                     map::place_icons,
+                    explored::draw_explored,
                     map::update_card,
                     compass::update_compass,
                 )

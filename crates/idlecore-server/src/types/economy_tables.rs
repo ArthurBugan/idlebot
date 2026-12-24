@@ -41,6 +41,10 @@ pub struct IdleGain {
     pub pending_gold: u64,
     pub last_calculated_at: u64,
     pub claimed_at: Option<u64>,
+    #[default(0)]
+    pub away_secs: u64,
+    #[default(0)]
+    pub cut_pct: u32,
 }
 
 #[derive(Clone, Debug)]

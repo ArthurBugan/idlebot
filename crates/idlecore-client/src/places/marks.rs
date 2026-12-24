@@ -6,9 +6,9 @@ use idlecore_core::landmarks::{self as lm, Site, SiteKind};
 use idlecore_core::shrines::{self as sh, Shrine};
 use idlecore_core::villages::VILLAGES;
 
-use super::icons::Icon;
+use super::icons::{Badge, Icon};
 use super::store;
-use crate::net::gen::{PlayerHomeTableAccess, PlayerTableAccess, RegionEventTableAccess, RespawnPointTableAccess, SiteVisitTableAccess, WorldObjectTableAccess};
+use crate::net::gen::{PlayerHomeTableAccess, PlayerTableAccess, RegionEventTableAccess, RespawnPointTableAccess, SiteVisitTableAccess, VillageLogTableAccess, WorldObjectTableAccess};
 use crate::net::plugin::Net;
 
 const REFRESH_SECS: f32 = 0.5;
@@ -21,12 +21,24 @@ pub struct Mark {
     pub detail: String,
     pub spent: bool,
     pub shrine: Option<u64>,
+    pub locked: bool,
+}
+
+impl Mark {
+    pub fn badge(&self) -> Badge {
+        match (self.shrine, self.locked) {
+            (Some(_), _) => Badge::Open,
+            (None, true) => Badge::Locked,
+            _ => Badge::None,
+        }
+    }
 }
 
 #[derive(Resource, Default)]
 pub struct Places {
     pub marks: Vec<Mark>,
     pub personal: Option<(f64, f64)>,
+    pub friends: Vec<Mark>,
     pub chosen: Option<Mark>,
     pub open_map: bool,
     pub talk: Option<(idlecore_core::folk::Folk, u8)>,
@@ -57,6 +69,7 @@ impl Places {
             detail: format!("A {} · clique para tirar", distance_text(self.me, at)),
             spent: false,
             shrine: None,
+            locked: false,
         })
     }
 
@@ -93,21 +106,27 @@ pub fn site_mark(s: &Site, opened_at: u64, cleared_at: u64, now: u64) -> Mark {
         detail: format!("Nível {} · {chest}{}", s.level, if open { "" } else { " · vença os guardiões para liberar o santuário" }),
         spent: !ready,
         shrine: open.then(|| Shrine::Site(*s).id()),
+        locked: false,
     }
 }
 
-fn plain(icon: Icon, at: (f64, f64), title: &str, detail: String) -> Mark {
-    Mark { icon, at, title: title.to_string(), detail, spent: false, shrine: None }
+pub fn plain(icon: Icon, at: (f64, f64), title: &str, detail: String) -> Mark {
+    Mark { icon, at, title: title.to_string(), detail, spent: false, shrine: None, locked: false }
 }
 
-pub fn village_marks() -> impl Iterator<Item = Mark> {
-    VILLAGES.iter().map(|v| {
-        let s = Shrine::Village(v);
-        Mark { shrine: Some(s.id()), ..plain(Icon::Village, s.position(), v.name, format!("Vila segura · {}", v.land)) }
-    })
+pub fn village_marks(open: Option<&[u8]>) -> Vec<Mark> {
+    VILLAGES
+        .iter()
+        .map(|v| {
+            let s = Shrine::Village(v);
+            let known = open.is_none_or(|o| sh::village_open(o, v.id));
+            let detail = if known { format!("Vila segura · {}", v.land) } else { format!("{} · {}", v.land, sh::village_locked(v)) };
+            Mark { shrine: known.then(|| s.id()), spent: !known, locked: !known, ..plain(Icon::Village, s.position(), v.name, detail) }
+        })
+        .collect()
 }
 
-pub fn refresh_marks(time: Res<Time>, net: Res<Net>, mut places: ResMut<Places>) {
+pub fn refresh_marks(time: Res<Time>, net: Res<Net>, mut places: ResMut<Places>, mut explored: ResMut<super::explored::Explored>) {
     places.wait -= time.delta_secs();
     if places.wait > 0.0 {
         return;
@@ -127,7 +146,16 @@ pub fn refresh_marks(time: Res<Time>, net: Res<Net>, mut places: ResMut<Places>)
         places.gold = p.gold;
     }
     let now = crate::time_ext::now_unix_secs();
-    let mut marks: Vec<Mark> = village_marks().collect();
+    let log = conn.db.village_log().player().find(&me);
+    let mut marks: Vec<Mark> = village_marks(log.as_ref().map(|l| l.open.as_slice()));
+    let friends: Vec<Mark> = super::friends::read(conn, Some(&me), places.me).iter().map(super::friends::Friend::mark).collect();
+    if places.friends != friends {
+        places.friends = friends;
+    }
+    let areas = super::explored::read(conn, &me);
+    if explored.areas != areas {
+        explored.set(areas);
+    }
     if let Some(h) = conn.db.player_home().player().find(&me).filter(|h| h.bound) {
         marks.push(plain(Icon::Home, idlecore_core::housing::slot_center_global(h.slot_x, h.slot_y), "Sua casa", "Você acorda nesta cama".to_string()));
     }
@@ -165,7 +193,7 @@ pub mod tests {
     }
 
     pub fn places(me: (f64, f64), personal: Option<(f64, f64)>) -> Places {
-        Places { me, personal, marks: village_marks().collect(), ..default() }
+        Places { me, personal, marks: village_marks(None), ..default() }
     }
 
     #[test]
@@ -184,7 +212,18 @@ pub mod tests {
 
     #[test]
     fn every_village_is_on_the_map_with_an_open_shrine() {
-        assert_eq!(village_marks().filter(|m| m.shrine.is_some() && m.icon == Icon::Village).count(), VILLAGES.len());
+        assert_eq!(village_marks(None).iter().filter(|m| m.shrine.is_some() && m.icon == Icon::Village).count(), VILLAGES.len());
+    }
+
+    #[test]
+    fn a_village_never_reached_shows_a_lock_and_how_to_open_it() {
+        let all = village_marks(Some(&[0, 3]));
+        for (i, m) in all.iter().enumerate() {
+            let open = i == 0 || i == 3;
+            assert_eq!((m.shrine.is_some(), m.locked, m.badge()), (open, !open, if open { Badge::Open } else { Badge::Locked }));
+            assert_eq!(m.spent, !open);
+            assert!(open || m.detail.contains("a pé"));
+        }
     }
 
     #[test]

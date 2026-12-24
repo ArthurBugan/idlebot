@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use idlecore_core::combat_event::{STATUS_ONLINE, STATUS_OFFLINE};
 use spacetimedb::ReducerContext;
 use idlecore_core::player_combat as combat;
@@ -25,7 +26,7 @@ pub fn move_player(
 ) -> Result<(f64, f64, u64, bool), String> {
     let now = now_secs(ctx);
     let p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
 
     if !crate::combat::is_alive(&p, now) {
         return Ok((p.position_x, p.position_y, p.hex_id, false));
@@ -33,7 +34,7 @@ pub fn move_player(
     let elapsed = (now.saturating_sub(p.last_seen)).max(1) as f32;
     let _ = dt;
 
-    let multiplier = idlecore_core::mounts::pace(&p.vehicle, crate::vehicles::swimming(&p) && idlecore_core::mounts::swims(&p.vehicle, to_x, to_y));
+    let multiplier = idlecore_core::pace::best_between(&p.vehicle, (p.position_x, p.position_y), (to_x, to_y));
     let dry = idlecore_core::mounts::water_stops(&p.vehicle);
     let dash_burst = if p.dash_until > now { combat::DASH_SPEED_MULT as f32 } else { 1.0 };
     let walk = BASE_SPEED * multiplier;
@@ -75,7 +76,7 @@ pub fn move_player(
     let (q, r) = tile_at(x, y);
     let corrected = (q, r) != (p.hex_q, p.hex_r);
     update_hex(ctx, &p.address, q, r, x, y, now);
-    if multiplier > 1.0 {
+    if idlecore_core::mounts::speed_of(&p.vehicle) > 1.0 {
         crate::vehicles::after_move(ctx, &p.address, (x - from.0).hypot(y - from.1));
     }
 
@@ -133,9 +134,10 @@ pub fn tile_at(x: f64, y: f64) -> (i32, i32) {
 pub fn heartbeat(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     let now = now_secs(ctx);
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
     crate::player::seen(&mut p, now);
     p.status = STATUS_ONLINE.to_string();
+    crate::explored::mark(ctx, &p.address, p.hex_q, p.hex_r);
     ctx.db.player().address().update(p);
 
     let stale: Vec<Player> = crate::player::online_players(ctx)

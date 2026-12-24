@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::spend_gold;
 use crate::types::{now_secs, player, player_cosmetic, CosmeticOwned};
@@ -21,14 +22,14 @@ pub fn buy_cosmetic(
 ) -> Result<String, String> {
     let Some(&(cat, t, gold_cost, purity)) = catalog().iter().find(|(c, t, _, _)| *c == category && *t == tier)
     else {
-        return Err("Unknown cosmetic".to_string());
+        return Err(nt::NO_ITEM.wire());
     };
 
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
 
     if p.eco_points < purity {
-        return Err(format!("Requer {purity} pontos de purificação (você tem {})", p.eco_points));
+        return Err(nt::REQUER_PONTOS.with(&[&purity, &p.eco_points]));
     }
 
     let owned = ctx
@@ -37,7 +38,7 @@ pub fn buy_cosmetic(
         .iter()
         .any(|c| c.player == p.address && c.category == cat && c.tier == t);
     if owned {
-        return Err("Cosmetic already owned".to_string());
+        return Err(nt::OWNED.wire());
     }
 
     spend_gold(ctx, &mut p, gold_cost, "buy_cosmetic")?;
@@ -58,7 +59,7 @@ pub fn buy_cosmetic(
 
 pub fn equip_cosmetic(ctx: &ReducerContext, address: &str, cosmetic_id: u32) -> Result<(), String> {
     let p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
 
     let Some(mut c) = ctx
         .db
@@ -66,10 +67,10 @@ pub fn equip_cosmetic(ctx: &ReducerContext, address: &str, cosmetic_id: u32) -> 
         .cosmetic_id()
         .find(cosmetic_id)
     else {
-        return Err("Cosmetic not found".to_string());
+        return Err(nt::NO_ITEM.wire());
     };
     if c.player != p.address {
-        return Err("Not your cosmetic".to_string());
+        return Err(nt::NO_ITEM.wire());
     }
 
     for mut other in ctx.db.player_cosmetic().iter() {

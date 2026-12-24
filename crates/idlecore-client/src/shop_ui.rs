@@ -1,5 +1,7 @@
 use bevy::prelude::*;
+use idlecore_core::tales as tl;
 use idlecore_core::crafting as cr;
+use idlecore_core::crossing::{self as cx, Stage as SeaStage};
 use idlecore_core::folk::{self as fk, Folk};
 use idlecore_core::pets as pt;
 use idlecore_core::mounts::{self as mt, Mount, MOUNTS};
@@ -42,6 +44,7 @@ enum ShopBtn {
     Go(Tab),
     TakeTale,
     EndTale,
+    Sail,
 }
 
 #[derive(Component)]
@@ -127,6 +130,7 @@ fn use_of(item: &str) -> &'static str {
         cr::ROPE => "Usada para fabricar ferramentas e arcos",
         cr::BAIT => "Gasta uma por pesca: o peixe raro aparece mais",
         cr::TONIC => "Recupera o fôlego na hora",
+        cr::RETURN_SCROLL => "Leva você à última vila que visitou",
         cr::COAL | cr::COPPER_INGOT | cr::IRON_INGOT => "Material de forja",
         idlecore_core::livestock::FEED => "Alimenta galinha, ovelha e vaca",
         cr::FISHING_ROD => "Segure perto da água e use [T]",
@@ -206,7 +210,20 @@ fn heading(text: &'static str, first: bool) -> impl Bundle {
     theme::section_header_in(Node { width: Val::Percent(100.0), margin: UiRect::top(Val::Px(gap)), ..theme::section_header_node() }, text)
 }
 
-type Shown = (Purse, bool, (Folk, u8), usize, Vec<Offer>, Option<TaleState>);
+type Shown = (Purse, bool, (Folk, u8), usize, Vec<Offer>, Option<TaleState>, Option<Crossing>);
+type Crossing = (u8, SeaStage, u64);
+
+fn farewell_card(col: &mut ChildSpawnerCommands, who: Folk) {
+    col.spawn((
+        Node { width: Val::Percent(100.0), margin: UiRect::bottom(Val::Px(theme::SPACE_3)), flex_shrink: 0.0, row_gap: Val::Px(theme::SPACE_2), ..theme::card_node() },
+        theme::vgrad(Color::srgba(0.32, 0.24, 0.10, 0.6), Color::srgba(0.18, 0.13, 0.06, 0.6)),
+        BorderColor::all(theme::GOLD.with_alpha(0.55)),
+    ))
+    .with_children(|c| {
+        c.spawn(theme::text("Depois de tudo", theme::FONT_TITLE, theme::GOLD_BRIGHT));
+        c.spawn(theme::text(tl::farewell(who), theme::FONT_BODY, theme::TEXT_BODY));
+    });
+}
 
 fn story_card(col: &mut ChildSpawnerCommands, s: &TaleState, who: Folk, level: u32) {
     let (Some(t), Some(stage)) = (s.tale(), s.stage(level)) else { return };
@@ -221,6 +238,9 @@ fn story_card(col: &mut ChildSpawnerCommands, s: &TaleState, who: Folk, level: u
             h.spawn((theme::text(t.title, theme::FONT_TITLE, theme::GOLD_BRIGHT), Node { flex_shrink: 1.0, ..default() }));
             h.spawn(theme::text(format!("{} · parte {n} de {of}", t.place), theme::FONT_LABEL, theme::TEXT_MUTED));
         });
+        if let Some(bridge) = s.bridge() {
+            c.spawn(theme::text(bridge, theme::FONT_LABEL, theme::ARCANE));
+        }
         if stage != Stage::TooEarly {
             c.spawn(theme::text(t.ask, theme::FONT_BODY, theme::TEXT_BODY));
         }
@@ -270,7 +290,8 @@ fn rebuild_shop(
     let purse = read_purse(&net, player.single().ok());
     let (who, village) = places.talk.unwrap_or((Folk::Merchant, 0));
     let offers = offers(who, village, crate::time_ext::now_unix_secs(), &inventory.counts);
-    let now = (purse, icons.is_some(), (who, village), places.chats, offers.clone(), log.tale);
+    let crossing = log.sea.filter(|_| who == Folk::Fisher).map(|(v, s)| (v, s, inventory.counts.get(cx::FARE_ITEM).copied().unwrap_or(0)));
+    let now = (purse, icons.is_some(), (who, village), places.chats, offers.clone(), log.tale, crossing);
     if shown.as_ref() == Some(&now) {
         return;
     }
@@ -290,6 +311,9 @@ fn rebuild_shop(
     let icons = icons.as_deref();
     commands.entity(list).despawn_children();
     commands.entity(list).with_children(|col| {
+        if log.tale.is_some_and(|s| tl::over(s.step)) {
+            farewell_card(col, who);
+        }
         if let Some(s) = log.tale.filter(|s| s.part_of(who)) {
             story_card(col, &s, who, purse.level);
         }
@@ -300,6 +324,11 @@ fn rebuild_shop(
         };
         for (text, line, tab) in errands(who) {
             row(col, icons, crate::ui::mobile::picture(*tab), text.to_string(), line.to_string(), true, None, &[("Abrir".to_string(), ShopBtn::Go(*tab), true)]);
+        }
+        if who == Folk::Fisher {
+            head(col, "Travessia");
+            let (name, line, button) = crossing_line(crossing);
+            row(col, icons, mt::BOAT, name, line, button.as_ref().is_none_or(|b| b.2), None, button.as_slice());
         }
         if !offers.is_empty() {
             head(col, "Compra de você");
@@ -356,6 +385,15 @@ fn rebuild_shop(
     });
 }
 
+fn crossing_line(c: Option<Crossing>) -> (String, String, Option<(String, ShopBtn, bool)>) {
+    let Some((v, stage, ropes)) = c.and_then(|(id, s, n)| Some((idlecore_core::villages::get(id)?, s, n))) else {
+        return ("Barco do Pescador".to_string(), "Você já conhece todas as vilas".to_string(), None);
+    };
+    let paid = stage != SeaStage::Fare;
+    let line = if paid { "Passagem já paga · deixa você perto da vila".to_string() } else { format!("Deixa você perto da vila · custa {} cordas (você tem {ropes})", cx::FARE) };
+    (format!("Barco para {}", v.name), line, Some(("Embarcar".to_string(), ShopBtn::Sail, paid || ropes >= cx::FARE)))
+}
+
 pub fn trade_of(who: Folk) -> (&'static str, &'static str) {
     match who {
         Folk::Merchant => (cr::ROPE, "Montarias, flechas e decoração rara"),
@@ -401,6 +439,10 @@ fn shop_buttons(q: Query<(&Interaction, &ShopBtn), Changed<Interaction>>, mut ne
             ShopBtn::TakeTale => send_reducer(&mut net, |r| r.accept_tale_then(reducer_report("tale", tx, 0))),
             ShopBtn::EndTale => send_reducer(&mut net, |r| r.finish_tale_then(reducer_report("tale", tx, 0))),
             ShopBtn::Go(tab) => panel.tab = tab,
+            ShopBtn::Sail => {
+                panel.close();
+                crate::places::voyage::sail(&mut net);
+            }
         }
     }
 }
@@ -408,6 +450,14 @@ fn shop_buttons(q: Query<(&Interaction, &ShopBtn), Changed<Interaction>>, mut ne
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fisher_asks_for_ropes_once_and_stops_when_all_is_known() {
+        let on = |stage, ropes| crossing_line(Some((1, stage, ropes))).2.unwrap().2;
+        assert!(!on(SeaStage::Fare, 2) && on(SeaStage::Fare, 3) && on(SeaStage::Paid, 0));
+        assert!(crossing_line(Some((1, SeaStage::Fare, 2))).0.contains("Pouso da Garça"));
+        assert!(crossing_line(None).2.is_none());
+    }
 
     #[test]
     fn a_mount_is_sold_once_and_then_cared_for() {

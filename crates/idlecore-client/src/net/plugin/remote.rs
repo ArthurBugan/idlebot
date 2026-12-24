@@ -107,7 +107,7 @@ pub(super) fn sync_remote_players(
                         + idlecore_core::actions::ACTION_COOLDOWN_SECS;
                 }
                 p.gold = row.gold;
-                p.xp = row.total_xp;
+                p.xp = idlecore_core::progression::on_curve(row.total_xp, row.xp_curve);
                 p.level = row.level;
                 p.eco_points = row.eco_points as u64;
                 p.hp = row.player_hp;
@@ -228,6 +228,7 @@ pub(super) fn sync_remote_players(
                             let w = idlecore_core::player_combat::weapon(row.weapon)
                                 .unwrap_or(&idlecore_core::player_combat::weapons()[0]);
                             rs.attack = Some((crate::skins::AttackAnim::of_weapon(w.anim), 0.0));
+                            rs.aim = row.strike_angle;
                             rs.attack_span = idlecore_core::action_combat::weapon_swing(w.anim, row.combo_step).recovery_ms as f32 / 1000.0;
                         }
                         rs.attack_mark = row.attack_cd_until_ms;

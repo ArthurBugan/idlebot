@@ -3,7 +3,7 @@
 > **Objective:** Give everyone a shared, long-term use for gold and materials: works that improve each village for all players.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-24
 
 ## Current behaviour
 
@@ -23,7 +23,7 @@
 - The blessing can be received every 20 hours.
 - Stages never go down.
 
-Amounts per stage are in `Work::needs`.
+Amounts per stage are in `Work::needs`. They doubled on 2026-12-24: the last stage asks for 6,000 to 12,000 gold plus materials. Finished stages stay finished and everything already donated still counts.
 
 ## Where it lives
 
@@ -36,6 +36,7 @@ Amounts per stage are in `Work::needs`.
 - [x] Donations fill needs, never overshoot and raise the stage (tests in `works.rs`)
 - [x] Every work looks different at each stage (`every_piece_has_art_in_every_state`)
 - [x] Donation and blessing checked on a local server
+- [x] Donations made before the increase still count (`gifts_from_before_the_price_rise_still_count`)
 - [ ] Amounts checked against the real number of players
 
 ## Dúvidas
@@ -45,4 +46,4 @@ O último estágio de cada obra pede de 3.000 a 6.000 de ouro mais materiais rar
 - a) (recomendado) Observar um mês e ajustar.
 - b) Aumentar já.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Aumentar já: dobrar ouro e materiais em todos os estágios. _(2026-12-24)_

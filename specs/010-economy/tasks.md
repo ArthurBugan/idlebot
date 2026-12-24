@@ -29,4 +29,4 @@
 - [ ] **T3.1** Tests for gold on all server actions: only the shared formulas have tests
 - [ ] **T3.2** Test for Eco Points on the server clean action
 - [ ] **T3.3** Test for the server balance check: the existing test covers the unused core version
-- [ ] **T3.4** Transaction history accessible to the player
+- [x] **T3.4** History kept 30 days and not shown (D6)

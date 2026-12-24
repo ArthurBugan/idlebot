@@ -1,7 +1,7 @@
-use spacetimedb::{ReducerContext, Table};
-use crate::types::{
-    now_secs, player, transaction, Player, Transaction,
-};
+use idlecore_core::notices as nt;
+use spacetimedb::ReducerContext;
+use crate::types::{now_secs, player, Player};
+use idlecore_core::ledger as lg;
 
 pub fn spend_gold(
     ctx: &ReducerContext,
@@ -10,7 +10,7 @@ pub fn spend_gold(
     action: &str,
 ) -> Result<(), String> {
     if p.gold < amount {
-        return Err(format!("Insufficient gold (need {amount}, have {})", p.gold));
+        return Err(nt::GOLD_SHORT.with(&[&amount]));
     }
     p.gold -= amount;
     p.lifetime_gold_spent = p.lifetime_gold_spent.saturating_add(amount);
@@ -27,7 +27,16 @@ pub fn add_gold(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str)
     ctx.db.player().address().update(p.clone());
 }
 
+impl Player {
+    pub fn on_curve(mut self) -> Self {
+        self.total_xp = idlecore_core::progression::on_curve(self.total_xp, self.xp_curve);
+        self.xp_curve = self.xp_curve.max(idlecore_core::progression::CURVE);
+        self
+    }
+}
+
 pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> bool {
+    *p = p.clone().on_curve();
     if let Some(prof) = idlecore_core::professions::Prof::of_action(action) {
         crate::professions::gain(ctx, &p.address, prof, amount * idlecore_core::professions::XP_PER_ACTION_XP);
     }
@@ -42,7 +51,6 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     let leveled = new_level > old_level;
     if leveled {
         p.level = new_level;
-        record(ctx, p, "level_up", 0, 0, 0);
         tracing::info!(
             "LEVEL_UP player={} new_level={} total_xp={}",
             p.address,
@@ -54,6 +62,7 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     ctx.db.player().address().update(p.clone());
     if leveled {
         crate::powers::celebrate(ctx, &p.address, old_level, new_level);
+        crate::announce::leveled(ctx, &p.address, new_level);
         crate::loot::refresh_stats(ctx, &p.address);
         if let Some(fresh) = find_player(ctx, &p.address) {
             *p = fresh;
@@ -74,18 +83,11 @@ pub fn add_purity(ctx: &ReducerContext, p: &mut Player, amount: u32) {
 }
 
 fn record(ctx: &ReducerContext, p: &Player, action: &str, gold: i64, xp: i64, eco: i64) {
-    ctx.db.transaction().insert(Transaction {
-        tx_id: 0,
-        player: p.address.clone(),
-        timestamp: now_secs(ctx),
-        action: action.to_string(),
-        gold_change: gold,
-        xp_change: xp,
-        eco_points_change: eco,
-        balance_after: p.gold,
-    });
+    for (what, change, left) in [(lg::GOLD, gold, p.gold), (lg::XP, xp, p.total_xp), (lg::PURITY, eco, u64::from(p.eco_points))] {
+        crate::ledger::note(ctx, &p.address, what, action, change, left);
+    }
 }
 
 pub fn find_player(ctx: &ReducerContext, address: &str) -> Option<Player> {
-    ctx.db.player().address().find(address.to_string())
+    ctx.db.player().address().find(address.to_string()).map(Player::on_curve)
 }

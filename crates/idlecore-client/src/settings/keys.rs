@@ -63,8 +63,6 @@ pub const ACTIONS: &[ActionDef] = &[
     act("party_accept", KeyCode::KeyY, "Aceitar · com Shift, recusar", REST),
     act("zoom_in", KeyCode::Equal, "Aproximar", REST),
     act("zoom_out", KeyCode::Minus, "Afastar", REST),
-    act("look_prev", KeyCode::BracketLeft, "Aparência anterior", REST),
-    act("look_next", KeyCode::BracketRight, "Próxima aparência", REST),
     act("debug", KeyCode::KeyZ, "Painel técnico", REST),
 ];
 

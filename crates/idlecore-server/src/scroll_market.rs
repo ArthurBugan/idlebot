@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::action_combat::GEAR_BAG_CAP;
@@ -8,13 +9,22 @@ use crate::economy::{add_gold, find_player, spend_gold};
 use crate::objects::{add_item, count_item, remove_item};
 use crate::types::{gear, gear_listing, gear_upgrade, now_secs, scroll_listing, Gear, GearListing, ScrollListing};
 
+fn at_board(ctx: &ReducerContext, address: &str) -> Result<(), String> {
+    let p = find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
+    if !crate::combat::is_alive(&p, now_secs(ctx)) {
+        return Err(nt::DEAD.wire());
+    }
+    if sm::at_board(p.position_x, p.position_y) { Ok(()) } else { Err(sm::TOO_FAR.into()) }
+}
+
 pub fn list(ctx: &ReducerContext, seller: &str, item: &str, price: u64) -> Result<(), String> {
+    at_board(ctx, seller)?;
     sm::validate(item, price, active(ctx, seller)).map_err(|e| e.to_string())?;
     if crate::storage::is_locked(ctx, seller, item) {
-        return Err("Pergaminho travado: destrave antes de anunciar".into());
+        return Err(nt::PERGAMINHO_TRAVADO.wire());
     }
     if count_item(ctx, seller, item) == 0 || !remove_item(ctx, seller, item, 1) {
-        return Err("Você não tem esse pergaminho".into());
+        return Err(nt::NO_TEM_PERGAMINHO.wire());
     }
     ctx.db.scroll_listing().insert(ScrollListing {
         listing_id: 0,
@@ -27,13 +37,14 @@ pub fn list(ctx: &ReducerContext, seller: &str, item: &str, price: u64) -> Resul
 }
 
 pub fn buy(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), String> {
-    let l = ctx.db.scroll_listing().listing_id().find(listing_id).ok_or("Esse anúncio já foi vendido")?;
+    at_board(ctx, buyer)?;
+    let l = ctx.db.scroll_listing().listing_id().find(listing_id).ok_or(nt::ANUNCIO_FOI_VENDIDO)?;
     if l.seller == buyer {
-        return Err("Esse anúncio é seu".into());
+        return Err(nt::ANUNCIO.wire());
     }
-    let mut b = find_player(ctx, buyer).ok_or("Jogador não encontrado")?;
+    let mut b = find_player(ctx, buyer).ok_or(nt::NO_PLAYER)?;
     if b.gold < l.price {
-        return Err(format!("Ouro insuficiente: precisa de {}", l.price));
+        return Err(nt::GOLD_SHORT.with(&[&l.price]));
     }
     spend_gold(ctx, &mut b, l.price, "market_buy")?;
     ctx.db.scroll_listing().listing_id().delete(listing_id);
@@ -41,9 +52,17 @@ pub fn buy(ctx: &ReducerContext, buyer: &str, listing_id: u64) -> Result<(), Str
     if let Some(mut s) = find_player(ctx, &l.seller) {
         let paid = sm::seller_gets(l.price, crate::works::market_fee_pct(ctx));
         add_gold(ctx, &mut s, paid, "market_sale");
-        crate::letters::send(ctx, &l.seller, sold_text(&idlecore_core::blueprints::scroll_of(&l.item).map_or_else(|| l.item.clone(), |b| format!("Pergaminho de {}", b.label)), paid));
+        crate::letters::send(ctx, &l.seller, sold_text(&scroll_name(&l.item), paid));
     }
     Ok(())
+}
+
+fn scroll_name(item: &str) -> String {
+    idlecore_core::blueprints::scroll_of(item).map_or_else(|| item.to_string(), |b| format!("Pergaminho de {}", b.label))
+}
+
+pub fn unsold_text(what: &str, price: u64) -> String {
+    format!("Anúncio encerrado: {what} não foi vendido em 2 dias por {price} de ouro e voltou para a mochila")
 }
 
 pub fn sold_text(what: &str, paid: u64) -> String {
@@ -56,6 +75,8 @@ fn active(ctx: &ReducerContext, seller: &str) -> usize {
 
 fn hand_over(ctx: &ReducerContext, gear_id: u64, to: &str) -> Option<Gear> {
     let mut g = ctx.db.gear().gear_id().find(gear_id)?;
+    crate::ledger::gear(ctx, &g.owner, &g.name, -1);
+    crate::ledger::gear(ctx, to, &g.name, 1);
     g.owner = to.to_string();
     g.equipped = false;
     let g = ctx.db.gear().gear_id().update(g);
@@ -67,10 +88,11 @@ fn hand_over(ctx: &ReducerContext, gear_id: u64, to: &str) -> Option<Gear> {
 }
 
 pub fn list_gear(ctx: &ReducerContext, seller: &str, gear_id: u64, price: u64) -> Result<(), String> {
-    let g = ctx.db.gear().gear_id().find(gear_id).filter(|g| g.owner == seller).ok_or("Você não tem esse equipamento")?;
+    at_board(ctx, seller)?;
+    let g = ctx.db.gear().gear_id().find(gear_id).filter(|g| g.owner == seller).ok_or(nt::NO_TEM_EQUIPAMENTO)?;
     gm::validate(price, active(ctx, seller), g.equipped, crate::storage::gear_locked(ctx, seller, gear_id))?;
     let upgrade = crate::upgrade::level_of(ctx, gear_id);
-    let g = hand_over(ctx, gear_id, gm::HOLDER).ok_or("Você não tem esse equipamento")?;
+    let g = hand_over(ctx, gear_id, gm::HOLDER).ok_or(nt::NO_TEM_EQUIPAMENTO)?;
     ctx.db.gear_listing().insert(GearListing {
         gear_id,
         seller: seller.to_string(),
@@ -92,16 +114,17 @@ pub fn list_gear(ctx: &ReducerContext, seller: &str, gear_id: u64, price: u64) -
 }
 
 pub fn buy_gear(ctx: &ReducerContext, buyer: &str, gear_id: u64) -> Result<(), String> {
-    let l = ctx.db.gear_listing().gear_id().find(gear_id).ok_or("Esse anúncio já foi vendido")?;
+    at_board(ctx, buyer)?;
+    let l = ctx.db.gear_listing().gear_id().find(gear_id).ok_or(nt::ANUNCIO_FOI_VENDIDO)?;
     if l.seller == buyer {
-        return Err("Esse anúncio é seu".into());
+        return Err(nt::ANUNCIO.wire());
     }
-    let mut b = find_player(ctx, buyer).ok_or("Jogador não encontrado")?;
+    let mut b = find_player(ctx, buyer).ok_or(nt::NO_PLAYER)?;
     if ctx.db.gear().gear_by_owner().filter(buyer).filter(|g| !g.equipped).count() >= GEAR_BAG_CAP {
-        return Err("Sua mochila de equipamentos está cheia".into());
+        return Err(nt::MOCHILA_EQUIPAMENTOS.wire());
     }
     if b.gold < l.price {
-        return Err(format!("Ouro insuficiente: precisa de {}", l.price));
+        return Err(nt::GOLD_SHORT.with(&[&l.price]));
     }
     spend_gold(ctx, &mut b, l.price, "market_buy")?;
     ctx.db.gear_listing().gear_id().delete(gear_id);
@@ -115,9 +138,10 @@ pub fn buy_gear(ctx: &ReducerContext, buyer: &str, gear_id: u64) -> Result<(), S
 }
 
 pub fn cancel_gear(ctx: &ReducerContext, seller: &str, gear_id: u64) -> Result<(), String> {
-    let l = ctx.db.gear_listing().gear_id().find(gear_id).ok_or("Esse anúncio não existe mais")?;
+    at_board(ctx, seller)?;
+    let l = ctx.db.gear_listing().gear_id().find(gear_id).ok_or(nt::NO_ANUNCIO_EXISTE)?;
     if l.seller != seller {
-        return Err("Esse anúncio não é seu".into());
+        return Err(nt::NO_ANUNCIO.wire());
     }
     ctx.db.gear_listing().gear_id().delete(gear_id);
     hand_over(ctx, gear_id, seller);
@@ -125,9 +149,10 @@ pub fn cancel_gear(ctx: &ReducerContext, seller: &str, gear_id: u64) -> Result<(
 }
 
 pub fn cancel(ctx: &ReducerContext, seller: &str, listing_id: u64) -> Result<(), String> {
-    let l = ctx.db.scroll_listing().listing_id().find(listing_id).ok_or("Esse anúncio não existe mais")?;
+    at_board(ctx, seller)?;
+    let l = ctx.db.scroll_listing().listing_id().find(listing_id).ok_or(nt::NO_ANUNCIO_EXISTE)?;
     if l.seller != seller {
-        return Err("Esse anúncio não é seu".into());
+        return Err(nt::NO_ANUNCIO.wire());
     }
     ctx.db.scroll_listing().listing_id().delete(listing_id);
     add_item(ctx, seller, &l.item, 1);
@@ -139,12 +164,24 @@ pub fn expire(ctx: &ReducerContext, now: u64) {
     for l in old {
         ctx.db.scroll_listing().listing_id().delete(l.listing_id);
         add_item(ctx, &l.seller, &l.item, 1);
-        crate::letters::send(ctx, &l.seller, "Um pergaminho seu não foi vendido em 2 dias e voltou para a mochila".to_string());
+        crate::letters::send(ctx, &l.seller, unsold_text(&scroll_name(&l.item), l.price));
     }
     let old: Vec<GearListing> = ctx.db.gear_listing().iter().filter(|l| sm::expired(l.listed_at, now)).collect();
     for l in old {
         ctx.db.gear_listing().gear_id().delete(l.gear_id);
         hand_over(ctx, l.gear_id, &l.seller);
-        crate::letters::send(ctx, &l.seller, format!("[{}] não foi vendido em 2 dias e voltou para a mochila", l.name));
+        crate::letters::send(ctx, &l.seller, unsold_text(&format!("[{}]", l.name), l.price));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_seller_reads_what_came_back_and_for_how_much() {
+        let t = unsold_text(&scroll_name("Scroll:rope"), 26);
+        assert!(t.contains("Pergaminho de Corda") && t.contains("26 de ouro") && t.contains("voltou para a mochila"));
+        assert_eq!(scroll_name("Wood"), "Wood");
     }
 }

@@ -13,6 +13,7 @@ pub struct RemoteSkin {
     pub attack: Option<(AttackAnim, f32)>,
     pub attack_mark: u64,
     pub attack_span: f32,
+    pub aim: f32,
     pub dead: bool,
     pub mount: Option<idlecore_core::Vehicle>,
 }
@@ -20,7 +21,7 @@ pub struct RemoteSkin {
 impl RemoteSkin {
     pub fn for_player(address: &str, avatar: &str) -> Self {
         let character = idlecore_core::social::hero_of(address, avatar).to_string();
-        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0, attack: None, attack_mark: 0, attack_span: 0.0, dead: false, mount: None }
+        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0, attack: None, attack_mark: 0, attack_span: 0.0, aim: 0.0, dead: false, mount: None }
     }
 }
 
@@ -46,6 +47,9 @@ pub fn animate_remote_skins(
             rs.moving = 0.15;
         } else {
             rs.moving = (rs.moving - dt).max(0.0);
+        }
+        if rs.attack.is_some() {
+            rs.facing = rs.aim;
         }
         let d = direction_index(Facing::from_angle(rs.facing));
         let dead_tint = Color::srgba(0.8, 0.8, 0.85, 0.85);

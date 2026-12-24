@@ -8,6 +8,7 @@ pub enum Field {
     Say,
     Friend,
     Rename,
+    Erase,
 }
 
 impl Field {
@@ -32,10 +33,15 @@ pub struct TextEntry {
     pub buffer: String,
     pub sent: Option<(Field, String)>,
     pub switch: bool,
+    pub held: bool,
 }
 
 impl TextEntry {
     pub fn editing(&self) -> bool {
+        self.field.is_some() || self.held
+    }
+
+    pub fn writing(&self) -> bool {
         self.field.is_some()
     }
 
@@ -90,7 +96,7 @@ impl TextEntry {
 }
 
 pub fn typing(mut keys: MessageReader<KeyboardInput>, pad: Res<crate::pad::Pad>, mut entry: ResMut<TextEntry>) {
-    if !entry.editing() {
+    if !entry.writing() {
         keys.clear();
         return;
     }
@@ -140,7 +146,7 @@ pub mod web {
         }
         if s.shown != entry.field {
             s.shown = entry.field;
-            if entry.editing() && input().is_none() {
+            if entry.writing() && input().is_none() {
                 if let Some(el) = build_input(ID, s.bridge.clone()) {
                     let style = el.style();
                     for (k, v) in [("top", "8px"), ("transform", "translate(-50%, 0)"), ("width", "60%"), ("opacity", "1"), ("pointer-events", "auto")] {
@@ -153,9 +159,9 @@ pub mod web {
             }
             *s.bridge.lock().unwrap() = Bridge::default();
             s.seen.clear();
-            show(entry.editing());
+            show(entry.writing());
         }
-        if !entry.editing() {
+        if !entry.writing() {
             return;
         }
         let (value, submit) = {

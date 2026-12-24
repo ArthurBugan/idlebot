@@ -134,5 +134,8 @@ fn test_player(hp: u32, level: u32) -> Player {
     rested_until: 0,
     poisoned_until: 0,
     empowered_until_ms: 0,
+    strike_angle: 0.0,
+    hero_set: false,
+    xp_curve: 1,
     }
 }

@@ -35,6 +35,7 @@ mod mastery_hud;
 mod stamina_hud;
 mod ping;
 mod onboarding;
+mod welcome;
 mod quests;
 mod zone_hud;
 mod ground_art;
@@ -45,6 +46,7 @@ mod village;
 mod devshot;
 mod audio;
 mod settings;
+mod loading;
 mod minimap;
 mod time_ext;
 mod ui;
@@ -125,7 +127,7 @@ fn main() {
         .init_resource::<slice::SlicedAtlas>()
         .add_plugins(floating_origin::FloatingOriginPlugin)
         .add_plugins(world_map::WorldMapPlugin)
-        .add_plugins(settings::SettingsPlugin)
+        .add_plugins((settings::SettingsPlugin, loading::LoadingPlugin))
         .add_plugins((party_hud::PartyHudPlugin, social::SocialPlugin))
         .add_plugins(market_ui::MarketUiPlugin)
         .add_plugins((shop_ui::ShopUiPlugin, beasts::BeastsPlugin, sky::SkyPlugin, mounts::MountsPlugin))
@@ -155,7 +157,7 @@ fn main() {
         .add_plugins(net::loot::LootPlugin)
         .add_plugins(ui::panel::PanelPlugin)
         .add_plugins(inventory::InventoryPlugin)
-        .add_plugins(onboarding::OnboardingPlugin)
+        .add_plugins((onboarding::OnboardingPlugin, welcome::WelcomePlugin))
         .add_plugins(quests::QuestsPlugin)
         .add_plugins(zone_hud::ZoneHudPlugin)
         .add_plugins(audio::GameAudioPlugin)

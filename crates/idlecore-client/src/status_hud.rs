@@ -17,6 +17,7 @@ const HP_FILL: Color = Color::srgb(0.80, 0.15, 0.18);
 const HP_POISONED: Color = Color::srgb(0.56, 0.26, 0.66);
 const HP_HIT: Color = Color::srgb(1.0, 0.72, 0.66);
 const HP_TRAIL: Color = Color::srgb(0.98, 0.80, 0.55);
+const MEAL_TINT: Color = Color::srgb(0.66, 0.90, 0.46);
 pub const DODGE_TINT: Color = Color::srgb(0.55, 0.78, 1.0);
 const HIT_FLASH_SECS: f32 = 0.35;
 const LEAST_SLIVER: f32 = 0.02;
@@ -167,6 +168,7 @@ pub struct DodgeTip;
 pub enum ChipKind {
     Ammo,
     Rested,
+    Meal,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -288,10 +290,10 @@ pub fn spawn_chip(row: &mut ChildSpawnerCommands, kind: ChipKind) {
         BorderColor::all(chip_style(true).0),
     ))
     .with_children(|chip| {
-        if kind == ChipKind::Rested {
+        if kind != ChipKind::Ammo {
             chip.spawn((
                 Node { width: Val::Px(6.0), height: Val::Px(6.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
-                BackgroundColor(Color::srgb(1.0, 0.70, 0.30)),
+                BackgroundColor(if kind == ChipKind::Meal { MEAL_TINT } else { Color::srgb(1.0, 0.70, 0.30) }),
                 theme::glow(Color::srgba(1.0, 0.6, 0.2, 0.8), 0.0, 5.0),
             ));
         }
@@ -424,6 +426,7 @@ pub fn update_dodge(
 
 pub fn update_chips(
     inv: Res<crate::inventory::Inventory>,
+    themes: Res<crate::themes::Themes>,
     player: Query<&ClientPlayer>,
     mut chips: Query<(&ActionChip, &mut Node, &mut BorderColor)>,
     mut labels: Query<(&ActionChipLabel, &mut Text, &mut TextColor)>,
@@ -431,11 +434,13 @@ pub fn update_chips(
     let Ok(p) = player.single() else { return };
     let ammo = p.weapon_def().ammo.map(|a| (a, inv.counts.get(a).copied().unwrap_or(0)));
     let rested = p.rested_until_utc.saturating_sub(crate::time_ext::now_unix_secs());
+    let meal = themes.meal.map(|(m, until)| (m, until.saturating_sub(crate::time_ext::now_unix_secs()))).filter(|m| m.1 > 0);
     let has_ammo = ammo.is_some_and(|(_, n)| n > 0);
     for (chip, mut node, mut border) in &mut chips {
         let (show, ready) = match chip.0 {
             ChipKind::Ammo => (ammo.is_some(), has_ammo),
             ChipKind::Rested => (rested > 0, true),
+            ChipKind::Meal => (meal.is_some(), true),
         };
         let want = if show { Display::Flex } else { Display::None };
         if node.display != want {
@@ -446,6 +451,10 @@ pub fn update_chips(
     for (label, mut text, mut color) in &mut labels {
         let (want, c) = match (label.0, ammo) {
             (ChipKind::Rested, _) => (format!("Descansado {}:{:02}", rested / 60, rested % 60), Color::srgb(1.0, 0.78, 0.42)),
+            (ChipKind::Meal, _) => match meal {
+                Some((m, left)) => (format!("{} {}:{:02}", crate::net::forge::item_label(m.food), left / 60, left % 60), MEAL_TINT),
+                None => continue,
+            },
             (ChipKind::Ammo, Some((name, n))) => (format!("{} ×{n}", crate::net::forge::display_label(crate::inventory::normalize_item_name(name))), chip_style(has_ammo).1),
             (ChipKind::Ammo, None) => continue,
         };

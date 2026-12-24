@@ -33,7 +33,7 @@ const TACKLE: &[Good] = &[good(cr::FISHING_ROD, 1, 120, 1), good(cr::BAIT, 5, 40
 
 const KITCHEN: &[Good] = &[good("Bread", 1, 30, 1), good("Vegetable Mix", 1, 48, 5), good("Fish Stew", 1, 95, 12)];
 
-const REMEDIES: &[Good] = &[good(cr::POTION, 1, 45, 5), good(cr::TONIC, 1, 60, 5), good(cr::GREAT_POTION, 1, 140, 20)];
+const REMEDIES: &[Good] = &[good(cr::POTION, 1, 45, 5), good(cr::TONIC, 1, 60, 5), good(cr::GREAT_POTION, 1, 140, 20), good(cr::RETURN_SCROLL, 1, 60, 1)];
 
 const FARM: &[Good] = &[
     good(cr::SEED, 5, 25, 1),

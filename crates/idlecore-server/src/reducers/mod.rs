@@ -1,6 +1,7 @@
 use super::*;
 
 mod session;
+mod account;
 mod gathering;
 #[cfg(feature = "dev_tools")]
 mod admin;

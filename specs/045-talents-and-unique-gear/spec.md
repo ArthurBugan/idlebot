@@ -12,27 +12,39 @@
 - Every 5 levels also give a rare or better item of that level and open a talent.
 
 ### Talents
-- 12 talents, one every 5 levels up to 60. Each asks for one choice among three. Choices are made in the "Talentos" window (U).
+- 12 talents, one every 5 levels up to 60. Each asks for one choice among three. Choices are made in the "Talentos" window (U). No effect appears twice among the 36 options.
 - Undoing all choices costs `100 + 75 × talents chosen` gold.
 
-| Level | Option 1 | Option 2 | Option 3 |
+| Level | Fúria | Guardião | Ofícios |
 |---|---|---|---|
 | 5 | Primeiro golpe (Opener 25) | Pele de ouriço (Thorns 30) | Mãos cheias (DoubleGather 10) |
-| 10 | Sede de vitória (HealOnKill 4) | Fôlego de caçador (BreathOnKill 12) | Faro para ouro (GoldFind 15) |
-| 15 | Golpe final (Execute 20) | Casca grossa (LowGuard 10) | Pés leves (LightStep 25) |
-| 20 | Rastro de fogo (FireTrail 40) | Embalo (SkillEmpower 30) | Mochila firme (SafePack 50) |
-| 25 | Ricochete (Ricochet 40) | Passo gelado (Frost 20) | Corpo forte (Vitality 8) |
-| 30 | Sangue quente (Berserk 25) | Magia que cura (SkillHeal 4) | Colheita farta (DoubleGather 15) |
-| 35 | Explosão (KillBlast 50) | Mente rápida (HasteOnKill 8) | Caçador de tesouros (GoldFind 25) |
-| 40 | Tempestade (Storm 40) | Última chance (LastStand 40) | Dança (LightStep 30) |
-| 45 | Emboscada (Opener 35) | Fome de batalha (LeechCrit 3) | Coração de pedra (Vitality 10) |
-| 50 | Carrasco (Execute 30) | Muralha (LowGuard 12) | Terra queimada (FireTrail 50) |
-| 55 | Corrente (Ricochet 50) | Espinheiro (Thorns 60) | Nada se perde (SafePack 50) |
-| 60 | Olho do furacão (Storm 60) | Renascer (LastStand 60) | Fúria do herói (Berserk 40) |
+| 10 | Olho afiado (Precision 5) | Sede de vitória (HealOnKill 4) | Faro para ouro (GoldFind 15) |
+| 15 | Golpe final (Execute 20) | Casca grossa (LowGuard 10) | Aprendiz dedicado (Craftsman 25) |
+| 20 | Rastro de fogo (FireTrail 40) | Mochila firme (SafePack 50) | Dedo verde (GreenThumb 15) |
+| 25 | Ricochete (Ricochet 40) | Passo gelado (Frost 20) | Isca esperta (QuickBite 25) |
+| 30 | Sangue quente (Berserk 25) | Magia que cura (SkillHeal 4) | Panela cheia (ExtraPortion 15) |
+| 35 | Explosão (KillBlast 50) | Fôlego de caçador (BreathOnKill 15) | Lar doce lar (Homely 5) |
+| 40 | Tempestade (Storm 40) | Última chance (LastStand 40) | Terra viva (QuickGrowth 20) |
+| 45 | Caça-gigantes (GiantSlayer 20) | Fome de batalha (LeechCrit 3) | Rede dupla (DoubleCatch 20) |
+| 50 | Embalo (SkillEmpower 45) | Coração de pedra (Vitality 12) | Tempero forte (LongMeal 50) |
+| 55 | Mente rápida (HasteOnKill 12) | Pés leves (LightStep 40) | Olho de pescador (RareCatch 30) |
+| 60 | Fúria do herói (Finisher 40) | Muralha (Guard 10) | Banquete (HeartyMeal 50) |
+
+**Paths.** Each column is a path. Choices can be mixed; having 3, 6 and 9 talents of the same path gives a bonus, and each step replaces the one before.
+
+| Path | Bonus | 3 | 6 | 9 |
+|---|---|---|---|---|
+| Fúria | Might | 3% | 6% | 10% |
+| Guardião | Vitality | 4% | 7% | 12% |
+| Ofícios | LightWork | 15% | 25% | 40% |
+
+The window shows, for each path, how many talents were chosen, the active bonus and the next one.
+
+**Older choices.** The options changed on 2026-12-24 (`talent_pick.board`). On the first login, choices whose effect and number still exist are kept, even when they moved to another column; the others return for free and a letter says how many. This happens once.
 
 ### Unique gear
 - Epic and legendary weapons, armour and charms carry one of 14 effects, shown by the end of the name. Common and rare gear has none.
-- The effects of worn gear and talents are added together, up to a limit per effect (`Power::cap`).
+- The effects of worn gear, talents, paths and the meal in use (spec 022) are added together, up to a limit per effect (`Power::cap`).
 
 | Name | Effect | Epic | Legendary |
 |---|---|---|---|
@@ -77,6 +89,22 @@
 | SafePack | Perde N% menos itens ao cair em combate |
 | Vitality | +N% de vida máxima |
 | LightStep | A esquiva gasta N% menos fôlego |
+| Might | +N% de dano em todos os golpes |
+| Precision | +N% de chance de acerto crítico |
+| GiantSlayer | +N% de dano em elites e chefes |
+| Finisher | O último golpe da sequência causa +N% de dano |
+| Guard | N% menos dano recebido |
+| Craftsman | +N% de XP nas profissões |
+| GreenThumb | N% de chance de colher a plantação em dobro |
+| QuickBite | O peixe morde N% mais rápido |
+| ExtraPortion | N% de chance de render uma porção a mais ao cozinhar |
+| Homely | Descansar na casa que você construiu dá +N% de XP a mais |
+| QuickGrowth | O que você planta cresce N% mais rápido |
+| DoubleCatch | N% de chance de pescar dois peixes de uma vez |
+| LongMeal | O efeito das comidas dura N% mais |
+| RareCatch | +N% de chance de fisgar um peixe mais raro |
+| HeartyMeal | Comidas e poções curam N% mais |
+| LightWork | Coletar, plantar e pescar gasta N% menos fôlego |
 
 ### Dying
 - Share of each stack of materials and consumables that falls: nothing below level 10, 25% from 10 to 29, 50% from 30. `SafePack` reduces it. Gear, gold and XP are never lost.
@@ -89,9 +117,12 @@
 
 ## Acceptance criteria
 - [x] One choice per tier, only when the level allows it (tests in `talents.rs`)
+- [x] No option repeats an effect, and following a path pays at 3, 6 and 9 (`no_effect_or_name_appears_twice`, `following_one_path_pays_at_three_six_and_nine`)
+- [x] Older choices keep their meaning or return, once (`old_picks_keep_their_meaning_or_come_back`, `choices_come_back_only_once`; checked on a local server)
 - [x] Limits per effect and words for every effect (tests in `powers.rs`)
 - [x] Level-up, gold and refill checked on a local server
 - [ ] Storm, KillBlast, Thorns, LastStand and SkillEmpower seen in a real fight
+- [ ] New attack, fishing and farm effects seen in real play
 - [ ] Numbers adjusted after real play
 
 ## Dúvidas
@@ -101,4 +132,4 @@ Foram definidos sem a sua revisão, para o trabalho poder andar.
 - a) (recomendado) Jogar algumas semanas e ajustar o que ficar forte ou fraco demais.
 - b) Rever a lista agora.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b). Rever a lista agora: trocar os efeitos repetidos por opções novas, agrupar em caminhos com bônus para quem segue o mesmo e incluir talentos de vida pacífica (fazenda, pesca, cozinha e construção). _(2026-12-24)_

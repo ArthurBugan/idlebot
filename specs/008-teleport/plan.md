@@ -1,23 +1,25 @@
 # Plan 008: Teleport Mechanic
 
-> Corrected on 2026-12-22 to match [spec.md](spec.md), which holds the rules and the open questions.
+> Corrected on 2026-12-24 to match [spec.md](spec.md), which holds the rules and the open questions.
 
 ## Architecture (as built)
 
 - Fast travel goes from shrine to shrine, through the reducer `travel_to_shrine`.
 - Price by distance, capped by level; no cooldown; the server decides everything.
 - Destination chosen on the world map, opened with T at a shrine.
-- The first design (any hex, 60 s cooldown) remains only as the leftover reducer `teleport_player`, with no working entry in the Bevy client.
+- Villages open per player on the first arrival; the Fisher's boat gives the first way across.
+- The return scroll goes to the last village visited.
+- The first design (any hex) was removed; `place_for_test` replaces it for test programs only.
 
 ## Files
 
-- Server: `crates/idlecore-server/src/shrines.rs`, `src/sites.rs`, `src/reducers/shrines.rs`; leftover `src/teleport.rs`, `src/reducers/economy.rs`
-- Client: `crates/idlecore-client/src/places/`; leftover `src/net/hud.rs`
+- Server: `crates/idlecore-server/src/shrines.rs`, `src/sites.rs`, `src/reducers/shrines.rs`; tests only `src/teleport.rs`
+- Client: `crates/idlecore-client/src/places/`
 
 ## Testing
 
 - Unit tests exist for price, distance, refusals, landings, map marks and the client jump.
-- No unit test covers the server function `travel` itself.
+- No unit test covers the server functions `travel`, `sail` and `read_return` themselves; their rules are tested in core.
 
 ## Dependencies
 

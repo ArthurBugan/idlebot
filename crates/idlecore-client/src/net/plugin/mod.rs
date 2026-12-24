@@ -25,16 +25,16 @@ mod remote;
 mod token;
 mod interact;
 mod sync;
-mod latency;
 mod steam;
 mod reconnect;
+mod version;
 use callbacks::*;
 pub use remote::*;
 pub use token::*;
 pub use interact::*;
 pub(crate) use sync::*;
-pub use latency::*;
 pub use steam::LoginMode;
+pub use version::told;
 
 pub const SERVER_URI: &str = "https://db.nestfeed.app";
 pub const MODULE_NAME: &str = "nestfeed";
@@ -52,6 +52,7 @@ pub enum NetEvent {
     Disconnected(String),
     StaleToken,
     AuthMode(Option<String>),
+    Version(Option<idlecore_core::protocol::Offer>),
     SteamAnswer(Result<String, String>),
     Entered(String),
     SessionOver,
@@ -61,10 +62,6 @@ pub enum NetEvent {
         name: &'static str,
         ok: bool,
         msg: String,
-    },
-    Teleported {
-        q: i32,
-        r: i32,
     },
     ServerMessage(String),
 }
@@ -85,7 +82,7 @@ pub struct ServerPlayerSnapshot {
     pub online: bool,
 }
 
-const TOLD: [&str; 15] = ["tale", "farm", "pet", "folk", "say", "befriend", "unfriend", "silence", "rename_hero", "choose_hero", "party_invite", "party_accept", "party_decline", "party_leave", "revive_ally"];
+const TOLD: [&str; 16] = ["delete_account", "tale", "farm", "pet", "folk", "say", "befriend", "unfriend", "silence", "rename_hero", "choose_hero", "party_invite", "party_accept", "party_decline", "party_leave", "revive_ally"];
 pub const LOG_HISTORY: usize = 80;
 
 #[derive(Resource)]
@@ -102,6 +99,9 @@ pub struct Net {
     pub auth: Option<Option<String>>,
     pub ticket: Option<String>,
     pub needs_name: bool,
+    pub outdated: bool,
+    greeted: bool,
+    held_mode: Option<Option<String>>,
     pub notice: Option<String>,
     pub notes: Vec<String>,
     auth_retried: bool,
@@ -131,6 +131,9 @@ impl Default for Net {
             auth: None,
             ticket: None,
             needs_name: false,
+            outdated: false,
+            greeted: false,
+            held_mode: None,
             notice: None,
             notes: Vec::new(),
             auth_retried: false,
@@ -155,8 +158,7 @@ impl Net {
         self.tx.clone()
     }
 
-    pub fn drain(&mut self) -> Vec<(i32, i32)> {
-        let mut teleports = Vec::new();
+    pub fn drain(&mut self) {
         let mut pending = Vec::new();
         {
             let rx = self.rx.get_mut().unwrap();
@@ -172,7 +174,8 @@ impl Net {
                     self.auth_retried = false;
                     self.line.up();
                     self.log_line("Connected to SpacetimeDB");
-                    self.auth = None;
+                    (self.auth, self.greeted, self.held_mode) = (None, false, None);
+                    self.ask_version();
                     self.ask_auth_mode();
                 }
                 NetEvent::ConnectError(msg) => {
@@ -193,9 +196,11 @@ impl Net {
                 NetEvent::Disconnected(reason) => {
                     self.status = NetStatus::Disconnected;
                     self.hang_up();
-                    self.log_line(&format!("Disconnected: {reason}"));
+                    warn!("disconnected: {reason}");
+                    self.log_line(version::why_down(&reason));
                 }
-                NetEvent::AuthMode(url) => self.auth_mode(url),
+                NetEvent::AuthMode(url) => self.mode_arrived(url),
+                NetEvent::Version(offer) => self.version(offer),
                 NetEvent::SteamAnswer(answer) => self.steam_answer(answer),
                 NetEvent::SessionOver => {
                     if self.address.take().is_some() {
@@ -208,8 +213,10 @@ impl Net {
                     save_last_username(&address);
                     self.address = Some(address);
                 }
-                NetEvent::ReducerResult { name: "steam", ok, msg } => self.steam_result(ok, msg),
+                NetEvent::ReducerResult { name: "steam", ok, msg } => self.steam_result(ok, told(&msg)),
+                NetEvent::ReducerResult { name: "delete_account", ok: true, .. } => self.account_gone(),
                 NetEvent::ReducerResult { name, ok, msg } => {
+                    let msg = told(&msg);
                     if name == "login" {
                         if ok {
                             if self.address.is_none() {
@@ -228,7 +235,7 @@ impl Net {
                         }
                         continue;
                     }
-                    if name == "equip_vehicle" && !ok {
+                    if matches!(name, "equip_vehicle" | "shrine" | "sail" | "use") && !ok {
                         crate::places::travel::release();
                     }
                     if !ok && TOLD.contains(&name) {
@@ -244,11 +251,9 @@ impl Net {
                     };
                     self.log_line(&line);
                 }
-                NetEvent::Teleported { q, r } => teleports.push((q, r)),
                 NetEvent::ServerMessage(msg) => self.log_line(&msg),
             }
         }
-        teleports
     }
 
     pub fn sign_out(&mut self) {
@@ -327,7 +332,7 @@ impl Net {
     }
 
     pub fn connect(&mut self) {
-        if !matches!(self.status, NetStatus::Disconnected) {
+        if self.outdated || !matches!(self.status, NetStatus::Disconnected) {
             return;
         }
         self.status = NetStatus::Connecting;
@@ -450,7 +455,7 @@ impl Plugin for NetPlugin {
             .add_plugins(super::login::LoginPlugin)
             .add_plugins(super::td::TdPlugin)
             .add_systems(Startup, (auto_connect, reconnect::spawn_banner))
-            .add_systems(Update, reconnect::show_banner)
+            .add_systems(Update, (reconnect::show_banner, version::show_outdated, version::press_reload))
             .add_systems(PreUpdate, (net_frame_tick, net_drain, reconnect::keep_the_line, super::region::region_subscriptions).chain())
             .add_systems(
                 Update,

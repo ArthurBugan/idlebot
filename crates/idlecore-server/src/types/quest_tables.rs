@@ -51,4 +51,6 @@ pub struct TaleLine {
     pub count: u32,
     pub accepted: bool,
     pub since: u64,
+    #[default(0)]
+    pub plot: u8,
 }

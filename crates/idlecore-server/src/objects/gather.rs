@@ -1,3 +1,4 @@
+use idlecore_core::notices as nt;
 use super::*;
 use idlecore_core::materials as mt;
 use idlecore_core::player_combat::WeaponAnim;
@@ -52,17 +53,14 @@ pub fn consume_slot(ctx: &ReducerContext, hex_id: u64, slot: u8) {
 
 pub(super) fn cooldown_left(p: &crate::types::Player, now: u64) -> Result<(), String> {
     if now.saturating_sub(p.last_action_at) < crate::types::ACTION_COOLDOWN_SECS {
-        return Err(format!(
-            "Action cooldown ({}s)",
-            crate::types::ACTION_COOLDOWN_SECS
-        ));
+        return Err(nt::WAIT.wire());
     }
     Ok(())
 }
 
 pub(super) fn growth_block(kind: &str, mature_at: u64, now: u64) -> Option<String> {
     (mature_at != 0 && now < mature_at)
-        .then(|| format!("{kind} still growing ({}s left)", mature_at - now))
+        .then(|| nt::KIND_GROWING.with(&[&kind, &(mature_at - now)]))
 }
 
 pub(super) fn touch(ctx: &ReducerContext, address: &str, now: u64) {
@@ -94,7 +92,7 @@ pub fn gather_object(
     use crate::types::{tile_distance, now_secs};
     let now = now_secs(ctx);
     let mut p = find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
+        .ok_or_else(|| nt::NO_PLAYER.wire())?;
     cooldown_left(&p, now)?;
 
     let obj = ctx
@@ -102,11 +100,11 @@ pub fn gather_object(
         .world_object()
         .object_id()
         .find(object_id)
-        .ok_or_else(|| "Object not found".to_string())?;
+        .ok_or_else(|| nt::ALREADY_TAKEN.wire())?;
     let (hq, hr) = crate::types::hex_coords_of(obj.hex_id);
     let dist = tile_distance(p.hex_q, p.hex_r, hq, hr);
     if dist > 1 {
-        return Err("Out of range (1 hex)".to_string());
+        return Err(nt::TOO_FAR.wire());
     }
 
     let plenty = crate::constellation::harvest_mult(ctx, &p.address);
@@ -164,7 +162,7 @@ pub fn gather_object(
             }
             if !has_tool(ctx, &p.address, idlecore_core::crafting::AXE) {
                 if obj.hits >= idlecore_core::crafting::TREE_SHAKES {
-                    return Err("Esta árvore não tem mais gravetos — use um machado para derrubá-la".to_string());
+                    return Err(nt::NO_ARVORE_TEM_GRAVETOS.wire());
                 }
                 let mut shaken = obj.clone();
                 shaken.hits += 1;
@@ -183,7 +181,7 @@ pub fn gather_object(
             }
         }
         "Campfire" => crate::crafting::rest_at_campfire(ctx, &mut p, object_id),
-        other => return Err(format!("{other} cannot be gathered")),
+        _ => return Err(nt::NOT_GATHERABLE.wire()),
     }
     touch(ctx, &p.address, now);
     Ok(())
@@ -204,18 +202,18 @@ pub fn station_item(kind: &str) -> Option<&'static str> {
 pub fn pick_up_station(ctx: &ReducerContext, address: &str, object_id: u64) -> Result<(), String> {
     use crate::types::{now_secs, tile_distance};
     let now = now_secs(ctx);
-    let p = find_player(ctx, &address.to_lowercase()).ok_or_else(|| "Player not found".to_string())?;
+    let p = find_player(ctx, &address.to_lowercase()).ok_or_else(|| nt::NO_PLAYER.wire())?;
     if !crate::combat::is_alive(&p, now) {
-        return Err("Você está caído".to_string());
+        return Err(nt::DEAD.wire());
     }
-    let obj = ctx.db.world_object().object_id().find(object_id).ok_or_else(|| "Isto não está mais aqui".to_string())?;
-    let item = station_item(&obj.kind).ok_or_else(|| "Isto não pode ser recolhido".to_string())?;
+    let obj = ctx.db.world_object().object_id().find(object_id).ok_or_else(|| nt::NO_AQUI.wire())?;
+    let item = station_item(&obj.kind).ok_or_else(|| nt::NO_RECOLHIDO.wire())?;
     let (q, r) = crate::types::hex_coords_of(obj.hex_id);
     if tile_distance(p.hex_q, p.hex_r, q, r) > 1 {
-        return Err("Chegue mais perto para recolher".to_string());
+        return Err(nt::CHEGUE_PERTO_RECOLHER.wire());
     }
     if !owns_station(obj.planted_by.as_deref(), &p.address) {
-        return Err("Só quem colocou pode recolher".to_string());
+        return Err(nt::SO_QUEM_COLOCOU.wire());
     }
     ctx.db.world_object().object_id().delete(object_id);
     consume_slot(ctx, obj.hex_id, obj.slot);

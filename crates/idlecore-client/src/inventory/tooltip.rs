@@ -108,8 +108,14 @@ pub(super) fn describe(inv: &Inventory, view: &crate::net::forge::CraftView, ite
     let count = inv.counts.get(item).copied().unwrap_or(0);
     let name = normalize_item_name(item);
     let mut label = format!("{} ×{}", crate::net::forge::display_label(name), count);
+    if let Some(line) = crate::net::forge::food_line(name) {
+        label.push_str(&format!("\n{line}"));
+    }
     if idlecore_core::blueprints::scroll_of(name).is_some() {
         label.push_str(&crate::settings::hint("\nSegure e aperte [T] para aprender a receita.\nPode ser vendido ou trocado."));
+    }
+    if name == idlecore_core::crafting::RETURN_SCROLL {
+        label.push_str(&crate::settings::hint("\nLeva você à última vila que visitou.\nSegure e aperte [T] para usar."));
     }
     let uses: Vec<&str> = idlecore_core::crafting::used_in(name)
         .filter(|r| view.recipes.contains(r.id))

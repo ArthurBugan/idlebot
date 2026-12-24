@@ -32,7 +32,8 @@ pub fn record_hit(ctx: &ReducerContext, mob_id: u64, player: &str, dmg: u32) {
 }
 
 pub fn contributors(ctx: &ReducerContext, mob_id: u64) -> Vec<String> {
-    let hits: Vec<BossHit> = ctx.db.boss_hit().hits_by_boss().filter(mob_id).collect();
+    let mut hits: Vec<BossHit> = ctx.db.boss_hit().hits_by_boss().filter(mob_id).collect();
+    hits.sort_by_key(|h| std::cmp::Reverse(h.dmg));
     let total: u64 = hits.iter().map(|h| h.dmg).sum();
     hits.into_iter().filter(|h| wb::eligible(h.dmg, total)).map(|h| h.player).collect()
 }
@@ -54,6 +55,9 @@ fn set_next(ctx: &ReducerContext, at: u64) {
 
 pub fn on_killed(ctx: &ReducerContext, m: &Mob, now: u64) -> Vec<String> {
     let winners = contributors(ctx, m.mob_id);
+    if let Some(b) = ctx.db.world_boss().mob_id().find(m.mob_id) {
+        crate::announce::boss_fell(ctx, &b.name, &winners);
+    }
     clear(ctx, m.mob_id, true, now);
     tracing::info!("WORLD-BOSS-DOWN {} winners={}", m.mob_id, winners.len());
     winners

@@ -74,6 +74,9 @@ pub fn art_of(item: &str) -> &str {
     if let Some(b) = idlecore_core::blueprints::scroll_of(item) {
         return crate::net::forge::output_name(&b);
     }
+    if item == idlecore_core::crafting::RETURN_SCROLL {
+        return crate::food_art::SCROLL_ICON;
+    }
     if idlecore_core::upgrade::grade_of_item(item).is_some() { crate::food_art::ARCANE_ICON } else { item }
 }
 

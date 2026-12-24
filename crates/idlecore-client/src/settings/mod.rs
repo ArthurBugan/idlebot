@@ -3,11 +3,15 @@ use std::sync::RwLock;
 
 use bevy::prelude::*;
 
+mod farewell;
+mod jobs;
 mod keys;
 mod menu;
 mod store;
 
 pub use keys::{from_name as key_named, HintText, KeyHint};
+pub use keys::PhysicalKeys;
+pub use farewell::Farewell;
 pub use menu::{MenuRoot, SettingsMenu};
 
 pub const VOLUME_MAX: u8 = 10;
@@ -89,6 +93,9 @@ pub fn fitted_scale(step: usize, window: Vec2) -> f32 {
     (f32::from(SCALES[step.min(SCALES.len() - 1)]) / 100.0).min(fit.max(1.0))
 }
 
+#[derive(SystemSet, Clone, Debug, Hash, PartialEq, Eq)]
+pub struct KeysReady;
+
 pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
@@ -102,7 +109,7 @@ impl Plugin for SettingsPlugin {
             .add_systems(PreUpdate, publish.before(keys::read_physical))
             .add_systems(
                 PreUpdate,
-                (keys::read_physical, menu::menu_keys, translate_keys).chain().after(bevy::input::InputSystems).after(crate::pad::PadSet),
+                (keys::read_physical, menu::menu_keys, translate_keys).chain().in_set(KeysReady).after(bevy::input::InputSystems).after(crate::pad::PadSet),
             )
             .add_systems(Update, (keys::refresh_hints, apply_scale, show_meters));
         menu::register(app);
