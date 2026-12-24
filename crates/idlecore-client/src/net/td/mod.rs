@@ -298,28 +298,6 @@ mod tests_fx {
     }
 
     #[test]
-    fn only_bow_events_fire_projectile_fx() {
-        use idlecore_core::player_combat::{weapons, WEA_KINDS};
-        for w in weapons() {
-            let rngd = event_weapon_is_ranged(&format!("{}|9", w.name));
-            assert_eq!(
-                rngd,
-                w.ammo.is_some(),
-                "{} must {}",
-                w.name,
-                if rngd { "projectile" } else { "contact" }
-            );
-        }
-        for k in WEA_KINDS {
-            let matches_kind = event_weapon_is_ranged(&format!("Gold {}|9", k.name));
-            assert_eq!(matches_kind, k.name == "Bow", "kind {}", k.name);
-        }
-        assert!(!event_weapon_is_ranged(""));
-        assert!(!event_weapon_is_ranged("Bow"));
-        assert!(!event_weapon_is_ranged("|12"));
-    }
-
-    #[test]
     fn cabal_jitter_stays_near_the_head_and_varies() {
         let base = dmg_jitter(0);
         assert!(base.abs() <= 0.36, "jitter {base} leaves the head zone");

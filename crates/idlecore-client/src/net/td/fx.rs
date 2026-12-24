@@ -370,40 +370,7 @@ pub(super) fn process_combat_events(
                     continue;
                 }
                 let (tx, ty) = mob_anchor_pos(mobs_live, row.attacker_mob).map_or((tx, ty), |(x, y)| (x, y + 1.6));
-                let to = Vec2::new(tx, ty);
-                let ranged = own && event_weapon_is_ranged(&row.detail);
-                if ranged {
-                    let from = Vec2::new(player_xf.translation.x, player_xf.translation.y - 0.4);
-                    let dist = to.distance(from);
-                    if dist > 0.4 {
-                        let dir = (to - from) / dist.max(1e-3);
-                        commands.spawn((
-                            TdBolt {
-                                t: 0.0,
-                                ttl: (dist / 26.0).clamp(0.12, 0.45),
-                                from,
-                                to,
-                            },
-                            Sprite {
-                                color: Color::srgba(1.0, 0.9, 0.5, 1.0),
-                                custom_size: Some(Vec2::new(0.9, 0.22)),
-                                ..default()
-                            },
-                            Transform::from_xyz(from.x, from.y, prop_depth(ty) + 43.0),
-                        ));
-                        impact_sprite(
-                            commands,
-                            [1.0, 0.9, 0.5],
-                            tx + dir.x * 0.25,
-                            ty + dir.y * 0.25,
-                            1.0,
-                        );
-                    } else {
-                        impact_sprite(commands, [1.0, 0.9, 0.5], tx, ty, 0.9);
-                    }
-                } else {
-                    impact_sprite(commands, [1.0, 0.9, 0.5], tx, ty, 0.9);
-                }
+                impact_sprite(commands, [1.0, 0.9, 0.5], tx, ty, 0.9);
             }
             FxBirth::MobFall => {
                 impact_sprite(commands, [1.0, 0.85, 0.4], tx, ty, 1.7);
@@ -466,13 +433,6 @@ pub(super) fn impact_sprite(commands: &mut Commands, color: [f32; 3], x: f32, y:
         },
         Transform::from_xyz(x, y, prop_depth(y) + 42.0),
     ));
-}
-
-pub(super) fn event_weapon_is_ranged(detail: &str) -> bool {
-    let Some(name) = detail.split_once('|').map(|(w, _)| w.trim()) else {
-        return false;
-    };
-    name.rsplit(' ').next().is_some_and(|last| last.eq_ignore_ascii_case("Bow"))
 }
 
 #[derive(Component)]
