@@ -54,8 +54,7 @@ to [025](../025-enemy-overhaul/spec.md).
   `shake² × 0.9` world units: a few pixels on a finisher, more on a boss. "Tremor da tela" in Options turns it off.
 - These reactions happen only for the player's own fight. Other fights show only sparks and sound when near.
 - **Bloom position:** a hit blooms on the enemy; deaths and wounds use the centre of
-  the target's tile. A non-critical bow hit pushes its bloom (0.25 units) along the
-  shot; the arrow is the only projectile drawn.
+  the target's tile. A bow shot draws one arrow and no other projectile.
 - An enemy that loses life plays its hurt clip with a red tint for 0.25 s. A dead
   enemy plays its death clip and fades. New enemies pop in over 0.3 s.
 
