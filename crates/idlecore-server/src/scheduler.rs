@@ -1,6 +1,6 @@
 use idlecore_core::combat_event::STATUS_OFFLINE;
 use spacetimedb::{ReducerContext, ScheduleAt, Table, TimeDuration};
-use crate::types::{player, hex_tile, scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance,
+use crate::types::{player, scheduled_idle_gains, scheduled_plant_growth, scheduled_voice_cleanup, scheduled_market_cleanup, scheduled_eco_maintenance,
     now_secs, scheduled_log, ScheduledLog, combat_event,
 };
 use std::time::Duration;
@@ -63,20 +63,8 @@ pub fn idle_gains_tick_body(ctx: &ReducerContext) {
 
 pub fn plant_growth_tick_body(ctx: &ReducerContext) {
     crate::crafting::clear_regrown_stumps(ctx);
-    let now = now_secs(ctx);
-    let mature: usize = ctx
-        .db
-        .hex_tile()
-        .iter()
-        .filter(|h| {
-            h.plant
-                .as_deref()
-                .and_then(crate::types::Plant::from_json)
-                .map(|p| p.is_mature(now))
-                .unwrap_or(false)
-        })
-        .count();
-    audit(ctx, "plant_growth", format!("{mature} mature crops ready"));
+    crate::objects::regrow_deco(ctx);
+    audit(ctx, "plant_growth", "stumps and plants regrown");
 }
 
 pub fn voice_cleanup_tick_body(ctx: &ReducerContext) {
@@ -97,6 +85,7 @@ pub fn combat_cleanup_tick_body(ctx: &ReducerContext) {
         .filter(|e| e.tick_at + 30 < now)
         .map(|e| e.event_id)
         .collect();
+    crate::social::sweep(ctx);
     let n = stale.len();
     for id in stale {
         ctx.db.combat_event().event_id().delete(id);
@@ -105,9 +94,11 @@ pub fn combat_cleanup_tick_body(ctx: &ReducerContext) {
 }
 
 pub fn eco_maintenance_tick_body(ctx: &ReducerContext) {
-    let epoch_day = (now_secs(ctx) / 86_400) as u32;
-    crate::vehicles::charge_daily_maintenance(ctx, epoch_day);
-    audit(ctx, "eco_maintenance", "vehicle maintenance applied");
+    crate::vehicles::retire_old(ctx);
+    crate::interactions::retire_old_planting(ctx);
+    crate::interactions::reclaim_plots(ctx);
+    crate::social::forget_absent(ctx);
+    audit(ctx, "eco_maintenance", "abandoned plots reclaimed");
 }
 
 pub fn mob_tick_body(ctx: &ReducerContext) {

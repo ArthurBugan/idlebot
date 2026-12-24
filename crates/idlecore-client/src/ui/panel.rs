@@ -1,8 +1,6 @@
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 
-use crate::touch::TouchControls;
-
 use super::theme;
 
 pub const TAB_ACTIVE_BG: Color = Color::srgba(0.34, 0.24, 0.14, 0.98);
@@ -78,7 +76,24 @@ pub enum Tab {
     Collection,
     Stars,
     World,
+    Home,
+    Shop,
+    Social,
 }
+
+pub const TABS: [(Tab, &str, &str); 11] = [
+    (Tab::Inventory, "Mochila", "Tab"),
+    (Tab::Forge, "Receitas", "G"),
+    (Tab::Build, "Construir", "B"),
+    (Tab::Market, "Mercado", "K"),
+    (Tab::Professions, "Ofícios", "J"),
+    (Tab::Skills, "Habilidades", "H"),
+    (Tab::Journal, "Diário", "N"),
+    (Tab::Collection, "Coleção", "L"),
+    (Tab::Stars, "Estrelas", "U"),
+    (Tab::World, "Mundo", "X"),
+    (Tab::Social, "Amigos", "V"),
+];
 
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandPanel {
@@ -130,6 +145,9 @@ struct TabChip(pub Tab);
 struct TabChipLabel(pub Tab);
 
 #[derive(Component)]
+struct TabChipIcon(pub Tab);
+
+#[derive(Component)]
 struct TabChipUnderline(pub Tab);
 
 #[derive(Component)]
@@ -156,6 +174,7 @@ impl Plugin for PanelPlugin {
                     adopt_tab_contents,
                     sync_panel_tabs,
                     update_panel_chrome,
+                    tab_icons,
                     panel_button_clicks,
                     update_panel_gold,
                     animate_panel,
@@ -163,7 +182,7 @@ impl Plugin for PanelPlugin {
                 )
                     .chain(),
             )
-            .add_plugins(theme::ThemePlugin);
+            .add_plugins((theme::ThemePlugin, super::mobile::MobilePlugin));
     }
 }
 
@@ -188,18 +207,21 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
 
+    let phone = crate::touch::is_touch_device();
     let frame = commands
         .spawn((
             Name::new("command-panel-frame"),
             PanelFrame,
             Node {
-                margin: UiRect::top(Val::Px(40.0)),
+                margin: UiRect::top(Val::Px(if phone { 0.0 } else { 40.0 })),
+                width: if phone { Val::Percent(100.0) } else { Val::Auto },
+                height: if phone { Val::Percent(100.0) } else { Val::Auto },
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(FRAME_RADIUS)),
                 display: Display::None,
                 overflow: Overflow::clip_y(),
-                max_height: Val::Vh(78.0),
+                max_height: Val::Vh(if phone { 100.0 } else { 78.0 }),
                 ..default()
             },
             theme::surface(),
@@ -226,20 +248,9 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .id();
 
-    let per_tab: [(Tab, &str, &str); 10] = [
-        (Tab::Inventory, "Mochila", "Tab"),
-        (Tab::Forge, "Receitas", "G"),
-        (Tab::Build, "Construir", "B"),
-        (Tab::Market, "Mercado", "K"),
-        (Tab::Professions, "Ofícios", "J"),
-        (Tab::Skills, "Habilidades", "H"),
-        (Tab::Journal, "Diário", "N"),
-        (Tab::Collection, "Coleção", "L"),
-        (Tab::Stars, "Estrelas", "U"),
-        (Tab::World, "Mundo", "X"),
-    ];
     let mut chips = Vec::new();
-    for (tab, label, key) in per_tab {
+    let touch = phone;
+    for (tab, label, key) in TABS.into_iter().filter(|_| !touch) {
         let chip = commands
             .spawn((
                 Name::new(format!("panel-tab-{:?}", tab).to_lowercase()),
@@ -270,7 +281,26 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 text_shadow(),
             ))
             .id();
+        let icon_e = commands
+            .spawn((TabChipIcon(tab), Node { width: Val::Px(20.0), height: Val::Px(20.0), ..default() }, ImageNode::default(), Visibility::Hidden))
+            .id();
         let key_e = commands.spawn(key_badge(&font, key)).id();
+        if tab == Tab::Build {
+            commands.entity(chip).insert((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(7.0),
+                    height: Val::Px(28.0),
+                    margin: UiRect::new(Val::Px(4.0), Val::Px(4.0), Val::ZERO, Val::Px(3.0)),
+                    padding: UiRect::horizontal(Val::Px(10.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)),
+                    position_type: PositionType::Relative,
+                    ..default()
+                },
+                theme::vgrad(Color::srgba(0.30, 0.22, 0.14, 0.95), Color::srgba(0.16, 0.11, 0.08, 0.95)),
+            ));
+        }
         let underline = commands
             .spawn((
                 TabChipUnderline(tab),
@@ -288,8 +318,33 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Visibility::Hidden,
             ))
             .id();
-        commands.entity(chip).add_children(&[label_e, key_e, underline]);
+        commands.entity(chip).add_children(&[icon_e, label_e, key_e, underline]);
         chips.push(chip);
+    }
+    if touch {
+        chips.push(
+            commands
+                .spawn((
+                    super::mobile::ShellBack,
+                    Interaction::default(),
+                    Node { min_height: Val::Px(38.0), margin: UiRect::bottom(Val::Px(6.0)), ..theme::button_node() },
+                    theme::button_paint(theme::ButtonKind::Secondary, true),
+                    children![theme::button_label("‹  Voltar", theme::ButtonKind::Secondary, true)],
+                ))
+                .id(),
+        );
+        chips.push(
+            commands
+                .spawn((
+                    super::mobile::ShellTitle,
+                    Text::new(""),
+                    TextFont { font: FontSource::Handle(font.clone()), font_size: 20.0.into(), ..default() },
+                    TextColor(theme::TEXT_TITLE),
+                    text_shadow(),
+                    Node { margin: UiRect::left(Val::Px(theme::SPACE_4)), ..default() },
+                ))
+                .id(),
+        );
     }
     let close_btn = commands
         .spawn((
@@ -297,8 +352,8 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             PanelCloseBtn,
             Interaction::default(),
             Node {
-                width: Val::Px(26.0),
-                height: Val::Px(26.0),
+                width: Val::Px(if touch { 40.0 } else { 26.0 }),
+                height: Val::Px(if touch { 38.0 } else { 26.0 }),
                 margin: UiRect::new(Val::Px(6.0), Val::ZERO, Val::ZERO, Val::Px(4.0)),
                 padding: UiRect::ZERO,
                 ..theme::button_node()
@@ -414,17 +469,20 @@ pub fn scroll_area() -> impl Bundle {
     (WheelScroll, crate::plugins::camera::WheelBlocker, Interaction::default(), ScrollPosition::default())
 }
 
+pub fn list_height(desktop: f32) -> f32 {
+    if crate::touch::is_touch_device() { 72.0 } else { desktop }
+}
+
 pub fn scrolled(at: f32, step: f32, hidden: f32) -> f32 {
     (at - step).clamp(0.0, hidden.max(0.0))
 }
 
 fn wheel_scroll(
     mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
-    touches: Res<Touches>,
     mut areas: Query<(&Interaction, &mut ScrollPosition, &ComputedNode), With<WheelScroll>>,
 ) {
     let line = |e: &bevy::input::mouse::MouseWheel| if e.unit == bevy::input::mouse::MouseScrollUnit::Line { e.y * 34.0 } else { e.y };
-    let step = wheel.read().map(line).sum::<f32>() + touches.iter().map(|t| t.delta().y).sum::<f32>() / crate::settings::ui_scale();
+    let step = wheel.read().map(line).sum::<f32>();
     if step == 0.0 {
         return;
     }
@@ -437,14 +495,11 @@ fn wheel_scroll(
 
 fn command_panel_keys(
     keys: Res<ButtonInput<KeyCode>>,
-    mut touch: ResMut<TouchControls>,
     mut panel: ResMut<CommandPanel>,
 ) {
     if keys.just_pressed(KeyCode::Tab)
         || keys.just_pressed(KeyCode::KeyI)
-        || touch.inventory
     {
-        touch.inventory = false;
         on_key(&mut panel, Tab::Inventory);
     }
     if keys.just_pressed(KeyCode::KeyG) {
@@ -530,15 +585,34 @@ fn panel_button_clicks(
     }
 }
 
+fn shows_name(tab: Tab, panel: &CommandPanel, pointed: Option<Tab>) -> bool {
+    panel.is_open(tab) || pointed == Some(tab)
+}
+
+fn tab_icons(icons: Option<Res<crate::inventory::ItemIcons>>, mut faces: Query<(&TabChipIcon, &mut ImageNode, &mut Visibility)>, mut done: Local<bool>) {
+    let Some(icons) = icons.filter(|_| !*done) else { return };
+    for (icon, mut image, mut vis) in &mut faces {
+        if let Some(h) = icons.by_item.get(super::mobile::picture(icon.0)) {
+            image.image = h.clone();
+            *vis = Visibility::Inherited;
+        }
+    }
+    *done = true;
+}
+
 fn update_panel_chrome(
     panel: Res<CommandPanel>,
     chips: Query<(&TabChip, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
-    labels: Query<(&TabChipLabel, &mut TextColor)>,
+    labels: Query<(&TabChipLabel, &mut TextColor, &mut Node)>,
     underlines: Query<(&TabChipUnderline, &mut Visibility)>,
 ) {
+    let mut pointed = None;
     for (chip, interaction, mut bg, mut border) in chips {
         let active = panel.is_open(chip.0);
         let hovered = matches!(interaction, Interaction::Hovered | Interaction::Pressed);
+        if hovered {
+            pointed = Some(chip.0);
+        }
         let want_bg = if active {
             TAB_ACTIVE_BG
         } else if hovered {
@@ -551,8 +625,8 @@ fn update_panel_chrome(
         }
         let want_border = if active {
             theme::GOLD
-        } else if hovered {
-            theme::GOLD.with_alpha(0.3)
+        } else if hovered || chip.0 == Tab::Build {
+            theme::GOLD.with_alpha(0.4)
         } else {
             Color::NONE
         };
@@ -560,7 +634,11 @@ fn update_panel_chrome(
             *border = BorderColor::all(want_border);
         }
     }
-    for (label, mut color) in labels {
+    for (label, mut color, mut node) in labels {
+        let show = if shows_name(label.0, &panel, pointed) { Display::Flex } else { Display::None };
+        if node.display != show {
+            node.display = show;
+        }
         let want = if panel.is_open(label.0) { TAB_TEXT_HOT } else { TAB_TEXT };
         if color.0 != want {
             color.0 = want;
@@ -577,6 +655,19 @@ fn update_panel_chrome(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_open_or_pointed_tab_shows_its_name() {
+        let panel = CommandPanel { open: true, tab: Tab::Forge };
+        let named: Vec<Tab> = TABS.iter().map(|t| t.0).filter(|t| shows_name(*t, &panel, Some(Tab::Stars))).collect();
+        assert_eq!(named, [Tab::Forge, Tab::Stars]);
+    }
+
+    #[test]
+    fn every_tab_has_its_own_picture() {
+        let pictures: std::collections::HashSet<_> = TABS.iter().map(|t| super::super::mobile::picture(t.0)).collect();
+        assert_eq!(pictures.len(), TABS.len());
+    }
 
     fn p(open: bool, tab: Tab) -> CommandPanel {
         CommandPanel { open, tab }

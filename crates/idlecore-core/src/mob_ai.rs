@@ -44,7 +44,7 @@ pub fn family(kind: &str) -> Family {
         "Archer Goblin" => Family::Archer,
         "Bomb Goblin" => Family::Bomber,
         "Venom Bloom" | "Spike" => Family::Turret,
-        "Big Slime" => Family::Brute,
+        k if ac::is_colossal(k) => Family::Brute,
         k if k.starts_with("Myconid") => Family::Spore,
         k if k.ends_with("Sprout Slime") => Family::Ambusher,
         _ => Family::Hopper,

@@ -1,9 +1,11 @@
 #[test]
-fn offline_regen_heals_at_tick_rate_and_caps() {
-    assert_eq!(super::offline_regen(10, 100, 0), 10);
-    assert_eq!(super::offline_regen(10, 100, 1), 10 + 4 * idlecore_core::player_combat::PLAYER_REGEN_PER_TICK);
-    assert_eq!(super::offline_regen(10, 100, 3600), 100);
-    assert_eq!(super::offline_regen(10, 100, u64::MAX), 100);
+fn healing_is_the_same_online_and_offline() {
+    let per_sec = idlecore_core::player_combat::PLAYER_REGEN_PER_TICK;
+    assert_eq!(super::offline_regen(10, 100, 50, 0, 50), 10);
+    assert_eq!(super::offline_regen(10, 100, 50, 0, 51), 10 + per_sec);
+    assert_eq!(super::offline_regen(10, 100, 50, 60, 55), 10);
+    assert_eq!(super::offline_regen(10, 100, 50, 60, 62), 10 + 2 * per_sec);
+    assert_eq!(super::offline_regen(10, 100, 0, 0, u64::MAX), 100);
 }
 
 #[test]
@@ -135,5 +137,6 @@ fn test_player(hp: u32, level: u32) -> Player {
     armor_look: 0,
     rested_until: 0,
     poisoned_until: 0,
+    empowered_until_ms: 0,
     }
 }

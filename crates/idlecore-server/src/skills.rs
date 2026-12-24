@@ -92,6 +92,7 @@ pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: 
             return Err(format!("No {} — craft more in the forge", ammo));
         }
     }
+    crate::vehicles::fight(ctx, &mut p)?;
     if !crate::crafting::is_bot(ctx, &p.address) {
         crate::stamina::try_spend_cost(ctx, &p.address, Use::Skill, skill.stamina, now_ms_val)?;
     }
@@ -119,13 +120,14 @@ pub fn use_skill(ctx: &ReducerContext, addr: &str, slot: u8, dir_x: f32, dir_y: 
     if skill.weapon_special {
         p.special_cd_until_ms = now_ms_val + skill.cooldown_ms;
     }
+    let (sw, boost) = crate::combat::take_empower(&mut p, sw, now_ms_val);
     p.combo_step = 0;
     p.combo_until_ms = 0;
     if p.grace_until > now {
         p.grace_until = 0;
     }
     ctx.db.player().address().update(p.clone());
-    crate::combat::resolve_swing_at(ctx, &p, weapon, aim_angle(dir_x, dir_y), sw, now_ms_val, 1.0, sk::aim_reach(skill));
+    crate::combat::resolve_swing_at(ctx, &p, weapon, aim_angle(dir_x, dir_y), sw, now_ms_val, boost, sk::aim_reach(skill));
     Ok(())
 }
 

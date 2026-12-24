@@ -90,6 +90,8 @@ pub struct Player {
     pub rested_until: u64,
     #[default(0)]
     pub poisoned_until: u64,
+    #[default(0)]
+    pub empowered_until_ms: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -108,6 +110,8 @@ pub struct VehicleOwned {
     pub equipped: bool,
     pub durability: u32,
     pub last_maintenance_day: u32,
+    #[default(0)]
+    pub ready_at_ms: u64,
 }
 
 #[derive(Clone, Debug)]

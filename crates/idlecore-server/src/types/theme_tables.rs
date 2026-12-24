@@ -151,3 +151,12 @@ pub struct SteamSession {
     pub steam_id: u64,
     pub until: u64,
 }
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = presence)]
+pub struct Presence {
+    #[primary_key]
+    pub player: String,
+    pub connection: String,
+    pub leave_at: u64,
+}

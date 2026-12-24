@@ -16,71 +16,14 @@ pub struct HexTile {
     pub last_interaction: u64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Plant {
-    pub plant_type: String,
-    pub planted_at: u64,
-    pub growth_time: u64,
-}
-
-impl Plant {
-    pub fn growth_seconds(pt: &str) -> u64 {
-        match pt {
-            "Wheat" => 3_600,
-            "Corn" => 5_400,
-            "Sunflower" => 7_200,
-            "Tree" => 21_600,
-            "RareHerb" => 43_200,
-            other => idlecore_core::farming::crop(other).map_or(3_600, |c| c.growth_secs),
-        }
-    }
-
-    pub fn planting_cost(pt: &str) -> u64 {
-        match pt {
-            "Wheat" => 10,
-            "Corn" => 15,
-            "Sunflower" => 20,
-            "Tree" => 50,
-            "RareHerb" => 100,
-            _ => 10,
-        }
-    }
-
-    pub fn valid_type(pt: &str) -> bool {
-        matches!(
-            pt,
-            "Wheat" | "Corn" | "Sunflower" | "Tree" | "RareHerb"
-        ) || idlecore_core::farming::crop(pt).is_some()
-    }
-
-    pub fn is_mature(&self, now: u64) -> bool {
-        now >= self.planted_at + self.growth_time
-    }
-
-    pub fn time_remaining(&self, now: u64) -> u64 {
-        self.planted_at.saturating_add(self.growth_time).saturating_sub(now)
-    }
-
-    pub fn to_json(&self) -> String {
-        format!(
-            "{{\"plant_type\":\"{}\",\"planted_at\":{},\"growth_time\":{}}}",
-            self.plant_type, self.planted_at, self.growth_time
-        )
-    }
-
-    pub fn from_json(s: &str) -> Option<Self> {
-        let v: serde_json::Value = serde_json::from_str(s).ok()?;
-        let plant_type = v.get("plant_type")?.as_str()?.to_string();
-        let planted_at = v.get("planted_at")?.as_u64()?;
-        let growth_time = v
-            .get("growth_time")
-            .and_then(|g| g.as_u64())
-            .unwrap_or_else(|| Self::growth_seconds(&plant_type));
-        Some(Self {
-            plant_type,
-            planted_at,
-            growth_time,
-        })
+pub fn old_planting_cost(json: &str) -> u64 {
+    let kind = serde_json::from_str::<serde_json::Value>(json).ok().and_then(|v| v.get("plant_type")?.as_str().map(str::to_string));
+    match kind.as_deref() {
+        Some("Corn") => 15,
+        Some("Sunflower") => 20,
+        Some("Tree") => 50,
+        Some("RareHerb") => 100,
+        _ => 10,
     }
 }
 
@@ -100,6 +43,17 @@ impl PlotState {
     }
     pub fn mature_at(&self, watered_at: u64) -> u64 {
         watered_at.saturating_add(self.growth_time.max(1))
+    }
+    pub fn fallow(now: u64) -> Self {
+        PlotState { tilled: true, kind: None, planted_at: now, watered_at: None, growth_time: 0, planted_by: None }
+    }
+    pub fn reclaimed(&self, last_interaction: u64, now: u64) -> bool {
+        let since = match (&self.kind, self.watered_at) {
+            (Some(_), Some(w)) => self.mature_at(w),
+            _ if self.planted_at > 1 => self.planted_at,
+            _ => last_interaction,
+        };
+        idlecore_core::farming::reclaimed(self.kind.is_some(), since, now)
     }
 }
 
@@ -258,6 +212,8 @@ pub struct GroundDeco {
 pub struct DecoHex {
     #[primary_key]
     pub hex_id: u64,
+    #[default(false)]
+    pub regrown: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -298,4 +254,32 @@ pub struct GroundItem {
     pub lock_until: u64,
     pub dropped_at: u64,
     pub expires_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = deco_regrow, index(accessor = regrow_by_time, btree(columns = [back_at])))]
+pub struct DecoRegrow {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    pub back_at: u64,
+    pub hex_id: u64,
+    pub kind: String,
+    pub slot_x: i32,
+    pub slot_y: i32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub hex_q: i32,
+    pub hex_r: i32,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = dig_log, public, index(accessor = digs_by_player, btree(columns = [player])))]
+pub struct DigLog {
+    #[primary_key]
+    pub key: String,
+    pub player: String,
+    pub cell_x: i32,
+    pub cell_y: i32,
+    pub epoch: u64,
 }

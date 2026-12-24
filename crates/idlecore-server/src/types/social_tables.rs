@@ -33,6 +33,8 @@ pub struct PartyInvite {
     pub from: String,
     pub to: String,
     pub sent_at: u64,
+    #[default(None::<String>)]
+    pub from_name: Option<String>,
 }
 
 #[derive(Clone, Debug)]

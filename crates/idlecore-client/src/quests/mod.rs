@@ -235,10 +235,10 @@ impl Plugin for QuestsPlugin {
 fn quest_keys(
     keys: Res<ButtonInput<KeyCode>>,
     net: Res<Net>,
-    editing: Option<Res<crate::net::hud::NameEdit>>,
+    editing: Option<Res<crate::social::TextEntry>>,
     mut panel: ResMut<CommandPanel>,
 ) {
-    if net.address.is_none() || editing.is_some_and(|e| e.editing) {
+    if net.address.is_none() || editing.is_some_and(|e| e.editing()) {
         return;
     }
     if keys.just_pressed(JOURNAL_KEY) {
@@ -290,7 +290,7 @@ fn sync_log(time: Res<Time>, mut net: ResMut<Net>, mut log: ResMut<QuestLog>, mu
         return;
     }
     for m in news(&log, &line, daily.as_ref()) {
-        net.push(NetEvent::ServerMessage(m));
+        net.push(NetEvent::Notice(m));
     }
     let new_chapter = log.line.as_ref().is_some_and(|l| l.chapter != line.chapter);
     let new_tasks = log.daily.as_ref().map(|d| (d.day, &d.tasks)) != daily.as_ref().map(|d| (d.day, &d.tasks));
@@ -333,7 +333,7 @@ fn sync_seen(time: Res<Time>, net: Res<Net>, panel: Res<CommandPanel>, mut log: 
     if log.seen != seen {
         if mem.primed {
             for s in sets().iter().filter(|s| seen.complete(&s.entries) && !log.seen.complete(&s.entries)) {
-                net.push(NetEvent::ServerMessage(format!("Coleção completa: {}. Receba o bônus na Coleção [L]", s.label)));
+                net.push(NetEvent::Notice(format!("Coleção completa: {}. Receba o bônus na Coleção [L]", s.label)));
             }
         }
         log.seen = seen;
@@ -353,7 +353,7 @@ fn welcome_after_tips(time: Res<Time>, tips: Res<crate::onboarding::Onboarding>,
     if !tips.done() {
         waiting.get_or_insert(now);
     } else if waiting.take().is_some_and(|t| now - t > TIPS_SETTLE_SECS) {
-        net.push(NetEvent::ServerMessage("Dicas concluídas! Sua história continua no Diário [N]".into()));
+        net.push(NetEvent::Notice("Dicas concluídas! Sua história continua no Diário [N]".into()));
     }
 }
 

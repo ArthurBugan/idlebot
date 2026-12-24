@@ -26,7 +26,7 @@
 - **Som:** bevy_kira_audio 0.27
 - **Linguagem:** Rust, edição 2021
 - **Login:** serviço web em Bun (`docker/`), com OpenID da Steam
-- **Voz:** não existe (spec 005)
+- **Voz:** adiada; antes vem o chat de texto (spec 018)
 
 ## Fluxo SDD
 
@@ -65,10 +65,10 @@
 ## Dúvidas
 
 **D1. A carteira cripto continua sendo a identidade do jogador (regra 10)?**
-**Resposta:** não. O login planejado é pela Steam ([013, D2](013-wallet-auth/spec.md)). _(2026-12-22)_
+**Resposta:** não. O login planejado é pela Steam ([038](038-steam-login/spec.md)). _(2026-12-22)_
 
 **D2. A voz por proximidade continua sendo um princípio (regra 9)?**
-Mesma decisão do spec 005: responda em [005, D1](005-voice-chat/spec.md).
+**Resposta:** não por enquanto. A voz foi adiada; vem antes o chat de texto ([018, D5](018-multiplayer/spec.md)). _(2026-12-23)_
 
 **D3. Quais regras de processo valem de verdade?**
 Hoje as regras pedem spec aprovado antes de qualquer código, plano, tarefas, revisão e CHANGELOG. Na prática, vários sistemas foram feitos sem spec e não existe CHANGELOG.

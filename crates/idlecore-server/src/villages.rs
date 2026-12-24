@@ -15,6 +15,9 @@ fn neighbours(ctx: &ReducerContext, me: &str) -> Vec<Player> {
 
 pub fn put(p: &mut Player, at: (f64, f64)) {
     let (q, r) = idlecore_core::grid::global_to_tile(at.0, at.1);
+    if crate::vehicles::sailing(p) {
+        p.vehicle = "None".to_string();
+    }
     p.position_x = at.0;
     p.position_y = at.1;
     p.hex_q = q;

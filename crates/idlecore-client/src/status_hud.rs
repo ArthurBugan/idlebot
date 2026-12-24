@@ -193,7 +193,10 @@ pub fn spawn_status_row(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, 
                         (ChipKind::Rested, "", "Descansado"),
                         (ChipKind::Ammo, "", ""),
                         (ChipKind::Dodge, "Espaço", "Esquiva"),
-                    ] {
+                    ]
+                    .into_iter()
+                    .filter(|c| c.0 != ChipKind::Dodge || !crate::touch::is_touch_device())
+                    {
                         let rested = kind == ChipKind::Rested;
                         right
                             .spawn((

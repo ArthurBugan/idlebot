@@ -23,6 +23,7 @@ pub const FIRE: &str = "village_fire";
 pub const LIGHT: &str = "village_light";
 pub const BARREL: &str = "village_barrel";
 pub const SIGN: &str = "village_sign";
+pub const VENDOR: &str = "village_vendor";
 pub const SHRINE: &str = "shrine";
 
 const fn piece(id: &'static str, label: &'static str, role: Role) -> Piece {
@@ -40,6 +41,7 @@ pub const PIECES: &[Piece] = &[
     piece(LIGHT, "Poste de luz", Role::Furniture),
     piece(BARREL, "Barril", Role::Furniture),
     piece(SIGN, "Placa", Role::Furniture),
+    piece(VENDOR, "Mercador", Role::Furniture),
     piece(SHRINE, "Santuário", Role::Furniture),
     piece(works::FORGE_SPOT, "Forja da vila", Role::Furniture),
     piece(works::MARKET_SPOT, "Mercado da vila", Role::Furniture),
@@ -109,6 +111,7 @@ const PROPS: &[(i32, i32, &str)] = &[
     (21, 2, works::WALL_SPOT),
     (13, 7, works::MONUMENT_SPOT),
     (13, 11, BENCH),
+    (17, 11, VENDOR),
     (21, 12, FIRE),
     (20, 11, "chair"),
     (22, 11, "chair"),

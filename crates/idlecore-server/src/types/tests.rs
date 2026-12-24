@@ -1,44 +1,24 @@
 use super::*;
 
 #[test]
-fn plant_json_round_trip() {
-    let p = Plant {
-        plant_type: "Wheat".into(),
-        planted_at: 1234,
-        growth_time: 3600,
-    };
-    let s = p.to_json();
-    let back = Plant::from_json(&s).expect("parse own output");
-    assert_eq!(back.plant_type, "Wheat");
-    assert_eq!(back.planted_at, 1234);
-    assert_eq!(back.growth_time, 3600);
+fn old_plants_give_their_price_back() {
+    assert_eq!(old_planting_cost(r#"{"plant_type":"RareHerb","planted_at":1,"growth_time":2}"#), 100);
+    assert_eq!(old_planting_cost(r#"{"plant_type":"Wheat","planted_at":1}"#), 10);
+    assert_eq!(old_planting_cost("not json"), 10);
 }
 
 #[test]
-fn plant_json_tolerates_legacy_missing_growth_time() {
-    let s = r#"{"plant_type":"Tree","planted_at":42}"#;
-    let p = Plant::from_json(s).expect("tolerant parse");
-    assert_eq!(p.plant_type, "Tree");
-    assert_eq!(p.growth_time, Plant::growth_seconds("Tree"));
-}
-
-#[test]
-fn plant_json_rejects_garbage() {
-    assert!(Plant::from_json("not json").is_none());
-    assert!(Plant::from_json(r#"{"planted_at":1}"#).is_none());
-}
-
-#[test]
-fn plant_maturity_window() {
-    let p = Plant {
-        plant_type: "Wheat".into(),
-        planted_at: 1000,
-        growth_time: 3600,
-    };
-    assert!(!p.is_mature(3000), "not yet grown");
-    assert!(p.is_mature(1000 + 3600), "fully grown");
-    assert!(p.is_mature(9000), "overgrown stays mature");
-    assert_eq!(p.time_remaining(1000), 3600);
+fn plots_go_back_to_nature_only_when_left_alone() {
+    let day = 86_400;
+    let now = 100 * day;
+    assert!(!PlotState::fallow(now - 2 * day).reclaimed(0, now));
+    assert!(PlotState::fallow(now - 3 * day).reclaimed(now, now));
+    let old = PlotState { planted_at: 0, ..PlotState::fallow(0) };
+    assert!(!old.reclaimed(now - day, now) && old.reclaimed(now - 4 * day, now));
+    let crop = PlotState { kind: Some("Wheat".into()), planted_at: now - 20 * day, growth_time: 900, planted_by: Some("a".into()), ..PlotState::fallow(0) };
+    assert!(crop.reclaimed(now, now), "never watered");
+    let ripe = PlotState { watered_at: Some(now - 13 * day), ..crop };
+    assert!(!ripe.reclaimed(0, now) && ripe.reclaimed(0, now + 2 * day));
 }
 
 #[test]

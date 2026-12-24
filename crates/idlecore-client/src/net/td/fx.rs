@@ -1,5 +1,5 @@
 use super::*;
-use idlecore_core::combat_event::{detail_damage, CE_MOB_WIND, CE_PLAYER_HIT, CE_PLAYER_HURT};
+use idlecore_core::combat_event::{detail_actor, detail_body, detail_damage, detail_is_crit, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_HIT, CE_PLAYER_HURT, CE_SHOVE};
 
 pub(super) fn glide_td_markers(time: Res<Time>, mut markers: Query<(&mut Transform, &mut TdMove)>) {
     let dt = time.delta_secs();
@@ -167,7 +167,7 @@ pub(super) fn animate_mobs(
             sprite.flip_x = false;
         }
 
-        let is_boss = anim.kind == "Big Slime";
+        let is_boss = idlecore_core::action_combat::is_colossal(&anim.kind);
         let color = if flash_on.is_some() {
             Color::srgb(1.0, 0.45, 0.4)
         } else if let Some(left) = winding {
@@ -183,6 +183,8 @@ pub(super) fn animate_mobs(
         } else if vulnerable {
             let k = 0.5 + 0.5 * (wall * 9.0).sin();
             Color::srgb(0.8 + 0.1 * k, 0.9 + 0.1 * k, 1.25 + 0.25 * k)
+        } else if tracker.slow.get(&anim.mob_id).is_some_and(|until| *until > super::combat_hud::unix_ms()) {
+            Color::srgb(0.55, 0.85, 1.35)
         } else if anim.elite {
             Color::srgb(1.25, 1.05, 0.45)
         } else {
@@ -212,20 +214,48 @@ pub(super) fn mob_anchor_pos(
         .map(|(_, _, _, t)| (t.translation.x, t.translation.y))
 }
 
+pub(super) fn is_mine(me: Option<&str>, kind: &str, detail: &str, mob: u64, mine: &mut HashSet<u64>) -> bool {
+    if kind == CE_MOB_FELL {
+        return mine.remove(&mob);
+    }
+    let own = me.is_some_and(|m| detail_actor(detail).is_some_and(|a| a.eq_ignore_ascii_case(m)));
+    if kind == CE_PLAYER_HIT && mob > 0 {
+        if own {
+            mine.insert(mob);
+        } else {
+            mine.remove(&mob);
+        }
+    }
+    own
+}
+
 pub(super) fn process_combat_events(
+    me: Option<&str>,
     snap: &TdSnapshot,
     fx: &mut TdFx,
     commands: &mut Commands,
     player_xf: &PlayerTransform,
     shake: &mut crate::plugins::camera::CameraShake,
     mobs_live: &Query<(Entity, &TdMobAnim, &mut TdMove, &mut Transform), With<TdMobMarker>>,
+    mut hero: Option<&mut crate::player::ClientPlayer>,
 ) {
+    let finisher = hero.as_ref().is_some_and(|h| h.combo_step + 1 == idlecore_core::action_combat::COMBO_LEN);
+    let heavy = hero.as_ref().is_some_and(|h| idlecore_core::action_combat::is_heavy(h.weapon_def().anim));
     for row in &snap.events {
         if row.event_id <= fx.last_event_id {
             continue;
         }
         fx.last_event_id = fx.last_event_id.max(row.event_id);
+        if row.kind == CE_SHOVE {
+            let mine = me.is_some_and(|m| detail_actor(&row.detail).is_some_and(|a| a.eq_ignore_ascii_case(m)));
+            if let (true, Some(h), Some((x, y))) = (mine, hero.as_deref_mut(), idlecore_core::fight::parse_shove(&row.detail)) {
+                h.shove_dir = Vec2::new(x, y);
+                h.shove_until = crate::time_ext::now_unix_ms() as f64 / 1000.0 + idlecore_core::fight::SHOVE_SECS;
+            }
+            continue;
+        }
         let Some(plan) = fx_plan(&row.kind) else { continue };
+        let own = is_mine(me, &row.kind, &row.detail, row.attacker_mob, &mut fx.my_marks);
         if row.attacker_mob > 0 && row.kind != CE_PLAYER_HIT {
             fx.posing.insert(row.attacker_mob, 0.55);
         }
@@ -234,18 +264,17 @@ pub(super) fn process_combat_events(
                 .mobs
                 .iter()
                 .find(|m| m.mob_id == row.attacker_mob)
-                .is_some_and(|m| m.kind == "Big Slime");
+                .is_some_and(|m| idlecore_core::action_combat::is_colossal(&m.kind));
             fx.winding.insert(
                 row.attacker_mob,
                 if boss { WIND_POSE_BOSS_SECS } else { WIND_POSE_SECS },
             );
         }
-        if row.kind == CE_PLAYER_HIT {
+        if own && row.kind == CE_PLAYER_HIT {
             fx.player_swing = 0.35;
         }
-        if row.kind == CE_PLAYER_HURT {
-            shake.shake(0.3);
-            fx.hitstop_left = fx.hitstop_left.max(0.05);
+        if own && row.kind == CE_PLAYER_HURT {
+            shake.shake(SHAKE_HURT);
             fx.hurt_flash = 0.45;
         }
         let (tx, ty) = fx_target_pos(row);
@@ -323,7 +352,7 @@ pub(super) fn process_combat_events(
             }
             FxBirth::PlayerHurt => {
                 impact_sprite(commands, [1.0, 0.2, 0.15], tx, ty, 1.0);
-                {
+                if own {
                     let (sx, sy) = crate::floating_origin::local_to_server(Vec2::new(
                         player_xf.translation.x,
                         player_xf.translation.y,
@@ -332,8 +361,17 @@ pub(super) fn process_combat_events(
                 }
             }
             FxBirth::PlayerHit => {
+                if own {
+                    let (stop, jolt) = hit_feel(finisher || detail_is_crit(&row.detail), heavy);
+                    fx.hitstop_left = fx.hitstop_left.max(stop);
+                    shake.shake(jolt);
+                }
+                if row.attacker_mob == 0 {
+                    continue;
+                }
+                let (tx, ty) = mob_anchor_pos(mobs_live, row.attacker_mob).map_or((tx, ty), |(x, y)| (x, y + 1.6));
                 let to = Vec2::new(tx, ty);
-                let ranged = event_weapon_is_ranged(&row.detail);
+                let ranged = own && event_weapon_is_ranged(&row.detail);
                 if ranged {
                     let from = Vec2::new(player_xf.translation.x, player_xf.translation.y - 0.4);
                     let dist = to.distance(from);
@@ -366,17 +404,16 @@ pub(super) fn process_combat_events(
                 } else {
                     impact_sprite(commands, [1.0, 0.9, 0.5], tx, ty, 0.9);
                 }
-                let (nx, ny) = mob_anchor_pos(mobs_live, row.attacker_mob)
-                    .unwrap_or((tx, ty));
-                let _ = (nx, ny);
-                fx.hitstop_left = fx.hitstop_left.max(0.07);
-                shake.shake(0.18);
             }
             FxBirth::MobFall => {
                 impact_sprite(commands, [1.0, 0.85, 0.4], tx, ty, 1.7);
                 impact_sprite(commands, [1.0, 1.0, 1.0], tx, ty + 0.1, 1.1);
-                fx.hitstop_left = fx.hitstop_left.max(0.09);
-                shake.shake(0.32);
+                if own {
+                    fx.hitstop_left = fx.hitstop_left.max(HITSTOP_LONG);
+                    if mobs_live.iter().any(|(_, a, ..)| a.mob_id == row.attacker_mob && (a.boss || idlecore_core::action_combat::is_colossal(&a.kind))) {
+                        shake.shake(SHAKE_BOSS);
+                    }
+                }
             }
             FxBirth::MobWind => {
                 let (wx, wy) = mob_anchor_pos(mobs_live, row.attacker_mob).unwrap_or((tx, ty));
@@ -384,21 +421,38 @@ pub(super) fn process_combat_events(
                     .mobs
                     .iter()
                     .find(|m| m.mob_id == row.attacker_mob)
-                    .is_some_and(|m| m.kind == "Big Slime");
+                    .is_some_and(|m| idlecore_core::action_combat::is_colossal(&m.kind));
                 impact_sprite(commands, [0.95, 0.95, 0.95], wx, wy, if boss { 1.6 } else { 1.0 });
             }
+            FxBirth::PlayerDodge if !own => {}
             FxBirth::PlayerDodge => {
+                let perfect = detail_body(&row.detail).ends_with('!');
                 spawn_zelda_number(
                     commands,
                     zelda_font(fx),
                     player_xf.translation.x,
                     player_xf.translation.y,
-                    "DODGED!",
-                    Color::srgb(0.75, 0.75, 0.78),
+                    if perfect { "Esquiva perfeita!" } else { "Esquivou!" },
+                    if perfect { Color::srgb(1.0, 0.86, 0.35) } else { Color::srgb(0.75, 0.75, 0.78) },
                     0.0,
                 );
             }
         }
+    }
+}
+
+pub(super) const HITSTOP: f32 = 0.07;
+pub(super) const HITSTOP_LONG: f32 = 0.13;
+const SHAKE_HURT: f32 = 0.55;
+const SHAKE_STRONG: f32 = 0.5;
+const SHAKE_HEAVY: f32 = 0.7;
+const SHAKE_BOSS: f32 = 0.85;
+
+pub(super) fn hit_feel(strong: bool, heavy: bool) -> (f32, f32) {
+    match (strong, heavy) {
+        (false, _) => (HITSTOP, 0.0),
+        (true, false) => (HITSTOP_LONG, SHAKE_STRONG),
+        (true, true) => (HITSTOP_LONG, SHAKE_HEAVY),
     }
 }
 
@@ -512,7 +566,7 @@ pub(super) fn fx_target_pos(row: &FxEventRow) -> (f32, f32) {
 
 #[allow(clippy::type_complexity)]
 pub(super) fn combat_fx_tick(
-    time: Res<Time>,
+    (time, real): (Res<Time>, Res<Time<Real>>),
     mut ftime: ResMut<Time<Virtual>>,
     mut fx: ResMut<TdFx>,
     mut commands: Commands,
@@ -524,7 +578,7 @@ pub(super) fn combat_fx_tick(
     >,
 ) {
     if fx.hitstop_left > 0.0 {
-        fx.hitstop_left -= ftime.delta_secs();
+        fx.hitstop_left -= real.delta_secs();
         ftime.set_relative_speed(0.3);
     } else if ftime.relative_speed() != 1.0 {
         ftime.set_relative_speed(1.0);
@@ -590,5 +644,57 @@ pub(super) fn combat_fx_tick(
         transform.scale = Vec3::splat(scale);
         let fade_k = ((k - 0.65) / 0.35).clamp(0.0, 1.0);
         text_color.0.set_alpha(1.0 - fade_k);
+    }
+}
+
+#[cfg(test)]
+mod own_fight_tests {
+    use super::*;
+    use idlecore_core::combat_event::{dodge_detail, strike_detail, CE_PLAYER_DODGE};
+
+    #[test]
+    fn only_my_own_fight_moves_my_screen() {
+        let mut marks = HashSet::new();
+        let hit = |who: &str| strike_detail("Iron Sword", false, 5, Some(who));
+        assert!(is_mine(Some("ana"), CE_PLAYER_HIT, &hit("Ana"), 7, &mut marks));
+        assert!(!is_mine(Some("ana"), CE_PLAYER_HIT, &hit("bia"), 8, &mut marks));
+        assert!(is_mine(Some("ana"), CE_MOB_FELL, "Slime", 7, &mut marks));
+        assert!(!is_mine(Some("ana"), CE_MOB_FELL, "Slime", 7, &mut marks));
+        assert!(!is_mine(Some("ana"), CE_MOB_FELL, "Slime", 8, &mut marks));
+        assert!(!is_mine(Some("ana"), CE_PLAYER_HURT, &hit("bia"), 9, &mut marks));
+        assert!(is_mine(Some("ana"), CE_PLAYER_DODGE, &dodge_detail("Slime", "ana"), 9, &mut marks));
+        assert!(!is_mine(Some("ana"), CE_PLAYER_DODGE, "Slime", 9, &mut marks));
+        assert!(!is_mine(None, CE_PLAYER_HURT, &hit("ana"), 9, &mut marks));
+    }
+
+    #[test]
+    fn only_strong_moments_shake_the_screen() {
+        assert_eq!(hit_feel(false, true), (HITSTOP, 0.0));
+        let (light, heavy) = (hit_feel(true, false), hit_feel(true, true));
+        assert!(light.0 > HITSTOP && light.1 > 0.0 && heavy.1 > light.1);
+    }
+
+    #[test]
+    fn archers_shoot_and_bombers_throw() {
+        use idlecore_core::action_combat::Shape;
+        assert_eq!(missile_of("Archer Goblin", Shape::Line as u8), Missile::Arrow);
+        assert_eq!(missile_of("Bomb Goblin", Shape::Circle as u8), Missile::Bomb);
+        assert_eq!(missile_of("Spear Goblin", Shape::Line as u8), Missile::None);
+    }
+
+    #[test]
+    fn the_resistance_bar_empties_with_the_blows() {
+        assert!(poise_bar(10).0 > poise_bar(80).0);
+        assert!(poise_bar(100).0 < 0.1);
+        assert!(poised("Slime", true) && poised("Giant Slime", false) && !poised("Slime", false));
+    }
+
+    #[test]
+    fn a_kill_belongs_to_the_last_one_to_hit() {
+        let mut marks = HashSet::new();
+        let hit = |who: &str| strike_detail("Bow", true, 5, Some(who));
+        is_mine(Some("ana"), CE_PLAYER_HIT, &hit("ana"), 3, &mut marks);
+        is_mine(Some("ana"), CE_PLAYER_HIT, &hit("bia"), 3, &mut marks);
+        assert!(!is_mine(Some("ana"), CE_MOB_FELL, "Slime", 3, &mut marks));
     }
 }

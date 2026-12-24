@@ -84,7 +84,11 @@ pub fn sprint_allowed(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
     live(ctx, &r).allows(Use::Sprint, now, st::level_for(r.vigor_xp), rested(ctx, addr))
 }
 
-pub fn drain_sprint(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
+pub fn refund_dodge(ctx: &ReducerContext, addr: &str, now: u64) {
+    restore(ctx, addr, st::cost_of(Use::Dodge, level_of(ctx, addr)), now);
+}
+
+pub fn drain_sprint(ctx: &ReducerContext, addr: &str, fighting: bool, now: u64) -> bool {
     let mut r = row(ctx, addr, now);
     let level = st::level_for(r.vigor_xp);
     let rest = rested(ctx, addr);
@@ -95,7 +99,7 @@ pub fn drain_sprint(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
         save(ctx, r);
         return false;
     }
-    let (next, spent) = s.drained(st::sprint_cost(elapsed, level) * (100 - crate::constellation::bonus(ctx, addr, cs::STRIDE)) as f32 / 100.0, now, level, rest);
+    let (next, spent) = s.drained(st::run_cost(elapsed, level, fighting) * (100 - crate::constellation::bonus(ctx, addr, cs::STRIDE)) as f32 / 100.0, now, level, rest);
     save(ctx, with_state(r, next, spent));
     true
 }

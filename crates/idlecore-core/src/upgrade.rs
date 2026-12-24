@@ -8,6 +8,7 @@ pub const COMBINE_COST: u64 = 3;
 const SUCCESS_PCT: [u32; MAX_LEVEL as usize] = [100, 95, 90, 85, 80, 70, 60, 50, 40, 32, 25, 20, 15, 10, 6];
 const PITY_GAIN: [u32; MAX_LEVEL as usize] = [100, 100, 50, 50, 34, 34, 25, 25, 20, 20, 17, 15, 13, 12, 10];
 const BONUS_PCT: [u32; MAX_LEVEL as usize + 1] = [0, 4, 8, 12, 17, 22, 28, 35, 43, 52, 62, 74, 88, 105, 125, 150];
+const WEAPON_PCT: u32 = 80;
 const BONUS_FLAT: [u32; MAX_LEVEL as usize + 1] = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 17, 20, 24, 28, 33];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -135,9 +136,17 @@ pub fn boosts_damage(slot: u8) -> bool {
     !is_armor_slot(slot)
 }
 
-pub fn apply(slot: u8, dmg: u32, def: u32, level: u8) -> (u32, u32) {
+pub fn damage_bonus(weapon_dmg: u32, dmg: u32, level: u8) -> u32 {
+    if weapon_dmg == 0 {
+        return stat_bonus(dmg, level);
+    }
+    let i = level.min(MAX_LEVEL) as usize;
+    (weapon_dmg + dmg) * BONUS_PCT[i] * WEAPON_PCT / 10_000 + BONUS_FLAT[i]
+}
+
+pub fn apply(slot: u8, weapon_dmg: u32, dmg: u32, def: u32, level: u8) -> (u32, u32) {
     if boosts_damage(slot) {
-        (dmg + stat_bonus(dmg, level), def)
+        (dmg + damage_bonus(weapon_dmg, dmg, level), def)
     } else {
         (dmg, def + stat_bonus(def, level))
     }
@@ -313,6 +322,15 @@ mod tests {
     }
 
     #[test]
+    fn upgrading_counts_the_base_damage_of_the_weapon() {
+        assert_eq!(damage_bonus(26, 0, 0), 0);
+        assert!(damage_bonus(26, 0, 15) > stat_bonus(0, 15) + 20, "a crafted weapon gains from its base");
+        let (old, new) = (stat_bonus(99, 15), damage_bonus(26, 99, 15));
+        assert!(new.abs_diff(old) <= old / 10, "the best weapons stay where they were: {old} vs {new}");
+        assert_eq!(damage_bonus(0, 20, 15), stat_bonus(20, 15), "charms have no base");
+    }
+
+    #[test]
     fn stat_bonus_is_monotonic() {
         for base in [0u32, 1, 5, 20, 100, 999] {
             assert_eq!(stat_bonus(base, 0), 0);
@@ -339,9 +357,9 @@ mod tests {
         for s in [SLOT_ARMOR, SLOT_HELMET, SLOT_LEGS, SLOT_BOOTS] {
             assert!(!boosts_damage(s));
         }
-        assert_eq!(apply(SLOT_WEAPON, 10, 3, 2), (10 + stat_bonus(10, 2), 3));
-        assert_eq!(apply(SLOT_HELMET, 10, 3, 2), (10, 3 + stat_bonus(3, 2)));
-        assert_eq!(apply(SLOT_ARMOR, 4, 9, 0), (4, 9));
+        assert_eq!(apply(SLOT_WEAPON, 8, 10, 3, 2), (10 + damage_bonus(8, 10, 2), 3));
+        assert_eq!(apply(SLOT_HELMET, 0, 10, 3, 2), (10, 3 + stat_bonus(3, 2)));
+        assert_eq!(apply(SLOT_ARMOR, 0, 4, 9, 0), (4, 9));
     }
 
     #[test]

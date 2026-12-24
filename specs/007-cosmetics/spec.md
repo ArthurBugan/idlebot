@@ -11,13 +11,13 @@ The server can sell and equip hats, auras and trails, but no client screen calls
 
 ### What the player can use or see
 
-- **Free character choice.** Five characters: Alex, Josh, Lyria, Manu, Tori. `]` goes to the next, `[` to the previous (both can be rebound in settings), or the "Avatar -> Next" button in the technical panel (`F1` or `Z`). It costs nothing and has no requirement. The choice is saved in `player.avatar` and restored at login.
-  - A new account is stored as `Tetrahedron`, which is not a character. The player then sees themself as Alex, while others see one of the five picked from the address.
-  - Other clients read the avatar when they create that player's marker, so a change made while in view appears only after the marker is recreated.
+- **Free character choice.** Five characters: Alex, Josh, Lyria, Manu, Tori. `]` goes to the next, `[` to the previous (both can be rebound in settings), or the arrows in the Amigos tab (`V`). It costs nothing and has no requirement. The choice is saved in `player.avatar` and restored at login.
+  - A new account gets one of the five, picked from the account name. Everyone sees the same one.
+  - Players nearby see a change at once.
 - **Look that comes from play, not from a shop:**
   - Equipped helmet, chest, legs and boots recolour the character by material, for the player and for others (gear list: spec 033).
   - Upgraded gear glows, for the player and for others: faint from +6, strong from +9, intense from +12, radiant at +15.
-  - Eco points show a flat coloured diamond behind the player's own character: cyan from 100, green from 500, gold from 1000. Other players do not see it (eco points: spec 020).
+  - Eco points show a flat coloured diamond behind the player's own character: cyan from 100, green from 500, gold from 1000. Other players do not see it (purification points: spec 039).
   - Vehicle trails belong to spec 006; they are not cosmetics.
 - **Preview key.** `F7` cycles none -> hat -> aura -> both, using flat coloured squares. It is local only, is not saved, needs no purchase and has no trail.
 
@@ -44,7 +44,7 @@ The reducers `buy_cosmetic(category, tier)` and `equip_cosmetic(cosmetic_id)` ar
 
 ## Where it lives
 
-- Server: `crates/idlecore-server/src/cosmetics.rs` (`catalog`, `buy_cosmetic`, `equip_cosmetic`); reducers in `src/reducers/economy.rs`; `CosmeticOwned` and `Player` in `src/types/player_tables.rs` (tables: spec 019); `update_profile` in `src/player.rs`.
+- Server: `crates/idlecore-server/src/cosmetics.rs` (`catalog`, `buy_cosmetic`, `equip_cosmetic`); reducers in `src/reducers/economy.rs`; `CosmeticOwned` and `Player` in `src/types/player_tables.rs` (tables: spec 019); `choose_hero` in `src/social.rs`.
 - Client, characters: `crates/idlecore-client/src/skins/` (`CHARACTERS`, `cycle_skin_dir`, `set_skin_by_name`, `RemoteSkin::for_player`); `src/net/hud.rs` (`cycle_character_keyboard`, `HudAction::AvatarNext`); `src/settings/keys.rs` (`look_prev`, `look_next`).
 - Client, effects: `src/armor_look.rs`, `src/gear_glow.rs`, `src/plugins/player.rs` (`aura_config`, `update_aura_light`), `src/assets.rs` (`CosmeticLayers`, `toggle_cosmetic_layers`).
 - Client subscription to the player's own `player_cosmetic` rows: `src/net/region.rs`. The rows are received but not used.

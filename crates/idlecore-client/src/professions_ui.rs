@@ -141,7 +141,7 @@ fn sync_prof_levels(
     let started = *first_seen.get_or_insert(now);
     if levels.primed {
         for (prof, lvl) in level_ups(&levels.xp, &xp) {
-            net.push(NetEvent::ServerMessage(level_up_message(prof, lvl)));
+            net.push(NetEvent::Notice(level_up_message(prof, lvl)));
         }
     } else if xp.iter().any(|v| *v > 0) || now - started > PRIME_AFTER_SECS {
         levels.primed = true;
@@ -170,8 +170,8 @@ fn spawn_professions_tab(mut commands: Commands) {
             c.spawn((label(&font, "Pratique um ofício para subir de nível e ganhar bônus.", theme::FONT_LABEL, panel::MUTED_TEXT), theme::shadow()));
             c.spawn((
                 ProfList,
-                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 2.0), margin: UiRect::top(Val::Px(theme::SPACE_2)), max_height: Val::Vh(50.0), overflow: Overflow::scroll_y(), ..default() },
-                ScrollPosition::default(),
+                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 2.0), margin: UiRect::top(Val::Px(theme::SPACE_2)), max_height: Val::Vh(panel::list_height(50.0)), overflow: Overflow::scroll_y(), ..default() },
+                panel::scroll_area(),
             ));
         });
 }

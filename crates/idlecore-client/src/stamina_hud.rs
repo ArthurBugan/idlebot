@@ -85,8 +85,8 @@ impl StaminaPrediction {
         self.spend_amount(Use::Skill, st::skill_cost(base_cost, self.level()), now_ms)
     }
 
-    pub fn sprint(&mut self, dt_ms: u64, now_ms: u64) -> bool {
-        self.spend_amount(Use::Sprint, st::sprint_cost(dt_ms, self.level()) * (100 - self.stride_pct) as f32 / 100.0, now_ms)
+    pub fn sprint(&mut self, dt_ms: u64, fighting: bool, now_ms: u64) -> bool {
+        self.spend_amount(Use::Sprint, st::run_cost(dt_ms, self.level(), fighting) * (100 - self.stride_pct) as f32 / 100.0, now_ms)
     }
 
     fn spend_amount(&mut self, kind: Use, cost: f32, now_ms: u64) -> bool {
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn unknown_prediction_never_blocks() {
         let mut p = StaminaPrediction::default();
-        assert!(p.sprint(250, T));
+        assert!(p.sprint(250, true, T));
         assert!(p.try_spend(Use::Dodge, T));
         assert_eq!(p.fraction(T), 1.0);
         assert!(!p.exhausted(T));
@@ -365,7 +365,7 @@ mod tests {
         let mut p = known(100.0, false);
         let mut t = T;
         let mut frames = 0;
-        while p.sprint(100, t) {
+        while p.sprint(100, true, t) {
             t += 100;
             frames += 1;
             assert!(frames < 200);
@@ -387,7 +387,7 @@ mod tests {
     #[test]
     fn small_drift_keeps_prediction_large_drift_snaps() {
         let mut p = known(100.0, false);
-        p.sprint(250, T + 10);
+        p.sprint(250, true, T + 10);
         let local = p.current(T + 10);
         p.reconcile(ServerStamina { stamina: local + 2.0, updated_ms: T + 10, exhausted: false, vigor_xp: 3 }, T + 10);
         assert_eq!(p.current(T + 10), local);

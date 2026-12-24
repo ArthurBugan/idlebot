@@ -105,7 +105,7 @@ fn announce_bosses(mut seen: Local<HashSet<u64>>, mut events: Local<Vec<String>>
         }
     }
     for e in events.drain(..) {
-        net_mut.push(NetEvent::ServerMessage(e));
+        net_mut.push(NetEvent::Notice(e));
     }
 }
 
@@ -248,7 +248,7 @@ fn update_boss_bar(
     if let Ok(mut tx) = info.single_mut() {
         let mut want = format!("{} / {}   ·   Sua contribuição: {}%", b.hp, b.max_hp, b.my_share_pct);
         if let Some(left) = b.left_secs {
-            want.push_str(&format!("   ·   some em {}", fmt_left(left)));
+            want.push_str(&stay_text(left));
         }
         if tx.0 != want {
             tx.0 = want;
@@ -295,9 +295,19 @@ fn update_boss_phase(
     }
 }
 
+fn stay_text(left: u64) -> String {
+    if left == 0 { "   ·   fica até o fim da luta".to_string() } else { format!("   ·   some em {}", fmt_left(left)) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_boss_past_its_time_stays_for_the_fight() {
+        assert!(stay_text(0).contains("fim da luta"));
+        assert!(stay_text(61).contains("some em"));
+    }
 
     #[test]
     fn share_and_time_format() {

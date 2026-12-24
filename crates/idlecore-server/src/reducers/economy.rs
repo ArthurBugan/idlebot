@@ -11,18 +11,27 @@ pub fn teleport_player(ctx: &ReducerContext, target_q: i32, target_r: i32) -> Re
 }
 
 #[reducer]
-pub fn buy_vehicle(ctx: &ReducerContext, vehicle_type: String) {
-    let Some(address) = address_of(ctx) else { return };
-    match crate::vehicles::buy_vehicle(ctx, &address, &vehicle_type) {
-        Ok(msg) => tracing::info!("BUY-VEHICLE: {address} {msg}"),
-        Err(e) => tracing::warn!("BUY-VEHICLE-REJECTED {address}: {e}"),
-    }
+pub fn buy_vehicle(ctx: &ReducerContext, vehicle_type: String) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    crate::vehicles::buy_vehicle(ctx, &address, &vehicle_type)
 }
 
 #[reducer]
-pub fn equip_vehicle(ctx: &ReducerContext, vehicle_type: String) {
-    let Some(address) = address_of(ctx) else { return };
-    let _ = crate::vehicles::equip_vehicle(ctx, &address, &vehicle_type);
+pub fn care_vehicle(ctx: &ReducerContext, vehicle_type: String) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    crate::vehicles::care(ctx, &address, &vehicle_type)
+}
+
+#[reducer]
+pub fn equip_vehicle(ctx: &ReducerContext, vehicle_type: String) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    crate::vehicles::equip_vehicle(ctx, &address, &vehicle_type)
+}
+
+#[reducer]
+pub fn shop_buy(ctx: &ReducerContext, item: String, lots: u32) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    crate::shop::buy(ctx, &address, &item, lots)
 }
 
 #[reducer]

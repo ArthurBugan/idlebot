@@ -138,64 +138,6 @@ pub(super) fn update_drag_ghost(
     }
 }
 
-pub(super) fn handle_world_click(
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut net: Option<ResMut<crate::net::plugin::Net>>,
-    inv: Res<Inventory>,
-    panel: Res<CommandPanel>,
-    target: Res<ActionTarget>,
-    widgets: Query<&Interaction>,
-) {
-    if !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
-    let Some(net) = net.as_deref_mut() else { return };
-    if net.address.is_none() || inv.open || panel.open {
-        return;
-    }
-    if widgets
-        .iter()
-        .any(|i| matches!(i, Interaction::Hovered | Interaction::Pressed))
-    {
-        return;
-    }
-
-    let hex_id = idlecore_core::grid::TileCoord::new(target.x, target.y).to_id();
-    let (hex_cx, hex_cy) = idlecore_core::grid::WorldGrid::tile_center(
-        target.x,
-        target.y,
-        idlecore_core::world_gen::WorldGenConfig::TILE_SIZE,
-    );
-    let slot_dx = idlecore_core::slots::slot_center(target.slot_x, target.slot_y).0 - hex_cx;
-    let slot_dy = idlecore_core::slots::slot_center(target.slot_x, target.slot_y).1 - hex_cy;
-    let half_slot = idlecore_core::slots::SLOT_SIZE * 0.5;
-
-    let object_id = {
-        let guard = net.conn.lock().unwrap();
-        let Some(conn) = guard.as_ref() else {
-            return;
-        };
-        let mut found: Option<u64> = None;
-        for obj in spacetimedb_sdk::__codegen::TableLike::iter(&conn.db.world_object())
-            .filter(|o| o.hex_id == hex_id)
-        {
-            let dx = obj.offset_x - slot_dx;
-            let dy = obj.offset_y - slot_dy;
-            if dx * dx + dy * dy < half_slot * half_slot && obj.kind == idlecore_core::world_object::OBJ_CRAFT_BENCH {
-                found = Some(obj.object_id);
-                break;
-            }
-        }
-        found
-    };
-    if let Some(id) = object_id {
-        let tx = net.sender();
-        send_reducer(net, |r| {
-            r.gather_object_then(id, reducer_report("pickup_bench", tx.clone(), hex_id))
-        });
-    }
-}
-
 #[allow(clippy::type_complexity)]
 pub(super) fn update_slot_uis(
     inv: Res<Inventory>,

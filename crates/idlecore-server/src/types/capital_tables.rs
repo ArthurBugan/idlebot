@@ -150,6 +150,12 @@ pub struct Mob {
     pub mob_level: u32,
     #[default(0)]
     pub affixes: u8,
+    #[default(0)]
+    pub slow_until_ms: u64,
+    #[default(0)]
+    pub poise: u32,
+    #[default(0)]
+    pub poise_ms: u64,
 }
 
 #[inline]
@@ -175,7 +181,7 @@ pub struct RaidWave {
 }
 
 pub use idlecore_core::combat_event::{
-    CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PICKUP, CE_PLAYER_DODGE, CE_PLAYER_HIT,
+    CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PICKUP, CE_SHOVE, CE_PLAYER_DODGE, CE_PLAYER_HIT,
     CE_PLAYER_HURT, CE_SHOT, CE_SPLASH, 
 };
 

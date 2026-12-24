@@ -11,6 +11,7 @@ pub struct PartyInvite {
     pub from: String,
     pub to: String,
     pub sent_at: u64,
+    pub from_name: Option<String>,
 }
 
 impl __sdk::InModule for PartyInvite {
@@ -25,6 +26,7 @@ pub struct PartyInviteCols {
     pub from: __sdk::__query_builder::Col<PartyInvite, String>,
     pub to: __sdk::__query_builder::Col<PartyInvite, String>,
     pub sent_at: __sdk::__query_builder::Col<PartyInvite, u64>,
+    pub from_name: __sdk::__query_builder::Col<PartyInvite, Option<String>>,
 }
 
 impl __sdk::__query_builder::HasCols for PartyInvite {
@@ -35,6 +37,7 @@ impl __sdk::__query_builder::HasCols for PartyInvite {
             from: __sdk::__query_builder::Col::new(table_name, "from"),
             to: __sdk::__query_builder::Col::new(table_name, "to"),
             sent_at: __sdk::__query_builder::Col::new(table_name, "sent_at"),
+            from_name: __sdk::__query_builder::Col::new(table_name, "from_name"),
         }
     }
 }

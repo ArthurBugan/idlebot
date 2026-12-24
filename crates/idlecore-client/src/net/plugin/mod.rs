@@ -27,6 +27,7 @@ mod interact;
 mod sync;
 mod latency;
 mod steam;
+mod reconnect;
 use callbacks::*;
 pub use remote::*;
 pub use token::*;
@@ -53,6 +54,9 @@ pub enum NetEvent {
     AuthMode(Option<String>),
     SteamAnswer(Result<String, String>),
     Entered(String),
+    SessionOver,
+    SignedOut,
+    Notice(String),
     ReducerResult {
         name: &'static str,
         ok: bool,
@@ -81,6 +85,7 @@ pub struct ServerPlayerSnapshot {
     pub online: bool,
 }
 
+const TOLD: [&str; 11] = ["say", "befriend", "unfriend", "silence", "rename_hero", "choose_hero", "party_invite", "party_accept", "party_decline", "party_leave", "revive_ally"];
 pub const LOG_HISTORY: usize = 80;
 
 #[derive(Resource)]
@@ -98,7 +103,10 @@ pub struct Net {
     pub ticket: Option<String>,
     pub needs_name: bool,
     pub notice: Option<String>,
+    pub notes: Vec<String>,
     auth_retried: bool,
+    line: reconnect::Line,
+    epoch: std::sync::Arc<std::sync::atomic::AtomicU64>,
     players_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
     players_dirty_last: u64,
     pub td_dirty: std::sync::Arc<std::sync::atomic::AtomicU64>,
@@ -124,7 +132,10 @@ impl Default for Net {
             ticket: None,
             needs_name: false,
             notice: None,
+            notes: Vec::new(),
             auth_retried: false,
+            line: Default::default(),
+            epoch: Default::default(),
             players_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             players_dirty_last: 0,
             td_dirty: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -158,6 +169,8 @@ impl Net {
                 NetEvent::Connected { identity } => {
                     self.identity = identity;
                     self.status = NetStatus::Connected;
+                    self.auth_retried = false;
+                    self.line.up();
                     self.log_line("Connected to SpacetimeDB");
                     self.auth = None;
                     self.ask_auth_mode();
@@ -173,16 +186,24 @@ impl Net {
                     }
                     self.auth_retried = true;
                     self.status = NetStatus::Disconnected;
-                    *self.conn.lock().unwrap() = None;
+                    self.hang_up();
                     self.log_line("token rejected (server re-key?) — reconnecting anonymously");
                     self.connect();
                 }
                 NetEvent::Disconnected(reason) => {
                     self.status = NetStatus::Disconnected;
+                    self.hang_up();
                     self.log_line(&format!("Disconnected: {reason}"));
                 }
                 NetEvent::AuthMode(url) => self.auth_mode(url),
                 NetEvent::SteamAnswer(answer) => self.steam_answer(answer),
+                NetEvent::SessionOver => {
+                    if self.address.take().is_some() {
+                        self.notice = Some("Sua sessão terminou. Entre de novo".to_string());
+                    }
+                }
+                NetEvent::SignedOut => self.signed_out(),
+                NetEvent::Notice(text) => self.notes.push(text),
                 NetEvent::Entered(address) => {
                     save_last_username(&address);
                     self.address = Some(address);
@@ -201,10 +222,17 @@ impl Net {
                             self.log_line(&format!("login: {msg}"));
                         } else {
                             self.pending_name = None;
+                            self.address = None;
                             self.notice = Some(msg.clone());
                             self.log_line(&format!("login FAILED: {msg}"));
                         }
                         continue;
+                    }
+                    if name == "equip_vehicle" && !ok {
+                        crate::places::travel::release();
+                    }
+                    if !ok && TOLD.contains(&name) {
+                        self.notes.push(msg.clone());
                     }
                     if self.results.len() < 64 {
                         self.results.push((name, ok));
@@ -221,6 +249,32 @@ impl Net {
             }
         }
         teleports
+    }
+
+    pub fn sign_out(&mut self) {
+        let tx = self.tx.clone();
+        let sent = self.conn.lock().unwrap().as_ref().is_some_and(|conn| {
+            use super::gen::logout_reducer::logout;
+            conn.reducers.logout_then(move |_ctx, _res| {
+                let _ = tx.send(NetEvent::SignedOut);
+            }).is_ok()
+        });
+        if !sent {
+            self.signed_out();
+        }
+    }
+
+    fn signed_out(&mut self) {
+        (self.address, self.pending_name, self.ticket) = (None, None, None);
+        (self.needs_name, self.notice, self.auth) = (false, None, None);
+        self.players.clear();
+        self.notes.clear();
+        self.hang_up();
+        self.status = NetStatus::Disconnected;
+        #[cfg(target_arch = "wasm32")]
+        if let Some(w) = web_sys::window() {
+            let _ = w.location().reload();
+        }
     }
 
     fn log_line(&mut self, line: &str) {
@@ -281,83 +335,76 @@ impl Net {
         let had_saved = saved.is_some();
         let tx = self.tx.clone();
 
+        let epoch = self.epoch.clone();
+        let mine = epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let current = move || epoch.load(std::sync::atomic::Ordering::Relaxed) == mine;
+        let refused = {
+            let (tx, current) = (tx.clone(), current.clone());
+            move |msg: String| {
+                if !current() {
+                    return;
+                }
+                let stale = had_saved && is_auth_error(&msg);
+                tx.send(NetEvent::ConnectError(msg)).ok();
+                if stale {
+                    clear_saved_token();
+                    tx.send(NetEvent::StaleToken).ok();
+                }
+            }
+        };
+
         let builder = DbConnection::builder()
             .with_uri(server_uri())
             .with_database_name(MODULE_NAME)
             .with_token(saved)
             .on_connect({
-                let tx = tx.clone();
+                let (tx, current) = (tx.clone(), current.clone());
                 move |_ctx, identity, token| {
                     save_token(&identity.to_string(), token);
-                    tx.send(NetEvent::Connected {
-                        identity: identity.to_string(),
-                    })
-                    .ok();
-                }
-            })
-            .on_connect_error({
-                let tx = tx.clone();
-                move |_ctx, err, _next| {
-                    let msg = err.to_string();
-                    tx.send(NetEvent::ConnectError(msg.clone())).ok();
-                    if had_saved && is_auth_error(&msg) {
-                        clear_saved_token();
-                        tx.send(NetEvent::StaleToken).ok();
+                    if current() {
+                        tx.send(NetEvent::Connected { identity: identity.to_string() }).ok();
                     }
                 }
             })
+            .on_connect_error({
+                let refused = refused.clone();
+                move |_ctx, err, _next| refused(err.to_string())
+            })
             .on_disconnect({
-                let tx = tx.clone();
+                let (tx, current) = (tx.clone(), current.clone());
                 move |_ctx, reason, _next| {
-                    tx.send(NetEvent::Disconnected(format!("{reason:?}"))).ok();
+                    if current() {
+                        tx.send(NetEvent::Disconnected(format!("{reason:?}"))).ok();
+                    }
                 }
             });
 
         let dirty = self.players_dirty.clone();
         let td_dirty = self.td_dirty.clone();
         let conn_slot = self.conn.clone();
+        let ready = move |conn: DbConnection| {
+            let mut slot = conn_slot.lock().unwrap();
+            if !current() {
+                let _ = conn.disconnect();
+                return;
+            }
+            register_net_callbacks(&conn, tx, dirty, td_dirty);
+            #[cfg(target_arch = "wasm32")]
+            conn.run_background_task();
+            *slot = Some(conn);
+        };
         #[cfg(target_arch = "wasm32")]
-        {
-            spawn_local(async move {
-                let conn = match builder.build().await {
-                    Ok(c) => c,
-                    Err(e) => {
-                        let msg = e.to_string();
-                        let _ = tx.send(NetEvent::ConnectError(msg.clone()));
-                        if had_saved && is_auth_error(&msg) {
-                            clear_saved_token();
-                            let _ = tx.send(NetEvent::StaleToken);
-                        }
-                        return;
-                    }
-                };
-                register_net_callbacks(&conn, tx.clone(), dirty, td_dirty);
-                conn.run_background_task();
-                *conn_slot.lock().unwrap() = Some(conn);
-            });
-            return;
-        }
-
+        spawn_local(async move {
+            match builder.build().await {
+                Ok(conn) => ready(conn),
+                Err(e) => refused(e.to_string()),
+            }
+        });
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let conn = match builder.build() {
-                Ok(c) => c,
-                Err(e) => {
-                    let msg = format!("{e:?} {e}");
-                    self.log_line(&format!("Connect error: {e}"));
-                    if had_saved && is_auth_error(&msg) {
-                        clear_saved_token();
-                        let _ = self.tx.send(NetEvent::StaleToken);
-                        self.status = NetStatus::Disconnected;
-                        return;
-                    }
-                    self.status = NetStatus::Error(e.to_string());
-                    return;
-                }
-            };
-            register_net_callbacks(&conn, tx.clone(), dirty, td_dirty);
-            *conn_slot.lock().unwrap() = Some(conn);
-        }
+        std::thread::spawn(move || match builder.build() {
+            Ok(conn) => ready(conn),
+            Err(e) => refused(format!("{e:?} {e}")),
+        });
     }
 
     pub fn mark_players_dirty(&mut self) {
@@ -402,30 +449,19 @@ impl Plugin for NetPlugin {
             .add_systems(Update, (super::fishing::update_fishing_visuals, super::fishing::update_player_pose))
             .add_plugins(super::login::LoginPlugin)
             .add_plugins(super::td::TdPlugin)
-            .add_systems(Startup, auto_connect)
-            .add_systems(PreUpdate, (net_frame_tick, net_drain, super::region::region_subscriptions).chain())
+            .add_systems(Startup, (auto_connect, reconnect::spawn_banner))
+            .add_systems(Update, reconnect::show_banner)
+            .add_systems(PreUpdate, (net_frame_tick, net_drain, reconnect::keep_the_line, super::region::region_subscriptions).chain())
             .add_systems(
                 Update,
                 (
                     animate_remote_markers,
-                    send_heartbeat,
                     sync_remote_players,
                     sync_player_position,
                     interact_key_press,
                     super::hud::toggle_debug_hud,
                 ),
             );
-    }
-}
-
-fn send_heartbeat(time: Res<Time>, net: Res<Net>, mut last: Local<f64>) {
-    let now = time.elapsed_secs_f64();
-    if now - *last < 30.0 {
-        return;
-    }
-    *last = now;
-    if let Some(conn) = net.conn.lock().unwrap().as_ref() {
-        let _ = conn.reducers().heartbeat_then(|_ctx, _res| {});
     }
 }
 

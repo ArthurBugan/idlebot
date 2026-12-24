@@ -1,4 +1,30 @@
 use super::*;
+use idlecore_core::materials as mt;
+use idlecore_core::player_combat::WeaponAnim;
+
+pub fn tool_tier(ctx: &ReducerContext, address: &str, kind: WeaponAnim) -> Option<u8> {
+    mt::tool_tier(crate::types::gear_weapon_ids(ctx, address).into_iter(), kind)
+}
+
+pub fn reaped(ctx: &ReducerContext, address: &str) -> bool {
+    ctx.random::<u64>() % 100 < mt::reap_pct(tool_tier(ctx, address, WeaponAnim::Sickle))
+}
+
+pub fn owns_station(placed_by: Option<&str>, who: &str) -> bool {
+    placed_by == Some(who)
+}
+
+pub fn tool_effort(ctx: &ReducerContext, address: &str, kind: idlecore_core::stamina::Use) -> f32 {
+    use idlecore_core::stamina::Use;
+    let tool = match kind {
+        Use::Chop => WeaponAnim::Axe,
+        Use::Mine => WeaponAnim::Pickaxe,
+        Use::Till => WeaponAnim::Hoe,
+        Use::Dig => WeaponAnim::Shovel,
+        _ => return 1.0,
+    };
+    mt::effort_mult(tool_tier(ctx, address, tool))
+}
 
 pub(super) fn respawn_delay(hex_id: u64, slot: u8) -> u64 {
     crate::types::RESPAWN_MIN_SECS
@@ -84,6 +110,7 @@ pub fn gather_object(
     }
 
     let plenty = crate::constellation::harvest_mult(ctx, &p.address);
+    let better = |kind| mt::extra_unit(tool_tier(ctx, &p.address, kind), ctx.random::<u64>());
     match obj.kind.as_str() {
         OBJ_GRASS => {
             if let Some(e) = growth_block(OBJ_GRASS, obj.mature_at, now) {
@@ -91,7 +118,7 @@ pub fn gather_object(
             }
             ctx.db.world_object().object_id().delete(object_id);
             consume_slot(ctx, obj.hex_id, obj.slot);
-            add_item(ctx, &p.address, idlecore_core::crafting::FIBER, GRASS_PER_TUFT * plenty);
+            add_item(ctx, &p.address, idlecore_core::crafting::FIBER, (GRASS_PER_TUFT + u64::from(reaped(ctx, &p.address))) * plenty);
             if object_id % 100 < 55 {
                 add_item(ctx, &p.address, ITEM_SEED, 1);
             }
@@ -108,7 +135,8 @@ pub fn gather_object(
             let zone = idlecore_core::zones::zone_level(zq, zr);
             let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Mining);
             for (i, (item, n)) in idlecore_core::crafting::rock_yield(tier, roll, zone).into_iter().enumerate() {
-                add_item(ctx, &p.address, item, (n as u64 + u64::from(extra && i == 0)) * plenty);
+                let n = u64::from(n + better(WeaponAnim::Pickaxe)) + u64::from(extra && i == 0);
+                add_item(ctx, &p.address, item, n * plenty);
             }
             if tier.is_some() || obj.hits + 1 >= idlecore_core::crafting::ROCK_HAND_HITS {
                 ctx.db.world_object().object_id().delete(object_id);
@@ -126,7 +154,7 @@ pub fn gather_object(
             ctx.db.world_object().object_id().delete(object_id);
             consume_slot(ctx, obj.hex_id, obj.slot);
             let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Woodcutting);
-            add_item(ctx, &p.address, ITEM_WOOD, (2 + u64::from(extra)) * plenty);
+            add_item(ctx, &p.address, ITEM_WOOD, (2 + u64::from(extra) + u64::from(better(WeaponAnim::Axe))) * plenty);
             add_item(ctx, &p.address, idlecore_core::crafting::STICK, 1 + object_id % 2);
             add_xp(ctx, &mut p, GATHER_XP + 1, "gather_log");
         }
@@ -147,37 +175,51 @@ pub fn gather_object(
                 ctx.db.world_object().object_id().delete(object_id);
                 consume_slot(ctx, obj.hex_id, obj.slot);
                 let extra = crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Woodcutting);
-                add_item(ctx, &p.address, ITEM_WOOD, (WOOD_PER_TREE + u64::from(extra)) * plenty);
+                add_item(ctx, &p.address, ITEM_WOOD, (WOOD_PER_TREE + u64::from(extra) + u64::from(better(WeaponAnim::Axe))) * plenty);
                 add_item(ctx, &p.address, idlecore_core::crafting::STICK, 2);
                 add_item(ctx, &p.address, ITEM_SEED, 1 + object_id % 2);
                 add_xp(ctx, &mut p, HARVEST_TREE_XP, "harvest_tree");
                 crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Chopped);
             }
         }
-        "Campfire" => {
-            let mine = obj.planted_by.as_deref() == Some(p.address.as_str());
-            if mine && crate::crafting::bound_campfire(ctx, &p.address) == Some(object_id) {
-                ctx.db.world_object().object_id().delete(object_id);
-                consume_slot(ctx, obj.hex_id, obj.slot);
-                add_item(ctx, &p.address, idlecore_core::crafting::CAMPFIRE, 1);
-            } else {
-                crate::crafting::rest_at_campfire(ctx, &mut p, object_id);
-            }
-        }
-        k if idlecore_core::crafting::Station::of_object(k).is_some() => {
-            ctx.db.world_object().object_id().delete(object_id);
-            consume_slot(ctx, obj.hex_id, obj.slot);
-            let item = match k {
-                "Furnace" => idlecore_core::crafting::FURNACE,
-                "Anvil" => idlecore_core::crafting::ANVIL,
-                "CookingPot" => idlecore_core::crafting::COOKING_POT,
-                _ => ITEM_WORKBENCH,
-            };
-            add_item(ctx, &p.address, item, 1);
-        }
+        "Campfire" => crate::crafting::rest_at_campfire(ctx, &mut p, object_id),
         other => return Err(format!("{other} cannot be gathered")),
     }
     touch(ctx, &p.address, now);
+    Ok(())
+}
+
+pub fn station_item(kind: &str) -> Option<&'static str> {
+    use idlecore_core::crafting::{self as cr, Station};
+    Some(match Station::of_object(kind)? {
+        Station::Workbench => ITEM_WORKBENCH,
+        Station::Furnace => cr::FURNACE,
+        Station::Anvil => cr::ANVIL,
+        Station::Kitchen => cr::COOKING_POT,
+        Station::Campfire => cr::CAMPFIRE,
+        Station::Hand => return None,
+    })
+}
+
+pub fn pick_up_station(ctx: &ReducerContext, address: &str, object_id: u64) -> Result<(), String> {
+    use crate::types::{now_secs, tile_distance};
+    let now = now_secs(ctx);
+    let p = find_player(ctx, &address.to_lowercase()).ok_or_else(|| "Player not found".to_string())?;
+    if !crate::combat::is_alive(&p, now) {
+        return Err("Você está caído".to_string());
+    }
+    let obj = ctx.db.world_object().object_id().find(object_id).ok_or_else(|| "Isto não está mais aqui".to_string())?;
+    let item = station_item(&obj.kind).ok_or_else(|| "Isto não pode ser recolhido".to_string())?;
+    let (q, r) = crate::types::hex_coords_of(obj.hex_id);
+    if tile_distance(p.hex_q, p.hex_r, q, r) > 1 {
+        return Err("Chegue mais perto para recolher".to_string());
+    }
+    if !owns_station(obj.planted_by.as_deref(), &p.address) {
+        return Err("Só quem colocou pode recolher".to_string());
+    }
+    ctx.db.world_object().object_id().delete(object_id);
+    consume_slot(ctx, obj.hex_id, obj.slot);
+    add_item(ctx, &p.address, item, 1);
     Ok(())
 }
 

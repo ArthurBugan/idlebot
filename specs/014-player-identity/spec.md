@@ -3,7 +3,7 @@
 > **Objective:** Give each player a persistent account, with a name, a look and personal records, that is still there on the next visit.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-23
 
 ## Current behaviour
 
@@ -15,8 +15,9 @@
 - The last name used is remembered and filled in next time. It is kept, with the connection token issued by SpacetimeDB, in `~/.idlebot_client_identity` on desktop or in the browser's local storage on the web. On desktop, `IDLEBOT_PROFILE` gives each profile its own file and `IDLEBOT_AUTOLOGIN` logs in with a given name.
 - First login with a name creates the player. Later logins load the same row. If the saved position is at sea, the player is moved to the default spawn tile.
 - Each player row holds the identity of its latest login. The server finds the acting player from the connection; if one identity has used several names, the row seen most recently is the active one.
-- If the connection fails or drops, the client does not reconnect by itself, although the login page says it is trying again. The one exception is a rejected saved token, which triggers a single new attempt. See [spec 018](../018-multiplayer/spec.md).
-- There is no "log out" or "change character" button. To use another name the player has to reopen the game.
+- A dropped connection is restored by itself. See [spec 018](../018-multiplayer/spec.md).
+- **Sair da conta:** a red button in Opções, page Geral. It asks once more ("Sair mesmo?"), calls `logout` and goes back to the login page. On the web the page reloads. There is one character per account.
+- A new account cannot use a name that is already the display name of somebody else.
 
 ### New player defaults
 
@@ -24,42 +25,33 @@
 |---|---|
 | Level / XP / eco points | 1 / 0 / 0 |
 | Gold | 100 (`STARTING_GOLD`; see [spec 010](../010-economy/spec.md)) |
-| Avatar | `"Tetrahedron"` (matches none of today's characters, see below) |
-| Display name, bio | empty |
+| Character | one of the five, picked from the account name |
+| Display name | the account name |
 | Position | a starting village chosen by the server; see [spec 003](../003-player-spawn/spec.md) |
 
 ### Online and offline
-- Login sets the status to `online`; closing the connection sets it to `offline`. A `logout` reducer exists, but the game clients do not call it.
-- The client sends a heartbeat every 30 s. Whenever any heartbeat arrives, the server marks offline everyone not seen for more than 90 s (`ONLINE_WINDOW_SECS`).
+- Login sets the status to `online`; closing the connection sets it to `offline`. `Sair da conta` calls `logout`, which does the same.
+- The client sends a heartbeat every 10 s. Whenever any heartbeat arrives, the server marks offline everyone not seen for more than 90 s (`ONLINE_WINDOW_SECS`).
 - On login, a living player recovers the health they would have regenerated while away, up to the maximum.
 - A login less than 300 s after the previous one counts as rapid. The second rapid login in a row blocks idle gains for 90 days; the count returns to 0 on a normal login. The effect belongs to [spec 001](../001-idle-gains/spec.md).
 
-### Profile
+### Name and character
+- Both are changed in the **Amigos** tab (key `V`).
+- **Display name:** unique, 1 to 20 Latin letters (accents allowed), digits or `_`. Capitals are kept, but "Gil" and "gil" are the same name. It can also not be the account name of somebody else. The first change is free at any time, then one every 30 days (`RENAME_SECS`). A refused change shows its reason.
+- **Character:** Alex, Josh, Lyria, Manu or Tori, free, with the arrows in the tab or `[` and `]`. The server refuses anything else. Old accounts with a shape name get a character at login, and everyone sees the same one. A change is seen at once by players nearby.
+- The display name is used over the character, in the party, invitations, chat, friends and scroll market.
+- There is no bio. The `bio` column still exists, empty and unused, because removing a column would mean wiping the database.
 
-| Item | Server rule (`update_profile`) | What the player can do today |
-|---|---|---|
-| Display name | Up to 20 characters, letters and digits only (no `_`). Not unique. An empty value is ignored, so it can be changed but not cleared. | "Edit Name" button in the debug panel only (F1 or Z), then Enter. |
-| Avatar | Any text is stored; there is no list check. | Cycle Alex, Josh, Lyria, Manu and Tori with `[` and `]`, or "Avatar -> Next" in the debug panel. Free. |
-| Bio | Up to 200 characters; a longer text is ignored. | Nothing: no screen edits or shows it. |
+### Profile screen
+- Opened with "Meu perfil", or "Perfil" beside a friend or somebody nearby. Anyone can open anyone's.
+- Shows name, level, character, whether they are in the game, play time, enemies and elites beaten, bosses beaten, places found, harvests, fish caught and the level of each profession.
+- Enemies, harvests and fish come from the collection book (`collection_tally`), so they count today's farming. The old counters on the player row are not used.
+- Play time adds the time between heartbeats and moves, ignoring gaps of more than 60 s (`PLAY_GAP_SECS`).
 
-- `update_profile` does not return an error to the client, so a refused change is reported as successful.
-- Other players see the display name above the character, or the account name when there is none. Party invitations and party messages always use the account name.
-- When the avatar is not one of the five characters, as in every new account, the player sees Alex, while others see a character derived from the account name. They can differ until the player picks one.
-- Players already on screen do not see a change of character or display name at once: both are read only when the other player's figure is created.
-
-### Personal records
-
-| Counter on the player row | Updated by | Shown to the player |
-|---|---|---|
-| `pollution_cleaned` | nothing any more | no |
-| `plants_planted`, `plants_harvested` | only the older `plant` and `harvest` reducers (one plant per tile). The farming plots players use today (`plant_plot`, `harvest_plot`) and planted trees do not count, so these stay at 0 in normal play. | no |
-| `templates_published`, `templates_purchased` | nothing any more | no |
-| `total_play_time` | leaving the game; adds only the time since the last movement or heartbeat, so it does not measure real play time | no |
-
-There is no profile or statistics screen. The debug panel shows level, XP, gold, purification points, vehicle and the number of players nearby.
-
-### Search
-Players cannot search for someone. The server looks players up by account name internally. The Bevy client only receives its own row, party members and players in the surrounding region.
+### Friends
+- Up to 50 (`MAX_FRIENDS`). Added by name or from the "Por perto" list. The other player has to accept.
+- The list shows who is in the game. An online friend can be invited to the party from any distance ([018](../018-multiplayer/spec.md)).
+- Only the two players can read their friendship: the table is private and each client reads its own through the `my_friends` view.
 
 ### In core, not wired
 `player_identity.rs` in `idlecore-core` has `Player`, `PlayerManager`, `PlayerStats` and `AvatarType` (the five shapes). Only its own unit tests use them. Its rules differ from the real ones, for example a default name `Player_...` and Sphere as the default avatar.
@@ -69,11 +61,13 @@ Players cannot search for someone. The server looks players up by account name i
 - Gamepad keyboard: `crates/idlecore-client/src/pad/hud.rs` (`show_keyboard`, `type_name`)
 - Connection, login request, heartbeat: `crates/idlecore-client/src/net/plugin/mod.rs` (`Net`, `send_heartbeat`)
 - Saved token and last name: `crates/idlecore-client/src/net/plugin/token.rs`
-- Edit name, change avatar, debug panel: `crates/idlecore-client/src/net/hud.rs`
+- Amigos tab, profile and text entry: `crates/idlecore-client/src/social/` (`tab.rs`, `profile.rs`, `entry.rs`); character keys: `net/hud.rs`
+- Sign out: `settings/menu.rs`, `net/plugin/mod.rs` (`sign_out`, `signed_out`)
+- Rules: `crates/idlecore-core/src/social.rs`; server: `crates/idlecore-server/src/social.rs`
 - Own row and other players: `crates/idlecore-client/src/net/plugin/remote.rs`; characters: `crates/idlecore-client/src/skins/`
 - Reducers `login`, `logout`, `client_disconnected`: `crates/idlecore-server/src/lib.rs`
-- Reducers `update_profile`, `heartbeat`: `crates/idlecore-server/src/reducers/session.rs`
-- Account rules: `crates/idlecore-server/src/player.rs` (`resolve_login`, `login`, `logout`, `update_profile`, `address_of_identity`)
+- Reducers `rename_hero`, `choose_hero`, `befriend`, `unfriend`, `silence`, `say`, `heartbeat`: `crates/idlecore-server/src/reducers/session.rs`
+- Account rules: `crates/idlecore-server/src/player.rs` (`resolve_login`, `login`, `logout`, `seen`, `address_of_identity`)
 - Heartbeat and offline rule: `crates/idlecore-server/src/movement.rs` (`heartbeat`, `is_stale`)
 - `Player` table: `crates/idlecore-server/src/types/player_tables.rs`; full schema in [spec 019](../019-database-schema/spec.md)
 - Unwired prototype: `crates/idlecore-core/src/player_identity.rs`
@@ -84,12 +78,12 @@ Players cannot search for someone. The server looks players up by account name i
 |---|---|
 | FR1: ID is the wallet address (64 hex characters), plus a UUID | Changed: the ID is the typed name; there is no UUID |
 | FR2: profile stored on the server | Built |
-| FR3: optional display name, up to 20 characters | Built on the server; editing only in the debug panel |
-| FR4: five avatars, geometric shapes | Changed: five drawn characters; the default is still a shape name |
-| Bio | Server only; no screen |
-| FR5: statistics (play time, actions) | Five action counters exist; none normally rises in a world created by the current code, and none is shown. Play time is not measured correctly |
-| FR6: search by address or name | Never built |
-| Index on display name | Never built; the indexes are on identity and status |
+| FR3: optional display name, up to 20 characters | Built: unique, one change every 30 days |
+| FR4: five avatars, geometric shapes | Changed: five drawn characters |
+| Bio | Removed |
+| FR5: statistics (play time, actions) | Built, on the profile screen |
+| FR6: search by address or name | Partial: a friend is added by exact name; there is no search list |
+| Index on display name | Built as the private table `hero_name`, whose key is the name |
 | `current_hex` optional | Changed: `hex_q`, `hex_r` and `hex_id` are always filled |
 | `PlayerManager` | Not wired; the server works directly on the `player` table |
 | Open ideas: player tags or roles, admin tools, reputation | Never built |
@@ -99,14 +93,16 @@ Players cannot search for someone. The server looks players up by account name i
 - [x] Later login loads the same account (`empty_identity_claim_binds`, `stale_identity_rebinds_instead_of_locking_out`)
 - [x] With several names on one identity, the most recent is active (`newest_address_picks_most_recent_binding`)
 - [x] Players not seen for more than 90 s count as offline (`stale_after_online_window` in `movement.rs`)
-- [x] Avatar can be changed and is saved (step 8 and 9 of the `e2e` binary)
+- [x] Character can be changed and is saved (step 8 and 9 of the `e2e` binary)
 - [x] Data persists across sessions (`player` table)
-- [ ] Display name can be changed from a normal game screen (debug panel only; no test)
-- [ ] A new player looks the same to themselves and to others
-- [ ] A refused profile change is reported to the player
-- [ ] Farming on plots counted as planted and harvested
-- [ ] Play time measured correctly
-- [ ] Statistics visible to the player
+- [x] Display name can be changed from a normal game screen, once every 30 days (`a_name_changes_once_a_month`; tried on a real server on 2026-12-23)
+- [x] Two players cannot have the same name (tried on a real server on 2026-12-23)
+- [x] Signing out and entering with another name loads the other account (tried on 2026-12-23)
+- [x] A new player looks the same to themselves and to others (`everyone_sees_the_same_hero`)
+- [x] A refused name change is reported to the player
+- [x] Farming on plots counts as harvested (planting is not counted)
+- [x] Play time measured correctly (`only_time_in_the_game_counts`)
+- [x] Statistics visible to the player and to others (`a_profile_adds_up_the_adventure`)
 - [ ] Player search
 
 ## Dúvidas
@@ -119,7 +115,7 @@ Hoje são dois: o nome de entrada, que identifica a conta, e um nome de exibiç�
 - b) Manter separados e permitir nomes repetidos, como hoje.
 - c) Um nome só, igual ao de entrada, que nunca muda.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Separados: o nome de exibição é único e escolhido ao criar o personagem. _(2026-12-23)_
 
 **D2. Se houver nome de exibição, o jogador pode trocá-lo quando quiser?**
 Hoje a troca é livre, sem custo nem limite.
@@ -128,7 +124,7 @@ Hoje a troca é livre, sem custo nem limite.
 - c) Troca paga com ouro.
 - d) Não pode trocar.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Uma troca grátis a cada 30 dias, em uma tela normal do jogo. _(2026-12-23)_
 
 **D3. Cada pessoa terá um personagem ou vários?**
 Hoje cada nome é um personagem separado, e não há limite de nomes. Também não existe botão para sair ou trocar: é preciso reabrir o jogo.
@@ -136,7 +132,7 @@ Hoje cada nome é um personagem separado, e não há limite de nomes. Também n�
 - b) Até três personagens por conta, com tela de escolha.
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Um personagem por conta, com um botão "Sair da conta" no menu. _(2026-12-23)_
 
 **D4. Você quer uma tela de perfil do jogador?**
 Hoje o jogo guarda alguns números, mas não mostra nenhum. Na prática, eles ficam parados ou errados: o plantio atual não entra na conta, a poluição saiu do jogo e o tempo de jogo sai errado.
@@ -144,7 +140,7 @@ Hoje o jogo guarda alguns números, mas não mostra nenhum. Na prática, eles fi
 - b) Sim, mas só o próprio jogador vê.
 - c) Não, e os contadores sem uso deixam de ser guardados.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Sim, com nome, personagem, nível, profissões, tempo de jogo, contadores corrigidos, chefes vencidos e lugares descobertos. Outros jogadores também podem abrir. _(2026-12-23)_
 
 **D5. O texto de apresentação ("bio") deve existir?**
 Hoje o servidor aceita até 200 letras, mas nenhuma tela mostra ou edita.
@@ -152,7 +148,7 @@ Hoje o servidor aceita até 200 letras, mas nenhuma tela mostra ou edita.
 - b) Trocar por um título ganho jogando, como "Mestre Ferreiro".
 - c) Mostrar e editar na tela de perfil.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Remover. _(2026-12-23)_
 
 **D6. Como um jogador encontra um amigo?**
 Hoje não há busca nem lista de amigos. Só dá para convidar para o grupo quem está perto.
@@ -160,4 +156,4 @@ Hoje não há busca nem lista de amigos. Só dá para convidar para o grupo quem
 - b) Só uma busca por nome para convidar para o grupo.
 - c) Manter só o convite por proximidade.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Lista de amigos: adicionar pelo nome, ver quem está online e convidar para o grupo de longe. _(2026-12-23)_

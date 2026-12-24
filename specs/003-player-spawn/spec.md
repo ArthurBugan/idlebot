@@ -2,10 +2,10 @@
 
 > **Objective:** Put each player in a sensible place in the world and let them walk around it smoothly, with other players seeing them move.
 
-**Status:** Partially implemented
+**Status:** Implemented
 **Reviewed against code:** 2026-12-22
 
-Spawning and walking work. Partial because other players stop being shown correctly once you walk away from where you entered, and boats and planes cannot cross water.
+Spawning and walking work. Boats cross water ([006](../006-vehicles/spec.md)).
 
 ## Current behaviour
 
@@ -17,7 +17,7 @@ Spawning and walking work. Partial because other players stop being shown correc
 
 ### Returning
 - Login puts the player back at the last saved position. HP recovers for the time spent offline.
-- A player whose saved position is in water is moved to a fixed land tile near longitude -90, latitude 45.5.
+- A player whose saved position is in water, and who is not on a boat, is moved to a fixed land tile near longitude -90, latitude 45.5.
 - Login itself is described in [spec 014](../014-player-identity/spec.md).
 
 ### After death
@@ -39,7 +39,8 @@ Spawning and walking work. Partial because other players stop being shown correc
 - Vehicle multipliers: Horse 2, Scooter 3, Boat 4, Motorcycle 5, Airplane 10. The client only offers the Horse for sale, through the technical panel. Details: [spec 006](../006-vehicles/spec.md).
 
 ### Obstacles and the edge of the world
-- The player stops at water, visible tree trunks, and blocking house or village pieces, sliding along them when one axis is free. The same water rule applies to every vehicle, including Boat and Airplane.
+- The player stops at water, visible tree trunks, and blocking house or village pieces, sliding along them when one axis is free. Only a player on a boat crosses water.
+- The server refuses the same obstacles on its own: a step into water or a blocking piece stops, or goes around it when there is a short way. Someone already inside a blocked slot can always walk out. Dead players do not move.
 - Positions stay inside the map rectangle (the whole Earth; there is no wrap-around from east to west).
 
 ### Network
@@ -47,7 +48,7 @@ Spawning and walking work. Partial because other players stop being shown correc
 - The server saves position and tile on each report, and prepares the surrounding tiles when the tile changes.
 - After a respawn, shrine travel or other jump of more than 30 units, the client moves the character to the server position.
 - A player is marked offline on disconnect, or after more than 90 s without contact when another player's heartbeat (every 30 s) runs the check.
-- Other players are drawn gliding between reports, and only within 3 tiles (less toward the north-east and south-west, because the check still uses the old hexagon formula). That distance is measured from the tile where you logged in, respawned or last jumped, not from where you are now. After walking away, nearby players may not appear, and players already drawn can stay frozen in place. Multiplayer scope: [spec 018](../018-multiplayer/spec.md).
+- Other players are drawn gliding between reports, everywhere in the 14-tile area received by the client, which is more than fits on the screen. They disappear when they go farther or leave the game. Multiplayer scope: [spec 018](../018-multiplayer/spec.md).
 
 ## Where it lives
 - `crates/idlecore-server/src/player.rs`: `login`, `resolve_login`, `new_player`, `update_hex`, `logout`
@@ -87,8 +88,8 @@ Unused by the game: `CorePlayer` with `find_nearest_empty_hex` (core `player.rs`
 - [x] Vehicle and sprint multipliers apply (`test_vehicle_type_speed_multipliers`, `sprint_cap_doubles_only_with_stamina`)
 - [x] Positions stay inside the map (clamp in `move_player`; no dedicated test)
 - [x] Position reports are sent at the intended rate (`move_due_waits_for_interval_and_real_motion`)
-- [ ] Nearby players are always visible and up to date while you walk
-- [ ] Boat and Airplane can cross water
+- [x] Nearby players are visible and up to date while you walk (`people_show_up_around_you_in_every_direction_and_leave_when_gone`)
+- [x] The Boat can cross water
 
 ## Dúvidas
 
@@ -98,17 +99,14 @@ Hoje o servidor escolhe a vila: junta os novatos na mais movimentada, até 12 pe
 - b) Deixar escolher entre as seis vilas.
 - c) Automático, mas quem é convidado por um amigo começa na vila dele.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Automático, na vila com mais gente. _(2026-12-23)_
 
 **D2. Barco e avião devem atravessar a água?**
 Mesma decisão do spec 006: responda em [006, D1](../006-vehicles/spec.md).
 
 **D3. Até que distância você quer ver outros jogadores?**
-Hoje o limite é de 3 quadrados do mapa (uns 58 metros), e a conta parte do lugar onde você entrou, o que é um defeito a corrigir de qualquer forma.
+Hoje o limite é de 3 quadrados do mapa (uns 58 metros), contando de onde você está.
 - a) Mostrar todos os que cabem na tela (recomendado).
-- b) Manter 3 quadrados, contando de onde você está.
+- b) Manter 3 quadrados.
 
-**Resposta:** _(aguardando)_
-
-**D4. O mundo deve dar a volta?**
-Mesma decisão do spec 002: responda em [002, D4](../002-hex-grid/spec.md).
+**Resposta:** a). Mostrar todos os que cabem na tela. _(2026-12-23)_

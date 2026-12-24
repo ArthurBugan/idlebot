@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct DecoHex {
     pub hex_id: u64,
+    pub regrown: bool,
 }
 
 impl __sdk::InModule for DecoHex {
@@ -19,6 +20,7 @@ impl __sdk::InModule for DecoHex {
 /// Provides typed access to columns for query building.
 pub struct DecoHexCols {
     pub hex_id: __sdk::__query_builder::Col<DecoHex, u64>,
+    pub regrown: __sdk::__query_builder::Col<DecoHex, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for DecoHex {
@@ -26,6 +28,7 @@ impl __sdk::__query_builder::HasCols for DecoHex {
     fn cols(table_name: &'static str) -> Self::Cols {
         DecoHexCols {
             hex_id: __sdk::__query_builder::Col::new(table_name, "hex_id"),
+            regrown: __sdk::__query_builder::Col::new(table_name, "regrown"),
         }
     }
 }

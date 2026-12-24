@@ -5,13 +5,11 @@ use std::time::{Duration, Instant};
 #[path = "../net/gen/mod.rs"]
 mod gen;
 
-use gen::hex_tile_table::HexTileTableAccess;
 use gen::login;
 use gen::move_player;
-use gen::plant;
 use gen::player_table::PlayerTableAccess;
 use gen::teleport_player;
-use gen::update_profile;
+use gen::choose_hero;
 use spacetimedb_sdk::__codegen::TableLike;
 use spacetimedb_sdk::DbContext;
 
@@ -114,9 +112,9 @@ fn main() {
     if !await_active(&conn_b) {
         failures.push("hero B handshake did not complete".to_string());
     }
-    let (planted_hex, avatar, (x, y)) = economy_phases(&conn_b, &hero_b, &mut failures);
+    let (avatar, (x, y)) = economy_phases(&conn_b, &hero_b, &mut failures);
 
-    println!("[9] reconnecting with hero B's saved token");
+    println!("[8] reconnecting with hero B's saved token");
     let token_b = token_b.lock().unwrap().clone();
     if let Some(token) = token_b {
         let conn2 = match gen::DbConnection::builder()
@@ -144,7 +142,7 @@ fn main() {
                     .any(|p| p.address == hero_b && p.avatar == avatar)
             });
             if avatar_ok {
-                println!("[9] PASS: avatar persisted across reconnect");
+                println!("[8] PASS: avatar persisted across reconnect");
             } else {
                 failures.push(format!("reconnect: avatar '{avatar}' not persisted"));
             }
@@ -157,24 +155,9 @@ fn main() {
                 })
             });
             if pos_ok {
-                println!("[9] PASS: position ({x:.1},{y:.1}) persisted across reconnect");
+                println!("[8] PASS: position ({x:.1},{y:.1}) persisted across reconnect");
             } else {
                 failures.push(format!("reconnect: position ({x:.1},{y:.1}) not persisted"));
-            }
-
-            if let Some(hex_id) = planted_hex {
-                let plant_ok = wait_until(&conn2, TIMEOUT, || {
-                    conn2
-                        .db
-                        .hex_tile()
-                        .iter()
-                        .any(|h| h.hex_id == hex_id && h.plant.is_some())
-                });
-                if plant_ok {
-                    println!("[9] PASS: planted hex {hex_id} persisted across reconnect");
-                } else {
-                    failures.push("reconnect: planted hex not persisted".to_string());
-                }
             }
         }
     } else {
@@ -235,7 +218,7 @@ fn economy_phases(
     conn: &gen::DbConnection,
     hero: &str,
     failures: &mut Vec<String>,
-) -> (Option<u64>, String, (f64, f64)) {
+) -> (String, (f64, f64)) {
     login_phase(conn, hero, "5", failures);
     let replicated = wait_until(conn, TIMEOUT, || {
         conn.db
@@ -245,7 +228,7 @@ fn economy_phases(
     });
     if !replicated {
         failures.push("replication: hero B player row never appeared".to_string());
-        return (None, String::new(), (0.0, 0.0));
+        return (String::new(), (0.0, 0.0));
     }
     println!("[5] PASS: hero B row replicated (gold=100)");
 
@@ -296,176 +279,13 @@ fn economy_phases(
         failures.push("move_player position never replicated".to_string());
     }
 
-    let start = std::time::Instant::now();
-    println!("[7] plant Wheat on current hex (10 G)");
-    let mut planted: Option<u64> = None;
-    let mut neighbor_exhausted = true;
-    for attempt in 1..=6 {
-        let (hex_id, pos) = conn
-            .db
-            .player()
-            .iter()
-            .find(|p| p.address == hero)
-            .map(|p| (p.hex_id, (p.position_x, p.position_y)))
-            .unwrap_or((0, (0.0, 0.0)));
-        let free = conn
-            .db
-            .hex_tile()
-            .iter()
-            .find(|h| h.hex_id == hex_id)
-            .map(|h| {
-                !h.is_polluted
-                    && (h.terrain == "Grass" || h.terrain == "Forest")
-                    && h.plant.is_none()
-            })
-            .unwrap_or(false);
-        let free_tile = {
-            let here = idlecore_core::grid::TileCoord::from_id(hex_id);
-            conn.db
-                .hex_tile()
-                .iter()
-                .find(|h| {
-                    let d = idlecore_core::grid::TileCoord::new(h.hex_q, h.hex_r).distance(&here);
-                    d > 0 && d <= 2 && !h.is_polluted
-                        && (h.terrain == "Grass" || h.terrain == "Forest")
-                        && h.plant.is_none()
-                })
-                .map(|h| (h.hex_q, h.hex_r))
-        };
-        if !free && free_tile.is_none() {
-            println!(
-                "[7 t={:.0}s] neighborhood exhausted; keeping walking",
-                start.elapsed().as_secs_f32()
-            );
-            neighbor_exhausted = neighbor_exhausted && true;
-            if conn
-                .reducers()
-                .move_player_then(
-                    1.0,
-                    0.0,
-                    10.0,
-                    1.0,
-                    pos.0 + 8.0,
-                    pos.1,
-                    move |_ctx, _res| {},
-                )
-                .is_err()
-            {
-                failures.push("plant retry move send failed".to_string());
-                break;
-            }
-            let _ = wait_until(conn, TIMEOUT, || {
-                conn.db
-                    .player()
-                    .iter()
-                    .any(|p| p.address == hero && p.hex_id != hex_id)
-            });
-            continue;
-        }
-        neighbor_exhausted = false;
-        if !free {
-            let Some((nq, nr)) = free_tile else { continue };
-            let (nx, ny) = idlecore_core::grid::tile_center_global(nq, nr);
-            let (dx, dy) = (nx - pos.0, ny - pos.1);
-            let dist = (dx * dx + dy * dy).sqrt().max(0.001);
-            let target = (
-                pos.0 + dx / dist * (dist + 6.0),
-                pos.1 + dy / dist * (dist + 6.0),
-            );
-            println!(
-                "[7 t={:.0}s] stepping to free farmable neighbor ({nq},{nr})",
-                start.elapsed().as_secs_f32()
-            );
-            if conn
-                .reducers()
-                .move_player_then(
-                    (dx / dist) as f32,
-                    (dy / dist) as f32,
-                    10.0,
-                    1.0,
-                    target.0,
-                    target.1,
-                    move |_ctx, _res| {},
-                )
-                .is_err()
-            {
-                failures.push("plant neighbor-walk send failed".to_string());
-                break;
-            }
-            let _ = wait_until(conn, TIMEOUT, || {
-                conn.db
-                    .player()
-                    .iter()
-                    .any(|p| p.address == hero && p.hex_id != hex_id)
-            });
-            continue;
-        }
-        println!("[7] attempt {attempt}: planting at hex {hex_id} ({pos:?})");
-        let outcome_cell = Arc::new(Mutex::new(None::<String>));
-        let oc = outcome_cell.clone();
-        if let Err(e) = conn
-            .reducers()
-            .plant_then(hex_id, "Wheat".to_string(), move |_ctx, res| {
-                *oc.lock().unwrap() = Some(match res {
-                    Ok(Ok(())) => "ok".to_string(),
-                    Ok(Err(e)) => format!("rejected: {e}"),
-                    Err(e) => format!("sdk error: {e}"),
-                });
-            })
-        {
-            failures.push(format!("plant send failed: {e}"));
-            break;
-        }
-        let acked = wait_until(conn, TIMEOUT, || outcome_cell.lock().unwrap().is_some());
-        if !acked {
-            failures.push("plant reducer never acked".to_string());
-            break;
-        }
-        let outcome = outcome_cell.lock().unwrap().clone().unwrap();
-        if outcome != "ok" {
-            failures.push(format!("plant reducer: {outcome}"));
-            break;
-        }
-        let hex_ok = wait_until(conn, TIMEOUT, || {
-            conn.db
-                .hex_tile()
-                .iter()
-                .any(|h| h.hex_id == hex_id && h.plant.is_some())
-        });
-        let gold_ok = wait_until(conn, TIMEOUT, || {
-            conn.db
-                .player()
-                .iter()
-                .any(|p| p.address == hero && p.gold == 90)
-        });
-        if hex_ok && gold_ok {
-            planted = Some(hex_id);
-            println!("[7] PASS: hex {hex_id} planted, gold 100 -> 90");
-        } else {
-            failures.push(format!(
-                "plant replicated hex={hex_ok} gold={gold_ok} (want both)"
-            ));
-        }
-        break;
-    }
-    if planted.is_none() && failures.iter().all(|f| !f.starts_with("plant")) {
-        if neighbor_exhausted {
-            println!(
-                "[7] NOTE: no free farmable hex near spawn after retries — \
-                 prior e2e runs already planted the neighborhood"
-            );
-        } else {
-            failures.push("no plantable hex at spawn after retries".to_string());
-        }
-    }
-
-    let avatar = "zombieA".to_string();
-    println!("[8] update_profile avatar={avatar}");
+    let avatar = "Tori".to_string();
+    println!("[7] choose_hero hero={avatar}");
     if let Err(e) =
         conn.reducers()
-            .update_profile_then(None, Some(avatar.clone()), None, move |_ctx, _res| {})
+            .choose_hero_then(avatar.clone(), move |_ctx, _res| {})
     {
-        failures.push(format!("update_profile send failed: {e}"));
+        failures.push(format!("choose_hero send failed: {e}"));
     }
     let av_ok = wait_until(conn, TIMEOUT, || {
         conn.db
@@ -474,7 +294,7 @@ fn economy_phases(
             .any(|p| p.address == hero && p.avatar == avatar)
     });
     if av_ok {
-        println!("[8] PASS: avatar replicated as '{avatar}'");
+        println!("[7] PASS: avatar replicated as '{avatar}'");
     } else {
         failures.push("avatar change never replicated".to_string());
     }
@@ -486,7 +306,7 @@ fn economy_phases(
         .find(|p| p.address == hero)
         .map(|p| (p.position_x, p.position_y))
         .unwrap_or(prev);
-    (planted, avatar, final_pos)
+    (avatar, final_pos)
 }
 
 fn login_phase(conn: &gen::DbConnection, hero: &str, label: &str, failures: &mut Vec<String>) {

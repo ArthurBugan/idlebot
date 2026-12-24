@@ -3,6 +3,7 @@ use idlecore_core::affixes as fx;
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
+use idlecore_core::fight;
 use idlecore_core::mob_config as cfg;
 use idlecore_core::earth;
 use idlecore_core::grid::global_to_tile;
@@ -26,6 +27,7 @@ pub fn crowd_full(me: (f64, f64), roamers: &[(f64, f64)]) -> bool {
     roamers.iter().filter(|r| dist(me, **r) <= ac::ROAM_COUNT_RADIUS).count() >= ac::ROAM_DENSITY
 }
 const POISE_GAP: u32 = 5;
+const PULL_STOP: f64 = 2.4;
 
 pub(crate) fn level_reach(mob_level: u32, player_level: u32) -> f64 {
     if mob_level >= player_level + POISE_GAP {
@@ -88,7 +90,7 @@ pub(crate) fn slide(from: (f64, f64), dir: (f64, f64), len: f64) -> (f64, f64) {
 pub(crate) fn attack_of(m: &Mob, kind: &cfg::MobKind) -> ac::MobAttack {
     let a = ac::mob_profile(kind.name).attack;
     let full = if m.max_hp > 0 { m.max_hp } else { kind.hp };
-    if kind.name == "Big Slime" && crate::combat::boss_enraged(m.hp, full) {
+    if ac::is_colossal(kind.name) && crate::combat::boss_enraged(m.hp, full) {
         ac::enraged_attack(a)
     } else {
         a
@@ -108,6 +110,7 @@ pub(crate) fn same_row(a: &Mob, b: &Mob) -> bool {
         && a.hp == b.hp
         && a.max_hp == b.max_hp
         && a.beat_count == b.beat_count
+        && a.poise == b.poise
 }
 
 pub(crate) fn start_windup(
@@ -145,75 +148,140 @@ pub fn should_despawn(here: (f64, f64), present: &[(f64, f64)]) -> bool {
     present.iter().map(|p| dist(here, *p)).fold(f64::MAX, f64::min) > ac::ROAM_DESPAWN_RADIUS
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn hurt_player(ctx: &ReducerContext, p: &Player, dmg: u32, kind: &str, mob_id: u64, mob_level: u32, affixes: u8, now_ms: u64) {
+pub struct Blow<'a> {
+    pub dmg: u32,
+    pub source: &'a str,
+    pub mob_id: u64,
+    pub level: u32,
+    pub affixes: u8,
+    pub shove_from: Option<(f64, f64)>,
+    pub rival: Option<&'a str>,
+}
+
+fn reward_dodge(ctx: &ReducerContext, p: &Player, source: &str, mob_id: u64, now_ms: u64) {
+    let until = fight::empowered_until(p.dodge_cd_until_ms);
+    let perfect = fight::dodged_in_time(p.dodge_cd_until_ms, now_ms);
+    let name = if perfect { format!("{source}!") } else { source.to_string() };
+    emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, 0, mob_id, &idlecore_core::combat_event::dodge_detail(&name, &p.address), now_ms / 1000);
+    if perfect && p.empowered_until_ms != until {
+        crate::stamina::refund_dodge(ctx, &p.address, now_ms);
+        ctx.db.player().address().update(Player { empowered_until_ms: until, ..p.clone() });
+    }
+}
+
+pub fn hurt_player(ctx: &ReducerContext, p: &Player, blow: Blow, now_ms: u64) {
     let now_s = now_ms / 1000;
     if crate::villages::is_safe(p) {
         return;
     }
     if p.dodge_until_ms > now_ms {
-        emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, 0, mob_id, kind, now_s);
+        reward_dodge(ctx, p, blow.source, blow.mob_id, now_ms);
         return;
     }
-    let dmg = (dmg as f32 * idlecore_core::zones::incoming_gap_mult(mob_level, p.level)).round() as u32;
+    let gap = if blow.rival.is_some() { 1.0 } else { idlecore_core::zones::incoming_gap_mult(blow.level, p.level) };
+    let dmg = (blow.dmg as f32 * gap).round() as u32;
     let firm = crate::constellation::bonus(ctx, &p.address, idlecore_core::constellation::RESOLVE);
     let dmg = idlecore_core::constellation::cut(u64::from(dmg), firm) as u32;
     let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
-    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, mob_id, &idlecore_core::combat_event::strike_detail(kind, false, dmg, Some(&p.address)), now_s);
+    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, blow.mob_id, &idlecore_core::combat_event::strike_detail(blow.source, false, dmg, Some(&p.address)), now_s);
+    if let Some(from) = blow.shove_from.filter(|_| !crate::vehicles::sailing(p)) {
+        let detail = fight::shove_detail(from, (p.position_x, p.position_y), &p.address);
+        emit_player_event(ctx, crate::types::CE_SHOVE, p.hex_id, 0, blow.mob_id, &detail, now_s);
+    }
     let cur = hp_of(p);
     let mut s = p.clone();
+    crate::vehicles::dismount(ctx, &mut s);
     if cur > dmg {
         s.player_hp = cur - dmg;
         s.hostile_until = now_s + combat::MOB_AGGRO_SECS;
-        if fx::has(affixes, fx::POISON) {
+        if fx::has(blow.affixes, fx::POISON) {
             s.poisoned_until = now_s + fx::POISON_SECS;
         }
     } else {
         s.player_hp = 0;
         s.poisoned_until = 0;
-        s.death_until = now_s + if crate::party::has_party(ctx, &p.address) { idlecore_core::party::DOWNED_SECS } else { combat::DEATH_RESPAWN_SECS };
+        s.death_until = now_s + if crate::party::ally_near(ctx, p, now_s) { idlecore_core::party::DOWNED_SECS } else { combat::DEATH_RESPAWN_SECS };
         s.dash_until = 0;
         s.dodge_until_ms = 0;
+        s.empowered_until_ms = 0;
         s.hostile_until = 0;
         s.combo_step = 0;
-        spacetimedb::log::info!("PLAYER-DIED {} to {}", p.address, kind);
+        spacetimedb::log::info!("PLAYER-DIED {} to {}", p.address, blow.source);
         if !idlecore_core::depths::inside(p.position_x, p.position_y) {
-            crate::loot::drop_on_death(ctx, &p.address, p.position_x, p.position_y, now_s);
+            let guard = if blow.rival.is_some() { 0 } else { crate::loot::DEATH_DROP_LOCK_SECS };
+            crate::loot::drop_on_death(ctx, &p.address, p.position_x, p.position_y, now_s, guard);
         }
     }
     ctx.db.player().address().update(s);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn on_player_hit(ctx: &ReducerContext, m: &mut Mob, attacker: &str, attacker_level: u32, from: (f64, f64), knockback: f32, staggers: bool, now_ms: u64) {
+pub(crate) fn has_poise(m: &Mob) -> bool {
+    m.elite || ac::is_colossal(&m.kind)
+}
+
+pub struct Shock<'a> {
+    pub who: &'a str,
+    pub level: u32,
+    pub from: (f64, f64),
+    pub sw: ac::Swing,
+    pub heavy: bool,
+}
+
+fn wear_poise(ctx: &ReducerContext, m: &mut Mob, hit: &Shock, outclassed: bool, now_ms: u64) {
+    if m.ai_state == ac::AI_STAGGER || m.ai_state == idlecore_core::mob_ai::AI_ROAR {
+        return;
+    }
+    let world = crate::world_boss::is_boss(ctx, m.mob_id);
+    let boss = world || ac::is_colossal(&m.kind) || crate::sites::is_boss(ctx, m.mob_id);
+    let foes = boss.then(|| if world { crate::world_boss::contributors(ctx, m.mob_id).len().max(1) } else { 1 });
+    let add = fight::poise_hit(&hit.sw, hit.heavy, foes, outclassed);
+    match fight::poise_after(m.poise, m.poise_ms, now_ms, add) {
+        Some(p) => m.poise = p,
+        None => {
+            m.poise = 0;
+            m.ai_state = ac::AI_STAGGER;
+            m.state_until_ms = now_ms + if boss { fight::BOSS_STUN_MS } else { fight::ELITE_STUN_MS };
+            m.attack_shape = 0;
+        }
+    }
+    m.poise_ms = now_ms;
+}
+
+pub fn on_player_hit(ctx: &ReducerContext, m: &mut Mob, hit: &Shock, now_ms: u64) {
     let prof = ac::mob_profile(&m.kind);
-    crate::hunt::provoke(ctx, m, attacker, now_ms);
-    let outclassed = m.mob_level >= attacker_level + POISE_GAP;
-    let prof = ac::MobProfile { interruptible: prof.interruptible && !outclassed, ..prof };
-    let knockback = if outclassed { knockback * 0.2 } else { knockback };
-    if staggers && prof.interruptible && !m.elite && m.ai_state == ac::AI_WINDUP {
+    crate::hunt::provoke(ctx, m, hit.who, now_ms);
+    let outclassed = m.mob_level >= hit.level + POISE_GAP;
+    let interruptible = prof.interruptible && !outclassed && !m.elite;
+    let knockback = if outclassed { hit.sw.knockback * 0.2 } else { hit.sw.knockback };
+    if has_poise(m) {
+        wear_poise(ctx, m, hit, outclassed, now_ms);
+    } else if hit.sw.staggers && interruptible && m.ai_state == ac::AI_WINDUP {
         m.ai_state = ac::AI_STAGGER;
         m.state_until_ms = now_ms + ac::POISE_BREAK_MS;
         m.attack_shape = 0;
-    } else if !m.elite && prof.interruptible && matches!(m.ai_state, ac::AI_CHASE | ac::AI_NOTICE | ac::AI_IDLE) {
+    } else if interruptible && matches!(m.ai_state, ac::AI_CHASE | ac::AI_NOTICE | ac::AI_IDLE) {
         m.ai_state = ac::AI_STAGGER;
         m.state_until_ms = now_ms + ac::FLINCH_MS;
     }
-    if !prof.rooted && knockback > 0.0 {
-        let kb = if m.elite || m.kind == "Big Slime" { knockback * 0.35 } else { knockback } as f64;
-        let here = (m.position_x, m.position_y);
-        let (ux, uy) = ac::unit(from, here);
-        let end = slide(here, (ux, uy), kb);
-        thrown_to(ctx, m, end);
-        let end = (m.position_x, m.position_y);
-        if m.ai_state == ac::AI_WINDUP {
-            let shape = ac::Shape::from_u8(m.attack_shape);
-            if shape == ac::Shape::Ring {
-                m.aim_x = end.0;
-                m.aim_y = end.1;
-            }
-        }
+    if prof.rooted || knockback == 0.0 {
+        return;
     }
+    let kb = f64::from(if has_poise(m) { knockback * 0.35 } else { knockback });
+    let here = (m.position_x, m.position_y);
+    let (ux, uy) = ac::unit(hit.from, here);
+    let end = if kb > 0.0 {
+        slide(here, (ux, uy), kb)
+    } else {
+        slide(here, (-ux, -uy), pull_length(-kb, dist(hit.from, here)))
+    };
+    thrown_to(ctx, m, end);
+    if m.ai_state == ac::AI_WINDUP && ac::Shape::from_u8(m.attack_shape) == ac::Shape::Ring {
+        (m.aim_x, m.aim_y) = (m.position_x, m.position_y);
+    }
+}
+
+pub fn pull_length(pull: f64, distance: f64) -> f64 {
+    pull.min(distance - PULL_STOP).max(0.0)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -260,7 +328,23 @@ pub(crate) fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), l
         max_hp: hp,
         mob_level: level.max(1),
         affixes,
+        slow_until_ms: 0,
+        poise: 0,
+        poise_ms: 0,
     }))
+}
+
+pub fn formation(at: (f64, f64), facing: (f64, f64), squad: &[&str]) -> Vec<(f64, f64)> {
+    let (ux, uy) = ac::unit(at, facing);
+    squad
+        .iter()
+        .enumerate()
+        .map(|(i, kind)| {
+            let depth = if ac::mob_profile(kind).keep_away > 0.0 { -5.0 } else { 0.0 };
+            let side = (i as f64 - (squad.len() as f64 - 1.0) / 2.0) * 3.2;
+            (at.0 + ux * depth - uy * side, at.1 + uy * depth + ux * side)
+        })
+        .collect()
 }
 
 pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
@@ -307,10 +391,20 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
             let level = (zone + rng.gen_range(0..=2u32)).min(idlecore_core::zones::LEVEL_CAP);
             let pack = now_s.wrapping_mul(1_000_003) ^ ctx.random::<u32>() as u64;
             let roll = rng.gen_range(0..100u64);
-            if roll < ac::BOSS_CHANCE_PCT {
-                spawn_one(ctx, "Big Slime", at, (zone + 3).min(idlecore_core::zones::LEVEL_CAP), false, 0, pack, now_s);
+            let wild = zone > idlecore_core::zones::STARTER_MAX_LEVEL;
+            if wild && roll < ac::GIANT_CHANCE_PCT {
+                spawn_one(ctx, ac::GIANT_SLIME, at, (zone + 3).min(idlecore_core::zones::LEVEL_CAP), false, 0, pack, now_s);
                 roamers.push(at);
-                spacetimedb::log::info!("ROAM-SPAWN boss near {} at ({:.0},{:.0})", p.address, at.0, at.1);
+                break;
+            }
+            if wild && roll < ac::GIANT_CHANCE_PCT + ac::PACK_CHANCE_PCT {
+                let packs = ac::biome_packs(biome);
+                let squad = packs[rng.gen_range(0..packs.len())];
+                for (off, kind) in formation(at, me, squad).into_iter().zip(squad) {
+                    let off = if earth::is_land_global(off.0, off.1) { off } else { at };
+                    spawn_one(ctx, kind, off, level, false, 0, pack, now_s);
+                    roamers.push(off);
+                }
                 break;
             }
             let lead = roster[rng.gen_range(0..roster.len())];
@@ -365,6 +459,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn archers_stand_behind_the_spears() {
+        let squad = ["Spear Goblin", "Spear Goblin", "Archer Goblin"];
+        let at = formation((0.0, 0.0), (50.0, 0.0), &squad);
+        assert!(at[2].0 < at[0].0 - 4.0 && (at[0].0 - at[1].0).abs() < 1e-9);
+        assert!(dist(at[0], at[1]) > 3.0);
+    }
+
+    #[test]
+    fn a_pull_never_drags_the_foe_past_the_hero() {
+        assert_eq!(pull_length(4.0, 10.0), 4.0);
+        assert!((pull_length(4.0, 4.4) - 2.0).abs() < 1e-9);
+        assert_eq!(pull_length(4.0, 1.0), 0.0);
+    }
 
     fn shore() -> ((f64, f64), (f64, f64)) {
         let (gx, gy) = earth::lonlat_to_global(-8.0, 39.5);

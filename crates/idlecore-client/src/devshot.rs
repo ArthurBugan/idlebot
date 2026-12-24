@@ -43,6 +43,9 @@ impl Plugin for DevShotPlugin {
                 "L" => Some(KeyCode::KeyL),
                 "Enter" => Some(KeyCode::Enter),
                 "Minus" => Some(KeyCode::Minus),
+                "V" => Some(KeyCode::KeyV),
+                "Y" => Some(KeyCode::KeyY),
+                "Text" => Some(KeyCode::F24),
                 _ => None,
             })
             .collect();
@@ -64,14 +67,15 @@ struct DevShot {
 }
 
 fn press_keys(time: Res<Time>, mut shot: ResMut<DevShot>, mut input: MessageWriter<KeyboardInput>, window: Query<Entity, With<Window>>) {
-    let start = shot.delay - 3.0;
+    let lead = std::env::var("IDLEBOT_SHOT_LEAD").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    let start = shot.delay - lead;
     let t = time.elapsed_secs();
     if t < start {
         return;
     }
     let Ok(window) = window.single() else { return };
     let mut send = |key_code, state| {
-        input.write(KeyboardInput { key_code, logical_key: Key::Unidentified(NativeKey::Unidentified), state, text: None, repeat: false, window });
+        input.write(KeyboardInput { key_code, logical_key: Key::Unidentified(NativeKey::Unidentified), state, text: (key_code == KeyCode::F24).then(|| std::env::var("IDLEBOT_SHOT_TEXT").unwrap_or_default().into()), repeat: false, window });
     };
     let idx = ((t - start) / 0.5) as usize;
     if let Some(prev) = shot.pressed {
@@ -165,25 +169,41 @@ fn take_shot(mut commands: Commands, time: Res<Time>, mut shot: ResMut<DevShot>,
     }
 }
 
+pub fn window_size() -> Option<UVec2> {
+    let text = std::env::var("IDLEBOT_SHOT_SIZE").ok()?;
+    let (w, h) = text.split_once('x')?;
+    Some(UVec2::new(w.parse().ok()?, h.parse().ok()?))
+}
 
-fn tap_screen(time: Res<Time>, mut out: MessageWriter<TouchInput>, window: Query<Entity, With<Window>>, mut taps: Local<Option<Vec<(f32, Vec2, bool)>>>) {
-    let Ok(window) = window.single() else { return };
-    let taps = taps.get_or_insert_with(|| {
-        let list = std::env::var("IDLEBOT_SHOT_TAPS").unwrap_or_default();
-        let mut all = Vec::new();
-        for tap in list.split(',') {
-            let n: Vec<f32> = tap.split(':').filter_map(|v| v.parse().ok()).collect();
-            if let [at, x, y] = n[..] {
-                all.push((at, Vec2::new(x, y), true));
-                all.push((at + 0.15, Vec2::new(x, y), false));
-            }
+struct Tap {
+    at: f32,
+    id: u64,
+    position: Vec2,
+    phase: TouchPhase,
+}
+
+fn tap_script(list: &str) -> Vec<Tap> {
+    let mut all = Vec::new();
+    for (i, tap) in list.split(',').enumerate() {
+        let n: Vec<f32> = tap.split(':').filter_map(|v| v.parse().ok()).collect();
+        let [at, x, y, ref rest @ ..] = n[..] else { continue };
+        let (hold, slide) = (rest.first().copied().unwrap_or(0.15), Vec2::new(rest.get(1).copied().unwrap_or(0.0), rest.get(2).copied().unwrap_or(0.0)));
+        let (id, from) = (i as u64 + 1, Vec2::new(x, y));
+        all.push(Tap { at, id, position: from, phase: TouchPhase::Started });
+        if slide != Vec2::ZERO {
+            all.extend((1..=4).map(|k| Tap { at: at + 0.04 * k as f32, id, position: from + slide * k as f32 / 4.0, phase: TouchPhase::Moved }));
         }
-        all
-    });
-    let now = time.elapsed_secs();
-    while taps.first().is_some_and(|t| t.0 <= now) {
-        let (_, position, down) = taps.remove(0);
-        let phase = if down { TouchPhase::Started } else { TouchPhase::Ended };
-        out.write(TouchInput { phase, position, window, force: None, id: 1 });
+        all.push(Tap { at: at + hold.max(0.2), id, position: from + slide, phase: TouchPhase::Ended });
+    }
+    all.sort_by(|a, b| a.at.total_cmp(&b.at));
+    all
+}
+
+fn tap_screen(time: Res<Time>, mut out: MessageWriter<TouchInput>, window: Query<Entity, With<Window>>, mut taps: Local<Option<Vec<Tap>>>) {
+    let Ok(window) = window.single() else { return };
+    let taps = taps.get_or_insert_with(|| tap_script(&std::env::var("IDLEBOT_SHOT_TAPS").unwrap_or_default()));
+    while taps.first().is_some_and(|t| t.at <= time.elapsed_secs()) {
+        let t = taps.remove(0);
+        out.write(TouchInput { phase: t.phase, position: t.position, window, force: None, id: t.id });
     }
 }

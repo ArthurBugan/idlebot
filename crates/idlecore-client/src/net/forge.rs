@@ -148,6 +148,14 @@ fn extra_label(item: &str) -> Option<&'static str> {
         for r in &idlecore_core::landmarks::REGIONS {
             m.insert(r.relic, r.relic_label);
         }
+        for d in idlecore_core::shop::DECOR {
+            if let Some(p) = idlecore_core::shop::decor(d.item) {
+                m.insert(d.item, p.label);
+            }
+        }
+        for v in &idlecore_core::mounts::MOUNTS {
+            m.insert(v.name, v.label);
+        }
         for g in idlecore_core::upgrade::GRADES {
             m.insert(&*Box::leak(g.item().into_boxed_str()), &*Box::leak(g.label().into_boxed_str()));
         }
@@ -207,9 +215,12 @@ fn output_line(b: &Blueprint) -> String {
         Output::Item(_, q) if q > 1 => format!("> {q} unidades"),
         Output::Item(..) => String::new(),
         Output::Weapon(id) => idlecore_core::player_combat::weapon(id)
-            .map(|w| format!("> arma · dano {}", w.dmg))
+            .map(|w| {
+                let effect = idlecore_core::materials::effect_of(id).map(|e| format!(" · {}", e.describe())).unwrap_or_default();
+                format!("> arma · dano {} + bônus · nível {}{effect}", w.dmg, idlecore_core::materials::craft_level(&w.name))
+            })
             .unwrap_or_default(),
-        Output::Armor { def, .. } => format!("> armadura · defesa +{def}"),
+        Output::Armor { def, .. } => format!("> armadura · defesa +{def} ou mais · nível {}", idlecore_core::materials::craft_level(b.recipe.name)),
     }
 }
 
@@ -273,7 +284,7 @@ fn spawn_craft_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             crate::plugins::camera::WheelBlocker,
             Interaction::default(),
             Node {
-                max_height: Val::Vh(48.0),
+                max_height: Val::Vh(crate::ui::panel::list_height(48.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(theme::SPACE_2 + 1.0),
                 overflow: Overflow { x: OverflowAxis::Visible, y: OverflowAxis::Scroll },
@@ -465,7 +476,7 @@ fn refresh_view(
     }
     for id in fresh {
         if let Some(b) = bp::get(&id) {
-            net.push(crate::net::plugin::NetEvent::ServerMessage(format!("Nova receita descoberta: {}", b.label)));
+            net.push(crate::net::plugin::NetEvent::Notice(format!("Nova receita descoberta: {}", b.label)));
         }
     }
 }
@@ -627,11 +638,11 @@ fn handle_craft_clicks(
         }
         let r = blueprints()[b.0].recipe;
         if !view.near.iter().any(|n| r.station.satisfied_by(*n)) {
-            net.push(crate::net::plugin::NetEvent::ServerMessage(format!("Precisa estar perto de uma {}", r.station.label())));
+            net.push(crate::net::plugin::NetEvent::Notice(format!("Precisa estar perto de uma {}", r.station.label())));
             continue;
         }
         let Some(times) = times_to_send(b.1, craftable_times(&blueprints()[b.0], &inv, &near)) else {
-            net.push(crate::net::plugin::NetEvent::ServerMessage("Faltam materiais".to_string()));
+            net.push(crate::net::plugin::NetEvent::Notice("Faltam materiais".to_string()));
             continue;
         };
         let id = r.id.to_string();

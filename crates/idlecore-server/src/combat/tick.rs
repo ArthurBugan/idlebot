@@ -4,6 +4,7 @@ pub fn tick(ctx: &ReducerContext) {
     let now = now_secs(ctx);
     crate::roam::spawner_pass(ctx, now);
     player_pass(ctx, now);
+    crate::presence::tick(ctx, now);
     crate::party::expire_invites(ctx, now);
     crate::world_boss::tick(ctx, now);
     crate::sites::tick(ctx, now);
@@ -23,7 +24,8 @@ pub(super) fn blast_pass(ctx: &ReducerContext, now_ms: u64) {
             .filter(|p| crate::housing::clear_shot(ctx, (b.x, b.y), (p.position_x, p.position_y)))
             .collect();
         for p in hit {
-            crate::roam::hurt_player(ctx, &p, b.dmg, &b.kind, 0, b.mob_level, 0, now_ms);
+            let shove_from = (b.owner_mob != 0).then_some((b.x, b.y));
+            crate::roam::hurt_player(ctx, &p, crate::roam::Blow { dmg: b.dmg, source: &b.kind, mob_id: 0, level: b.mob_level, affixes: 0, shove_from, rival: None }, now_ms);
         }
     }
 }

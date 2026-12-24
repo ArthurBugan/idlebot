@@ -112,7 +112,7 @@ pub fn clicks(time: Res<Time>, q: Query<(&Interaction, &Click), Changed<Interact
             Click::Light(n) => send_reducer(&mut net, |r| r.light_star_then(n, reducer_report("star", tx, 0))),
             Click::Reset(cost) if now - *asked > CONFIRM_SECS || *asked == 0.0 => {
                 *asked = now;
-                net.push(NetEvent::ServerMessage(format!("Clique de novo para apagar as estrelas por {cost} ouro")));
+                net.push(NetEvent::Notice(format!("Clique de novo para apagar as estrelas por {cost} ouro")));
             }
             Click::Reset(_) => {
                 *asked = 0.0;

@@ -5,7 +5,7 @@
 > boss with phased attack patterns.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-23
 
 The original spec described raiders attacking a player's capital. That raid
 system was removed. The species, their art and their mechanics survived and now
@@ -24,7 +24,7 @@ Distances are in world units. A walking player moves at 10 units per second.
 
 ### Species
 
-19 kinds. Health and damage are the level 1 base values.
+20 kinds. Health and damage are the level 1 base values.
 
 | Kind (name shown in the bestiary) | HP | Damage | Speed | Family | Attack area |
 |---|---|---|---|---|---|
@@ -41,13 +41,14 @@ Distances are in world units. A walking player moves at 10 units per second.
 | Myconid Blue / Pink / Purple / Red | 90 / 85 / 100 / 150 | 6 / 8 / 8 / 12 | 5 | Spore | cone |
 | Venom Bloom (Flor venenosa) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
 | Spike (Espinheiro) | 70 | 8 | rooted | Turret | line, 16 |
-| Big Slime (Slime Colossal) | 260 | 14 | 4.5 | Brute | circle of 5.5 at the target |
+| Giant Slime (Gosma gigante) | 200 | 12 | 4.5 | Brute | circle of 4.4 at the target |
+| Big Slime (Slime Colossal), world boss only | 260 | 14 | 4.5 | Brute | its own attacks |
 
 - Health at level L = base × (1 + 0.2 × (L − 1)); damage = base ×
   (1 + 0.14 × (L − 1)), then the multiplier of the attack.
 - Any number of players inside the attack area are hit, unless a wall is in the
   way. Being in a village makes a player untouchable.
-- A wild Big Slime (not a world boss) calls a Slime every second attack, up to 2
+- A Giant Slime calls a Slime every second attack, up to 2
   at a time. At 30% health or less its area is 1.3× larger and its wind-up and
   recovery are 20% shorter.
 
@@ -58,8 +59,10 @@ Distances are in world units. A walking player moves at 10 units per second.
   units away, on land and away from buildings, villages and sites.
 - World limit: 12 enemies per online player, never below 600 or above 2400.
 - A group has 1 to 3 enemies; rooted plants come alone. The first member has an
-  8% chance to be elite. There is a 2% chance of a lone Big Slime instead, 3
-  levels above the zone.
+  8% chance to be elite. From zone level 5 up there is
+  also a 2% chance of a lone **Giant Slime**, 3 levels above the zone, and a 35%
+  chance of a **ready-made pack** of 2 to 4 of the region, with fighters in front
+  and archers and bombers 5 units behind (two packs per region, `biome_packs`).
 - Enemy level = zone level + 0 to 2, capped at 60. Zone levels by biome are
   `zones::band`.
 - Enemies with no online player within 200 units are removed. The world boss is
@@ -79,7 +82,8 @@ Distances are in world units. A walking player moves at 10 units per second.
 ### Elites
 
 An elite has 3× health, 1.3× damage, 1.3× sight and 60% of the normal recovery
-time. It cannot be interrupted and is drawn golden and larger (Big Slime keeps its size). It has one
+time. Common hits do not interrupt it; it has a resistance bar (037). It is drawn golden
+and larger (Giant Slime keeps its size). It has one
 modifier, or two from level 20:
 
 | Modifier | Effect |
@@ -157,10 +161,10 @@ half as long. From level 5, non-elite goblins flee once, for 2.5 s, when below
 - "Slime Colossal" plus the region name; an elite Big Slime, 3 levels above the
   zone, with a further 9× health.
 - The first appears 5 minutes after the clock starts, 55 to 75 units from a
-  random living online player (bots excluded). The next comes 30 minutes after a
+  random living online player (bots excluded) who is in a zone of level 5 or more. The next comes 30 minutes after a
   kill, or 15 minutes after one leaves.
-- It leaves 20 minutes after appearing, even in the middle of a fight, and then
-  gives no reward.
+- It leaves 20 minutes after appearing, but **never during a fight**: a wounded boss
+  stays until it falls or recovers.
 - Chat announces it and the minimap shows a purple dot.
 
 ### Boss fights
@@ -173,8 +177,8 @@ half as long. From level 5, non-elite goblins flee once, for 2.5 s, when below
 - Besides the normal shapes, bosses use safe-centre rings, crosses, chained
   attacks, falling blasts, damaging pools and summons (up to 4 helpers).
 - A boss stays within 46 units of its lair (62 for the world boss) and ignores
-  players outside it. If nobody alive is inside for 4 s, it returns to full
-  health and forgets all contributions.
+  players outside it. If nobody alive is inside for 4 s (45 s for the world
+  boss), it returns to full health and forgets all contributions.
 - Maximum health grows by 60% of the solo value for each extra contributor, up
   to 8 players, and does not shrink during the fight.
 - Every player with at least 2% of the total damage gets their own reward: one
@@ -196,23 +200,23 @@ Chance, then quantity. Helpers called by another enemy give nothing.
 | Myconids | Spore 70% (1–2), Mushroom 55% (1–2) |
 | Venom Bloom | Spore 85% (1–2), Fiber 70% (2–3) |
 | Spike | Bone 60% (1–2), Pebble 60% (1–3), Spore 30% (1) |
-| Big Slime (wild) | always SlimeGel (4–6), Coal (2–3) and Copper Ore (2–4); Gold Ore 60% (1–2) |
+| Giant Slime | always SlimeGel (4–6), Coal (2–3) and Copper Ore (2–4); Gold Ore 60% (1–2) |
 
-- Gear: 8% from a normal enemy, one piece from an elite, two from a wild Big
+- Gear: 8% from a normal enemy, one piece from an elite, two from a Giant
   Slime.
-- Upgrade stones: 5% normal, 35% elite, always from a wild Big Slime.
-- Scrolls: 3% normal, 25% elite or wild Big Slime.
+- Upgrade stones: 5% normal, 35% elite, always from a Giant Slime.
+- Scrolls: 3% normal, 25% elite or Giant Slime.
 
 ### What the player sees
 
 - Every kind has its own idle, walk, attack, hurt and death animation. Slimes,
-  sprouts and Big Slime reuse the walk sheet for attacks; plants reuse idle for
+  sprouts, Giant Slime and Big Slime reuse the walk sheet for attacks; plants reuse idle for
   walking.
 - Enemies glide between server positions and snap only when a jump exceeds two
   tiles. They face their target, flash when hurt, and show level, modifiers and
   a health bar once damaged.
-- Attacks draw their real area on the ground before landing. Enemy arrows and
-  bombs have no flying projectile; only the area is shown.
+- Attacks draw their real area on the ground before landing. Archers'
+  arrows and bombers' bombs are also seen flying.
 - Bosses have a bar within 90 units showing name, level, health, phase and the
   player's contribution. The world boss also shows the time left.
 
@@ -220,7 +224,8 @@ Chance, then quantity. Helpers called by another enemy give nothing.
 
 - `crates/idlecore-core/src/mob_config.rs` — `MOB_KINDS`
 - `crates/idlecore-core/src/action_combat.rs` — `mob_profile`, `biome_roster`,
-  `mob_hp_for_level`, `enraged_attack`, `ROAM_*`, `ELITE_*`, `BOSS_CHANCE_PCT`
+  `mob_hp_for_level`, `enraged_attack`, `ROAM_*`, `ELITE_*`, `biome_packs`, `GIANT_CHANCE_PCT`,
+  `PACK_CHANCE_PCT`
 - `crates/idlecore-core/src/mob_ai.rs` — `family`, `senses`, `decide`, `spread`
 - `crates/idlecore-core/src/mob_path.rs` — `search`
 - `crates/idlecore-core/src/boss_kit.rs` — `KITS`, `WORLD_KIT`
@@ -240,16 +245,16 @@ Chance, then quantity. Helpers called by another enemy give nothing.
 | Original | Today |
 |---|---|
 | Raiders attack a capital and its structures | Removed; enemies fight players in the open world |
-| 15 kinds with a fixed level and reach per kind | 19 kinds (3 sprouts and Spike added); level comes from the zone |
+| 15 kinds with a fixed level and reach per kind | 20 kinds (3 sprouts, Spike and Giant Slime added); level comes from the zone |
 | 1 s ticks, integer maths, one tile per step | AI every 250 ms, continuous positions, decimal maths |
 | Spear Goblin bonus against walls | Dropped; enemies do not damage buildings |
 | Bomb splash at half damage on other structures | Changed: full damage to every player in the circle |
 | Enemies chew through a wall line | Dropped; they go around or give up |
-| Big Slime every 4th wave | Changed: 2% wild spawn, and the world boss |
-| Named wave patterns and a wave banner | Removed with raids; groups are random picks from the biome |
+| Big Slime every 4th wave | Changed: it is only the world boss; a smaller Giant Slime roams, 2% |
+| Named wave patterns and a wave banner | Removed with raids; groups are ready-made packs or random picks from the biome |
 | Crowd ring around the target | Kept, by spreading angles around the player |
 | `combat_event` for each hit, 30 s clean-up | Table and clean-up kept. The server never sends `shot`, `melee` or `bomb`; `spore`, `struct_fell` and `capital_hit` do not exist |
-| Visible arrow, spore and bomb in flight | Not wired: the client can draw a bolt, but the server never sends the event |
+| Visible arrow, spore and bomb in flight | Arrow and bomb built in the client from the enemy's warning; spores stay a cloud |
 | Capital flash, toast and health pulse | Removed with the capital |
 | Smooth movement, spawn pop, snap on long jumps | Built. Glide speed follows the observed distance, not the kind's step interval |
 | Death with red flash and shrink | Changed: plays the death animation and fades |
@@ -258,7 +263,7 @@ Chance, then quantity. Helpers called by another enemy give nothing.
 | Goblin Merchant as a trader | Never built as an NPC; its art is used for village stalls |
 
 `MobKind::step_interval_secs` no longer drives movement; zero only marks rooted
-kinds in one older attack path. `MobProfile::keep_away` is not read.
+kinds in one older attack path. `MobProfile::keep_away` only decides who stands behind in a pack.
 
 ## Acceptance criteria
 
@@ -284,8 +289,12 @@ Test names were read, not run.
   `health_grows_with_the_group_but_never_against_one_player`
 - [x] Boss rewards go to each player with at least 2% of the damage —
   `contributors_need_a_real_share`
-- [ ] Enemy arrows and bombs are visible in flight
-- [ ] Enemy groups follow designed patterns
+- [x] Enemy arrows and bombs are visible in flight — `archers_shoot_and_bombers_throw`,
+  `a_thrown_bomb_rises_and_lands`
+- [x] Some groups are ready-made, with archers behind —
+  `made_up_packs_use_real_mobs_with_a_fighter_in_front`, `archers_stand_behind_the_spears`
+- [x] The world boss does not leave during a fight — `the_boss_stays_while_the_fight_goes_on`
+- [x] The Giant Slime is a smaller cousin of the boss — `the_giant_slime_is_a_smaller_colossus`
 
 ## Dúvidas
 
@@ -296,7 +305,7 @@ ninguém ganha nada.
 - b) Some, mas quem participou ganha uma parte do prêmio.
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Não some enquanto houver jogador lutando com ele. _(2026-12-23)_
 
 **D2. Chefes podem aparecer perto de quem está começando?**
 Hoje o chefe de mundo nasce perto de um jogador online sorteado, de qualquer
@@ -306,14 +315,14 @@ grupos), sempre 3 níveis acima da área.
 - b) Só o chefe de mundo evita as áreas iniciais.
 - c) Deixar como está: o susto faz parte da exploração.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Nenhum dos dois aparece nas áreas de nível 1 a 4. _(2026-12-23)_
 
 **D3. Flechas e bombas dos inimigos devem ser vistas voando?**
 Hoje só aparece a área vermelha no chão; o dano vem sem nenhum projétil.
 - a) (recomendado) Mostrar flecha e bomba voando, sem mudar o dano nem o tempo.
 - b) Deixar só a área no chão.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Flecha e bomba aparecem voando; dano e tempo não mudam. _(2026-12-23)_
 
 **D4. O Slime Colossal comum e o chefe de mundo devem ser diferentes?**
 Hoje os dois usam o mesmo desenho e tamanho; o chefe só é mais dourado. O livro de coleção chama os dois de
@@ -322,7 +331,7 @@ Hoje os dois usam o mesmo desenho e tamanho; o chefe só é mais dourado. O livr
 - b) O comum deixa de existir e fica só o chefe de mundo.
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). O comum vira um inimigo raro, com outro nome e menor. _(2026-12-23)_
 
 **D5. Os grupos de inimigos devem ser montados de propósito?**
 Hoje cada grupo tem de 1 a 3 inimigos sorteados da região. A ideia original
@@ -330,7 +339,7 @@ tinha grupos com nome e função, como lanceiros na frente e arqueiros atrás.
 - a) (recomendado) Criar alguns grupos prontos por região e manter parte sorteada.
 - b) Manter tudo sorteado.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Alguns grupos prontos por região e parte sorteada. _(2026-12-23)_
 
 **D6. O chefe deve recuperar toda a vida quando todos morrem ou saem?**
 Hoje bastam 4 segundos sem ninguém vivo na área. Quem joga sozinho e morre
@@ -340,4 +349,4 @@ sempre recomeça do zero.
 - b) Dar mais tempo nos dois.
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Chefes de covil ficam como hoje; o de mundo espera mais tempo. _(2026-12-23)_

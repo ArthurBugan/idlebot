@@ -282,7 +282,7 @@ fn follow_camera(
     };
 
     shake.trauma = (shake.trauma - SHAKE_DECAY * time.delta_secs()).max(0.0);
-    let amp = shake.trauma * shake.trauma * 0.35;
+    let amp = shake.trauma * shake.trauma * SHAKE_REACH;
     let (jx, jy) = pseudo_noise(time.elapsed_secs() * 37.0);
     camera_transform.translation.x = next.x + jx * amp;
     camera_transform.translation.y = next.y + jy * amp;
@@ -292,6 +292,7 @@ fn follow_camera(
 }
 
 const SHAKE_DECAY: f32 = 1.6;
+const SHAKE_REACH: f32 = 0.9;
 
 fn pseudo_noise(t: f32) -> (f32, f32) {
     (

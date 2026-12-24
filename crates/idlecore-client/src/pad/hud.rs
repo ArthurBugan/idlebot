@@ -4,6 +4,7 @@ use super::bindings::{self, Brand, Mode};
 use super::Pad;
 use crate::net::login::LoginPage;
 use crate::net::plugin::Net;
+use crate::social::TextEntry;
 use crate::ui::panel::{self, CommandPanel};
 use crate::ui::theme::{self, ButtonKind};
 
@@ -24,6 +25,8 @@ enum Cell {
     Letter(char),
     Case,
     Erase,
+    Space,
+    Send,
 }
 
 #[derive(Component)]
@@ -82,7 +85,7 @@ fn spawn_keyboard(mut commands: Commands) {
                     let mut e = grid.spawn((
                         Interaction::default(),
                         cell,
-                        Node { width: Val::Px(36.0), height: Val::Px(30.0), padding: UiRect::ZERO, ..theme::button_node() },
+                        Node { width: Val::Px(if cell_is_wide(&cell) { 86.0 } else { 36.0 }), height: Val::Px(30.0), padding: UiRect::ZERO, ..theme::button_node() },
                         theme::button_paint(ButtonKind::Secondary, true),
                     ));
                     match cell {
@@ -95,6 +98,8 @@ fn spawn_keyboard(mut commands: Commands) {
                 }
                 key(Cell::Case, "⇧".to_string());
                 key(Cell::Erase, "⌫".to_string());
+                key(Cell::Space, "Espaço".to_string());
+                key(Cell::Send, "OK".to_string());
             });
         });
 }
@@ -135,22 +140,31 @@ fn show_legend(pad: Res<Pad>, net: Res<Net>, command: Res<CommandPanel>, menu: R
     }
 }
 
-fn show_keyboard(pad: Res<Pad>, net: Res<Net>, mut root: Query<&mut Node, With<Keyboard>>) {
+fn cell_is_wide(cell: &Cell) -> bool {
+    matches!(cell, Cell::Space | Cell::Send)
+}
+
+fn show_keyboard(pad: Res<Pad>, net: Res<Net>, entry: Res<TextEntry>, mut root: Query<&mut Node, With<Keyboard>>) {
     if let Ok(mut node) = root.single_mut() {
-        display(&mut node, pad.active && net.address.is_none());
+        display(&mut node, pad.active && (net.address.is_none() || entry.editing()));
     }
 }
 
-fn type_name(mut page: ResMut<LoginPage>, keys: Query<(&Interaction, &Cell), Changed<Interaction>>, mut labels: Query<(&CellText, &mut Text)>, mut upper: Local<bool>) {
+fn type_name(mut page: ResMut<LoginPage>, mut entry: ResMut<TextEntry>, keys: Query<(&Interaction, &Cell), Changed<Interaction>>, mut labels: Query<(&CellText, &mut Text)>, mut upper: Local<bool>) {
     for (i, cell) in &keys {
         if *i != Interaction::Pressed {
             continue;
         }
         match *cell {
-            Cell::Letter(c) => page.push(if *upper { c.to_ascii_uppercase() } else { c }),
-            Cell::Erase => {
-                page.buffer.pop();
+            Cell::Letter(c) => {
+                let c = if *upper { c.to_ascii_uppercase() } else { c };
+                if entry.editing() { entry.push(c) } else { page.push(c) }
             }
+            Cell::Erase => {
+                if entry.editing() { entry.buffer.pop() } else { page.buffer.pop() };
+            }
+            Cell::Space => entry.push(' '),
+            Cell::Send => entry.submit(),
             Cell::Case => {
                 *upper = !*upper;
                 for (c, mut t) in &mut labels {

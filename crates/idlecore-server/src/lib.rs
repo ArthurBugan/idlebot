@@ -17,6 +17,7 @@ pub mod fishing;
 pub mod bots;
 pub mod teleport;
 pub mod vehicles;
+pub mod shop;
 pub mod cosmetics;
 pub mod voice;
 pub mod idle;
@@ -31,6 +32,7 @@ pub mod professions;
 pub mod skills;
 pub mod housing;
 pub mod sites;
+pub mod dig;
 pub mod quests;
 pub mod villages;
 pub mod shrines;
@@ -39,6 +41,8 @@ pub mod constellation;
 pub mod works;
 pub mod depths;
 pub mod steam;
+pub mod presence;
+pub mod social;
 mod reducers;
 
 use spacetimedb::{reducer, ReducerContext, ScheduleAt, TimeDuration, Table};
@@ -123,7 +127,12 @@ pub fn init(ctx: &ReducerContext) {
 }
 
 fn enter_world(ctx: &ReducerContext, address: &str) -> Result<(), String> {
+    if crate::economy::find_player(ctx, address).is_none() && crate::social::taken(ctx, address, address) {
+        return Err(format!("O nome {address} já está em uso"));
+    }
     crate::player::login(ctx, address, &ctx.sender().to_string())?;
+    crate::social::settle(ctx, address);
+    crate::presence::arrive(ctx, address);
     tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
     crate::loot::migrate_legacy(ctx, address);
     crate::skills::ensure_row(ctx, address);
@@ -156,9 +165,10 @@ pub fn resume(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn logout(ctx: &ReducerContext) {
     if let Some(address) = address_of(ctx) {
-        crate::player::logout(ctx, &address);
+        crate::presence::leave(ctx, &address);
     }
     crate::steam::forget(ctx);
+    crate::social::sign_out(ctx);
 }
 
 #[reducer(client_connected)]
@@ -169,14 +179,18 @@ pub fn client_connected(ctx: &ReducerContext) {
 #[reducer(client_disconnected)]
 pub fn client_disconnected(ctx: &ReducerContext) {
     if let Some(address) = address_of(ctx) {
-        crate::player::logout(ctx, &address);
+        crate::presence::leave(ctx, &address);
         tracing::info!("DISCONNECT: {address}");
     }
 }
 
 fn spend_for(ctx: &ReducerContext, address: &str, effort: Option<idlecore_core::stamina::Use>) -> Result<(), String> {
     match effort {
-        Some(kind) => crate::stamina::try_spend(ctx, &address.to_lowercase(), kind, crate::types::now_ms(ctx)),
+        Some(kind) => {
+            let who = address.to_lowercase();
+            let cost = kind.base_cost() * crate::objects::tool_effort(ctx, &who, kind);
+            crate::stamina::try_spend_cost(ctx, &who, kind, cost, crate::types::now_ms(ctx))
+        }
         None => Ok(()),
     }
 }

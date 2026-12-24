@@ -23,6 +23,10 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM voice_channel",
     "SELECT * FROM party_member",
     "SELECT * FROM party_invitation",
+    "SELECT * FROM my_chat",
+    "SELECT * FROM my_friends",
+    "SELECT * FROM my_muted",
+    "SELECT * FROM my_name",
     "SELECT * FROM world_boss",
     "SELECT * FROM boss_hit",
     "SELECT * FROM site_state",
@@ -98,6 +102,7 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
         format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
         format!("SELECT * FROM site_visit WHERE player = '{addr}'"),
+        format!("SELECT * FROM dig_log WHERE player = '{addr}'"),
         format!("SELECT * FROM quest_line WHERE player = '{addr}'"),
         format!("SELECT * FROM quest_daily WHERE player = '{addr}'"),
         format!("SELECT * FROM collection_tally WHERE player = '{addr}'"),
@@ -156,7 +161,12 @@ fn drop_handles(handles: &Arc<Mutex<Vec<(u64, SubscriptionHandle)>>>) {
 }
 
 pub fn region_subscriptions(net: Res<Net>, mut state: Local<RegionState>) {
-    let Some(address) = net.address.clone() else { return };
+    let Some(address) = net.address.clone() else {
+        if state.own_for.is_some() {
+            *state = RegionState::default();
+        }
+        return;
+    };
     let guard = net.conn.lock().unwrap();
     let Some(conn) = guard.as_ref() else {
         state.center = None;
@@ -265,7 +275,7 @@ mod tests {
             "house_block", "site_boss", "site_state", "site_visit", "item_lock", "chest_item", "defense_structure",
             "quest_line", "quest_daily", "collection_tally", "collection_perk",
             "player_home", "corruption", "corruption_spot", "village_work", "work_donor", "depth_run", "depth_diver", "depth_record", "depth_best",
-            "blessing", "star_chart",
+            "blessing", "star_chart", "dig_log",
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }

@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub mod auth_key_table;
 pub mod auth_key_type;
 pub mod backfill_hex_coords_reducer;
+pub mod befriend_reducer;
 pub mod blessing_table;
 pub mod blessing_type;
 pub mod boss_clock_type;
@@ -20,12 +21,16 @@ pub mod buy_cosmetic_reducer;
 pub mod buy_vehicle_reducer;
 pub mod capital_table;
 pub mod capital_type;
+pub mod care_vehicle_reducer;
+pub mod chat_line_type;
+pub mod chat_pace_type;
 pub mod chest_deposit_reducer;
 pub mod chest_item_table;
 pub mod chest_item_type;
 pub mod chest_quick_stack_reducer;
 pub mod chest_store_materials_reducer;
 pub mod chest_withdraw_reducer;
+pub mod choose_hero_reducer;
 pub mod chop_scenery_reducer;
 pub mod claim_chapter_reducer;
 pub mod claim_collection_reducer;
@@ -46,6 +51,7 @@ pub mod cosmetic_owned_type;
 pub mod craft_batch_reducer;
 pub mod craft_recipe_reducer;
 pub mod deco_hex_type;
+pub mod deco_regrow_type;
 pub mod defense_structure_table;
 pub mod defense_structure_type;
 pub mod depth_best_table;
@@ -59,6 +65,9 @@ pub mod depth_record_table;
 pub mod depth_record_type;
 pub mod depth_run_table;
 pub mod depth_run_type;
+pub mod dig_log_table;
+pub mod dig_log_type;
+pub mod dig_reducer;
 pub mod donate_reducer;
 pub mod eco_transaction_table;
 pub mod eco_transaction_type;
@@ -71,6 +80,8 @@ pub mod fish_cast_reducer;
 pub mod fish_reel_reducer;
 pub mod fishing_cast_table;
 pub mod fishing_cast_type;
+pub mod friend_card_type;
+pub mod friend_tie_type;
 pub mod gather_deco_reducer;
 pub mod gather_object_reducer;
 pub mod gear_table;
@@ -82,8 +93,8 @@ pub mod ground_deco_type;
 pub mod ground_item_table;
 pub mod ground_item_type;
 pub mod harvest_plot_reducer;
-pub mod harvest_reducer;
 pub mod heartbeat_reducer;
+pub mod hero_name_type;
 pub mod hex_tile_table;
 pub mod hex_tile_type;
 pub mod house_block_table;
@@ -112,6 +123,13 @@ pub mod mob_table;
 pub mod mob_threat_type;
 pub mod mob_type;
 pub mod move_player_reducer;
+pub mod muted_card_type;
+pub mod muted_type;
+pub mod my_chat_table;
+pub mod my_friends_table;
+pub mod my_muted_table;
+pub mod my_name_table;
+pub mod name_card_type;
 pub mod object_removed_table;
 pub mod object_removed_type;
 pub mod open_site_chest_reducer;
@@ -123,12 +141,12 @@ pub mod party_invite_type;
 pub mod party_leave_reducer;
 pub mod party_member_table;
 pub mod party_member_type;
+pub mod pick_up_station_reducer;
 pub mod ping_reducer;
 pub mod place_block_reducer;
 pub mod place_station_reducer;
 pub mod plant_grass_reducer;
 pub mod plant_plot_reducer;
-pub mod plant_reducer;
 pub mod plant_tree_reducer;
 pub mod player_cosmetic_table;
 pub mod player_dash_reducer;
@@ -143,6 +161,7 @@ pub mod player_table;
 pub mod player_type;
 pub mod player_vehicle_table;
 pub mod pray_reducer;
+pub mod presence_type;
 pub mod profession_xp_table;
 pub mod profession_xp_type;
 pub mod purifier_table;
@@ -160,6 +179,7 @@ pub mod recipe_known_type;
 pub mod refresh_quests_reducer;
 pub mod remove_block_reducer;
 pub mod remove_bots_reducer;
+pub mod rename_hero_reducer;
 pub mod reroll_daily_reducer;
 pub mod reset_stars_reducer;
 pub mod respawn_point_table;
@@ -168,6 +188,7 @@ pub mod rest_in_bed_reducer;
 pub mod resume_reducer;
 pub mod revive_ally_reducer;
 pub mod salvage_gear_reducer;
+pub mod say_reducer;
 pub mod scenery_stump_table;
 pub mod scenery_stump_type;
 pub mod scheduled_combat_cleanup_table;
@@ -193,6 +214,8 @@ pub mod scheduled_voice_cleanup_type;
 pub mod scroll_listing_table;
 pub mod scroll_listing_type;
 pub mod set_item_lock_reducer;
+pub mod shop_buy_reducer;
+pub mod silence_reducer;
 pub mod site_boss_table;
 pub mod site_boss_type;
 pub mod site_state_table;
@@ -214,11 +237,12 @@ pub mod transaction_table;
 pub mod transaction_type;
 pub mod travel_to_shrine_reducer;
 pub mod unequip_gear_reducer;
-pub mod update_profile_reducer;
+pub mod unfriend_reducer;
 pub mod upgrade_gear_reducer;
 pub mod use_item_reducer;
 pub mod use_skill_reducer;
 pub mod vehicle_owned_type;
+pub mod viewer_type;
 pub mod village_work_table;
 pub mod village_work_type;
 pub mod voice_channel_table;
@@ -239,6 +263,7 @@ pub mod write_scroll_reducer;
 pub use auth_key_table::*;
 pub use auth_key_type::AuthKey;
 pub use backfill_hex_coords_reducer::backfill_hex_coords;
+pub use befriend_reducer::befriend;
 pub use blessing_table::*;
 pub use blessing_type::Blessing;
 pub use boss_clock_type::BossClock;
@@ -250,12 +275,16 @@ pub use buy_cosmetic_reducer::buy_cosmetic;
 pub use buy_vehicle_reducer::buy_vehicle;
 pub use capital_table::*;
 pub use capital_type::Capital;
+pub use care_vehicle_reducer::care_vehicle;
+pub use chat_line_type::ChatLine;
+pub use chat_pace_type::ChatPace;
 pub use chest_deposit_reducer::chest_deposit;
 pub use chest_item_table::*;
 pub use chest_item_type::ChestItem;
 pub use chest_quick_stack_reducer::chest_quick_stack;
 pub use chest_store_materials_reducer::chest_store_materials;
 pub use chest_withdraw_reducer::chest_withdraw;
+pub use choose_hero_reducer::choose_hero;
 pub use chop_scenery_reducer::chop_scenery;
 pub use claim_chapter_reducer::claim_chapter;
 pub use claim_collection_reducer::claim_collection;
@@ -276,6 +305,7 @@ pub use cosmetic_owned_type::CosmeticOwned;
 pub use craft_batch_reducer::craft_batch;
 pub use craft_recipe_reducer::craft_recipe;
 pub use deco_hex_type::DecoHex;
+pub use deco_regrow_type::DecoRegrow;
 pub use defense_structure_table::*;
 pub use defense_structure_type::DefenseStructure;
 pub use depth_best_table::*;
@@ -289,6 +319,9 @@ pub use depth_record_table::*;
 pub use depth_record_type::DepthRecord;
 pub use depth_run_table::*;
 pub use depth_run_type::DepthRun;
+pub use dig_log_table::*;
+pub use dig_log_type::DigLog;
+pub use dig_reducer::dig;
 pub use donate_reducer::donate;
 pub use eco_transaction_table::*;
 pub use eco_transaction_type::EcoTransaction;
@@ -301,6 +334,8 @@ pub use fish_cast_reducer::fish_cast;
 pub use fish_reel_reducer::fish_reel;
 pub use fishing_cast_table::*;
 pub use fishing_cast_type::FishingCast;
+pub use friend_card_type::FriendCard;
+pub use friend_tie_type::FriendTie;
 pub use gather_deco_reducer::gather_deco;
 pub use gather_object_reducer::gather_object;
 pub use gear_table::*;
@@ -312,8 +347,8 @@ pub use ground_deco_type::GroundDeco;
 pub use ground_item_table::*;
 pub use ground_item_type::GroundItem;
 pub use harvest_plot_reducer::harvest_plot;
-pub use harvest_reducer::harvest;
 pub use heartbeat_reducer::heartbeat;
+pub use hero_name_type::HeroName;
 pub use hex_tile_table::*;
 pub use hex_tile_type::HexTile;
 pub use house_block_table::*;
@@ -342,6 +377,13 @@ pub use mob_table::*;
 pub use mob_threat_type::MobThreat;
 pub use mob_type::Mob;
 pub use move_player_reducer::move_player;
+pub use muted_card_type::MutedCard;
+pub use muted_type::Muted;
+pub use my_chat_table::*;
+pub use my_friends_table::*;
+pub use my_muted_table::*;
+pub use my_name_table::*;
+pub use name_card_type::NameCard;
 pub use object_removed_table::*;
 pub use object_removed_type::ObjectRemoved;
 pub use open_site_chest_reducer::open_site_chest;
@@ -353,12 +395,12 @@ pub use party_invite_type::PartyInvite;
 pub use party_leave_reducer::party_leave;
 pub use party_member_table::*;
 pub use party_member_type::PartyMember;
+pub use pick_up_station_reducer::pick_up_station;
 pub use ping_reducer::ping;
 pub use place_block_reducer::place_block;
 pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
 pub use plant_plot_reducer::plant_plot;
-pub use plant_reducer::plant;
 pub use plant_tree_reducer::plant_tree;
 pub use player_cosmetic_table::*;
 pub use player_dash_reducer::player_dash;
@@ -373,6 +415,7 @@ pub use player_table::*;
 pub use player_type::Player;
 pub use player_vehicle_table::*;
 pub use pray_reducer::pray;
+pub use presence_type::Presence;
 pub use profession_xp_table::*;
 pub use profession_xp_type::ProfessionXp;
 pub use purifier_table::*;
@@ -390,6 +433,7 @@ pub use recipe_known_type::RecipeKnown;
 pub use refresh_quests_reducer::refresh_quests;
 pub use remove_block_reducer::remove_block;
 pub use remove_bots_reducer::remove_bots;
+pub use rename_hero_reducer::rename_hero;
 pub use reroll_daily_reducer::reroll_daily;
 pub use reset_stars_reducer::reset_stars;
 pub use respawn_point_table::*;
@@ -398,6 +442,7 @@ pub use rest_in_bed_reducer::rest_in_bed;
 pub use resume_reducer::resume;
 pub use revive_ally_reducer::revive_ally;
 pub use salvage_gear_reducer::salvage_gear;
+pub use say_reducer::say;
 pub use scenery_stump_table::*;
 pub use scenery_stump_type::SceneryStump;
 pub use scheduled_combat_cleanup_table::*;
@@ -423,6 +468,8 @@ pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
 pub use scroll_listing_table::*;
 pub use scroll_listing_type::ScrollListing;
 pub use set_item_lock_reducer::set_item_lock;
+pub use shop_buy_reducer::shop_buy;
+pub use silence_reducer::silence;
 pub use site_boss_table::*;
 pub use site_boss_type::SiteBoss;
 pub use site_state_table::*;
@@ -444,11 +491,12 @@ pub use transaction_table::*;
 pub use transaction_type::Transaction;
 pub use travel_to_shrine_reducer::travel_to_shrine;
 pub use unequip_gear_reducer::unequip_gear;
-pub use update_profile_reducer::update_profile;
+pub use unfriend_reducer::unfriend;
 pub use upgrade_gear_reducer::upgrade_gear;
 pub use use_item_reducer::use_item;
 pub use use_skill_reducer::use_skill;
 pub use vehicle_owned_type::VehicleOwned;
+pub use viewer_type::Viewer;
 pub use village_work_table::*;
 pub use village_work_type::VillageWork;
 pub use voice_channel_table::*;
@@ -475,11 +523,17 @@ pub use write_scroll_reducer::write_scroll;
 
 pub enum Reducer {
     BackfillHexCoords,
+    Befriend {
+        name: String,
+    },
     BuyCosmetic {
         category: String,
         tier: String,
     },
     BuyVehicle {
+        vehicle_type: String,
+    },
+    CareVehicle {
         vehicle_type: String,
     },
     ChestDeposit {
@@ -497,6 +551,9 @@ pub enum Reducer {
         chest_id: u64,
         item: String,
         count: u64,
+    },
+    ChooseHero {
+        hero: String,
     },
     ChopScenery {
         slot_x: i32,
@@ -528,6 +585,7 @@ pub enum Reducer {
     },
     DepthLeave,
     DepthNext,
+    Dig,
     Donate {
         work: u8,
         item: String,
@@ -559,9 +617,6 @@ pub enum Reducer {
     },
     GatherObject {
         object_id: u64,
-    },
-    Harvest {
-        hex_id: u64,
     },
     HarvestPlot {
         hex_id: u64,
@@ -609,6 +664,9 @@ pub enum Reducer {
         target: String,
     },
     PartyLeave,
+    PickUpStation {
+        object_id: u64,
+    },
     Ping,
     PlaceBlock {
         slot_x: i32,
@@ -620,10 +678,6 @@ pub enum Reducer {
         slot_x: i32,
         slot_y: i32,
         item: String,
-    },
-    Plant {
-        hex_id: u64,
-        plant_type: String,
     },
     PlantGrass {
         hex_id: u64,
@@ -661,6 +715,9 @@ pub enum Reducer {
         layer: u8,
     },
     RemoveBots,
+    RenameHero {
+        name: String,
+    },
     RerollDaily {
         slot: u8,
     },
@@ -676,9 +733,21 @@ pub enum Reducer {
     SalvageGear {
         gear_id: u64,
     },
+    Say {
+        channel: u8,
+        text: String,
+    },
     SetItemLock {
         item: String,
         locked: bool,
+    },
+    ShopBuy {
+        item: String,
+        lots: u32,
+    },
+    Silence {
+        player: String,
+        on: bool,
     },
     SpawnBots {
         count: u32,
@@ -698,10 +767,8 @@ pub enum Reducer {
     UnequipGear {
         gear_id: u64,
     },
-    UpdateProfile {
-        display_name: Option<String>,
-        avatar: Option<String>,
-        bio: Option<String>,
+    Unfriend {
+        player: String,
     },
     UpgradeGear {
         gear_id: u64,
@@ -738,12 +805,15 @@ impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
             Reducer::BackfillHexCoords => "backfill_hex_coords",
+            Reducer::Befriend { .. } => "befriend",
             Reducer::BuyCosmetic { .. } => "buy_cosmetic",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
+            Reducer::CareVehicle { .. } => "care_vehicle",
             Reducer::ChestDeposit { .. } => "chest_deposit",
             Reducer::ChestQuickStack { .. } => "chest_quick_stack",
             Reducer::ChestStoreMaterials { .. } => "chest_store_materials",
             Reducer::ChestWithdraw { .. } => "chest_withdraw",
+            Reducer::ChooseHero { .. } => "choose_hero",
             Reducer::ChopScenery { .. } => "chop_scenery",
             Reducer::ClaimChapter { .. } => "claim_chapter",
             Reducer::ClaimCollection { .. } => "claim_collection",
@@ -755,6 +825,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::DepthEnter { .. } => "depth_enter",
             Reducer::DepthLeave => "depth_leave",
             Reducer::DepthNext => "depth_next",
+            Reducer::Dig => "dig",
             Reducer::Donate { .. } => "donate",
             Reducer::EquipCosmetic { .. } => "equip_cosmetic",
             Reducer::EquipGear { .. } => "equip_gear",
@@ -765,7 +836,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::FishReel => "fish_reel",
             Reducer::GatherDeco { .. } => "gather_deco",
             Reducer::GatherObject { .. } => "gather_object",
-            Reducer::Harvest { .. } => "harvest",
             Reducer::HarvestPlot { .. } => "harvest_plot",
             Reducer::Heartbeat => "heartbeat",
             Reducer::LightStar { .. } => "light_star",
@@ -781,10 +851,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::PartyDecline { .. } => "party_decline",
             Reducer::PartyInvite { .. } => "party_invite",
             Reducer::PartyLeave => "party_leave",
+            Reducer::PickUpStation { .. } => "pick_up_station",
             Reducer::Ping => "ping",
             Reducer::PlaceBlock { .. } => "place_block",
             Reducer::PlaceStation { .. } => "place_station",
-            Reducer::Plant { .. } => "plant",
             Reducer::PlantGrass { .. } => "plant_grass",
             Reducer::PlantPlot { .. } => "plant_plot",
             Reducer::PlantTree { .. } => "plant_tree",
@@ -796,19 +866,23 @@ impl __sdk::Reducer for Reducer {
             Reducer::RefreshQuests => "refresh_quests",
             Reducer::RemoveBlock { .. } => "remove_block",
             Reducer::RemoveBots => "remove_bots",
+            Reducer::RenameHero { .. } => "rename_hero",
             Reducer::RerollDaily { .. } => "reroll_daily",
             Reducer::ResetStars => "reset_stars",
             Reducer::RestInBed { .. } => "rest_in_bed",
             Reducer::Resume => "resume",
             Reducer::ReviveAlly { .. } => "revive_ally",
             Reducer::SalvageGear { .. } => "salvage_gear",
+            Reducer::Say { .. } => "say",
             Reducer::SetItemLock { .. } => "set_item_lock",
+            Reducer::ShopBuy { .. } => "shop_buy",
+            Reducer::Silence { .. } => "silence",
             Reducer::SpawnBots { .. } => "spawn_bots",
             Reducer::TeleportPlayer { .. } => "teleport_player",
             Reducer::Till { .. } => "till",
             Reducer::TravelToShrine { .. } => "travel_to_shrine",
             Reducer::UnequipGear { .. } => "unequip_gear",
-            Reducer::UpdateProfile { .. } => "update_profile",
+            Reducer::Unfriend { .. } => "unfriend",
             Reducer::UpgradeGear { .. } => "upgrade_gear",
             Reducer::UseItem { .. } => "use_item",
             Reducer::UseSkill { .. } => "use_skill",
@@ -825,6 +899,9 @@ impl __sdk::Reducer for Reducer {
             Reducer::BackfillHexCoords => {
                 __sats::bsatn::to_vec(&backfill_hex_coords_reducer::BackfillHexCoordsArgs {})
             }
+            Reducer::Befriend { name } => {
+                __sats::bsatn::to_vec(&befriend_reducer::BefriendArgs { name: name.clone() })
+            }
             Reducer::BuyCosmetic { category, tier } => {
                 __sats::bsatn::to_vec(&buy_cosmetic_reducer::BuyCosmeticArgs {
                     category: category.clone(),
@@ -833,6 +910,11 @@ impl __sdk::Reducer for Reducer {
             }
             Reducer::BuyVehicle { vehicle_type } => {
                 __sats::bsatn::to_vec(&buy_vehicle_reducer::BuyVehicleArgs {
+                    vehicle_type: vehicle_type.clone(),
+                })
+            }
+            Reducer::CareVehicle { vehicle_type } => {
+                __sats::bsatn::to_vec(&care_vehicle_reducer::CareVehicleArgs {
                     vehicle_type: vehicle_type.clone(),
                 })
             }
@@ -864,6 +946,9 @@ impl __sdk::Reducer for Reducer {
                 item: item.clone(),
                 count: count.clone(),
             }),
+            Reducer::ChooseHero { hero } => {
+                __sats::bsatn::to_vec(&choose_hero_reducer::ChooseHeroArgs { hero: hero.clone() })
+            }
             Reducer::ChopScenery { slot_x, slot_y } => {
                 __sats::bsatn::to_vec(&chop_scenery_reducer::ChopSceneryArgs {
                     slot_x: slot_x.clone(),
@@ -910,6 +995,7 @@ impl __sdk::Reducer for Reducer {
             }
             Reducer::DepthLeave => __sats::bsatn::to_vec(&depth_leave_reducer::DepthLeaveArgs {}),
             Reducer::DepthNext => __sats::bsatn::to_vec(&depth_next_reducer::DepthNextArgs {}),
+            Reducer::Dig => __sats::bsatn::to_vec(&dig_reducer::DigArgs {}),
             Reducer::Donate { work, item, qty } => {
                 __sats::bsatn::to_vec(&donate_reducer::DonateArgs {
                     work: work.clone(),
@@ -956,9 +1042,6 @@ impl __sdk::Reducer for Reducer {
                     object_id: object_id.clone(),
                 })
             }
-            Reducer::Harvest { hex_id } => __sats::bsatn::to_vec(&harvest_reducer::HarvestArgs {
-                hex_id: hex_id.clone(),
-            }),
             Reducer::HarvestPlot {
                 hex_id,
                 slot_x,
@@ -1030,6 +1113,11 @@ impl __sdk::Reducer for Reducer {
                 })
             }
             Reducer::PartyLeave => __sats::bsatn::to_vec(&party_leave_reducer::PartyLeaveArgs {}),
+            Reducer::PickUpStation { object_id } => {
+                __sats::bsatn::to_vec(&pick_up_station_reducer::PickUpStationArgs {
+                    object_id: object_id.clone(),
+                })
+            }
             Reducer::Ping => __sats::bsatn::to_vec(&ping_reducer::PingArgs {}),
             Reducer::PlaceBlock {
                 slot_x,
@@ -1051,12 +1139,6 @@ impl __sdk::Reducer for Reducer {
                 slot_y: slot_y.clone(),
                 item: item.clone(),
             }),
-            Reducer::Plant { hex_id, plant_type } => {
-                __sats::bsatn::to_vec(&plant_reducer::PlantArgs {
-                    hex_id: hex_id.clone(),
-                    plant_type: plant_type.clone(),
-                })
-            }
             Reducer::PlantGrass {
                 hex_id,
                 slot_x,
@@ -1116,6 +1198,9 @@ impl __sdk::Reducer for Reducer {
                 layer: layer.clone(),
             }),
             Reducer::RemoveBots => __sats::bsatn::to_vec(&remove_bots_reducer::RemoveBotsArgs {}),
+            Reducer::RenameHero { name } => {
+                __sats::bsatn::to_vec(&rename_hero_reducer::RenameHeroArgs { name: name.clone() })
+            }
             Reducer::RerollDaily { slot } => {
                 __sats::bsatn::to_vec(&reroll_daily_reducer::RerollDailyArgs { slot: slot.clone() })
             }
@@ -1137,10 +1222,26 @@ impl __sdk::Reducer for Reducer {
                     gear_id: gear_id.clone(),
                 })
             }
+            Reducer::Say { channel, text } => __sats::bsatn::to_vec(&say_reducer::SayArgs {
+                channel: channel.clone(),
+                text: text.clone(),
+            }),
             Reducer::SetItemLock { item, locked } => {
                 __sats::bsatn::to_vec(&set_item_lock_reducer::SetItemLockArgs {
                     item: item.clone(),
                     locked: locked.clone(),
+                })
+            }
+            Reducer::ShopBuy { item, lots } => {
+                __sats::bsatn::to_vec(&shop_buy_reducer::ShopBuyArgs {
+                    item: item.clone(),
+                    lots: lots.clone(),
+                })
+            }
+            Reducer::Silence { player, on } => {
+                __sats::bsatn::to_vec(&silence_reducer::SilenceArgs {
+                    player: player.clone(),
+                    on: on.clone(),
                 })
             }
             Reducer::SpawnBots { count } => {
@@ -1173,15 +1274,11 @@ impl __sdk::Reducer for Reducer {
                     gear_id: gear_id.clone(),
                 })
             }
-            Reducer::UpdateProfile {
-                display_name,
-                avatar,
-                bio,
-            } => __sats::bsatn::to_vec(&update_profile_reducer::UpdateProfileArgs {
-                display_name: display_name.clone(),
-                avatar: avatar.clone(),
-                bio: bio.clone(),
-            }),
+            Reducer::Unfriend { player } => {
+                __sats::bsatn::to_vec(&unfriend_reducer::UnfriendArgs {
+                    player: player.clone(),
+                })
+            }
             Reducer::UpgradeGear { gear_id } => {
                 __sats::bsatn::to_vec(&upgrade_gear_reducer::UpgradeGearArgs {
                     gear_id: gear_id.clone(),
@@ -1246,6 +1343,7 @@ pub struct DbUpdate {
     depth_diver: __sdk::TableUpdate<DepthDiver>,
     depth_record: __sdk::TableUpdate<DepthRecord>,
     depth_run: __sdk::TableUpdate<DepthRun>,
+    dig_log: __sdk::TableUpdate<DigLog>,
     eco_transaction: __sdk::TableUpdate<EcoTransaction>,
     fishing_cast: __sdk::TableUpdate<FishingCast>,
     gear: __sdk::TableUpdate<Gear>,
@@ -1261,6 +1359,10 @@ pub struct DbUpdate {
     mob: __sdk::TableUpdate<Mob>,
     mob_blast: __sdk::TableUpdate<MobBlast>,
     mob_hazard: __sdk::TableUpdate<MobHazard>,
+    my_chat: __sdk::TableUpdate<ChatLine>,
+    my_friends: __sdk::TableUpdate<FriendCard>,
+    my_muted: __sdk::TableUpdate<MutedCard>,
+    my_name: __sdk::TableUpdate<NameCard>,
     object_removed: __sdk::TableUpdate<ObjectRemoved>,
     party_invitation: __sdk::TableUpdate<PartyInvite>,
     party_member: __sdk::TableUpdate<PartyMember>,
@@ -1358,6 +1460,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "depth_run" => db_update
                     .depth_run
                     .append(depth_run_table::parse_table_update(table_update)?),
+                "dig_log" => db_update
+                    .dig_log
+                    .append(dig_log_table::parse_table_update(table_update)?),
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(eco_transaction_table::parse_table_update(table_update)?),
@@ -1403,6 +1508,18 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "mob_hazard" => db_update
                     .mob_hazard
                     .append(mob_hazard_table::parse_table_update(table_update)?),
+                "my_chat" => db_update
+                    .my_chat
+                    .append(my_chat_table::parse_table_update(table_update)?),
+                "my_friends" => db_update
+                    .my_friends
+                    .append(my_friends_table::parse_table_update(table_update)?),
+                "my_muted" => db_update
+                    .my_muted
+                    .append(my_muted_table::parse_table_update(table_update)?),
+                "my_name" => db_update
+                    .my_name
+                    .append(my_name_table::parse_table_update(table_update)?),
                 "object_removed" => db_update
                     .object_removed
                     .append(object_removed_table::parse_table_update(table_update)?),
@@ -1600,6 +1717,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.depth_run = cache
             .apply_diff_to_table::<DepthRun>("depth_run", &self.depth_run)
             .with_updates_by_pk(|row| &row.run_id);
+        diff.dig_log = cache
+            .apply_diff_to_table::<DigLog>("dig_log", &self.dig_log)
+            .with_updates_by_pk(|row| &row.key);
         diff.eco_transaction = cache
             .apply_diff_to_table::<EcoTransaction>("eco_transaction", &self.eco_transaction)
             .with_updates_by_pk(|row| &row.tx_id);
@@ -1792,6 +1912,10 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.world_object = cache
             .apply_diff_to_table::<WorldObject>("world_object", &self.world_object)
             .with_updates_by_pk(|row| &row.object_id);
+        diff.my_chat = cache.apply_diff_to_table::<ChatLine>("my_chat", &self.my_chat);
+        diff.my_friends = cache.apply_diff_to_table::<FriendCard>("my_friends", &self.my_friends);
+        diff.my_muted = cache.apply_diff_to_table::<MutedCard>("my_muted", &self.my_muted);
+        diff.my_name = cache.apply_diff_to_table::<NameCard>("my_name", &self.my_name);
 
         diff
     }
@@ -1847,6 +1971,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "depth_run" => db_update
                     .depth_run
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "dig_log" => db_update
+                    .dig_log
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -1891,6 +2018,18 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "mob_hazard" => db_update
                     .mob_hazard
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_chat" => db_update
+                    .my_chat
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_friends" => db_update
+                    .my_friends
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_muted" => db_update
+                    .my_muted
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "my_name" => db_update
+                    .my_name
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
@@ -2076,6 +2215,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "depth_run" => db_update
                     .depth_run
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "dig_log" => db_update
+                    .dig_log
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "eco_transaction" => db_update
                     .eco_transaction
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2120,6 +2262,18 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "mob_hazard" => db_update
                     .mob_hazard
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_chat" => db_update
+                    .my_chat
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_friends" => db_update
+                    .my_friends
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_muted" => db_update
+                    .my_muted
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "my_name" => db_update
+                    .my_name
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "object_removed" => db_update
                     .object_removed
@@ -2275,6 +2429,7 @@ pub struct AppliedDiff<'r> {
     depth_diver: __sdk::TableAppliedDiff<'r, DepthDiver>,
     depth_record: __sdk::TableAppliedDiff<'r, DepthRecord>,
     depth_run: __sdk::TableAppliedDiff<'r, DepthRun>,
+    dig_log: __sdk::TableAppliedDiff<'r, DigLog>,
     eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
     fishing_cast: __sdk::TableAppliedDiff<'r, FishingCast>,
     gear: __sdk::TableAppliedDiff<'r, Gear>,
@@ -2290,6 +2445,10 @@ pub struct AppliedDiff<'r> {
     mob: __sdk::TableAppliedDiff<'r, Mob>,
     mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
     mob_hazard: __sdk::TableAppliedDiff<'r, MobHazard>,
+    my_chat: __sdk::TableAppliedDiff<'r, ChatLine>,
+    my_friends: __sdk::TableAppliedDiff<'r, FriendCard>,
+    my_muted: __sdk::TableAppliedDiff<'r, MutedCard>,
+    my_name: __sdk::TableAppliedDiff<'r, NameCard>,
     object_removed: __sdk::TableAppliedDiff<'r, ObjectRemoved>,
     party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
     party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
@@ -2384,6 +2543,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<DepthRun>("depth_run", &self.depth_run, event);
+        callbacks.invoke_table_row_callbacks::<DigLog>("dig_log", &self.dig_log, event);
         callbacks.invoke_table_row_callbacks::<EcoTransaction>(
             "eco_transaction",
             &self.eco_transaction,
@@ -2415,6 +2575,10 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
         callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
         callbacks.invoke_table_row_callbacks::<MobHazard>("mob_hazard", &self.mob_hazard, event);
+        callbacks.invoke_table_row_callbacks::<ChatLine>("my_chat", &self.my_chat, event);
+        callbacks.invoke_table_row_callbacks::<FriendCard>("my_friends", &self.my_friends, event);
+        callbacks.invoke_table_row_callbacks::<MutedCard>("my_muted", &self.my_muted, event);
+        callbacks.invoke_table_row_callbacks::<NameCard>("my_name", &self.my_name, event);
         callbacks.invoke_table_row_callbacks::<ObjectRemoved>(
             "object_removed",
             &self.object_removed,
@@ -3304,6 +3468,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         depth_diver_table::register_table(client_cache);
         depth_record_table::register_table(client_cache);
         depth_run_table::register_table(client_cache);
+        dig_log_table::register_table(client_cache);
         eco_transaction_table::register_table(client_cache);
         fishing_cast_table::register_table(client_cache);
         gear_table::register_table(client_cache);
@@ -3319,6 +3484,10 @@ impl __sdk::SpacetimeModule for RemoteModule {
         mob_table::register_table(client_cache);
         mob_blast_table::register_table(client_cache);
         mob_hazard_table::register_table(client_cache);
+        my_chat_table::register_table(client_cache);
+        my_friends_table::register_table(client_cache);
+        my_muted_table::register_table(client_cache);
+        my_name_table::register_table(client_cache);
         object_removed_table::register_table(client_cache);
         party_invitation_table::register_table(client_cache);
         party_member_table::register_table(client_cache);
@@ -3378,6 +3547,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "depth_diver",
         "depth_record",
         "depth_run",
+        "dig_log",
         "eco_transaction",
         "fishing_cast",
         "gear",
@@ -3393,6 +3563,10 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "mob",
         "mob_blast",
         "mob_hazard",
+        "my_chat",
+        "my_friends",
+        "my_muted",
+        "my_name",
         "object_removed",
         "party_invitation",
         "party_member",

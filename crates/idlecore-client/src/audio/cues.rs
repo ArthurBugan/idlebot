@@ -80,7 +80,7 @@ pub fn sent_shots(label: &str) -> Vec<Shot> {
     match label {
         "chop" => vec![now(Cue::SwingHeavy, 0.32), later(Cue::Chop, 0.75, 0.18)],
         "mine" => vec![now(Cue::SwingHeavy, 0.32), later(Cue::Mine, 0.7, 0.2)],
-        "gather" | "till" | "clean" => vec![now(Cue::SwingHeavy, 0.25), later(Cue::Dig, 0.65, 0.2)],
+        "gather" | "till" | "clean" | "dig" => vec![now(Cue::SwingHeavy, 0.25), later(Cue::Dig, 0.65, 0.2)],
         "harvest" => vec![now(Cue::SwingBlade, 0.3), later(Cue::Harvest, 0.6, 0.12)],
         "harvest_tree" | "forage" => vec![now(Cue::Forage, 0.55)],
         "gather_log" | "pickup_bench" => vec![now(Cue::Pickup, 0.5)],
@@ -117,7 +117,7 @@ pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
         "equip_weapon" => vec![now(Cue::EquipWeapon, 0.5)],
         "unequip" => vec![now(Cue::Unequip, 0.5)],
         "lock" | "combine_arcane" | "equip_skill" | "party_accept" | "party_invite" => vec![now(Cue::UiConfirm, 0.35)],
-        "market_buy" | "site_chest" => vec![now(Cue::Coins, 0.5)],
+        "market_buy" | "site_chest" | "dig" => vec![now(Cue::Coins, 0.5)],
         "skill" => vec![now(Cue::Skill, 0.55)],
         "use" => vec![now(Cue::Eat, 0.55)],
         _ => Vec::new(),

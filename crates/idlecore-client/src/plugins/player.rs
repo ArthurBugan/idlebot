@@ -8,13 +8,11 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<VehicleIndicator>()
-            .init_resource::<AuraLight>()
-            .add_systems(Startup, (register_player_orientation, spawn_vehicle_indicator))
+        app.init_resource::<AuraLight>()
+            .add_systems(Startup, register_player_orientation)
             .add_systems(Update, (
                 player_movement,
                 dash_ghosts,
-                update_vehicle_indicator,
                 update_aura_light,
             ));
     }
@@ -58,14 +56,14 @@ fn player_movement(
     orientation: ResMut<PlayerOrientation>,
     streaming_world: Option<Res<StreamingWorldResource>>,
     net: Option<ResMut<crate::net::plugin::Net>>,
-    name_edit: Option<Res<crate::net::hud::NameEdit>>,
+    name_edit: Option<Res<crate::social::TextEntry>>,
     (touch, pad): (Res<crate::touch::TouchControls>, Res<crate::pad::Pad>),
     trunk_q: Query<(&Transform, &Visibility), (With<crate::world_floor::SceneryTrunk>, Without<PhysicsBody>)>,
     mut stamina: Option<ResMut<crate::stamina_hud::StaminaPrediction>>,
-    house: Res<crate::housing::HouseMap>,
+    (house, panel): (Res<crate::housing::HouseMap>, Res<crate::ui::panel::CommandPanel>),
 ) {
-    let ui_focus = net.as_ref().map(|n| n.address.is_none()).unwrap_or(false)
-        || name_edit.as_ref().map(|e| e.editing).unwrap_or(false);
+    let ui_focus = net.as_ref().map(|n| n.address.is_none() || n.cut_off()).unwrap_or(false)
+        || name_edit.as_ref().map(|e| e.editing()).unwrap_or(false);
     if ui_focus {
         return;
     }
@@ -74,7 +72,7 @@ fn player_movement(
     let attack_playing = player.move_lock_until_ms > crate::time_ext::now_unix_ms();
 
     let mut input = Vec2::ZERO;
-    if !attack_playing {
+    if !attack_playing && !panel.open {
         let up = keyboard.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]);
         let down = keyboard.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]);
         let left = keyboard.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]);
@@ -91,18 +89,19 @@ fn player_movement(
     if let Some(v) = &player.owned_vehicle {
         speed *= v.speed_multiplier();
     }
-    let sprint_held = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint || pad.sprint;
+    let sailing = crate::mounts::sailing(player.owned_vehicle.as_ref());
+    let sprint_held = !sailing && (keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint || pad.sprint);
     if sprint_held && input != Vec2::ZERO {
         let dt_ms = (time.delta_secs().min(MAX_FRAME_DT) * 1000.0) as u64;
         let now_ms = crate::time_ext::now_unix_ms();
-        if stamina.as_mut().is_none_or(|s| s.sprint(dt_ms, now_ms)) {
+        if stamina.as_mut().is_none_or(|s| s.sprint(dt_ms, idlecore_core::stamina::in_fight(player.hostile_until_utc, player.attack_cd_until_ms, now_ms), now_ms)) {
             speed *= idlecore_core::stamina::SPRINT_MULT;
         }
     }
     {
         let now = crate::time_ext::now_unix_ms() as f64 / 1000.0;
         let now_ms = crate::time_ext::now_unix_ms();
-        if keyboard.just_pressed(KeyCode::Space) {
+        if keyboard.just_pressed(KeyCode::Space) && !panel.open && !sailing {
             let heading = if dir != Vec2::ZERO {
                 idlecore_core::player_combat::heading_index(dir.y.atan2(dir.x))
             } else {
@@ -164,6 +163,8 @@ fn player_movement(
     let dash_now = player.dashing(crate::time_ext::now_unix_ms() as f64 / 1000.0);
     player.velocity = if dash_now && player.death_until_utc <= crate::time_ext::now_unix_secs() {
         player.dash_dir * BASE_SPEED * idlecore_core::player_combat::DASH_SPEED_MULT as f32
+    } else if player.shove_until > crate::time_ext::now_unix_ms() as f64 / 1000.0 {
+        player.shove_dir * (idlecore_core::fight::SHOVE / idlecore_core::fight::SHOVE_SECS) as f32
     } else {
         step_velocity(player.velocity, dir, speed, time.delta_secs())
     };
@@ -182,7 +183,7 @@ fn player_movement(
         .map(|(t, _)| crate::world_floor::trunk_base(t))
         .filter(|c| c.distance_squared(here) < 36.0)
         .collect();
-    let free = |x: f32, y: f32| walkable_at(world, x, y) && house.open_for_player(x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
+    let free = |x: f32, y: f32| (sailing || walkable_at(world, x, y)) && house.open_for_player(x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
     if free(next_x, next_y) || !free(here.x, here.y) {
         transform.translation.x = next_x;
         transform.translation.y = next_y;
@@ -211,6 +212,8 @@ fn finish_movement(
     transform.translation.z = TILE_DEPTH_BASE - transform.translation.y + PLAYER_DEPTH_OFFSET;
 
     player.position = transform.translation;
+    let (x, y) = world_pos_to_tile(transform.translation.x, transform.translation.y, WorldGenConfig::TILE_SIZE);
+    player.current_hex = Some(crate::player::CurrentHex { x, y });
     player_transform.translation = transform.translation;
 }
 
@@ -224,147 +227,6 @@ fn walkable_at(world: &StreamingWorldResource, x: f32, y: f32) -> bool {
         }
     }
     true
-}
-
-#[derive(Resource, Default)]
-pub struct VehicleIndicator {
-    pub plate: Option<Entity>,
-    pub label: Option<Entity>,
-}
-
-#[derive(Resource, Default)]
-pub struct VehicleSprites {
-    pub white: Option<Handle<Image>>,
-    pub boat: Option<Handle<Image>>,
-    pub airplane: Option<Handle<Image>>,
-    pub car: Option<Handle<Image>>,
-}
-
-fn vehicle_color(vehicle: &idlecore_core::Vehicle) -> Color {
-    match vehicle {
-        idlecore_core::Vehicle::None => Color::srgba(0.2, 0.2, 0.2, 0.0),
-        idlecore_core::Vehicle::Bicycle => Color::srgb(0.2, 0.9, 1.0),
-        idlecore_core::Vehicle::Scooter => Color::srgb(0.6, 1.0, 0.3),
-        idlecore_core::Vehicle::Motorcycle => Color::srgb(1.0, 0.45, 0.2),
-        idlecore_core::Vehicle::Boat => Color::srgb(0.3, 0.6, 1.0),
-        idlecore_core::Vehicle::Airplane => Color::srgb(0.8, 0.5, 1.0),
-    }
-}
-
-fn spawn_vehicle_indicator(
-    mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
-    mut indicator: ResMut<VehicleIndicator>,
-) {
-    let white = images.add(bevy::image::Image::new_fill(
-        bevy::render::render_resource::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
-        bevy::render::render_resource::TextureDimension::D2,
-        &[255, 255, 255, 255],
-        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
-        bevy::asset::RenderAssetUsages::default(),
-    ));
-    commands.insert_resource(VehicleSprites {
-        white: Some(white),
-        boat: None,
-        airplane: None,
-        car: None,
-    });
-    let plate = commands
-        .spawn((
-            Name::new("vehicle-plate"),
-            Sprite {
-                color: Color::srgb(0.3, 0.3, 0.3),
-                custom_size: Some(Vec2::splat(3.6)),
-                ..default()
-            },
-            Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
-            Visibility::Hidden,
-        ))
-        .id();
-    let label = commands
-        .spawn((
-            Name::new("vehicle-label"),
-            Text2d::new(""),
-            TextFont { font_size: 15.0.into(), ..default() },
-            TextColor(Color::BLACK),
-            TextShadow { color: Color::WHITE, offset: Vec2::new(0.5, 0.5) },
-            Visibility::Hidden,
-        ))
-        .id();
-    indicator.plate = Some(plate);
-    indicator.label = Some(label);
-}
-
-fn update_vehicle_indicator(
-    body: Query<(&Transform, &ClientPlayer), With<PhysicsBody>>,
-    indicator: Option<Res<VehicleIndicator>>,
-    sprites: Res<VehicleSprites>,
-    mut entities: ParamSet<(
-        Query<(&mut Transform, &mut Visibility, &mut Sprite), (Without<Text2d>, Without<PhysicsBody>)>,
-        Query<(&mut Transform, &mut Visibility, &mut Text2d), (Without<Sprite>, Without<PhysicsBody>)>,
-    )>,
-) {
-    let Some(indicator) = indicator else { return };
-    let Ok((body_t, player)) = body.single() else { return };
-
-    let vehicle = player
-        .owned_vehicle
-        .as_ref()
-        .filter(|v| **v != idlecore_core::Vehicle::None);
-
-    if let Some(entity) = indicator.plate {
-        if let Ok((mut t, mut vis, mut sprite)) = entities.p0().get_mut(entity) {
-            if let Some(m) = &vehicle {
-                if matches!(m, idlecore_core::Vehicle::Bicycle) {
-                    t.translation.y = -1000.0;
-                    vis.set_if_neq(Visibility::Hidden);
-                    return;
-                }
-            }
-            match vehicle {
-                Some(v) => {
-                    t.translation = Vec3::new(body_t.translation.x, body_t.translation.y, TILE_DEPTH_BASE - body_t.translation.y + PLAYER_DEPTH_OFFSET - 0.05);
-                    vis.set_if_neq(Visibility::Visible);
-                    let art = match v {
-                        idlecore_core::Vehicle::Bicycle => sprites.car.clone(),
-                        idlecore_core::Vehicle::Boat => sprites.boat.clone(),
-                        idlecore_core::Vehicle::Airplane => sprites.airplane.clone(),
-                        _ => None,
-                    }
-                    .or_else(|| sprites.white.clone());
-                    match art {
-                        Some(art) => {
-                            sprite.image = art;
-                            let is_art = matches!(
-                                v,
-                                idlecore_core::Vehicle::Bicycle
-                                    | idlecore_core::Vehicle::Boat
-                                    | idlecore_core::Vehicle::Airplane
-                            );
-                            sprite.color = if is_art { Color::WHITE } else { vehicle_color(v) };
-                            sprite.custom_size = Some(Vec2::splat(if is_art { 3.6 } else { 3.6 }));
-                            t.rotation = if is_art {
-                                Quat::IDENTITY
-                            } else {
-                                Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)
-                            };
-                        }
-                        None => {}
-                    }
-                }
-                None => {
-                    t.translation.y = -1000.0;
-                    vis.set_if_neq(Visibility::Hidden);
-                }
-            }
-        }
-    }
-    if let Some(entity) = indicator.label {
-        if let Ok((mut t, mut vis, _text)) = entities.p1().get_mut(entity) {
-            t.translation.y = -1000.0;
-            vis.set_if_neq(Visibility::Hidden);
-        }
-    }
 }
 
 #[derive(Resource, Default)]

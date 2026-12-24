@@ -3,7 +3,7 @@
 > **Objective:** Define how the game clients send actions to the SpacetimeDB server and how they receive the world state back.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-23
 
 The game has a working protocol, but it is SpacetimeDB's own (reducers and table subscriptions), not the custom message protocol first planned. Sequence numbers, a protocol version check and server announcements do not exist.
 
@@ -20,13 +20,13 @@ The game has a working protocol, but it is SpacetimeDB's own (reducers and table
 2. It presents the SpacetimeDB token saved on the device, if any. A rejected token is erased and one anonymous retry is made.
 3. It subscribes to the global tables, then calls `login` with the chosen name. After that it adds the player's own row, the party and the surrounding area.
 4. Gameplay actions find the account through the connection's identity. An unknown identity gets "Not logged in — connect first" or, in the reducers without a reply listed below, is ignored.
-5. When the connection closes, the server marks the player offline.
+5. When the connection closes, the server marks the player offline: at once, or after 10 s when in combat.
 
-There is no automatic reconnection. Accounts: [014](../014-player-identity/spec.md). Presence, reconnection and movement rules: [018](../018-multiplayer/spec.md).
+The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md). Presence, reconnection and movement rules: [018](../018-multiplayer/spec.md).
 
 ### Replies
 - A reducer reply is only "ok" or an error text. The client writes it to the log in the debug panel and shows errors, and some notices, as a 3.5 s toast. A few server texts are translated to Portuguese; the rest appear as the server wrote them, in Portuguese or English. Messages ending in "cooldown" are hidden.
-- These reducers have no error reply. When the server refuses the action, the client still receives "ok": `login`, `logout`, `update_profile`, `move_player`, `buy_vehicle`, `equip_vehicle`, `buy_cosmetic`, `equip_cosmetic`, `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing`, `claim_idle_gains`, `voice_join`, `voice_leave`. `ping` and `heartbeat` have nothing to report.
+- These reducers have no error reply. When the server refuses the action, the client still receives "ok": `logout`, `move_player`, `buy_vehicle`, `equip_vehicle`, `buy_cosmetic`, `equip_cosmetic`, `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing`, `claim_idle_gains`, `voice_join`, `voice_leave`. `ping` and `heartbeat` have nothing to report.
 
 ### Reducers a client can call
 
@@ -34,23 +34,24 @@ There is no automatic reconnection. Accounts: [014](../014-player-identity/spec.
 
 | Group | Reducers used by Bevy | Exist, not called by Bevy | Rules |
 |---|---|---|---|
-| Session | `login`, `update_profile`, `move_player`, `heartbeat`, `ping` | `logout` | [014](../014-player-identity/spec.md), [018](../018-multiplayer/spec.md) |
+| Session | `login`, `logout`, `rename_hero`, `choose_hero`, `move_player`, `heartbeat`, `ping` | | [014](../014-player-identity/spec.md), [018](../018-multiplayer/spec.md) |
 | Combat | `player_strike`, `player_dash`, `use_skill`, `equip_skill`, `equip_weapon` | none | [037](../037-combat-rebuild/spec.md) |
 | Gear | `equip_gear`, `unequip_gear`, `salvage_gear`, `upgrade_gear`, `combine_arcane` | | [033](../033-weapons-armor-matrix/spec.md) |
 | Farming | `till`, `plant_plot`, `water_plot`, `harvest_plot`, `plant_tree`, `plant_grass`, `harvest`, `clean` | `plant` (only the `e2e` test tool) | [004](../004-interactions/spec.md) |
 | Gathering and crafting | `gather_object`, `gather_deco`, `chop_scenery`, `fish_cast`, `fish_reel`, `use_item`, `place_station`, `craft_batch`, `write_scroll`, `read_scroll` | `craft_recipe` | [022](../022-crafting/spec.md) |
-| Storage | `chest_deposit`, `chest_withdraw`, `chest_quick_stack`, `chest_store_materials`, `set_item_lock` | | chests: [026](../026-td-structure-ui/spec.md) |
-| Housing | `place_block`, `remove_block`, `rest_in_bed` | | building: [026](../026-td-structure-ui/spec.md) |
+| Storage | `chest_deposit`, `chest_withdraw`, `chest_quick_stack`, `chest_store_materials`, `set_item_lock` | | chests: [043](../043-housing/spec.md) |
+| Housing | `place_block`, `remove_block`, `rest_in_bed` | | building: [043](../043-housing/spec.md) |
 | Quests and collection | `refresh_quests`, `claim_chapter`, `claim_daily`, `reroll_daily`, `claim_collection` | | no spec |
 | Exploration | `open_site_chest`, `travel_to_shrine` | | shrines: [008](../008-teleport/spec.md); site chests: no spec |
 | Party | `party_invite`, `party_accept`, `party_decline`, `party_leave`, `revive_ally` | | [018](../018-multiplayer/spec.md) |
+| Chat and friends | `say`, `befriend`, `unfriend`, `silence` | | [018](../018-multiplayer/spec.md), [014](../014-player-identity/spec.md) |
 | Scroll market | `market_list_scroll`, `market_buy_scroll`, `market_cancel_scroll` | | [011](../011-marketplace/spec.md) |
 | Template market | | `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing` | [011](../011-marketplace/spec.md) |
 | Economy | `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `equip_vehicle` | `buy_cosmetic`, `equip_cosmetic` | [008](../008-teleport/spec.md), [001](../001-idle-gains/spec.md), [006](../006-vehicles/spec.md), [007](../007-cosmetics/spec.md) |
-| Voice | | `voice_join`, `voice_leave` | [005](../005-voice-chat/spec.md) |
+| Voice | | `voice_join`, `voice_leave` | [018](../018-multiplayer/spec.md) |
 | Test and maintenance | `spawn_bots` (F9), `remove_bots` (F10) | `backfill_hex_coords` | [018](../018-multiplayer/spec.md) |
 
-- `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `plant_tree` and the name change in `update_profile` are reachable only through the debug panel (F1, or Z by default).
+- `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `plant_tree` are reachable only through the debug panel (F1, or Z by default).
 - Nine more reducers are run by the scheduler, not by players ([015](../015-scheduler-security/spec.md)). `init`, `client_connected` and `client_disconnected` are run by SpacetimeDB.
 
 ### What the client subscribes to
@@ -58,12 +59,13 @@ There is no automatic reconnection. Accounts: [014](../014-player-identity/spec.
 | Scope | Rows |
 |---|---|
 | Always, whole table | `combat_event`, `chest_item`, `voice_channel`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing` |
+| Always, views of the caller's own data | `my_chat`, `my_friends`, `my_muted`, `my_name` |
 | Always | the player's own `player` row; party members' `player` rows |
 | Area: 14 tiles on each axis | `player`, `mob`, `world_object`, `ground_deco`, `defense_structure`, `house_block`, `site_boss`, `hex_tile`, `scenery_stump`, `fishing_cast`, `ground_item`, `mob_hazard`, `mob_blast`; equipped `gear` and `gear_upgrade` of players in the area |
 | Only this player's rows | `player_item`, `item_lock`, `gear`, `gear_upgrade`, `item_known`, `recipe_known`, `player_vehicle`, `player_cosmetic`, `site_visit`, `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`, `player_home`, `idle_gain`, `respawn_point`, `weapon_mastery`, `profession_xp`, `player_stamina`, `skill_loadout` |
 
 - The area is requested again after the player moves more than 5 tiles from its centre. The old subscription is dropped only once the new one is loaded, so the world does not blink.
-- The selection is made by the client's queries; the server module defines no views or row filters.
+- The selection is made by the client's queries; the server module has no row filters. Chat, friendships, silenced players and the date of the last name change are in private tables, read through the four `my_...` views.
 - `market_listing` is not subscribed. Table definitions: [019](../019-database-schema/spec.md).
 
 ### Events

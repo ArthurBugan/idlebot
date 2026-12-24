@@ -33,7 +33,7 @@ pub(super) fn spawn(mut commands: Commands) {
             Root,
             Node {
                 position_type: PositionType::Absolute,
-                right: Val::Px(12.0),
+                right: Val::Px(if crate::touch::is_touch_device() { 90.0 } else { 12.0 }),
                 top: Val::Px(TOP),
                 width: Val::Px(WIDTH),
                 flex_direction: FlexDirection::Column,
@@ -74,7 +74,7 @@ pub(super) fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut
             Click::Open => open_journal(&mut panel),
             Click::Hide => {
                 log.hidden = true;
-                net.push(crate::net::plugin::NetEvent::ServerMessage("Para mostrar de novo, abra o Diário [N]".into()));
+                net.push(crate::net::plugin::NetEvent::Notice("Para mostrar de novo, abra o Diário [N]".into()));
             }
         }
     }
@@ -89,7 +89,8 @@ pub(super) fn update(
     panel: Res<CommandPanel>,
     build: Res<crate::housing::HouseBuild>,
     windows: Query<&Window>,
-    mut root: Query<&mut Node, With<Root>>,
+    mut root: Query<&mut Node, (With<Root>, Without<crate::boss_hud::BossBar>)>,
+    boss: Query<&Node, With<crate::boss_hud::BossBar>>,
     list: Query<Entity, With<List>>,
     mut shown: Local<Option<(Vec<Tracked>, usize)>>,
 ) {
@@ -97,6 +98,8 @@ pub(super) fn update(
     let ready = log.rewards_ready();
     let rows = log.tracked();
     let on = net.address.is_some() && !log.hidden && tips.done() && !panel.open && !build.active && (ready > 0 || !rows.is_empty());
+    let phone = crate::touch::is_touch_device();
+    let on = on && !(phone && boss.iter().any(|b| b.display != Display::None));
     let want = if on { Display::Flex } else { Display::None };
     if node.display != want {
         node.display = want;
@@ -104,7 +107,7 @@ pub(super) fn update(
     if !on {
         return;
     }
-    let top = Val::Px(top_for(windows.single().map_or(1280.0, |w| w.width())));
+    let top = Val::Px(if phone { TOP } else { top_for(windows.single().map_or(1280.0, |w| w.width())) });
     if node.top != top {
         node.top = top;
     }

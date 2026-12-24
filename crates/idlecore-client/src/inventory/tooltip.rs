@@ -35,25 +35,7 @@ pub(super) fn update_slot_tooltip(
             if let Some(slot) = item.strip_prefix("empty:").and_then(|s| s.parse::<u8>().ok()) {
                 return (format!("{} — vazio", ac::slot_name(slot)), None);
             }
-            if let Some(g) = inv.gear.get(&item) {
-                return (with_lock_note(gear_tooltip(g), inv.locked.contains(&item)), Some(g.rarity));
-            }
-            let count = inv.counts.get(item.as_str()).copied().unwrap_or(0);
-            let name = normalize_item_name(&item);
-            let mut label = format!("{} ×{}", crate::net::forge::display_label(name), count);
-            if idlecore_core::blueprints::scroll_of(name).is_some() {
-                label.push_str(&crate::settings::hint("\nSegure e aperte [T] para aprender a receita.\nPode ser vendido ou trocado."));
-            }
-            let uses: Vec<&str> = idlecore_core::crafting::used_in(name)
-                .filter(|r| view.recipes.contains(r.id))
-                .map(|r| r.label)
-                .collect();
-            if !uses.is_empty() {
-                let shown = uses.iter().take(4).copied().collect::<Vec<_>>().join(", ");
-                let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
-                label.push_str(&format!("\nUsado em: {shown}{more}"));
-            }
-            (with_lock_note(label, inv.locked.contains(&item)), None)
+            describe(&inv, &view, &item)
         });
     let window = windows.single().ok();
     let cursor = window.and_then(|w| w.cursor_position()).map(|c| c / crate::settings::ui_scale());
@@ -90,6 +72,28 @@ pub(super) fn update_slot_tooltip(
             }
         }
     }
+}
+
+pub(super) fn describe(inv: &Inventory, view: &crate::net::forge::CraftView, item: &str) -> (String, Option<u8>) {
+    if let Some(g) = inv.gear.get(item) {
+        return (with_lock_note(gear_tooltip(g), inv.locked.contains(item)), Some(g.rarity));
+    }
+    let count = inv.counts.get(item).copied().unwrap_or(0);
+    let name = normalize_item_name(item);
+    let mut label = format!("{} ×{}", crate::net::forge::display_label(name), count);
+    if idlecore_core::blueprints::scroll_of(name).is_some() {
+        label.push_str(&crate::settings::hint("\nSegure e aperte [T] para aprender a receita.\nPode ser vendido ou trocado."));
+    }
+    let uses: Vec<&str> = idlecore_core::crafting::used_in(name)
+        .filter(|r| view.recipes.contains(r.id))
+        .map(|r| r.label)
+        .collect();
+    if !uses.is_empty() {
+        let shown = uses.iter().take(4).copied().collect::<Vec<_>>().join(", ");
+        let more = if uses.len() > 4 { format!(" +{}", uses.len() - 4) } else { String::new() };
+        label.push_str(&format!("\nUsado em: {shown}{more}"));
+    }
+    (with_lock_note(label, inv.locked.contains(item)), None)
 }
 
 pub fn with_lock_note(mut label: String, locked: bool) -> String {

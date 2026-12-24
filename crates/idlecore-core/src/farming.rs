@@ -1,3 +1,5 @@
+pub const TILLABLE: [&str; 7] = ["Grass", "Forest", "Grassland", "TropicalRainforest", "Tundra", "Taiga", "Desert"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Crop {
     pub name: &'static str,
@@ -41,7 +43,22 @@ pub const CROPS: &[Crop] = &[
     c("Corn", "Milho", "Corn Seeds", "Fall/Corn", 32, &[1, 2, 3, 4, 5, 6, 7], 9, 2400, 2, 4),
     c("Pumpkin", "Abóbora", "Pumpkin Seeds", "Fall/Pumpkin", 16, &[2, 3, 4, 5], 7, 3600, 1, 8),
     c("Beetroot", "Beterraba", "Beetroot Seeds", "Fall/Beetroot", 16, &[1, 2, 3, 4, 5], 7, 1500, 2, 4),
+    c("Sunflower", "Girassol", "Sunflower Seeds", "Summer/Sunflower", 32, &[1, 2, 3, 4, 5], 9, 5400, 2, 6),
+    c("RareHerb", "Erva rara", "RareHerb Seeds", "Fall/Aloe", 16, &[1, 2, 3, 4, 5], 9, 10800, 2, 35),
 ];
+
+pub const FALLOW_SECS: u64 = 3 * 86_400;
+pub const FORGOTTEN_SECS: u64 = 14 * 86_400;
+const SECS_PER_GOLD: u64 = 100;
+const SECS_PER_XP: u64 = 150;
+
+pub fn reward(crop: &Crop) -> (u64, u64) {
+    ((crop.growth_secs / SECS_PER_GOLD).max(1), (crop.growth_secs / SECS_PER_XP).max(1))
+}
+
+pub fn reclaimed(planted: bool, since: u64, now: u64) -> bool {
+    now.saturating_sub(since) >= if planted { FORGOTTEN_SECS } else { FALLOW_SECS }
+}
 
 pub const WILD_SEED: &str = "Seed";
 
@@ -56,7 +73,7 @@ pub fn crop_of_seed(item: &str) -> Option<&'static Crop> {
 pub fn wild_pool(terrain: &str) -> &'static [&'static str] {
     match terrain {
         "Grass" => &["Wheat", "Carrot", "Potato", "Cabbage", "Onion"],
-        "Grassland" => &["Wheat", "Corn", "Tomato", "Pumpkin"],
+        "Grassland" => &["Wheat", "Corn", "Tomato", "Pumpkin", "Sunflower"],
         "Forest" => &["Strawberry", "Blueberry", "Potato", "Onion"],
         "TropicalRainforest" => &["Rice", "Tomato", "Strawberry", "Corn"],
         "Taiga" | "Tundra" => &["Potato", "Cabbage", "Beetroot"],
@@ -109,6 +126,23 @@ mod tests {
         assert_eq!(stage_of(corn, 0.0), corn.stages[0]);
         assert_eq!(stage_of(corn, 1.0), *corn.stages.last().unwrap());
         assert_eq!(stage_of(corn, 5.0), *corn.stages.last().unwrap());
+    }
+
+    #[test]
+    fn slow_crops_pay_more_at_the_same_pace() {
+        let pay = |n| reward(crop(n).unwrap());
+        assert_eq!((pay("Wheat"), pay("Pumpkin"), pay("RareHerb")), ((9, 6), (36, 24), (108, 72)));
+        for c in CROPS {
+            assert_eq!(reward(c).0, c.growth_secs / 100, "{}", c.name);
+        }
+    }
+
+    #[test]
+    fn empty_soil_goes_back_before_a_forgotten_crop() {
+        let day = 86_400;
+        assert!(!reclaimed(false, 10, 10 + 3 * day - 1) && reclaimed(false, 10, 10 + 3 * day));
+        assert!(!reclaimed(true, 10, 10 + 13 * day) && reclaimed(true, 10, 10 + 14 * day));
+        assert!(!reclaimed(false, 50, 10));
     }
 
     #[test]

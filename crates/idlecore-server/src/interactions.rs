@@ -1,7 +1,7 @@
-use spacetimedb::ReducerContext;
-use crate::economy::{add_gold, add_xp, spend_gold};
+use spacetimedb::{ReducerContext, Table};
+use crate::economy::{add_gold, add_xp};
 use crate::types::{player, hex_tile,
-    now_secs, Plant, PlotState, HexTile, ACTION_COOLDOWN_SECS, HARVEST_GOLD_REWARD, HARVEST_XP_REWARD, ITEM_SEED,
+    now_secs, PlotState, HexTile, ACTION_COOLDOWN_SECS, ITEM_SEED,
 };
 
 #[derive(Clone)]
@@ -68,52 +68,6 @@ fn commit_hex(ctx: &ReducerContext, mut hex: HexTile, now: u64) {
     ctx.db.hex_tile().hex_id().update(hex);
 }
 
-pub fn plant_at(ctx: &ReducerContext, address: &str, hex_id: u64, plant_type: &str) -> Outcome {
-    if !Plant::valid_type(plant_type) {
-        return Outcome::err("Unknown plant type");
-    }
-    let (mut p, hex) = match preflight(ctx, address, hex_id) {
-        Ok(v) => v,
-        Err(e) => return Outcome::err(e),
-    };
-
-    if hex.plant.is_some() {
-        return Outcome::err("Hex already has a plant");
-    }
-    if hex.terrain != "Grass" && hex.terrain != "Forest" {
-        return Outcome::err(format!("Cannot plant on {} terrain", hex.terrain));
-    }
-
-    let cost = Plant::planting_cost(plant_type);
-    if let Err(e) = spend_gold(ctx, &mut p, cost, "plant") {
-        return Outcome::err(e);
-    }
-
-    let now = now_secs(ctx);
-    let plant = Plant {
-        plant_type: plant_type.to_string(),
-        planted_at: now,
-        growth_time: crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, Plant::growth_seconds(plant_type)),
-    };
-    let mut hex = hex;
-    hex.plant = Some(plant.to_json());
-    hex.planted_by = Some(p.address.clone());
-    commit_hex(ctx, hex, now);
-
-    p.plants_planted = p.plants_planted.saturating_add(1);
-    add_xp(ctx, &mut p, 5, "plant");
-    ctx.db.player().address().update(p);
-
-    Outcome::ok(format!("Planted {plant_type} (-{cost}G, +5 XP)"))
-}
-
-fn tillable_terrain() -> [&'static str; 7] {
-    [
-        "Grass", "Forest", "Grassland", "TropicalRainforest",
-        "Tundra", "Taiga", "Desert",
-    ]
-}
-
 fn load_plot_map(hex: &HexTile) -> std::collections::HashMap<String, PlotState> {
     hex.plots
         .as_deref()
@@ -126,6 +80,19 @@ fn commit_plot_map(ctx: &ReducerContext, mut hex: HexTile, plots: &std::collecti
     commit_hex(ctx, hex, now);
 }
 
+pub fn furrow(q: i32, r: i32, at: (i32, i32), width: usize, open: impl Fn((i32, i32)) -> bool) -> Vec<(i32, i32)> {
+    let mut beside: Vec<(i32, i32)> = idlecore_core::slots::tile_slots(q, r).filter(|s| *s != at && s.1 == at.1).collect();
+    beside.sort_by_key(|s| (s.0 - at.0).abs());
+    let mut row = vec![at];
+    for s in beside {
+        let joined = row.iter().any(|o| (o.0 - s.0).abs() == 1);
+        if row.len() < width && joined && open(s) {
+            row.push(s);
+        }
+    }
+    row
+}
+
 pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32) -> Outcome {
     let (mut p, hex) = match preflight(ctx, address, hex_id) {
         Ok(v) => v,
@@ -135,31 +102,31 @@ pub fn till(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_
         return Outcome::err("You need a Hoe to till the soil — craft one first");
     }
 
-    if !tillable_terrain().contains(&hex.terrain.as_str()) {
+    if !idlecore_core::farming::TILLABLE.contains(&hex.terrain.as_str()) {
         return Outcome::err(format!("Cannot till {} terrain", hex.terrain));
     }
     if crate::housing::built_at(ctx, slot_x, slot_y) || idlecore_core::landmarks::covers(slot_x, slot_y) {
         return Outcome::err("Já existe uma construção aqui");
     }
     let mut plots = load_plot_map(&hex);
-    let key = PlotState::key(slot_x, slot_y);
-    if plots.get(&key).map(|p| p.tilled).unwrap_or(false) {
+    if plots.get(&PlotState::key(slot_x, slot_y)).map(|p| p.tilled).unwrap_or(false) {
         return Outcome::err("This soil is already tilled");
     }
-    plots.insert(
-        key.clone(),
-        PlotState {
-            tilled: true,
-            kind: None,
-            planted_at: 0,
-            watered_at: None,
-            growth_time: 0,
-            planted_by: None,
-        },
-    );
+    let width = idlecore_core::materials::furrows(crate::objects::tool_tier(ctx, &p.address, idlecore_core::player_combat::WeaponAnim::Hoe)).max(1);
+    let row = furrow(hex.hex_q, hex.hex_r, (slot_x, slot_y), width, |(x, y)| {
+        !plots.contains_key(&PlotState::key(x, y)) && crate::objects::slot_open(ctx, hex_id, x, y)
+    });
     let now = now_secs(ctx);
+    for (x, y) in &row {
+        plots.insert(
+            PlotState::key(*x, *y),
+            PlotState::fallow(now),
+        );
+    }
     commit_plot_map(ctx, hex, &plots, now);
-    crate::objects::clear_deco_at(ctx, hex_id, slot_x, slot_y);
+    for (x, y) in row {
+        crate::objects::clear_deco_at(ctx, hex_id, x, y);
+    }
 
     add_xp(ctx, &mut p, 2, "till");
     ctx.db.player().address().update(p);
@@ -191,13 +158,11 @@ pub fn plant_plot(
         return Outcome::err("This plot is already planted");
     }
     let requested = kind.unwrap_or_else(|| ITEM_SEED.to_string());
-    let (pt, seed_item) = match idlecore_core::farming::crop_of_seed(&requested) {
-        Some(c) => (c.name.to_string(), c.seed),
-        None => {
-            let wild = idlecore_core::farming::wild_crop(&hex.terrain, ctx.random::<u64>());
-            (wild.name.to_string(), ITEM_SEED)
-        }
+    let (crop, seed_item) = match idlecore_core::farming::crop_of_seed(&requested) {
+        Some(c) => (c, c.seed),
+        None => (idlecore_core::farming::wild_crop(&hex.terrain, ctx.random::<u64>()), ITEM_SEED),
     };
+    let pt = crop.name;
     if !crate::objects::remove_item(ctx, &p.address, seed_item, 1) {
         return Outcome::err(if seed_item == ITEM_SEED {
             "No seeds — destroy tall grass first".to_string()
@@ -207,13 +172,10 @@ pub fn plant_plot(
     }
 
     let now = now_secs(ctx);
-    if !Plant::valid_type(&pt) {
-        return Outcome::err("Unknown plant type");
-    }
-    plot.kind = Some(pt.clone());
+    plot.kind = Some(pt.to_string());
     plot.planted_at = now;
     plot.watered_at = None;
-    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, Plant::growth_seconds(&pt));
+    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, crop.growth_secs);
     plot.planted_by = Some(p.address.clone());
     plots.insert(key, plot.clone());
     commit_plot_map(ctx, hex, &plots, now);
@@ -294,20 +256,16 @@ pub fn harvest_plot(
         return Outcome::err("Not your plant — only the planter earns the harvest");
     }
 
-    let mut cleared = plot.clone();
-    cleared.kind = None;
-    cleared.planted_at = 0;
-    cleared.watered_at = None;
-    cleared.growth_time = 0;
-    cleared.planted_by = None;
-    plots.insert(key, cleared);
+    plots.insert(key, PlotState::fallow(now));
     commit_plot_map(ctx, hex, &plots, now);
 
-    add_gold(ctx, &mut p, HARVEST_GOLD_REWARD, "harvest");
-    add_xp(ctx, &mut p, HARVEST_XP_REWARD, "harvest");
+    let (gold, xp) = idlecore_core::farming::crop(&kind).map_or((1, 1), idlecore_core::farming::reward);
+    add_gold(ctx, &mut p, gold, "harvest");
+    add_xp(ctx, &mut p, xp, "harvest");
     let mut produce = String::new();
     if let Some(crop) = idlecore_core::farming::crop(&kind) {
         let (qty, seed_back) = idlecore_core::farming::harvest_yield(crop, ctx.random::<u64>());
+        let qty = qty + u32::from(crate::objects::reaped(ctx, &p.address));
         let qty = if crate::professions::perk(ctx, &p.address, idlecore_core::professions::Prof::Farming) { qty * 2 } else { qty };
         crate::objects::add_item(ctx, &p.address, crop.name, qty as u64);
         crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Harvested { crop: crop.name });
@@ -320,52 +278,33 @@ pub fn harvest_plot(
     ctx.db.player().address().update(p);
 
     Outcome::ok(format!(
-        "Harvested {kind}{produce} (+{HARVEST_GOLD_REWARD}G, +{HARVEST_XP_REWARD} XP)"
+        "Harvested {kind}{produce} (+{gold}G, +{xp} XP)"
     ))
 }
 
-pub fn harvest(ctx: &ReducerContext, address: &str, hex_id: u64) -> Outcome {
-    let (mut p, hex) = match preflight(ctx, address, hex_id) {
-        Ok(v) => v,
-        Err(e) => return Outcome::err(e),
-    };
+pub fn reclaim_plots(ctx: &ReducerContext) {
     let now = now_secs(ctx);
-
-    let plant_str = match &hex.plant {
-        Some(s) => s.clone(),
-        None => return Outcome::err("No plant here".to_string()),
-    };
-    let plant = match Plant::from_json(&plant_str) {
-        Some(p) => p,
-        None => return Outcome::err("Corrupt plant data".to_string()),
-    };
-
-    if !plant.is_mature(now) {
-        return Outcome::err(format!(
-            "Plant not mature yet ({}s remaining)",
-            plant.time_remaining(now)
-        ));
+    for mut hex in ctx.db.hex_tile().iter().filter(|h| h.plots.is_some()).collect::<Vec<_>>() {
+        let mut plots = load_plot_map(&hex);
+        let before = plots.len();
+        plots.retain(|_, p| !p.reclaimed(hex.last_interaction, now));
+        if plots.len() != before {
+            hex.plots = crate::types::plot_map_to_json(&plots);
+            ctx.db.hex_tile().hex_id().update(hex);
+        }
     }
+}
 
-    let planter = hex.planted_by.clone().unwrap_or_default();
-    if planter != p.address {
-        return Outcome::err("Not your plant — only the planter earns the harvest");
+pub fn retire_old_planting(ctx: &ReducerContext) {
+    for mut hex in ctx.db.hex_tile().iter().filter(|h| h.plant.is_some()).collect::<Vec<_>>() {
+        let cost = crate::types::old_planting_cost(hex.plant.as_deref().unwrap_or_default());
+        if let Some(mut p) = hex.planted_by.as_deref().and_then(|who| crate::economy::find_player(ctx, who)) {
+            add_gold(ctx, &mut p, cost, "planting_refund");
+        }
+        hex.plant = None;
+        hex.planted_by = None;
+        ctx.db.hex_tile().hex_id().update(hex);
     }
-
-    let mut hex = hex;
-    hex.plant = None;
-    hex.planted_by = None;
-    commit_hex(ctx, hex, now);
-
-    p.plants_harvested = p.plants_harvested.saturating_add(1);
-    add_gold(ctx, &mut p, HARVEST_GOLD_REWARD, "harvest");
-    add_xp(ctx, &mut p, HARVEST_XP_REWARD, "harvest");
-    ctx.db.player().address().update(p);
-
-    Outcome::ok(format!(
-        "Harvested {} (+{}G, +{} XP)",
-        plant.plant_type, HARVEST_GOLD_REWARD, HARVEST_XP_REWARD
-    ))
 }
 
 pub fn release_lock(_ctx: &ReducerContext, _hex_id: u64) {
@@ -373,6 +312,17 @@ pub fn release_lock(_ctx: &ReducerContext, _hex_id: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_better_hoe_opens_a_longer_furrow_in_the_same_tile() {
+        let all: Vec<(i32, i32)> = idlecore_core::slots::tile_slots(3, 5).collect();
+        let at = all[0];
+        assert_eq!(furrow(3, 5, at, 1, |_| true), vec![at]);
+        let long = furrow(3, 5, at, 3, |_| true);
+        assert_eq!(long.len(), 3);
+        assert!(long.iter().all(|s| s.1 == at.1 && all.contains(s)));
+        assert_eq!(furrow(3, 5, at, 4, |s| (s.0 - at.0).abs() != 1), vec![at], "a blocked slot ends the furrow");
+    }
 
     #[test]
     fn mock_adjacent_hex_passes() {
@@ -389,14 +339,6 @@ mod tests {
     fn mock_action_cooldown_rejected() {
         let err = interaction_checks(1, 1000, 1000).unwrap_err();
         assert!(err.contains("cooldown"));
-    }
-
-    #[test]
-    fn mock_plant_wait_harvest_flow() {
-        let planted = Plant { plant_type: "Wheat".into(), planted_at: 1000, growth_time: 3600 };
-        assert!(!planted.is_mature(2000));
-        assert!(planted.is_mature(4600));
-        assert_eq!(planted.time_remaining(2000), 2600);
     }
 }
 

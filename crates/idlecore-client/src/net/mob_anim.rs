@@ -130,6 +130,7 @@ fn specs() -> Vec<Spec> {
         slime(&["Pupple Slime"], "Slimes/Pupple/Slime"),
         slime(&["Black Slime"], "Slimes/Black/Slime"),
         Spec { body_top: 0.85, foot_px: 10, ..slime(&["Big Slime"], "Slimes/Golden/Big_Slime") },
+        Spec { body_top: 0.85, foot_px: 10, ..slime(&["Giant Slime"], "Slimes/Green/Big_Slime") },
         Spec {
             kinds: &["Spear Goblin"],
             dir: "Goblins/Spear_Goblin",

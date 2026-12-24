@@ -1,9 +1,7 @@
 use super::*;
 
-pub const TICKS_PER_SEC: u64 = 4;
-
-pub fn offline_regen(cur: u32, max: u32, offline_secs: u64) -> u32 {
-    let gained = offline_secs.saturating_mul(TICKS_PER_SEC).saturating_mul(combat::PLAYER_REGEN_PER_TICK as u64);
+pub fn offline_regen(cur: u32, max: u32, last_seen: u64, hostile_until: u64, now: u64) -> u32 {
+    let gained = now.saturating_sub(last_seen.max(hostile_until)).saturating_mul(combat::PLAYER_REGEN_PER_TICK as u64);
     (cur as u64).saturating_add(gained).min(max as u64) as u32
 }
 
@@ -56,13 +54,9 @@ pub(super) fn player_pass(ctx: &ReducerContext, now: u64) {
 }
 
 fn wake_at_home(ctx: &ReducerContext, p: &Player, x: f64, y: f64, now: u64) {
-    let (q, r) = idlecore_core::grid::global_to_tile(x, y);
     let mut s = p.clone();
-    s.hex_id = tile_id_of(q, r);
-    s.hex_q = q;
-    s.hex_r = r;
-    s.position_x = x;
-    s.position_y = y;
+    crate::villages::put(&mut s, (x, y));
+    let (q, r) = (s.hex_q, s.hex_r);
     s.player_hp = max_hp_of(p);
     s.grace_until = now + combat::RESPAWN_GRACE_SECS;
     s.death_until = 0;

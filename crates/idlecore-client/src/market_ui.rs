@@ -35,6 +35,7 @@ struct Offer {
     id: u64,
     item: String,
     seller: String,
+    seller_name: String,
     price: u64,
 }
 
@@ -88,11 +89,11 @@ fn spawn_market_tab(mut commands: Commands) {
                 Node {
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(theme::SPACE_2 + 1.0),
-                    max_height: Val::Vh(50.0),
+                    max_height: Val::Vh(panel::list_height(50.0)),
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
-                ScrollPosition::default(),
+                panel::scroll_area(),
             ));
         });
 }
@@ -116,7 +117,7 @@ fn offers(net: &Net) -> Vec<Offer> {
         .db
         .scroll_listing()
         .iter()
-        .map(|l| Offer { id: l.listing_id, item: l.item, seller: l.seller, price: l.price })
+        .map(|l| Offer { id: l.listing_id, item: l.item, seller_name: crate::social::name_of(conn, &l.seller), seller: l.seller, price: l.price })
         .collect();
     out.sort_by(|a, b| a.price.cmp(&b.price).then(a.id.cmp(&b.id)));
     out
@@ -131,29 +132,29 @@ fn empty_note(font: &Handle<Font>, s: &str) -> impl Bundle {
     )
 }
 
-fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+pub(crate) fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
 }
 
-fn button_with(node: Node, text: &str, btn: MarketBtn, kind: theme::ButtonKind) -> impl Bundle {
+pub(crate) fn button_with<B: Component>(node: Node, text: &str, btn: B, kind: theme::ButtonKind, on: bool) -> impl Bundle {
     (
         Interaction::default(),
         btn,
         node,
-        theme::button_paint(kind, true),
-        children![theme::button_label(text.to_string(), kind, true)],
+        theme::button_paint(kind, on),
+        children![theme::button_label(text.to_string(), kind, on)],
     )
 }
 
 fn button(text: &str, btn: MarketBtn, kind: theme::ButtonKind) -> impl Bundle {
-    button_with(theme::button_node(), text, btn, kind)
+    button_with(theme::button_node(), text, btn, kind, true)
 }
 
 fn step_button(text: &str, btn: MarketBtn) -> impl Bundle {
-    button_with(Node { width: Val::Px(24.0), padding: UiRect::ZERO, ..theme::button_node() }, text, btn, theme::ButtonKind::Secondary)
+    button_with(Node { width: Val::Px(24.0), padding: UiRect::ZERO, ..theme::button_node() }, text, btn, theme::ButtonKind::Secondary, true)
 }
 
-fn price_pill(font: &Handle<Font>, price: u64) -> impl Bundle {
+pub(crate) fn price_pill(font: &Handle<Font>, price: u64) -> impl Bundle {
     (
         Node {
             min_width: Val::Px(58.0),
@@ -171,7 +172,7 @@ fn price_pill(font: &Handle<Font>, price: u64) -> impl Bundle {
     )
 }
 
-fn row_node() -> impl Bundle {
+pub(crate) fn row_node() -> impl Bundle {
     (
         Node {
             flex_direction: FlexDirection::Row,
@@ -231,7 +232,7 @@ fn rebuild_market(
             col.spawn(row_node()).with_children(|r| {
                 r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
                     t.spawn(label(&font, crate::net::forge::display_label(&o.item), theme::FONT_BODY, panel::HEAD_TEXT));
-                    t.spawn(label(&font, format!("{} · por {}", scroll_subtitle(&o.item), o.seller), 11.0, panel::MUTED_TEXT));
+                    t.spawn(label(&font, format!("{} · por {}", scroll_subtitle(&o.item), o.seller_name), 11.0, panel::MUTED_TEXT));
                 });
                 r.spawn(price_pill(&font, o.price));
                 if o.seller == me {

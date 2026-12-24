@@ -65,7 +65,7 @@ pub fn update_compass(
     let dir = goal.and_then(|g| heading(here, g));
     if goal.is_some() && dir.is_none() {
         places.set_personal(None);
-        net.push(NetEvent::ServerMessage("Você chegou ao seu marcador".to_string()));
+        net.push(NetEvent::Notice("Você chegou ao seu marcador".to_string()));
     }
     let shown = dir.filter(|_| zoom.scale >= crate::world_map::SHOW_BELOW_ZOOM);
     let want = if shown.is_some() { Display::Flex } else { Display::None };

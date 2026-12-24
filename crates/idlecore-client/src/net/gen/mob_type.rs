@@ -42,6 +42,9 @@ pub struct Mob {
     pub max_hp: u32,
     pub mob_level: u32,
     pub affixes: u8,
+    pub slow_until_ms: u64,
+    pub poise: u32,
+    pub poise_ms: u64,
 }
 
 impl __sdk::InModule for Mob {
@@ -87,6 +90,9 @@ pub struct MobCols {
     pub max_hp: __sdk::__query_builder::Col<Mob, u32>,
     pub mob_level: __sdk::__query_builder::Col<Mob, u32>,
     pub affixes: __sdk::__query_builder::Col<Mob, u8>,
+    pub slow_until_ms: __sdk::__query_builder::Col<Mob, u64>,
+    pub poise: __sdk::__query_builder::Col<Mob, u32>,
+    pub poise_ms: __sdk::__query_builder::Col<Mob, u64>,
 }
 
 impl __sdk::__query_builder::HasCols for Mob {
@@ -128,6 +134,9 @@ impl __sdk::__query_builder::HasCols for Mob {
             max_hp: __sdk::__query_builder::Col::new(table_name, "max_hp"),
             mob_level: __sdk::__query_builder::Col::new(table_name, "mob_level"),
             affixes: __sdk::__query_builder::Col::new(table_name, "affixes"),
+            slow_until_ms: __sdk::__query_builder::Col::new(table_name, "slow_until_ms"),
+            poise: __sdk::__query_builder::Col::new(table_name, "poise"),
+            poise_ms: __sdk::__query_builder::Col::new(table_name, "poise_ms"),
         }
     }
 }

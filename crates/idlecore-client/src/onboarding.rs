@@ -55,7 +55,7 @@ impl Have {
 pub const STEPS: &[&str] = &[
     "Colete 3 fibras: ache capim fora da vila e aperte [T] perto dele",
     "Coletar materiais faz você descobrir receitas. Descubra a Corda e faça uma [G]",
-    "Pegue gravetos sacudindo árvores com [T]; descubra e faça um Porrete [G]",
+    "Pegue gravetos sacudindo árvores com [T]; descubra e faça uma Espada de madeira [G]",
     "Junte gravetos e pedrinhas (pedras com [T]) até descobrir a Bancada [G]",
     "Clique na Bancada no inventário [I] para colocá-la no chão",
     "Continue coletando para descobrir a Picareta de madeira [G]",

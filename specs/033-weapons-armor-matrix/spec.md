@@ -4,12 +4,12 @@
 > 7 kinds × 10 materials ladder, how each piece is obtained, and how its
 > numbers feed damage and defence.
 
-**Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Status:** Implemented
+**Reviewed against code:** 2026-12-23
 
 All 70 matrix weapons and 40 matrix armour pieces exist as items with icons and
-can be owned and worn. Only the lower materials can be crafted; the rest come
-from enemy drops only.
+can be owned and worn. Every weapon and every armour piece except the Wood
+armour can be crafted; all can drop from enemies.
 
 This spec owns the weapon/armour list and stats. Related topics:
 [037](../037-combat-rebuild/spec.md) (swings, combo, dodge, stamina),
@@ -34,9 +34,10 @@ Shadow, Fairy, Obsidian. Weapon id = `kind × 10 + m + 1`; name =
 | Pickaxe (2) | 21–30 | 9 + 2m (9…27) | Thrust | yes |
 | Hoe (3) | 31–40 | 7 + 2m (7…25) | Thrust | no |
 | Shovel (4) | 41–50 | 9 + 2m (9…27) | Arc | yes |
-| Sickle (5) | 51–60 | 8 + 2m (8…26) | Arc | no |
+| Sickle (5) | 51–60 | 8 + 2m (8…26) | Reap | no |
 | Bow (6) | 61–70 | 6 + 2m (6…24) | Ranged | yes |
 
+- Reap is the Arc cone with a longer reach and a wider angle.
 - Fists are Arc, not slow. "Slow" (`cd_secs >= 2`) multiplies a normal swing's
   recovery and commitment by 1.35. Swing sizes and timings come from the class;
   see 037.
@@ -45,6 +46,21 @@ Shadow, Fairy, Obsidian. Weapon id = `kind × 10 + m + 1`; name =
   client uses it only for click and gamepad aim assistance.
 - The `cost` lists on the core weapon and armour tables, `ARROW_COST` and
   `ARROW_BATCH_CAP` are not charged anywhere; real costs are the recipes below.
+
+### Material effects
+
+Weapons of the last five materials have an effect, in basic strikes and skills.
+The item description and the recipe show it.
+
+| Material | Effect |
+|---|---|
+| Crimson | heals 4% of the damage dealt by the swing, at least 1 and at most 3% of maximum life |
+| Frost | slows each enemy hit to 60% of its speed for 2 s (85% for lair and world bosses) |
+| Shadow | ×1.3 damage against enemies at 30% life or less |
+| Fairy | returns 3 stamina per swing that hits |
+| Obsidian | 15% chance of ×1.6 damage on each enemy hit |
+
+Wood to Platinum have no effect. Armour and charms have none.
 
 ### Equipment slots and gear pieces
 
@@ -64,9 +80,35 @@ damage, defence, life, critical chance. Only equipped pieces count.
 
 ### Crafted pieces
 
-34 recipes make equipment (18 weapons, 16 armour). A recipe must be known and
-needs its station; levels are player levels. Crafted pieces are always Common,
-item level 1, with no damage, life or critical bonus.
+110 recipes make equipment (70 weapons, 40 armour). A recipe must be known and
+needs its station; levels are player levels.
+
+A crafted piece has the item level of its material and the same bonus formulas
+as a dropped piece of that level (see "Dropped pieces"). Leather is item level 3.
+The Common values are:
+
+| Material | Level | Smithing | Weapon bonus damage | Defence: helmet, legs, boots / chest | Set defence | Life per armour piece |
+|---|---|---|---|---|---|---|
+| Leather | 3 | – | – | 2 / 4 | 10 | 11 |
+| Wood | 1 | – | 3 | – | – | – |
+| Copper | 8 | – | 7 | 4 / 7 | 19 | 21 |
+| Iron | 18 | 5 | 13 | 7 / 13 | 34 | 41 |
+| Gold | 30 | 12 | 20 | 11 / 20 | 53 | 65 |
+| Platinum | 36 | 14 | 24 | 12 / 24 | 60 | 77 |
+| Crimson | 42 | 16 | 27 | 15 / 28 | 73 | 89 |
+| Frost | 47 | 18 | 30 | 16 / 32 | 80 | 99 |
+| Shadow | 52 | 20 | 33 | 18 / 35 | 89 | 109 |
+| Fairy | 56 | 22 | 36 | 19 / 38 | 95 | 117 |
+| Obsidian | 60 | 24 | 38 | 21 / 41 | 104 | 125 |
+
+The bonus damage is added to the ladder's base damage. The defence written in
+each recipe is only a minimum; the values above are always higher or equal.
+
+Rarity is rolled at each craft and depends on the Smithing level `s`:
+Rare 8% + 0.7% × s, Epic 0.5% + 0.2% × s, Legendary 0.1% for every 5 levels.
+At Smithing 50 that is 43%, 10.5% and 1%.
+
+Ingredients up to Gold:
 
 | Weapon | Station | Ingredients |
 |---|---|---|
@@ -74,22 +116,19 @@ item level 1, with no damage, life or critical bonus.
 | Wood Pickaxe / Wood Axe | Workbench | 3 Stick, 3 Pebble, 1 Rope |
 | Wood Hoe | Workbench | 3 Stick, 1 Rope |
 | Wood Shovel | Workbench | 3 Stick, 2 Pebble |
+| Wood Sickle | Workbench | 3 Stick, 2 Pebble, 1 Rope |
 | Wood Bow | Workbench | 4 Stick, 2 Rope |
 | Copper Sword / Pickaxe / Axe | Anvil | 3 Copper Ingot, 2 Stick |
+| Copper Hoe / Shovel / Sickle | Anvil | 2 Copper Ingot, 2 Stick |
 | Copper Bow | Anvil | 2 Copper Ingot, 3 Stick, 2 Rope |
 | Iron Sword | Anvil | 3 Iron Ingot, 1 Leather, 1 Stick |
 | Iron Pickaxe / Axe | Anvil | 3 Iron Ingot, 2 Stick |
+| Iron Hoe / Shovel / Sickle | Anvil | 2 Iron Ingot, 2 Stick |
 | Iron Bow | Anvil | 2 Iron Ingot, 3 Stick, 2 Rope, 2 Feather |
 | Gold Sword | Anvil | 3 Gold Ingot, 1 Iron Ingot, 1 Leather |
 | Gold Pickaxe / Axe | Anvil | 3 Gold Ingot, 1 Iron Ingot, 2 Stick |
+| Gold Hoe / Shovel / Sickle | Anvil | 2 Gold Ingot, 1 Iron Ingot, 2 Stick |
 | Gold Bow | Anvil | 2 Gold Ingot, 1 Iron Ingot, 2 Rope, 3 Feather |
-
-| Armour set | Level | Smithing | Helmet | Chest | Legs | Boots | Set defence |
-|---|---|---|---|---|---|---|---|
-| Leather (Workbench) | 3 | – | 1 | 3 | 2 | 1 | 7 |
-| Copper (Anvil) | 8 | – | 2 | 5 | 3 | 2 | 12 |
-| Iron (Anvil) | 18 | 5 | 3 | 8 | 5 | 3 | 19 |
-| Gold (Anvil) | 30 | 12 | 4 | 11 | 7 | 4 | 26 |
 
 Armour ingredients (helmet / chest / legs / boots):
 
@@ -97,9 +136,16 @@ Armour ingredients (helmet / chest / legs / boots):
 - Copper and Iron: 4 / 7 / 5 / 3 ingots and 1 / 2 / 1 / 1 Leather.
 - Gold: 4 / 7 / 5 / 3 Gold Ingot, 1 / 2 / 1 / 1 Iron Ingot, 1 / 2 / 1 / 1 Leather.
 
-Metal weapons use the level and Smithing requirements of their material; Wood
-weapons require level 1. There is no recipe for any Sickle, for a Hoe or Shovel
-above Wood, for Wood armour, or for anything from Platinum to Obsidian.
+Leather is made at the Workbench and metal armour at the Anvil. There is no
+recipe for Wood armour.
+
+Platinum to Obsidian are made at the Anvil with Gold Ingots, an extra material
+and relics of one or two regions. Relics come from the chests of caves, ruins
+and lairs, from lair and corruption bosses, from the boss floors of the Depths,
+and sometimes from digging. The full costs are in
+[022](../022-crafting/spec.md).
+
+The first weapon, the Wood Sword, is called "Espada de madeira" in its recipe.
 
 Arrows: 3 Stick + 1 Pebble + 1 Feather → 6, or 3 Stick + 1 Bone + 1 Feather → 8,
 both at the Workbench. Picking up a bow also gives 20 arrows.
@@ -127,15 +173,16 @@ Bonuses, with L = item level and × = rarity multiplier, rounded:
 - Weapon: damage `(2 + 0.6 L) ×`, added to the ladder's base damage. Rare or
   better also gets critical chance: 3–9% Rare, 3–12% Epic, 3–15% Legendary.
 - Armour: defence `weight × (1 + 0.25 L) ×`, weight 2 for chest and 1 for the
-  others; life `(5 + 2 L) ×`. Material does not change these numbers: on dropped
-  armour it is only the name, icon and colour.
+  others; life `(5 + 2 L) ×`. The material then adds `weight × m / 2` defence,
+  rounded up: from 0 for Wood to 9 on an Obsidian chest and 5 on the other
+  Obsidian pieces.
 - Charm: damage `(1 + 0.25 L) ×`; critical chance 5 to `10 + 4 × rarity` %.
 - Epic and Legendary names get an English suffix such as "of Fury".
 
 ### How the numbers are used
 
-- A hit is `(weapon base + sum of gear damage) × swing multiplier`, doubled on
-  a critical, then adjusted by mastery, level gap and the rules in 037. Total
+- A hit is `(weapon base + sum of gear damage) × swing multiplier × material
+  effect`, doubled on a critical, then adjusted by mastery, level gap and the rules in 037. Total
   gear critical chance is capped at 60%.
 - Damage taken is `damage after level gap − total defence`, minimum 1. Defence
   is the sum of equipped pieces plus quest/collection bonuses. Poison ticks do
@@ -143,31 +190,39 @@ Bonuses, with L = item level and × = rarity multiplier, rounded:
 - Gear life is added to maximum life.
 - Each piece can be enhanced from +0 to +15. Weapons and charms gain damage,
   armour gains defence: `bonus × percentage + flat`, reaching 150% + 33 at +15.
-  The percentage applies to the piece's own bonus, not to the ladder's base
-  damage, so a crafted weapon (bonus 0) gains only the flat part.
+  On weapons the percentage applies to the ladder's base damage plus the bonus,
+  at 80% of its value, so it reaches 120% + 33 at +15.
 
 ### Weapons as tools
 
-Kind matters outside combat. A pickaxe is needed for Stone and ores (Copper tier
-for iron, Iron tier for gold, in high enough zones), an axe speeds up or enables
-wood cutting, and a hoe is needed to till. The piece only has to be owned, not
-equipped. Sickle and Shovel have no tool requirement attached. See 022 and 004.
+Kind matters outside combat, and a better material does the job better:
+
+- **Pickaxe:** needed for Stone and ores (Copper tier for iron, Iron tier for
+  gold, in high enough zones); better ones yield more.
+- **Axe:** cuts trees in fewer chops and yields more wood.
+- **Sickle:** gives a chance of one more unit when harvesting crops and grass.
+- **Shovel:** digs special spots on the map.
+- **Hoe:** needed to till; better ones open up to 4 slots at once.
+
+The best piece owned is used, equipped or not; only the hoe must be equipped or
+in hand. Numbers are in 022; farming is in 004.
 
 ### Look and interface
 
 - Each of the 5 characters has its own strip for every weapon kind: Sword 10
   frames, Bow 7, Axe/Sickle/Pickaxe/Hoe 6, Shovel 5, played at 0.07 s per frame.
-  Fists use the throwing strip.
+  Fists use the throwing strip. The strip is the same for every material.
+- The swing trail takes the colour of the weapon's material, from Copper to
+  Obsidian. Wood and Fists keep the white trail. Bow arrows are not tinted.
 - All 110 matrix icons are loaded. Leather armour reuses the Wood icons.
 - Worn armour recolours the character in the piece's material, per body part,
   for the local player (all animations) and other players (idle and walk).
 - The crafting tab lists only known recipes, grouped by station, with weapon
-  damage or armour defence. The bag has six equipment slots; right-click equips
+  damage and effect or minimum armour defence, and the item level. The bag has six equipment slots; right-click equips
   or removes, Shift + right-click salvages. Selecting a weapon in the hotbar
   equips it.
-- `C` ("Trocar de arma") and `V` ("Arma do próximo nível") still use the old
-  ownership mask, which the server always creates as 0. In practice `C` removes
-  the current weapon; `V` only tries weapon ids 1 to 5, the first five swords.
+- `C` ("Trocar de arma") goes to the next weapon in the quick bar and starts over
+  after the last one.
 
 ### Old accounts
 
@@ -181,8 +236,11 @@ defence values (weight × (m+1): 5 for a Wood set, 50 for an Obsidian set).
   `WEA_MATERIALS`, `ARMOR_PIECES`, `weapons()`, `armors()`.
 - Slots, drops, rarity: `crates/idlecore-core/src/action_combat.rs` —
   `EQUIP_SLOTS`, `roll_gear`, `roll_rarity`, `weapon_class`, `hit_damage`.
-- Recipes: `crates/idlecore-core/src/crafting.rs` — `RECIPES`,
-  `required_level`; `professions.rs` — `requirement`.
+- Materials, crafted pieces, effects: `crates/idlecore-core/src/materials.rs` —
+  `CRAFT_LEVELS`, `SMITH_NEEDS`, `craft_gear`, `craft_rarity`, `armor_bonus`,
+  `effect_of`.
+- Recipes: `crates/idlecore-core/src/crafting/recipes.rs` — `RECIPES`;
+  `crafting.rs` — `required_level`; `professions.rs` — `requirement`.
 - Enhancement: `crates/idlecore-core/src/upgrade.rs`,
   `crates/idlecore-server/src/upgrade.rs`.
 - Server gear: `crates/idlecore-server/src/loot.rs` — `on_roamer_kill`,
@@ -195,21 +253,22 @@ defence values (weight × (m+1): 5 for a Wood set, 50 for an Obsidian set).
   `crates/idlecore-server/src/types/player_tables.rs`.
 - Client: `crates/idlecore-client/src/` — `inventory/equip.rs`,
   `inventory/icons.rs`, `net/forge.rs`, `upgrade_ui.rs`, `armor_look.rs`,
-  `skins/`, `world_floor/props.rs`, `net/td/combat_hud.rs`.
+  `skins/`, `world_floor/props.rs`, `net/td/combat_hud.rs`,
+  `net/telegraph.rs` (`material_tint`).
 
 ## Differences from the original spec
 
 | Original | Today |
 |---|---|
-| All 70 weapons craftable | Changed: 18 have a recipe; all 70 can drop |
-| All 40 matrix armour pieces craftable | Changed: 12 (Copper, Iron, Gold) plus a new 4-piece Leather set; all 40 can drop |
+| All 70 weapons craftable | Kept; all 70 can also drop |
+| All 40 matrix armour pieces craftable | Changed: 36 (all but Wood) plus a new 4-piece Leather set; all 40 can drop |
 | Weapon cost from a formula (primary + MetalPart) | Dropped: a formula remains in core, unused; real costs are recipes |
-| Armour cost in Bone and Stone | Dropped: Leather and ingots |
-| Armour defence = weight × (m+1), full set 5…25 | Changed: recipe values (7…26 per set) or drop formula. The original "25" was also wrong: the formula gives 50 for Obsidian |
+| Armour cost in Bone and Stone | Dropped: Leather, ingots and, above Gold, relics |
+| Armour defence = weight × (m+1), full set 5…25 | Changed: item level formula plus a material bonus, 10…104 per Common crafted set. The original "25" was also wrong: the formula gives 50 for Obsidian |
 | Defence sums all owned pieces | Changed: only equipped pieces |
 | Armour bought once, re-craft refused | Changed: pieces can be crafted repeatedly |
 | `craft_armor` reducer; `equip_weapon` buys the weapon | Removed / changed: crafting goes through recipes; `equip_weapon` only equips an owned piece |
-| Bow range 3, Hoe/Sickle range 2 | Not wired in the live attack; reach comes from the weapon class |
+| Bow range 3, Hoe/Sickle range 2 | Changed: reach comes from the weapon class; the Sickle has a longer one |
 | Forge lists 71 weapons and 40 armour rows | Changed: only known recipes, by station |
 | Armour is passive, with no visual | Changed: worn armour recolours the character |
 | No Staff, Fishing Rod or Watering Can weapons | Kept: rod and can are tools, no Staff exists |
@@ -225,6 +284,16 @@ Confirmed by reading the code; tests are named but were not run in this review.
 - [x] Every weapon recipe matches a ladder weapon — `weapon_outputs_exist`.
 - [x] Every recipe ingredient can be obtained — `every_input_is_obtainable`.
 - [x] Leather-to-Gold progression is reachable — `bare_hands_to_gold_gear`.
+- [x] Crafted pieces follow their material, and Smithing raises rarity —
+  `crafted_gear_follows_its_material`,
+  `smithing_raises_the_chance_of_rare_pieces`.
+- [x] Armour material adds defence — `armor_material_adds_defense`.
+- [x] Enhancing counts the weapon's base damage —
+  `upgrading_counts_the_base_damage_of_the_weapon`.
+- [x] Special materials have an effect — `only_special_materials_have_an_effect`,
+  `effects_change_damage_only_when_they_should`.
+- [x] The swing trail shows the material —
+  `the_trail_takes_the_color_of_the_material`.
 - [x] Drops are valid and rarer from bosses —
   `gear_rolls_are_valid_and_rarity_scales`.
 - [x] Each armour piece has its own slot — `armor_pieces_get_their_own_slots`.
@@ -233,9 +302,11 @@ Confirmed by reading the code; tests are named but were not run in this review.
 - [x] All 110 matrix icon files exist —
   `every_literal_model_path_exists_with_exact_case`.
 - [x] Worn armour changes the look — `armor_recolors_body_but_not_skin_or_outline`.
-- [ ] Every material can be crafted (stops at Gold).
-- [ ] Every weapon kind can be crafted (no Sickle; Hoe and Shovel only in Wood).
-- [ ] The weapon-swap keys cycle through owned weapons.
+- [x] Every material can be crafted, up to Obsidian —
+  `every_material_up_to_obsidian_can_be_learned_from_a_boss_of_its_level`.
+- [x] Every weapon kind can be crafted in every material — `RECIPES`.
+- [x] The weapon-swap key goes through the weapons in the quick bar —
+  `the_weapon_key_walks_the_quick_bar`.
 
 ## Dúvidas
 
@@ -245,7 +316,7 @@ Hoje eles só caem de inimigos; não existe minério, barra nem receita. A fabri
 - b) Manter só como drop: fabricar é o começo, caçar é o fim do jogo.
 - c) Receitas só para alguns materiais, com peças dos chefes.
 
-**Resposta:** _(aguardando)_
+**Resposta:** c). Receitas até Obsidiana que pedem peças de chefes, covis e Profundezas; a coleta comum não basta. _(2026-12-23)_
 
 **D2. Peça fabricada deve competir com peça que cai de inimigo?**
 Hoje a fabricada é sempre comum, nível 1 e sem bônus. Um peitoral de Ouro fabricado dá 11 de defesa; um peitoral comum de um inimigo nível 30 dá 17, mais 65 de vida.
@@ -253,7 +324,7 @@ Hoje a fabricada é sempre comum, nível 1 e sem bônus. Um peitoral de Ouro fab
 - b) Aumentar só os números fixos das receitas.
 - c) Deixar como está: a fabricada é apenas um quebra-galho.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). A peça fabricada ganha nível e bônus pelo material; Ferraria aumenta a chance de raridade. _(2026-12-23)_
 
 **D3. O material da armadura que cai deve valer alguma coisa?**
 Hoje, em armadura que cai, "Obsidiana" ou "Cobre" muda só nome, ícone e cor; a defesa vem do nível e da raridade. Nas armas, o material aumenta o dano.
@@ -261,14 +332,14 @@ Hoje, em armadura que cai, "Obsidiana" ou "Cobre" muda só nome, ícone e cor; a
 - b) Cada material dá um efeito próprio (por exemplo, Gelo resiste a frio).
 - c) Manter só visual.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Na armadura, o material também soma defesa. _(2026-12-23)_
 
 **D4. O aprimoramento de +1 a +15 deve aumentar também o dano base da arma?**
 Hoje a porcentagem só vale para o bônus da peça. Uma arma fabricada, que tem bônus zero, ganha no máximo +33 de dano no +15; uma arma que caiu ganha isso mais 150% do bônus dela.
 - a) **(recomendado)** Aplicar a porcentagem sobre dano base + bônus, revendo os números para não exagerar.
 - b) Manter: aprimorar compensa mais em arma rara.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). A porcentagem vale para dano base e bônus, com os números revistos. _(2026-12-23)_
 
 **D5. O que fazer com Foice, Enxada e Pá como armas?**
 Hoje a Foice não tem receita e não serve de ferramenta. Enxada e Pá só são fabricadas em Madeira, mas as três caem em todos os materiais. O alcance maior previsto para Foice e Enxada também não vale no ataque atual.
@@ -276,7 +347,27 @@ Hoje a Foice não tem receita e não serve de ferramenta. Enxada e Pá só são 
 - b) Deixá-las só como ferramentas e tirá-las dos drops de arma.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Receitas em todos os materiais e função própria para cada uma. _(2026-12-23)_
 
 **D6. O que as teclas C e V devem fazer?**
 Mesma decisão do spec 027: responda em [027, D1](../027-player-combat/spec.md).
+
+**D7. A primeira arma do jogo é um porrete ou uma espada?**
+Hoje a receita se chama "Porrete de madeira", mas o jogador recebe uma "Wood
+Sword", com ícone e golpe de espada.
+- a) *(recomendado)* Chamar de "Espada de madeira" na receita e na dica inicial.
+  Só muda texto.
+- b) Manter o porrete e criar uma arma própria, com ícone e animação novos.
+- c) Deixar como está.
+
+**Resposta:** adotada a recomendação, a confirmar _(2026-12-23)_
+
+**D8. O material da arma deve aparecer na mão do personagem?**
+Hoje todas as espadas têm o mesmo desenho no ataque, da madeira à obsidiana; o
+material só aparece no ícone.
+- a) *(recomendado)* Colorir a arma ou o rastro do golpe conforme o material,
+  sem desenhar tudo de novo.
+- b) Desenhar uma animação para cada material (muito mais arte).
+- c) Deixar como está.
+
+**Resposta:** adotada a recomendação, a confirmar _(2026-12-23)_

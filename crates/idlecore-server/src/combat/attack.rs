@@ -1,4 +1,5 @@
 use super::*;
+use idlecore_core::materials as mt;
 
 pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<(), String> {
     let now = now_secs(ctx);
@@ -11,6 +12,7 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
     if p.attack_cd_until_ms > now_ms_val + 120 {
         return Err("Attack cooldown".to_string());
     }
+    crate::vehicles::fight(ctx, &mut p)?;
     let weapon = combat::weapon(p.weapon).ok_or("Weapon tier vanished — unequipped".to_string())?;
     if let Some(ammo) = weapon.ammo {
         if crate::objects::count_item(ctx, &p.address, ammo) < 1 {
@@ -19,10 +21,10 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
         crate::objects::remove_item(ctx, &p.address, ammo, 1);
     }
     let power = strike_power(ctx, &p.address, now_ms_val);
-    let class = ac::weapon_class(weapon.anim);
     let step = ac::next_combo_step(p.combo_step, p.combo_until_ms, now_ms_val);
-    let sw = ac::combo_swing(class, step, weapon.cd_secs >= 2);
+    let sw = ac::weapon_swing(weapon.anim, step);
     let recovery = ms::recovery_ms(crate::mastery::level_of(ctx, &p.address, p.weapon), sw.recovery_ms);
+    let (sw, boost) = take_empower(&mut p, sw, now_ms_val);
     p.combo_step = step;
     p.attack_cd_until_ms = now_ms_val + recovery;
     p.combo_until_ms = now_ms_val + recovery + ac::COMBO_WINDOW_MS;
@@ -32,12 +34,20 @@ pub fn player_strike(ctx: &ReducerContext, address: &str, angle: f32) -> Result<
         p.grace_until = 0;
     }
     ctx.db.player().address().update(p.clone());
-    resolve_swing(ctx, &p, weapon, angle, sw, now_ms_val, power);
+    resolve_swing(ctx, &p, weapon, angle, sw, now_ms_val, power * boost);
     Ok(())
 }
 
+pub(crate) fn take_empower(p: &mut Player, sw: ac::Swing, now_ms: u64) -> (ac::Swing, f32) {
+    let out = fight::empower(sw, p.empowered_until_ms, now_ms);
+    if out.1 > 1.0 {
+        p.empowered_until_ms = 0;
+    }
+    out
+}
+
 pub fn powered(dmg: u32, power: f32) -> u32 {
-    if power >= 1.0 {
+    if power == 1.0 {
         dmg
     } else {
         ((dmg as f32 * power).round() as u32).max(1)
@@ -94,22 +104,34 @@ pub(crate) fn resolve_swing_at(
         })
         .collect();
     victims.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut rivals = rivals_hit(ctx, p, aim, &sw, now);
     if sw.single_target {
         victims.truncate(1);
+        rivals.truncate(1);
+        if let (Some(v), Some(r)) = (victims.first(), rivals.first()) {
+            if r.0 < v.0 { victims.clear() } else { rivals.clear() }
+        }
+    }
+    for (_, foe) in rivals {
+        strike_rival(ctx, p, &foe, weapon, &sw, power, now_ms_val);
     }
     if victims.is_empty() {
         return;
     }
+    let heavy = ac::is_heavy(weapon.anim);
     let mastery = crate::mastery::level_of(ctx, &p.address, p.weapon);
     let mut mastery_xp = 0;
+    let effect = mt::effect_of(weapon.id);
+    let mut dealt = 0u32;
     for (_, m) in victims {
         let gear_crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
         let crit = gear_crit || (ms::crit_unlocked(mastery) && ms::crit_hits(mastery, ctx.random::<u32>()));
-        let punish = m.ai_state == ac::AI_RECOVER;
-        let base = ms::apply_damage(ac::hit_damage(weapon.dmg, p.gear_dmg, sw.dmg_mult, crit), mastery);
+        let punish = m.ai_state == ac::AI_RECOVER || m.ai_state == ac::AI_STAGGER && crate::roam::has_poise(&m);
+        let force = sw.dmg_mult * mt::effect_mult(effect, m.hp, m.max_hp.max(m.hp), ctx.random::<u32>());
+        let base = ms::apply_damage(ac::hit_damage(weapon.dmg, p.gear_dmg, force, crit), mastery);
         let base = ((base as f32 * idlecore_core::zones::outgoing_gap_mult(m.mob_level, p.level)).round() as u32).max(1);
         let dmg = powered(if punish { (base as f32 * ac::PUNISH_MULT).round() as u32 } else { base }, power);
-        let crit = crit || punish;
+        let crit = crit || punish || power > 1.0;
         emit_player_event(
             ctx,
             CE_PLAYER_HIT,
@@ -120,11 +142,81 @@ pub(crate) fn resolve_swing_at(
             now,
         );
         let mut hit = m.clone();
-        crate::roam::on_player_hit(ctx, &mut hit, &p.address, p.level, origin, sw.knockback, sw.staggers, now_ms_val);
+        dealt = dealt.saturating_add(dmg.min(m.hp));
+        if effect == Some(mt::Effect::Chill) {
+            hit.slow_until_ms = now_ms_val + mt::CHILL_MS;
+        }
+        crate::roam::on_player_hit(ctx, &mut hit, &crate::roam::Shock { who: &p.address, level: p.level, from: origin, sw, heavy }, now_ms_val);
         kill_or_wound(ctx, &hit, dmg, Some(&p.address));
         mastery_xp += ms::xp_for_hit(ctx.db.mob().mob_id().find(m.mob_id).is_none());
     }
+    match effect {
+        Some(mt::Effect::Leech) => leech(ctx, &p.address, dealt),
+        Some(mt::Effect::Breath) => {
+            crate::stamina::restore(ctx, &p.address, mt::BREATH_PER_HIT, now_ms_val);
+        }
+        _ => {}
+    }
     crate::mastery::grant(ctx, &p.address, p.weapon, mastery_xp);
+}
+
+pub fn may_duel(a: &Player, b: &Player, now: u64) -> bool {
+    a.address != b.address
+        && is_alive(b, now)
+        && b.grace_until <= now
+        && !crate::vehicles::sailing(b)
+        && fight::pvp_at(a.position_x, a.position_y)
+        && fight::pvp_at(b.position_x, b.position_y)
+}
+
+fn rivals_hit(ctx: &ReducerContext, p: &Player, aim: (f64, f64), sw: &ac::Swing, now: u64) -> Vec<(f64, Player)> {
+    let origin = (p.position_x, p.position_y);
+    if !fight::pvp_at(origin.0, origin.1) {
+        return Vec::new();
+    }
+    let mut hit: Vec<(f64, Player)> = crate::player::online_players(ctx)
+        .filter(|o| ac::shape_hits(sw.shape, origin, aim, sw.size, sw.width, (o.position_x, o.position_y), ac::PLAYER_RADIUS))
+        .filter(|o| may_duel(p, o, now) && !crate::party::same_party(ctx, &p.address, &o.address))
+        .filter(|o| crate::housing::clear_shot(ctx, origin, (o.position_x, o.position_y)))
+        .map(|o| ((o.position_x - origin.0).powi(2) + (o.position_y - origin.1).powi(2), o))
+        .collect();
+    hit.sort_by(|a, b| a.0.total_cmp(&b.0));
+    hit
+}
+
+fn strike_rival(ctx: &ReducerContext, p: &Player, foe: &Player, weapon: &combat::Weapon, sw: &ac::Swing, power: f32, now_ms_val: u64) {
+    let crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
+    let base = ms::apply_damage(ac::hit_damage(weapon.dmg, p.gear_dmg, sw.dmg_mult, crit), crate::mastery::level_of(ctx, &p.address, p.weapon));
+    let dmg = powered(base, power * fight::PVP_DMG_MULT);
+    let source = p.display_name.as_deref().unwrap_or(&p.address).replace(['|', '!'], " ");
+    let blow = crate::roam::Blow {
+        dmg,
+        source: &source,
+        mob_id: 0,
+        level: p.level,
+        affixes: 0,
+        shove_from: sw.staggers.then_some((p.position_x, p.position_y)),
+        rival: Some(&p.address),
+    };
+    if foe.dodge_until_ms <= now_ms_val {
+        let detail = idlecore_core::combat_event::strike_detail(&weapon.name, crit || power > 1.0, dmg, Some(&p.address));
+        emit_player_event(ctx, CE_PLAYER_HIT, foe.hex_id, 0, 0, &detail, now_ms_val / 1000);
+    }
+    crate::roam::hurt_player(ctx, foe, blow, now_ms_val);
+    if let Some(mut me) = crate::economy::find_player(ctx, &p.address) {
+        me.hostile_until = now_ms_val / 1000 + combat::MOB_AGGRO_SECS;
+        ctx.db.player().address().update(me);
+    }
+}
+
+fn leech(ctx: &ReducerContext, address: &str, dealt: u32) {
+    let Some(mut p) = crate::economy::find_player(ctx, address) else { return };
+    let max = max_hp_of(&p);
+    let hp = hp_of(&p);
+    if dealt > 0 && hp < max {
+        p.player_hp = (hp + mt::leech(dealt, max)).min(max);
+        ctx.db.player().address().update(p);
+    }
 }
 
 pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Result<(), String> {

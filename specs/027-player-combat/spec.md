@@ -4,9 +4,8 @@
 > server-decided attack, a dodge with a short invulnerability window, a life
 > total, and a clear rule for dying and coming back.
 
-**Status:** Partially implemented (combat, dodge, death and respawn work; the
-two weapon-switch keys do not do what they say)
-**Reviewed against code:** 2026-12-22
+**Status:** Implemented
+**Reviewed against code:** 2026-12-23
 
 This spec owns the player's **life, death, respawn and combat state**. Exact
 swing shapes, combo timing, dodge and stamina numbers belong to
@@ -21,22 +20,27 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 ### Attacking
 
 - Left click aims at the enemy near the cursor (or at the cursor); `F` attacks
-  the way the character faces. Gamepad: X or RT. One press is one strike; there
-  is no hold-to-attack. A press made during recovery is buffered for up to 0.5 s.
+  the way the character faces. Gamepad: X or RT. One press is one strike;
+  "Segurar para atacar" in Options (off by default) repeats while the button is held. A press made during recovery is buffered for up to 0.5 s.
 - The client sends `player_strike(angle)`. The server picks who is hit using
-  the shape of the swing (cone, line or bow line), checks that no house wall is
+  the shape of the swing (037), checks that no house wall is
   in the way, applies the damage at once and starts the recovery time.
 - Three consecutive strikes form a combo whose third hit is stronger, pushes
   harder and can interrupt an enemy that is preparing an attack.
-- Damage uses weapon + equipped gear, combo step, critical chance, weapon
-  mastery, a bonus while the enemy is recovering, and a penalty against enemies
+- Damage uses weapon + equipped gear, combo step, the effect of the weapon's
+  material (Spec 033), critical chance, weapon mastery, a bonus while the enemy is recovering, and a penalty against enemies
   more than 2 levels above the player. Striking with no stamina still works but
   is weaker.
 - The bow spends 1 Arrow per shot, whether or not it hits. With no arrows the
   shot is refused with a message.
 - `Q`, `E` and `R` (or right click) use the equipped skills through
   `use_skill`. These are separate from the basic attack.
-- Players cannot damage each other.
+- Nothing of this works while a window is open (Spec 029), nor on the boat
+  ([Spec 006](../006-vehicles/spec.md)).
+- **PvP:** players can hurt each other only in land of zone level 40 or more,
+  outside villages and the Depths (rules in 037). The entry banner warns about it,
+  crossing the border shows "Zona de PvP" or "Fora da zona de PvP", and the name
+  above the minimap carries "PvP". Party members never hurt each other.
 
 ### Weapons
 
@@ -45,11 +49,10 @@ swing shapes, combo timing, dodge and stamina numbers belong to
   or dropped by an enemy. One is equipped at a time. Switching is free and
   instant, but gear more than 2 levels above the player is refused.
 - Weapons are equipped from the backpack or by selecting their hotbar slot.
-- `C` ("Trocar de arma", also L3 on the gamepad) and `V` ("Arma do próximo
-  nível") still use an old five-weapon list. Today `C` only **unequips** the
-  current weapon. `V` asks for the weapon whose number is one higher, only up to
-  number 5 (the swords from Wood to Platinum), and works only if the player
-  already owns it.
+- `C` ("Trocar de arma", also L3 on the gamepad) goes to the next weapon in the
+  quick bar and starts over after the last one. With no other weapon there, a
+  message asks the player to put one in the quick bar. It does nothing while a
+  window is open.
 - Arrows are crafted at the Workbench: "Flechas" gives 6, "Flechas de osso"
   gives 8 (recipes in [Spec 022](../022-crafting/spec.md)). Picking up a bow from
   the ground also gives 20 arrows.
@@ -71,8 +74,9 @@ swing shapes, combo timing, dodge and stamina numbers belong to
   above the player, minus total defense, never below 1.
 - Being hit marks the player as in combat for 20 s. Outside combat the player
   recovers 2 HP per second, or 6 HP per second while rested.
-- At login, a living player also recovers HP for the time away, calculated at
-  8 HP per second.
+- Leaving the game while in combat keeps the character in the world for 10 s.
+- At login, a living player also recovers HP for the time away, at the same 2 HP
+  per second, counted only from the moment combat would have ended.
 - Poison lasts 6 s after a hit from a poisonous enemy. It stops regeneration
   and drains 2% of maximum HP each second (at least 1), but never below 1 HP.
 - Inside a village the player takes no damage from enemies and is not targeted.
@@ -81,9 +85,12 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 ### Death and respawn
 
 - At 0 HP the screen darkens, shows "Você caiu." and counts down. The wait is
-  **10 s**, or **25 s** when the player is in a party.
+  **10 s**, or **25 s** when a living, online party member is
+  within 40 units.
 - During those 25 s a party member within 2.6 units can revive the player with
   35% of maximum HP and 5 s of protection.
+- Dying to another player costs the same as any other death, but what falls can be
+  picked up at once by anyone, including the winner.
 - Death drops **half of every stack of materials and consumables** (rounded
   down, so a single unit is never lost) on the ground. Only the player and their
   party can collect it for 120 s, then anyone can; it disappears after 600 s.
@@ -105,7 +112,7 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 ### Enemies met while exploring
 
 - Enemies appear 45 to 85 units from living online players, with kinds chosen
-  by biome and level by zone, in groups of 1 to 3. Elites and Big Slimes are
+  by biome and level by zone, in groups of 1 to 3. Elites and Giant Slimes are
   rare. Rules and behaviour are in Spec 025.
 - An enemy that is hit turns on its attacker for 20 s, renewed by each hit.
 - Loot falls on the ground, reserved for the killer and their party for 20 s,
@@ -116,7 +123,7 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 
 - `crates/idlecore-core/src/player_combat.rs`: `player_max_hp`, `weapons`,
   `heading_index`, respawn, protection and dash constants.
-- `crates/idlecore-core/src/action_combat.rs`: `combo_swing`, `hit_damage`,
+- `crates/idlecore-core/src/action_combat.rs`: `weapon_swing`, `hit_damage`,
   `shape_hits`.
 - `crates/idlecore-server/src/combat/attack.rs`: `player_strike`,
   `resolve_swing_at`, `player_dash`, `equip_weapon`.
@@ -126,13 +133,15 @@ swing shapes, combo timing, dodge and stamina numbers belong to
   `spawner_pass`.
 - `crates/idlecore-server/src/loot.rs`: `equip`, `refresh_stats`,
   `drop_on_death`, `on_roamer_kill`.
-- `crates/idlecore-server/src/party.rs`: `revive`.
+- `crates/idlecore-server/src/party.rs`: `revive`, `ally_near`.
+- `crates/idlecore-core/src/fight.rs`: `pvp_at`; `crates/idlecore-client/src/zone_hud.rs`: PvP warnings.
+- `crates/idlecore-server/src/presence.rs`: `leave`, `LINGER_SECS`.
 - `crates/idlecore-server/src/reducers/combat.rs`: reducers.
 - `crates/idlecore-client/src/net/td/combat_hud.rs`: `td_combat_input`,
   `fire_player_strike`, death screen.
 - `crates/idlecore-client/src/plugins/player.rs`: dodge input and movement.
 - `crates/idlecore-client/src/inventory/equip.rs`:
-  `auto_equip_weapon_on_select`.
+  `auto_equip_weapon_on_select`, `next_weapon`, `cycle_weapon`.
 - `crates/idlecore-client/src/status_hud.rs` (hearts) and
   `crates/idlecore-client/src/pad/bindings.rs` (gamepad).
 
@@ -148,7 +157,7 @@ Left in code but not used by this game client:
 |---|---|
 | 5 weapons (Club, Spear, Stone Sword, Iron Blade, later Bow) | Replaced by 71 entries, with rarity and stats per item |
 | First equip buys the weapon; ownership kept in a bitmask | Replaced by crafted or dropped `gear` items |
-| `C` cycles owned weapons, `V` buys the next | Keys remain on the old list; `C` only unequips |
+| `C` cycles owned weapons, `V` buys the next | `C` goes through the weapons in the quick bar; `V` was removed |
 | `craft_arrows`, batches up to 32, 2 Wood + 1 Stone each | Dropped; arrows are normal Workbench recipes |
 | 8-direction attack on the nearest enemy, 1 to 3 hexes | Replaced by free aim with swing shapes and a combo |
 | An empty bow shot does not spend an arrow | Changed: every shot spends one |
@@ -159,7 +168,7 @@ Left in code but not used by this game client:
 | Drops go straight to the inventory, fixed 50 XP | Ground loot; XP by level, shared with the party |
 | Raiders, towers, traps and capital XP | Removed with the Capital system |
 | Stamina for the dash and ranged weapons were non-goals | Both exist |
-| PvP out of scope | Still not built |
+| PvP out of scope | Built, only in regions of level 40 or more |
 | A bow draw and release pose tuned to its range | No dedicated work found; the bow uses its attack sheet and a projectile effect |
 
 ## Acceptance criteria
@@ -179,9 +188,14 @@ Tests are named where they exist; they were not run in this review.
 - [x] Death drops half of each stack and keeps gear (no test found for
       `drop_on_death`).
 - [x] A party member can revive a fallen player.
-- [ ] The weapon-switch keys go through the weapons the player owns.
-- [ ] HP recovers at the same rate online and offline (today 2 and 8 per
-      second).
+- [x] The weapon-switch key goes through the weapons in the quick bar
+      (`the_weapon_key_walks_the_quick_bar`).
+- [x] HP recovers at the same rate online and offline
+      (`healing_is_the_same_online_and_offline`; online rate checked live).
+- [x] The long wait needs a living ally nearby
+      (`only_a_living_ally_nearby_can_help`).
+- [x] PvP follows the zone and the party, and the winner can take the drop
+      (`players_only_fight_in_the_hardest_lands`; checked live).
 
 ## Dúvidas
 
@@ -193,7 +207,7 @@ espadas, e só se você já tiver a próxima.
 - b) `C` alterna entre todas as armas da mochila, e a `V` equipa a mais forte.
 - c) Remover as duas teclas e trocar de arma só pela barra rápida.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). `C` alterna entre as armas da barra rápida; a `V` deixa de existir. _(2026-12-23)_
 
 **D2. A perda ao morrer está no ponto certo?**
 Hoje metade de cada pilha de materiais e consumíveis cai no chão. Você tem
@@ -203,7 +217,7 @@ Equipamento, ouro e XP ficam com você.
 - b) Perder menos (por exemplo, um quarto) nos primeiros níveis e metade depois.
 - c) Não perder nada, como era na ideia original.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Fica como está. _(2026-12-23)_
 
 **D3. Quanta vida o jogador deve recuperar enquanto está desconectado?**
 Hoje a recuperação é de 2 pontos por segundo jogando e de 8 por segundo
@@ -213,7 +227,7 @@ meio de uma luta.
 - b) Manter a cura rápida desconectado, mas não para quem saiu em combate.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). 2 por segundo nos dois casos, contando só depois que o combate terminaria. _(2026-12-23)_
 
 **D4. Quem está em grupo deve sempre esperar 25 segundos ao morrer?**
 Hoje basta estar em um grupo para a espera passar de 10 para 25 segundos, mesmo
@@ -222,7 +236,7 @@ que os colegas estejam longe ou desconectados e ninguém possa reviver você.
 - b) Manter 25 segundos, com um botão para desistir e voltar antes.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). 25 segundos só com um colega vivo por perto; senão, 10. _(2026-12-23)_
 
 **D5. Segurar o botão deve continuar atacando?**
 Hoje cada ataque exige um novo clique ou aperto. Repetir ao segurar já foi testado e retirado porque parecia
@@ -231,7 +245,7 @@ uma metralhadora, mas o combate mudou desde então: há combo, fôlego e uma peq
 - b) Manter só o clique.
 - c) Ligar para todos, no ritmo da arma.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Um clique por golpe; "segurar para atacar" é uma opção desligada. _(2026-12-23)_
 
 **D6. Vai existir combate entre jogadores?**
 Hoje um jogador não consegue ferir outro em nenhum lugar.
@@ -239,4 +253,4 @@ Hoje um jogador não consegue ferir outro em nenhum lugar.
 - b) Sim, só em duelos aceitos pelos dois.
 - c) Sim, em áreas específicas do mapa.
 
-**Resposta:** _(aguardando)_
+**Resposta:** c). Nas regiões de nível 40 ou mais, com aviso ao entrar. Membros do mesmo grupo nunca se ferem. Morrer para outro jogador perde o mesmo que a morte comum, e o vencedor pode pegar o que caiu. _(2026-12-23)_

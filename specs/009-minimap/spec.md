@@ -66,7 +66,7 @@ Enemies and other players come only from the area the client receives, 14 tiles 
 
 ### Touch
 
-`+` / `-` buttons zoom the camera, so the world map opens by zooming out. The code that places markers, selects icons and drags the map reads only the mouse, and there is no touch button that expands the minimap.
+Two fingers zoom the camera, so the world map opens by zooming out, and Menu > Mapa expands the minimap. The code that places markers, selects icons and drags the map still reads only the mouse.
 
 ## Where it lives
 

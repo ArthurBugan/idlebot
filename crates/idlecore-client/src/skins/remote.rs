@@ -12,20 +12,15 @@ pub struct RemoteSkin {
     pub look: u32,
     pub attack: Option<(AttackAnim, f32)>,
     pub attack_mark: u64,
+    pub attack_span: f32,
     pub dead: bool,
+    pub mount: Option<idlecore_core::Vehicle>,
 }
 
 impl RemoteSkin {
     pub fn for_player(address: &str, avatar: &str) -> Self {
-        let character = CHARACTERS
-            .iter()
-            .find(|c| avatar.to_lowercase().contains(&c.to_lowercase()))
-            .map(|c| c.to_string())
-            .unwrap_or_else(|| {
-                let h = address.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
-                CHARACTERS[h as usize % CHARACTERS.len()].to_string()
-            });
-        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0, attack: None, attack_mark: 0, dead: false }
+        let character = idlecore_core::social::hero_of(address, avatar).to_string();
+        Self { character, facing: -std::f32::consts::FRAC_PI_2, frame: 0, time: 0.0, last: Vec2::NAN, moving: 0.0, applied: false, look: 0, attack: None, attack_mark: 0, attack_span: 0.0, dead: false, mount: None }
     }
 }
 
@@ -38,7 +33,7 @@ pub fn animate_remote_skins(
     for (mut t, mut sprite, mut anchor, mut rs) in &mut q {
         let Some(ch) = skins.characters.get(&rs.character) else { continue };
         if !rs.applied {
-            sprite.custom_size = Some(Vec2::splat(TINY_FIGURE_HEIGHT));
+            sprite.custom_size = Some(if rs.mount == Some(idlecore_core::Vehicle::Bicycle) { mount_sprite_size() } else { Vec2::splat(TINY_FIGURE_HEIGHT) });
             sprite.color = Color::WHITE;
             *anchor = PLAYER_FOOT_ANCHOR;
             rs.applied = true;
@@ -78,7 +73,7 @@ pub fn animate_remote_skins(
             let frames = anim.frames_of(ch);
             let per_dir = frames.len() / DIRECTIONS;
             let at = at + dt;
-            let idx = (at / ATTACK_FRAME_TIME) as usize;
+            let idx = (at / swing_frame_time(rs.attack_span, per_dir)) as usize;
             if per_dir == 0 || idx >= per_dir {
                 rs.attack = None;
             } else {
@@ -91,9 +86,14 @@ pub fn animate_remote_skins(
                 continue;
             }
         }
+        if crate::mounts::sailing(rs.mount.as_ref()) {
+            rs.moving = 0.0;
+        }
         rs.time += dt;
         let armored = skins.remote_armored.get(&(rs.character.clone(), rs.look)).filter(|_| rs.look != 0);
-        let (frames, count, ft) = if rs.moving > 0.0 {
+        let (frames, count, ft) = if rs.mount == Some(idlecore_core::Vehicle::Bicycle) {
+            if rs.moving > 0.0 { (&ch.horse_run, HORSE_RUN_FRAMES, HORSE_RUN_FRAME_TIME) } else { (&ch.horse_idle, HORSE_IDLE_FRAMES, HORSE_IDLE_FRAME_TIME) }
+        } else if rs.moving > 0.0 {
             (armored.map(|a| &a.walk).unwrap_or(&ch.walk), WALK_FRAMES, WALK_FRAME_TIME)
         } else {
             (armored.map(|a| &a.idle).unwrap_or(&ch.idle), IDLE_FRAMES, IDLE_FRAME_TIME)

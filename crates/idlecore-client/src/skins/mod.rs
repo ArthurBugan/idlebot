@@ -18,7 +18,7 @@ pub use remote::*;
 #[cfg(test)]
 pub use asset_paths::*;
 
-pub const CHARACTERS: &[&str] = &["Alex", "Josh", "Lyria", "Manu", "Tori"];
+pub const CHARACTERS: &[&str] = &idlecore_core::social::HEROES;
 
 pub const DIRECTIONS: usize = 8;
 pub const PLAYER_FOOT_ANCHOR: bevy::sprite::Anchor = bevy::sprite::Anchor(Vec2::new(0.0, -0.5 + 6.0 / 32.0));
@@ -168,6 +168,7 @@ pub struct PlayerSkins {
     pub walk_frame: usize,
     pub attack: Option<AttackAnim>,
     pub attack_time: f32,
+    pub attack_span: f32,
     pub pose: Option<AttackAnim>,
     pub pose_time: f32,
     pub lunge_pending: bool,

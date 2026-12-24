@@ -1,5 +1,64 @@
 use super::*;
 
+pub const HOLD_SECS: f64 = 0.5;
+
+#[derive(Default)]
+pub(super) struct StationHold(Option<(u64, f64)>);
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Press {
+    Nothing,
+    Quick,
+    PickUp(u64),
+}
+
+impl StationHold {
+    pub(super) fn step(&mut self, pressed: bool, held: bool, station: Option<u64>, now: f64) -> Press {
+        if pressed {
+            self.0 = station.map(|id| (id, now));
+            return if station.is_some() && held { Press::Nothing } else { Press::Quick };
+        }
+        let Some((id, since)) = self.0 else { return Press::Nothing };
+        if held && now - since < HOLD_SECS {
+            return Press::Nothing;
+        }
+        self.0 = None;
+        if held { Press::PickUp(id) } else { Press::Quick }
+    }
+}
+
+pub(crate) fn station_at(net: &Net, target: &crate::world_floor::ActionTarget) -> Option<(u64, String)> {
+    let hex_id = idlecore_core::grid::TileCoord::new(target.x, target.y).to_id();
+    let (cx, cy) = idlecore_core::grid::WorldGrid::tile_center(target.x, target.y, WorldGenConfig::TILE_SIZE);
+    let slot = Vec2::from(idlecore_core::slots::slot_center(target.slot_x, target.slot_y)) - Vec2::new(cx, cy);
+    let guard = net.conn.lock().unwrap();
+    let conn = guard.as_ref()?;
+    let found = conn
+        .db
+        .world_object()
+        .iter()
+        .filter(|o| o.hex_id == hex_id && idlecore_core::crafting::Station::of_object(&o.kind).is_some())
+        .find(|o| Vec2::new(o.offset_x, o.offset_y).distance(slot) < idlecore_core::slots::SLOT_SIZE * 0.5);
+    found.map(|o| (o.object_id, o.kind.clone()))
+}
+
+pub fn is_hoe(name: &str) -> bool {
+    name == HOE || name.strip_suffix(HOE).is_some_and(|m| m.ends_with(' '))
+}
+
+fn hoe_in_hand(inv: &crate::inventory::Inventory) -> bool {
+    let active = inv.active_item().and_then(|n| inv.gear.get(n));
+    inv.equipped_in(idlecore_core::action_combat::SLOT_WEAPON).into_iter().chain(active).any(|g| is_hoe(&g.base))
+}
+
+fn owns_shovel(inv: &crate::inventory::Inventory) -> bool {
+    inv.gear.values().any(|g| g.base == SHOVEL || g.base.ends_with(" Shovel"))
+}
+
+fn soil_takes_a_hoe(terrain: &str) -> bool {
+    idlecore_core::farming::TILLABLE.contains(&terrain)
+}
+
 pub(super) fn interact_key_press(
     keyboard: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
@@ -9,20 +68,28 @@ pub(super) fn interact_key_press(
     player: Option<Query<&ClientPlayer>>,
     target: Res<crate::world_floor::ActionTarget>,
     inventory: Res<crate::inventory::Inventory>,
-    mut touch: ResMut<crate::touch::TouchControls>,
     mut places: ResMut<crate::places::Places>,
     themes: Res<crate::themes::Themes>,
+    mut hold: Local<StationHold>,
 ) {
-    let e_pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY) || touch.interact;
-    let touch_used = touch.interact;
-    if !e_pressed {
-        return;
-    }
-    if touch_used {
-        touch.interact = false;
+    let pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY);
+    let held = keyboard.pressed(crate::skills_ui::INTERACT_KEY);
+    let station = if pressed && !panel.open { station_at(&net, &target).map(|s| s.0) } else { None };
+    match hold.step(pressed, held, station, time.elapsed_secs_f64()) {
+        Press::Nothing => return,
+        Press::Quick => {}
+        Press::PickUp(id) => {
+            use crate::net::gen::pick_up_station_reducer::pick_up_station;
+            let tx = net.sender();
+            send_reducer(&mut net, |r| r.pick_up_station_then(id, reducer_report("pickup_bench", tx, 0)));
+            return;
+        }
     }
     if panel.is_open(crate::ui::panel::Tab::Forge) {
         panel.open = false;
+        return;
+    }
+    if panel.open {
         return;
     }
     let hex_id = idlecore_core::grid::TileCoord::new(target.x, target.y).to_id();
@@ -30,7 +97,7 @@ pub(super) fn interact_key_press(
         let tx = net.sender();
         let now = now_unix_secs();
         if let Some(mate) = crate::party_hud::revive_target(&net, me.position.truncate()) {
-            net.push(NetEvent::ServerMessage(format!("Revivendo {mate}")));
+            net.push(NetEvent::Notice(format!("Revivendo {mate}")));
             use crate::net::gen::revive_ally_reducer::revive_ally;
             crate::net::hud::send_reducer(&mut net, |r| r.revive_ally_then(mate, crate::net::hud::reducer_report("revive", tx.clone(), 0)));
             return;
@@ -88,6 +155,10 @@ pub(super) fn interact_key_press(
         };
 
         let held = inventory.active_item().cloned();
+        if let Some(mount) = held.as_deref().filter(|h| crate::inventory::is_vehicle_item(h)) {
+            crate::mounts::ride(&mut net, me.owned_vehicle.as_ref(), mount);
+            return;
+        }
         if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::heal_of(i).is_some()) {
             let item = item.to_string();
             let cue = crate::audio::use_cue(&item);
@@ -248,6 +319,22 @@ pub(super) fn interact_key_press(
             });
             return;
         }
+        if crate::world_floor::dig_spot_near(&net, me.position.truncate()).is_some() {
+            if owns_shovel(&inventory) {
+                use crate::net::gen::dig_reducer::dig;
+                send_reducer(&mut net, |r| r.dig_then(reducer_report("dig", tx.clone(), hex_id)));
+                return;
+            }
+            net.push(NetEvent::Notice("Precisa de uma pá para cavar aqui".to_string()));
+            return;
+        }
+        let sowing = held_seed(held.as_deref());
+        if hoe_in_hand(&inventory) && !sowing && tillable_slot(&net, hex_id, target.slot_x, target.slot_y) {
+            send_reducer(&mut net, |r| {
+                r.till_then(hex_id, target.slot_x, target.slot_y, reducer_report("till", tx.clone(), hex_id))
+            });
+            return;
+        }
         let deco = {
             let guard = net.conn.lock().unwrap();
             guard.as_ref().and_then(|conn| {
@@ -329,28 +416,6 @@ pub(super) fn interact_key_press(
             }
         }
 
-        if let Some(plant_json) = &hex.plant {
-            match serde_json::from_str::<HexPlant>(plant_json) {
-                Ok(plant) => {
-                    if now >= plant.planted_at + plant.growth_time {
-                        crate::net::hud::send_reducer(&mut net, |r| {
-                            r.harvest_then(
-                                hex_id,
-                                crate::net::hud::reducer_report("harvest", tx.clone(), hex_id),
-                            )
-                        });
-                    } else {
-                        net.push(NetEvent::ServerMessage(format!(
-                            "[T] {} still growing ({}s left)",
-                            plant.plant_type,
-                            plant.planted_at + plant.growth_time - now
-                        )));
-                    }
-                }
-                Err(_) => net.push(NetEvent::ServerMessage("[T] corrupt plant data".to_string())),
-            }
-            return;
-        }
         let (slot_x, slot_y) = (target.slot_x, target.slot_y);
         match held.as_deref() {
             Some(seed) if seed == idlecore_core::crafting::SEED || idlecore_core::farming::crop_of_seed(seed).is_some() => {
@@ -366,10 +431,10 @@ pub(super) fn interact_key_press(
                             crate::net::hud::reducer_report("plant", tx.clone(), hex_id),
                         )
                     });
+                } else if seed == idlecore_core::crafting::SEED {
+                    send_reducer(&mut net, |r| r.plant_tree_then(hex_id, slot_x, slot_y, reducer_report("plant_tree", tx.clone(), hex_id)));
                 } else {
-                    net.push(NetEvent::ServerMessage(
-                        "[T] till the soil with a Hoe before planting".to_string(),
-                    ));
+                    net.push(NetEvent::Notice("Are a terra com uma enxada antes de plantar".to_string()));
                 }
             }
             Some("Fiber") => crate::net::hud::send_reducer(&mut net, |r| {
@@ -400,6 +465,17 @@ pub(super) fn interact_key_press(
             }
         }
     }
+}
+
+fn held_seed(item: Option<&str>) -> bool {
+    item.is_some_and(|i| i == idlecore_core::crafting::SEED || idlecore_core::farming::crop_of_seed(i).is_some())
+}
+
+fn tillable_slot(net: &Net, hex_id: u64, sx: i32, sy: i32) -> bool {
+    let guard = net.conn.lock().unwrap();
+    let Some(hex) = guard.as_ref().and_then(|c| c.db.hex_tile().hex_id().find(&hex_id)) else { return false };
+    let plots: HashMap<String, ClientPlotState> = hex.plots.as_deref().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
+    soil_takes_a_hoe(&hex.terrain) && !plots.get(&format!("{sx}:{sy}")).is_some_and(|p| p.tilled)
 }
 
 pub fn stump_blocks(net: &Net, sx: i32, sy: i32) -> bool {
@@ -452,4 +528,46 @@ pub(super) fn nearest_scenery_tree(net: &Net, me: Vec2) -> Option<(i32, i32)> {
         }
     }
     best.map(|(_, sx, sy)| (sx, sy))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tap_uses_the_station_and_a_long_press_packs_it() {
+        let mut h = StationHold::default();
+        assert_eq!(h.step(true, true, Some(9), 1.0), Press::Nothing);
+        assert_eq!(h.step(false, true, None, 1.3), Press::Nothing);
+        assert_eq!(h.step(false, false, None, 1.4), Press::Quick);
+        assert_eq!(h.step(false, false, None, 1.5), Press::Nothing);
+        h.step(true, true, Some(9), 2.0);
+        assert_eq!(h.step(false, true, None, 2.0 + HOLD_SECS), Press::PickUp(9));
+        assert_eq!(h.step(false, true, None, 3.0), Press::Nothing);
+    }
+
+    #[test]
+    fn everything_else_still_answers_at_once() {
+        let mut h = StationHold::default();
+        assert_eq!(h.step(true, true, None, 1.0), Press::Quick);
+        assert_eq!(h.step(false, true, None, 9.0), Press::Nothing);
+        assert_eq!(h.step(true, false, Some(4), 10.0), Press::Quick);
+    }
+
+    #[test]
+    fn crafted_hoes_are_hoes() {
+        assert!(is_hoe("Hoe") && is_hoe("Wood Hoe") && is_hoe("Obsidian Hoe"));
+        assert!(!is_hoe("Shoe") && !is_hoe("Wood Sword") && !is_hoe(""));
+        let mut inv = crate::inventory::Inventory::default();
+        assert!(!hoe_in_hand(&inv));
+        inv.gear.insert("gear:1".into(), crate::inventory::GearInfo {
+            id: 1, slot: idlecore_core::action_combat::SLOT_WEAPON, weapon_id: 0, base: "Wood Hoe".into(), name: "Wood Hoe".into(),
+            rarity: 0, item_level: 1, dmg: 0, def: 0, hp: 0, crit_pct: 0, equipped: true, plus: 0, progress: 0,
+        });
+        assert!(hoe_in_hand(&inv));
+        assert!(!owns_shovel(&inv));
+        inv.gear.get_mut("gear:1").unwrap().base = "Iron Shovel".into();
+        assert!(owns_shovel(&inv));
+        assert!(soil_takes_a_hoe("Grass") && !soil_takes_a_hoe("Water"));
+    }
 }

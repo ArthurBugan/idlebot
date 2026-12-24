@@ -40,11 +40,7 @@ pub fn teleport(
 
     let (x, y) = tile_center(target_q, target_r);
     p.last_action_at = now;
-    p.hex_q = target_q;
-    p.hex_r = target_r;
-    p.hex_id = crate::types::tile_id_of(target_q, target_r);
-    p.position_x = x;
-    p.position_y = y;
+    crate::villages::put(&mut p, (x, y));
     ctx.db.player().address().update(p);
 
     tracing::info!("TELEPORT player={} to ({},{}) cost={}G", address, target_q, target_r, cost);

@@ -71,6 +71,7 @@ pub struct TdTextures {
 pub struct TdTracker {
     pub last_hp: HashMap<u64, u32>,
     pub flash: HashMap<u64, f32>,
+    pub slow: HashMap<u64, u64>,
 }
 
 pub const WIND_POSE_SECS: f32 = 0.9;
@@ -87,6 +88,7 @@ pub struct TdFx {
     pub dmg_salt: u32,
     pub font_dmg: Option<Handle<Font>>,
     pub hurt_flash: f32,
+    pub my_marks: std::collections::HashSet<u64>,
 }
 
 impl Default for TdFx {
@@ -100,6 +102,7 @@ impl Default for TdFx {
             dmg_salt: 0,
             font_dmg: None,
             hurt_flash: 0.0,
+            my_marks: Default::default(),
         }
     }
 }
@@ -137,6 +140,11 @@ pub struct TdImpact {
     pub t: f32,
     pub ttl: f32,
     pub size: f32,
+}
+
+pub(crate) fn duel_ground(local: Vec2) -> bool {
+    let (x, y) = crate::floating_origin::local_to_server(local);
+    idlecore_core::fight::pvp_at(x, y)
 }
 
 fn fx_plan(kind: &str) -> Option<FxBirth> {
@@ -183,7 +191,9 @@ pub struct TdMobAnim {
 
 pub(crate) fn mob_body_scale(kind: &str, elite: bool, boss: bool) -> f32 {
     let base = if kind.ends_with("Sprout Slime") { 0.8 } else { 1.0 };
-    if kind == "Big Slime" {
+    if kind == idlecore_core::action_combat::GIANT_SLIME {
+        1.2
+    } else if kind == "Big Slime" {
         1.6
     } else if boss {
         2.0 * base
@@ -239,7 +249,7 @@ mod tests_fx {
         }
         assert!(fx_plan("unknown-later").is_none());
         for kind in idlecore_core::combat_event::CombatEventKind::ALL {
-            if kind != idlecore_core::combat_event::CombatEventKind::Pickup {
+            if !matches!(kind, idlecore_core::combat_event::CombatEventKind::Pickup | idlecore_core::combat_event::CombatEventKind::Shove) {
                 assert!(fx_plan(kind.as_str()).is_some(), "core kind {kind:?} must map to an fx plan");
             }
         }
@@ -330,13 +340,4 @@ mod tests_fx {
         );
     }
 
-    #[test]
-    fn next_owned_tier_cycles_owned_masks() {
-        assert_eq!(next_owned_tier(0, 0), 0, "only fists owned > stay fists");
-        assert_eq!(next_owned_tier(4, 0), 0, "reads normalize to owned set");
-        assert_eq!(next_owned_tier(0, 0b1_0010), 1, "next owned above current");
-        assert_eq!(next_owned_tier(1, 0b1_0010), 4, "wraps to the top owned");
-        assert_eq!(next_owned_tier(4, 0b1_0010), 0, "top > lowest owned (fists)");
-        assert_eq!(next_owned_tier(1, 0), 0, "no owned tiers > fists");
-    }
 }

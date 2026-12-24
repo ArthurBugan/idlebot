@@ -133,21 +133,26 @@ pub(super) fn animate_player_sprite(
         if skins.attack.is_none() {
             skins.attack = Some(a);
             skins.attack_time = 0.0;
+            skins.attack_span = 0.0;
         }
     }
     if fx.hurt_flash > *last_hurt + 0.2 && skins.attack.is_none() && skins.pose != Some(AttackAnim::Dead) {
         skins.attack = Some(AttackAnim::Hurt);
         skins.attack_time = 0.0;
+        skins.attack_span = 0.0;
     }
     *last_hurt = fx.hurt_flash;
     if fx.hurt_flash > 0.0 {
         let k = (fx.hurt_flash / 0.45).clamp(0.0, 1.0);
         sprite.color = Color::srgb(1.0, 1.0 - 0.65 * k, 1.0 - 0.65 * k);
-    } else if sprite.color != Color::WHITE {
-        sprite.color = Color::WHITE;
+    } else {
+        let glow = if player.empowered_until_ms > crate::time_ext::now_unix_ms() { Color::srgb(1.45, 1.25, 0.75) } else { Color::WHITE };
+        if sprite.color != glow {
+            sprite.color = glow;
+        }
     }
     let d = direction_index(Facing::from_angle(orientation.facing_angle));
-    let speed = player.velocity.length();
+    let speed = if crate::mounts::sailing(player.owned_vehicle.as_ref()) { 0.0 } else { player.velocity.length() };
 
     let mounted = matches!(
         player.owned_vehicle,
@@ -184,7 +189,7 @@ pub(super) fn animate_player_sprite(
             character.horse_idle[d * HORSE_IDLE_FRAMES..(d + 1) * HORSE_IDLE_FRAMES].to_vec();
         if let Some(anim) = skins.attack {
             let t = skins.attack_time + time.delta_secs();
-            if (t / anim.frame_time()) as usize >= anim.per_dir(character).max(1) {
+            if (t / anim.pace(skins.attack_span, anim.per_dir(character))) as usize >= anim.per_dir(character).max(1) {
                 skins.attack = None;
                 skins.attack_time = 0.0;
             } else {
@@ -237,7 +242,7 @@ pub(super) fn animate_player_sprite(
         let frames = anim.frames_of(character);
         let per_dir = frames.len() / DIRECTIONS;
         let t = skins.attack_time + time.delta_secs();
-        let idx = (t / anim.frame_time()) as usize;
+        let idx = (t / anim.pace(skins.attack_span, per_dir)) as usize;
         if per_dir == 0 || idx >= per_dir {
             skins.attack = None;
             skins.attack_time = 0.0;
@@ -376,10 +381,21 @@ pub(crate) fn set_skin_by_name(skins: &mut PlayerSkins, name: &str) -> bool {
     false
 }
 
+pub fn swing_frame_time(span: f32, frames: usize) -> f32 {
+    if span > 0.0 && frames > 0 { span / frames as f32 } else { ATTACK_FRAME_TIME }
+}
+
+pub fn start_swing(skins: &mut PlayerSkins, anim: AttackAnim, secs: f32) {
+    skins.attack = None;
+    start_attack(skins, anim);
+    skins.attack_span = secs;
+}
+
 pub fn start_attack(skins: &mut PlayerSkins, anim: AttackAnim) {
     if skins.attack != Some(anim) || skins.attack_time != 0.0 {
         skins.attack = Some(anim);
         skins.attack_time = 0.0;
+        skins.attack_span = 0.0;
         skins.lunge_pending = true;
     }
 }

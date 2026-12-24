@@ -1,26 +1,6 @@
 use super::*;
 
 #[reducer]
-pub fn plant(ctx: &ReducerContext, hex_id: u64, plant_type: String) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    let result = crate::interactions::plant_at(ctx, &address, hex_id, &plant_type);
-    crate::player::log_outcome(ctx, &address, "plant", result.clone());
-    result.into_result()
-}
-
-#[reducer]
-pub fn harvest(ctx: &ReducerContext, hex_id: u64) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err("Not logged in — connect first".to_string());
-    };
-    let result = crate::interactions::harvest(ctx, &address, hex_id);
-    crate::player::log_outcome(ctx, &address, "harvest", result.clone());
-    result.into_result()
-}
-
-#[reducer]
 pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String> {
     let Some(address) = address_of(ctx) else {
         return Err("Not logged in — connect first".to_string());
@@ -28,6 +8,19 @@ pub fn gather_object(ctx: &ReducerContext, object_id: u64) -> Result<(), String>
     let effort = crate::objects::gather_effort(ctx, object_id);
     crate::objects::gather_object(ctx, &address, object_id)?;
     spend_for(ctx, &address, effort)
+}
+
+#[reducer]
+pub fn pick_up_station(ctx: &ReducerContext, object_id: u64) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    crate::objects::pick_up_station(ctx, &address, object_id)
+}
+
+#[reducer]
+pub fn dig(ctx: &ReducerContext) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Entre no jogo primeiro")?;
+    crate::dig::dig(ctx, &address)?;
+    spend_for(ctx, &address, Some(idlecore_core::stamina::Use::Dig))
 }
 
 #[reducer]

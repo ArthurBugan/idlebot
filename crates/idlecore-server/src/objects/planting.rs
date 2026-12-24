@@ -2,21 +2,20 @@ use super::*;
 
 pub fn ensure_deco(ctx: &ReducerContext, hex_id: u64, q: i32, r: i32, terrain: TerrainType) {
     use crate::types::{deco_hex, ground_deco, DecoHex, GroundDeco};
-    if ctx.db.deco_hex().hex_id().find(hex_id).is_some() {
-        return;
+    let known = ctx.db.deco_hex().hex_id().find(hex_id);
+    match &known {
+        Some(row) if row.regrown => return,
+        Some(_) => {
+            ctx.db.deco_hex().hex_id().update(DecoHex { hex_id, regrown: true });
+        }
+        None => {
+            ctx.db.deco_hex().insert(DecoHex { hex_id, regrown: true });
+        }
     }
-    ctx.db.deco_hex().insert(DecoHex { hex_id });
-    let taken: Vec<(f32, f32)> = ctx
-        .db
-        .world_object()
-        .object_by_hex()
-        .filter(hex_id)
-        .map(|o| (o.offset_x, o.offset_y))
-        .collect();
     let cell = idlecore_core::slots::SLOT_SIZE;
     for d in idlecore_core::world_deco::roll_tile(q, r, terrain) {
         let (ox, oy) = idlecore_core::slots::slot_offset_in_tile(d.slot_x, d.slot_y);
-        if cell_taken(&taken, ox, oy) || idlecore_core::landmarks::covers(d.slot_x, d.slot_y) {
+        if !deco_fits(ctx, hex_id, d.slot_x, d.slot_y) {
             continue;
         }
         ctx.db.ground_deco().insert(GroundDeco {
@@ -30,6 +29,68 @@ pub fn ensure_deco(ctx: &ReducerContext, hex_id: u64, q: i32, r: i32, terrain: T
             hex_q: q,
             hex_r: r,
         });
+    }
+}
+
+pub fn deco_fits(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32) -> bool {
+    use crate::types::{ground_deco, hex_tile, PlotState};
+    let tilled = ctx.db.hex_tile().hex_id().find(hex_id).and_then(|h| h.plots).is_some_and(|p| crate::types::plot_map_from_json(&p).contains_key(&PlotState::key(slot_x, slot_y)));
+    !tilled
+        && slot_open(ctx, hex_id, slot_x, slot_y)
+        && !ctx.db.ground_deco().deco_by_hex().filter(hex_id).any(|d| (d.slot_x, d.slot_y) == (slot_x, slot_y))
+}
+
+pub fn slot_open(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32) -> bool {
+    let (ox, oy) = idlecore_core::slots::slot_offset_in_tile(slot_x, slot_y);
+    let taken: Vec<(f32, f32)> = ctx.db.world_object().object_by_hex().filter(hex_id).map(|o| (o.offset_x, o.offset_y)).collect();
+    !cell_taken(&taken, ox, oy)
+        && !idlecore_core::landmarks::covers(slot_x, slot_y)
+        && !crate::housing::built_at(ctx, slot_x, slot_y)
+        && idlecore_core::scenery::tree_at_slot(slot_x, slot_y).is_none()
+}
+
+pub const DECO_BACK_MIN_SECS: u64 = 2 * 3600;
+pub const DECO_BACK_MAX_SECS: u64 = 5 * 3600;
+
+pub fn deco_back_in(roll: u64) -> u64 {
+    DECO_BACK_MIN_SECS + roll % (DECO_BACK_MAX_SECS - DECO_BACK_MIN_SECS)
+}
+
+pub fn pick_deco(ctx: &ReducerContext, d: crate::types::GroundDeco) {
+    use crate::types::{deco_regrow, ground_deco, DecoRegrow};
+    ctx.db.ground_deco().deco_id().delete(d.deco_id);
+    ctx.db.deco_regrow().insert(DecoRegrow {
+        id: 0,
+        back_at: crate::types::now_secs(ctx) + deco_back_in(ctx.random::<u64>()),
+        hex_id: d.hex_id,
+        kind: d.kind,
+        slot_x: d.slot_x,
+        slot_y: d.slot_y,
+        offset_x: d.offset_x,
+        offset_y: d.offset_y,
+        hex_q: d.hex_q,
+        hex_r: d.hex_r,
+    });
+}
+
+pub fn regrow_deco(ctx: &ReducerContext) {
+    use crate::types::{deco_regrow, ground_deco, GroundDeco};
+    let due: Vec<_> = ctx.db.deco_regrow().regrow_by_time().filter(0..=crate::types::now_secs(ctx)).collect();
+    for d in due {
+        ctx.db.deco_regrow().id().delete(d.id);
+        if deco_fits(ctx, d.hex_id, d.slot_x, d.slot_y) {
+            ctx.db.ground_deco().insert(GroundDeco {
+                deco_id: 0,
+                hex_id: d.hex_id,
+                kind: d.kind,
+                slot_x: d.slot_x,
+                slot_y: d.slot_y,
+                offset_x: d.offset_x,
+                offset_y: d.offset_y,
+                hex_q: d.hex_q,
+                hex_r: d.hex_r,
+            });
+        }
     }
 }
 
@@ -121,6 +182,13 @@ pub fn plant_tree(
     );
     if !plantable {
         return Err(format!("Cannot grow trees on {} here", tile.terrain));
+    }
+    if idlecore_core::villages::covers(slot_x, slot_y) {
+        return Err("Não dá para plantar dentro da vila".to_string());
+    }
+    let plots = tile.plots.as_deref().map(crate::types::plot_map_from_json).unwrap_or_default();
+    if plots.contains_key(&crate::types::PlotState::key(slot_x, slot_y)) {
+        return Err("Terra arada é para sementes de plantação".to_string());
     }
     if crate::housing::built_at(ctx, slot_x, slot_y) {
         return Err("Já existe uma construção aqui".to_string());

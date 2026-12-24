@@ -52,9 +52,10 @@ pub fn faces_target(state: u8) -> bool {
     matches!(state, ac::AI_NOTICE | ac::AI_CHASE | ac::AI_RECOVER | ai::AI_ROAR)
 }
 
-pub fn mark_for(state: u8) -> Option<(&'static str, Color)> {
+pub fn mark_for(state: u8, tough: bool) -> Option<(&'static str, Color)> {
     match state {
         ac::AI_NOTICE => Some(("!", Color::srgb(1.0, 0.85, 0.2))),
+        ac::AI_STAGGER if tough => Some(("Atordoado!", Color::srgb(1.0, 0.86, 0.35))),
         ai::AI_SEARCH => Some(("?", Color::srgb(0.75, 0.9, 1.0))),
         _ => None,
     }
@@ -260,9 +261,9 @@ mod tests {
 
     #[test]
     fn marks_tell_noticing_from_searching() {
-        assert_eq!(mark_for(ac::AI_NOTICE).unwrap().0, "!");
-        assert_eq!(mark_for(ai::AI_SEARCH).unwrap().0, "?");
-        assert!(mark_for(ac::AI_CHASE).is_none() && mark_for(ac::AI_IDLE).is_none());
+        assert_eq!(mark_for(ac::AI_NOTICE, false).unwrap().0, "!");
+        assert_eq!(mark_for(ai::AI_SEARCH, false).unwrap().0, "?");
+        assert!(mark_for(ac::AI_CHASE, false).is_none() && mark_for(ac::AI_IDLE, false).is_none());
         assert!(faces_target(ac::AI_CHASE) && !faces_target(ai::AI_FLEE) && !faces_target(ai::AI_RETURN));
     }
 

@@ -323,7 +323,7 @@ pub(super) fn hud_sfx(
     } else {
         w.bosses = Some(ids);
     }
-    let invite = crate::party_hud::pending_invite(&net);
+    let invite = crate::party_hud::pending_invite(&net).map(|i| i.1);
     if invite.is_some() && invite != w.invite {
         sfx.play(&channel, Cue::PartyInvite, 0.5);
     }

@@ -12,6 +12,7 @@ pub enum Mode {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Screens {
     pub logged_out: bool,
+    pub typing: bool,
     pub menu: bool,
     pub panel: bool,
     pub map: bool,
@@ -21,7 +22,7 @@ pub struct Screens {
 
 pub fn mode(s: Screens) -> Mode {
     match s {
-        Screens { logged_out: true, .. } | Screens { menu: true, .. } | Screens { panel: true, .. } => Mode::Ui,
+        Screens { logged_out: true, .. } | Screens { typing: true, .. } | Screens { menu: true, .. } | Screens { panel: true, .. } => Mode::Ui,
         Screens { map: true, .. } => Mode::Map,
         Screens { house: true, .. } => Mode::Build,
         Screens { minimap: true, .. } => Mode::Ui,
@@ -57,7 +58,8 @@ pub fn act(mode: Mode, button: GamepadButton, chord: bool) -> Option<Act> {
             (B::LeftTrigger, _) => Keys(&[K::KeyQ]),
             (B::RightTrigger, _) => Keys(&[K::KeyE]),
             (B::LeftThumb, _) => Keys(&[K::KeyC]),
-            (B::RightThumb, _) => Keys(&[K::KeyM]),
+            (B::RightThumb, false) => Keys(&[K::KeyM]),
+            (B::RightThumb, true) => Keys(&[K::Enter]),
             (B::Select, false) => Keys(&[K::Tab]),
             (B::Select, true) => Keys(&[K::ShiftLeft, K::KeyP]),
             (B::Start, _) => Keys(&[K::ShiftLeft, K::KeyY]),
@@ -231,6 +233,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
         ("Mochila e outras janelas", "{Select}"),
         ("Opções", "{Start}"),
         ("Aproximar e afastar", "{LT} + direita ou esquerda"),
+        ("Conversar", "{LT} + apertar o analógico direito"),
         ("Grupo: convidar e aceitar", "{LT} + cima ou baixo"),
         ("Grupo: sair e recusar", "{LT} + {Select} ou {Start}"),
     ]),
@@ -294,6 +297,7 @@ mod tests {
         assert_eq!(mode(Screens { map: true, house: true, ..s }), Mode::Map);
         assert_eq!(mode(Screens { menu: true, map: true, ..s }), Mode::Ui);
         assert_eq!(mode(Screens { logged_out: true, ..s }), Mode::Ui);
+        assert_eq!(mode(Screens { typing: true, house: true, ..s }), Mode::Ui);
     }
 
     #[test]

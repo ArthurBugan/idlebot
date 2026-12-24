@@ -58,7 +58,7 @@ pub(super) fn spawn_tab(mut commands: Commands) {
                     column_gap: Val::Px(theme::SPACE_3),
                     row_gap: Val::Px(theme::SPACE_2 + 1.0),
                     width: Val::Px(CARD_W * 2.0 + theme::SPACE_3),
-                    max_height: Val::Vh(42.0),
+                    max_height: Val::Vh(crate::ui::panel::list_height(42.0)),
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },

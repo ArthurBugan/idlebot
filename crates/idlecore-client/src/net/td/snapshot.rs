@@ -17,6 +17,8 @@ pub(super) struct MobRow {
     pub(super) max_hp: u32,
     pub(super) level: u32,
     pub(super) affixes: u8,
+    pub(super) slow_until_ms: u64,
+    pub(super) poise: u32,
     pub(super) shape: u8,
     pub(super) aim: Vec2,
     pub(super) attack_size: f32,
@@ -28,6 +30,7 @@ pub(super) struct MobRow {
 #[derive(Clone, Debug)]
 pub(crate) struct Telegraph {
     pub mob_id: u64,
+    pub missile: Missile,
     pub shape: u8,
     pub origin: Vec2,
     pub aim: Vec2,
@@ -35,6 +38,31 @@ pub(crate) struct Telegraph {
     pub width: f32,
     pub state_until_ms: u64,
     pub windup_ms: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Missile {
+    None,
+    Arrow,
+    Bomb,
+}
+
+pub(crate) fn missile_of(kind: &str, shape: u8) -> Missile {
+    use idlecore_core::{action_combat::Shape, mob_ai::Family};
+    match (idlecore_core::mob_ai::family(kind), Shape::from_u8(shape)) {
+        (Family::Archer, Shape::Line) => Missile::Arrow,
+        (Family::Bomber, Shape::Circle) => Missile::Bomb,
+        _ => Missile::None,
+    }
+}
+
+pub(crate) fn poised(kind: &str, elite: bool) -> bool {
+    elite || idlecore_core::action_combat::is_colossal(kind)
+}
+
+pub(super) fn poise_bar(poise: u32) -> (f32, f32) {
+    let left = 1.0 - clamp_ratio(poise as f32, idlecore_core::fight::POISE_FULL as f32);
+    (1.6 * left + 0.02, -(0.8 * (1.0 - left)))
 }
 
 pub(crate) fn mob_positions() -> Vec<Vec2> {
@@ -63,6 +91,7 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
         .filter(|m| m.ai_state == idlecore_core::action_combat::AI_WINDUP && m.shape != 0)
         .map(|m| Telegraph {
             mob_id: m.mob_id,
+            missile: missile_of(&m.kind, m.shape),
             shape: m.shape,
             origin: Vec2::new(m.x, m.y),
             aim: m.aim,
@@ -73,6 +102,7 @@ pub(crate) fn roamer_telegraphs() -> Vec<Telegraph> {
         })
         .chain(snap.blasts.iter().map(|(id, at, radius, until, delay)| Telegraph {
             mob_id: u64::MAX - id,
+            missile: Missile::None,
             shape: idlecore_core::action_combat::Shape::Circle as u8,
             origin: *at,
             aim: *at,

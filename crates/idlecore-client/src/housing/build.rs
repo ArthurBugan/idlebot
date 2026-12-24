@@ -182,8 +182,8 @@ pub fn spawn_house_ui(mut commands: Commands) {
     ));
 }
 
-pub fn house_keys(keys: Res<ButtonInput<KeyCode>>, net: Res<Net>, name_edit: Option<Res<crate::net::hud::NameEdit>>, mut build: ResMut<HouseBuild>, mut panel: ResMut<CommandPanel>) {
-    if net.address.is_none() || name_edit.is_some_and(|e| e.editing) {
+pub fn house_keys(keys: Res<ButtonInput<KeyCode>>, net: Res<Net>, name_edit: Option<Res<crate::social::TextEntry>>, mut build: ResMut<HouseBuild>, mut panel: ResMut<CommandPanel>) {
+    if net.address.is_none() || name_edit.is_some_and(|e| e.editing()) {
         return;
     }
     build.follow(&mut panel, keys.just_pressed(KeyCode::KeyB));

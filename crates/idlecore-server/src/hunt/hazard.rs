@@ -47,7 +47,7 @@ pub fn tick(ctx: &ReducerContext, now_ms: u64, crowd: &Crowd) {
                 continue;
             }
             if let Some(p) = ctx.db.player().address().find(&crowd.all[i].address) {
-                roam::hurt_player(ctx, &p, h.dmg, &h.kind, 0, h.mob_level, 0, now_ms);
+                roam::hurt_player(ctx, &p, roam::Blow { dmg: h.dmg, source: &h.kind, mob_id: 0, level: h.mob_level, affixes: 0, shove_from: None, rival: None }, now_ms);
             }
         }
     }
