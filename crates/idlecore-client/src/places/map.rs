@@ -258,7 +258,7 @@ pub fn open_from_shrine(
 pub fn map_buttons(
     clicks: Query<(&Interaction, &MapButton), Changed<Interaction>>,
     keys: Res<ButtonInput<KeyCode>>,
-    name_edit: Option<Res<crate::net::hud::NameEdit>>,
+    name_edit: Option<Res<crate::social::TextEntry>>,
     windows: Query<&Window>,
     me: Res<crate::player::PlayerTransform>,
     mut net: ResMut<Net>,
@@ -289,7 +289,7 @@ pub fn map_buttons(
             }
         }
     }
-    let typing = name_edit.is_some_and(|e| e.editing);
+    let typing = name_edit.is_some_and(|e| e.editing());
     if zoom.scale < SHOW_BELOW_ZOOM && !typing && keys.just_pressed(KeyCode::Enter) && !travel::movement_held() {
         depart(&mut net, &places, crate::floating_origin::local_to_server(me.translation.truncate()));
     }

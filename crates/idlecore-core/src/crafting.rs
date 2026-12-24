@@ -138,74 +138,8 @@ const fn armor(id: &'static str, name: &'static str, label: &'static str, statio
     Recipe { id, name, label, station, inputs, output: Output::Armor { slot, def } }
 }
 
-use Station::*;
-
-pub const RECIPES: &[Recipe] = &[
-    item("rope", "Corda", Hand, &[(FIBER, 3)], ROPE, 1),
-    weapon("club", "Wood Sword", "Porrete de madeira", Hand, &[(STICK, 4), (ROPE, 1)], 1),
-    item("workbench", "Bancada", Hand, &[(STICK, 6), (PEBBLE, 4), (ROPE, 1)], WORKBENCH, 1),
-    item("bandage", "Bandagem", Hand, &[(FIBER, 2), (SLIME_GEL, 1)], BANDAGE, 1),
-    item("campfire", "Fogueira", Hand, &[(STICK, 4), (PEBBLE, 4), (WOOD, 2)], CAMPFIRE, 1),
-    weapon("wood_pickaxe", "Wood Pickaxe", "Picareta de madeira", Workbench, &[(STICK, 3), (PEBBLE, 3), (ROPE, 1)], 21),
-    weapon("wood_axe", "Wood Axe", "Machado de madeira", Workbench, &[(STICK, 3), (PEBBLE, 3), (ROPE, 1)], 11),
-    weapon("wood_hoe", "Wood Hoe", "Enxada de madeira", Workbench, &[(STICK, 3), (ROPE, 1)], 31),
-    weapon("wood_shovel", "Wood Shovel", "Pá de madeira", Workbench, &[(STICK, 3), (PEBBLE, 2)], 41),
-    weapon("wood_bow", "Wood Bow", "Arco de madeira", Workbench, &[(STICK, 4), (ROPE, 2)], 61),
-    item("arrows", "Flechas ×6", Workbench, &[(STICK, 3), (PEBBLE, 1), (FEATHER, 1)], ARROW, 6),
-    item("bone_arrows", "Flechas de osso ×8", Workbench, &[(STICK, 3), (BONE, 1), (FEATHER, 1)], ARROW, 8),
-    item("watering_can", "Regador", Workbench, &[(WOOD, 4), (SLIME_GEL, 2)], WATERING_CAN, 1),
-    armor("leather_helmet", "Leather Helmet", "Capuz de couro", Workbench, &[(LEATHER, 3), (ROPE, 1)], SLOT_HELMET, 1),
-    armor("leather_chest", "Leather Chestplate", "Colete de couro", Workbench, &[(LEATHER, 6), (ROPE, 2)], SLOT_ARMOR, 3),
-    armor("leather_legs", "Leather Leggings", "Calça de couro", Workbench, &[(LEATHER, 4), (ROPE, 1)], SLOT_LEGS, 2),
-    armor("leather_boots", "Leather Boots", "Botas de couro", Workbench, &[(LEATHER, 3)], SLOT_BOOTS, 1),
-    item("potion", "Poção de cura", Workbench, &[(MUSHROOM, 2), (SPORE, 1), (SLIME_GEL, 1)], POTION, 1),
-    item("cooking_pot", "Panela", Workbench, &[(STONE, 8), (WOOD, 4), (PEBBLE, 4)], COOKING_POT, 1),
-    item("fishing_rod", "Vara de pesca", Workbench, &[(STICK, 4), (ROPE, 2), (FIBER, 2)], FISHING_ROD, 1),
-    item("bread", "Pão", Kitchen, &[("Wheat", 3)], "Bread", 1),
-    item("baked_potato", "Batata assada", Campfire, &[("Potato", 1), (WOOD, 1)], "Baked Potato", 1),
-    item("corn_cob", "Milho cozido", Campfire, &[("Corn", 1)], "Corn on the Cob", 1),
-    item("fried_mushrooms", "Cogumelos fritos", Campfire, &[(MUSHROOM, 3)], "Fried Mushrooms", 1),
-    item("salad", "Salada", Kitchen, &[("Cabbage", 1), ("Tomato", 1), ("Carrot", 1)], "Salad", 1),
-    item("vegetable_mix", "Legumes refogados", Kitchen, &[("Carrot", 1), ("Beetroot", 1), ("Onion", 1)], "Vegetable Mix", 1),
-    item("rice_bowl", "Tigela de arroz", Kitchen, &[("Rice", 2), ("Carrot", 1)], "Rice Bowl", 1),
-    item("pumpkin_soup", "Sopa de abóbora", Kitchen, &[("Pumpkin", 1), ("Onion", 1)], "Pumpkin Soup", 1),
-    item("baked_fish", "Peixe assado", Campfire, &[(ANY_FISH, 1), (WOOD, 1)], "Baked Fish", 1),
-    item("maki_sushi", "Sushi", Kitchen, &[("Rice", 2), (ANY_FISH, 1)], "Maki Sushi", 1),
-    item("fish_stew", "Ensopado de peixe", Kitchen, &[(ANY_FISH, 2), ("Potato", 1), ("Onion", 1)], "Fish Stew", 1),
-    item("strawberry_tart", "Torta de morango", Kitchen, &[("Strawberry", 3), ("Wheat", 2)], "Tarte aux fraises", 1),
-    item("blueberry_tart", "Torta de mirtilo", Kitchen, &[("Blueberry", 3), ("Wheat", 2)], "Tarte aux myrtilles", 1),
-    item("furnace", "Fornalha", Workbench, &[(STONE, 12), (WOOD, 2)], FURNACE, 1),
-    item("coal", "Carvão", Furnace, &[(WOOD, 2)], COAL, 1),
-    item("copper_ingot", "Barra de cobre", Furnace, &[(COPPER_ORE, 2), (COAL, 1)], COPPER_INGOT, 1),
-    item("iron_ingot", "Barra de ferro", Furnace, &[(IRON_ORE, 2), (COAL, 1)], IRON_INGOT, 1),
-    item("gold_ingot", "Barra de ouro", Furnace, &[(GOLD_ORE, 2), (COAL, 2)], GOLD_INGOT, 1),
-    item("anvil", "Bigorna", Workbench, &[(COPPER_INGOT, 5), (STONE, 6)], ANVIL, 1),
-    item("metal_parts", "Peças de metal ×2", Anvil, &[(COPPER_INGOT, 1)], METAL_PART, 2),
-    weapon("copper_sword", "Copper Sword", "Espada de cobre", Anvil, &[(COPPER_INGOT, 3), (STICK, 2)], 2),
-    weapon("copper_pickaxe", "Copper Pickaxe", "Picareta de cobre", Anvil, &[(COPPER_INGOT, 3), (STICK, 2)], 22),
-    weapon("copper_axe", "Copper Axe", "Machado de cobre", Anvil, &[(COPPER_INGOT, 3), (STICK, 2)], 12),
-    weapon("copper_bow", "Copper Bow", "Arco de cobre", Anvil, &[(COPPER_INGOT, 2), (STICK, 3), (ROPE, 2)], 62),
-    armor("copper_helmet", "Copper Helmet", "Elmo de cobre", Anvil, &[(COPPER_INGOT, 4), (LEATHER, 1)], SLOT_HELMET, 2),
-    armor("copper_chest", "Copper Chestplate", "Peitoral de cobre", Anvil, &[(COPPER_INGOT, 7), (LEATHER, 2)], SLOT_ARMOR, 5),
-    armor("copper_legs", "Copper Leggings", "Grevas de cobre", Anvil, &[(COPPER_INGOT, 5), (LEATHER, 1)], SLOT_LEGS, 3),
-    armor("copper_boots", "Copper Boots", "Botas de cobre", Anvil, &[(COPPER_INGOT, 3), (LEATHER, 1)], SLOT_BOOTS, 2),
-    weapon("iron_sword", "Iron Sword", "Espada de ferro", Anvil, &[(IRON_INGOT, 3), (LEATHER, 1), (STICK, 1)], 3),
-    weapon("iron_pickaxe", "Iron Pickaxe", "Picareta de ferro", Anvil, &[(IRON_INGOT, 3), (STICK, 2)], 23),
-    weapon("iron_axe", "Iron Axe", "Machado de ferro", Anvil, &[(IRON_INGOT, 3), (STICK, 2)], 13),
-    weapon("iron_bow", "Iron Bow", "Arco de ferro", Anvil, &[(IRON_INGOT, 2), (STICK, 3), (ROPE, 2), (FEATHER, 2)], 63),
-    armor("iron_helmet", "Iron Helmet", "Elmo de ferro", Anvil, &[(IRON_INGOT, 4), (LEATHER, 1)], SLOT_HELMET, 3),
-    armor("iron_chest", "Iron Chestplate", "Peitoral de ferro", Anvil, &[(IRON_INGOT, 7), (LEATHER, 2)], SLOT_ARMOR, 8),
-    armor("iron_legs", "Iron Leggings", "Grevas de ferro", Anvil, &[(IRON_INGOT, 5), (LEATHER, 1)], SLOT_LEGS, 5),
-    armor("iron_boots", "Iron Boots", "Botas de ferro", Anvil, &[(IRON_INGOT, 3), (LEATHER, 1)], SLOT_BOOTS, 3),
-    weapon("gold_sword", "Gold Sword", "Espada de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (LEATHER, 1)], 4),
-    weapon("gold_pickaxe", "Gold Pickaxe", "Picareta de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (STICK, 2)], 24),
-    weapon("gold_axe", "Gold Axe", "Machado de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (STICK, 2)], 14),
-    weapon("gold_bow", "Gold Bow", "Arco de ouro", Anvil, &[(GOLD_INGOT, 2), (IRON_INGOT, 1), (ROPE, 2), (FEATHER, 3)], 64),
-    armor("gold_helmet", "Gold Helmet", "Elmo de ouro", Anvil, &[(GOLD_INGOT, 4), (IRON_INGOT, 1), (LEATHER, 1)], SLOT_HELMET, 4),
-    armor("gold_chest", "Gold Chestplate", "Peitoral de ouro", Anvil, &[(GOLD_INGOT, 7), (IRON_INGOT, 2), (LEATHER, 2)], SLOT_ARMOR, 11),
-    armor("gold_legs", "Gold Leggings", "Grevas de ouro", Anvil, &[(GOLD_INGOT, 5), (IRON_INGOT, 1), (LEATHER, 1)], SLOT_LEGS, 7),
-    armor("gold_boots", "Gold Boots", "Botas de ouro", Anvil, &[(GOLD_INGOT, 3), (IRON_INGOT, 1), (LEATHER, 1)], SLOT_BOOTS, 4),
-];
+mod recipes;
+pub use recipes::RECIPES;
 
 pub fn recipe(id: &str) -> Option<&'static Recipe> {
     RECIPES.iter().find(|r| r.id == id)
@@ -291,7 +225,7 @@ const fn d(item: &'static str, pct: u32, min: u32, max: u32) -> Drop {
 
 pub fn mob_drops(kind: &str) -> &'static [Drop] {
     match kind {
-        "Big Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 100, 4, 6), d(COAL, 100, 2, 3), d(COPPER_ORE, 100, 2, 4), d(GOLD_ORE, 60, 1, 2)]; T },
+        "Big Slime" | "Giant Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 100, 4, 6), d(COAL, 100, 2, 3), d(COPPER_ORE, 100, 2, 4), d(GOLD_ORE, 60, 1, 2)]; T },
         "Black Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 85, 2, 3), d(COAL, 40, 1, 2)]; T },
         "Pupple Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 75, 1, 2), d(SPORE, 25, 1, 1)]; T },
         k if k.contains("Slime") => { const T: &[Drop] = &[d(SLIME_GEL, 65, 1, 2)]; T },
@@ -353,9 +287,9 @@ pub const GOLD_ZONE_LEVEL: u32 = 30;
 pub fn required_level(recipe: &Recipe) -> u32 {
     let id = recipe.id;
     match () {
-        _ if id.starts_with("gold") => 30,
-        _ if id.starts_with("iron") => 18,
-        _ if id.starts_with("copper") || id == "anvil" || id == "metal_parts" => 8,
+        _ if id.starts_with("wood") => 1,
+        _ if crate::materials::index_of(recipe.name).is_some() => crate::materials::craft_level(recipe.name),
+        _ if id == "anvil" || id == "metal_parts" => 8,
         _ if id == "furnace" || id == "potion" => 5,
         _ if id.starts_with("leather") => 3,
         _ => 1,
@@ -427,6 +361,7 @@ mod tests {
             obtainable.insert(c.name);
         }
         obtainable.insert(ANY_FISH);
+        obtainable.extend(crate::landmarks::REGIONS.iter().map(|r| r.relic));
         let mut changed = true;
         while changed {
             changed = false;

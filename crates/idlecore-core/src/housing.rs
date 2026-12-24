@@ -104,6 +104,12 @@ pub const PIECES: &[Piece] = &[
     piece("armor_stand", "Armadura de exposição", Role::Furniture, &[("MountainAmethyst", 3), (STONE, 10)], 10),
     piece("winged_statue", "Estátua alada", Role::Furniture, &[("JungleRuby", 3), (STONE, 16)], 10),
     piece("treasure_shelf", "Estante de tesouros", Role::Furniture, &[("EternalSapphire", 3), (WOOD, 12)], 10),
+    piece("armchair", "Poltrona", Role::Furniture, &[("armchair", 1)], 5),
+    piece("sofa", "Sofá", Role::Furniture, &[("sofa", 1)], 7),
+    piece("cat_tower", "Torre de gato", Role::Furniture, &[("cat_tower", 1)], 9),
+    piece("phone_booth", "Cabine telefônica", Role::Furniture, &[("phone_booth", 1)], 11),
+    piece("moai", "Cabeça de pedra", Role::Furniture, &[("moai", 1)], 13),
+    piece("fountain", "Fonte de água", Role::Furniture, &[("fountain", 1)], 16),
 ];
 
 pub const SITE_PIECES: &[Piece] = &[
@@ -139,7 +145,7 @@ impl Piece {
     pub fn group(&self) -> Group {
         match self.role {
             Role::Floor | Role::Roof => Group::Cover,
-            Role::Furniture if self.cost.iter().any(|c| crate::landmarks::relic_label(c.0).is_some()) => Group::Rare,
+            Role::Furniture if self.cost.iter().any(|c| c.0 == self.id || crate::landmarks::relic_label(c.0).is_some()) => Group::Rare,
             Role::Furniture => Group::Furniture,
             _ => Group::Structure,
         }
@@ -525,7 +531,7 @@ mod tests {
 
     #[test]
     fn variety_of_furniture_raises_the_tier_and_repeats_do_not() {
-        let mut m = house(8, 7);
+        let mut m = house(8, 10);
         let base = look(&m, (2, 2)).unwrap().comfort;
         m.get_mut(&(2, 3)).unwrap().solid = get("chair");
         m.get_mut(&(3, 3)).unwrap().solid = get("chair");

@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Component)]
-pub struct RemotePlayerMarker(pub String);
+pub struct RemotePlayerMarker(pub String, pub Option<String>);
 
 #[derive(Component, Clone)]
 pub(crate) struct MarkerMove {
@@ -70,31 +70,20 @@ pub(super) fn sync_remote_players(
     )>,
 ) {
     let Some(mine) = net.address.clone() else {
+        if let Some(mut p) = player.single_mut().ok().filter(|p| p.position_restored) {
+            p.position_restored = false;
+            p.velocity = Vec2::ZERO;
+        }
+        for (e, ..) in &markers {
+            commands.entity(e).despawn();
+        }
         return;
     };
 
     if !net.poll_players_dirty() && !net.players.is_empty() {
         return;
     }
-    let own_hex: Option<(i32, i32)> = player
-        .single()
-        .ok()
-        .and_then(|p| p.current_hex.map(|h| (h.x, h.y)))
-        .or_else(|| {
-            player.single().ok().map(|p| {
-                idlecore_core::grid::world_pos_to_tile(
-                    p.position.x,
-                    p.position.y,
-                    WorldGenConfig::TILE_SIZE,
-                )
-            })
-        });
-    let in_view = |row_hex_id: u64| -> bool {
-        let Some((q, r)) = own_hex else { return true };
-        let rc = idlecore_core::grid::TileCoord::from_id(row_hex_id);
-        axial_tile_distance((q, r), (rc.x, rc.y)) <= 3
-    };
-
+    let own_hex = player.single().ok().filter(|p| p.position_restored).map(|p| idlecore_core::grid::world_pos_to_tile(p.position.x, p.position.y, WorldGenConfig::TILE_SIZE));
     let rows: Vec<Player> = {
         let conn_guard = net.conn.lock().unwrap();
         let Some(conn) = conn_guard.as_ref() else {
@@ -107,7 +96,7 @@ pub(super) fn sync_remote_players(
     for row in &rows {
         if row.address.eq_ignore_ascii_case(mine.as_str()) {
             if let Ok(mut p) = player.single_mut() {
-                let old_level = p.level;
+                let old_level = if p.position_restored { p.level } else { row.level };
                 if row.last_action_at > p.last_action_seen {
                     p.last_action_seen = row.last_action_at;
                     p.action_cd_until_utc = row.last_action_at
@@ -130,6 +119,7 @@ pub(super) fn sync_remote_players(
                 p.poisoned_until_utc = row.poisoned_until;
                 p.move_lock_until_ms = row.move_lock_until_ms;
                 p.dodge_until_ms = row.dodge_until_ms;
+                p.empowered_until_ms = row.empowered_until_ms;
                 p.attack_cd_until_ms = p.attack_cd_until_ms.max(row.attack_cd_until_ms);
                 if row.combo_until_ms >= p.combo_until_ms {
                     p.combo_step = row.combo_step;
@@ -141,9 +131,15 @@ pub(super) fn sync_remote_players(
                 p.gear_def = row.gear_def;
                 p.gear_hp = row.gear_hp;
                 p.gear_crit = row.gear_crit;
-                p.owned_vehicle = vehicle_from_str(&row.vehicle);
+                let mount = crate::mounts::of_name(&row.vehicle);
+                if crate::mounts::must_snap(p.owned_vehicle.as_ref(), mount.as_ref(), crate::mounts::afloat(p.position.truncate())) {
+                    p.position_restored = false;
+                    p.velocity = Vec2::ZERO;
+                    crate::places::travel::release();
+                }
+                p.owned_vehicle = mount;
                 p.avatar = row.avatar.clone();
-                crate::skins::set_skin_by_name(&mut skins, &row.avatar);
+                crate::skins::set_skin_by_name(&mut skins, idlecore_core::social::hero_of(&row.address, &row.avatar));
                 if !p.position_restored {
                     let local = crate::floating_origin::server_to_local(
                         row.position_x,
@@ -171,16 +167,16 @@ pub(super) fn sync_remote_players(
                     )));
                 }
                 if row.level > old_level {
-                    let _ = tx.send(NetEvent::ServerMessage(format!(
-                        "LEVEL UP! Now level {}",
+                    let _ = tx.send(NetEvent::Notice(format!(
+                        "Você subiu para o nível {}!",
                         row.level
                     )));
                 }
             }
             continue;
         }
-        if !in_view(row.hex_id) || !idlecore_core::combat_event::PlayerStatus::is_online(&row.status) {
-            known.insert(row.address.clone());
+        let there = TileCoord::from_id(row.hex_id);
+        if !shown(own_hex, (there.x, there.y), &row.status) {
             continue;
         }
         known.insert(row.address.clone());
@@ -201,9 +197,23 @@ pub(super) fn sync_remote_players(
         let mut found = false;
         for (entity, marker, transform, interp_slot, remote_skin) in markers.iter_mut() {
             if marker.0 == row.address {
+                if marker.1 != row.display_name {
+                    commands.entity(entity).despawn();
+                    break;
+                }
                 if let Some(mut rs) = remote_skin {
+                    let hero = idlecore_core::social::hero_of(&row.address, &row.avatar);
+                    if rs.character != hero {
+                        rs.character = hero.to_string();
+                        rs.applied = false;
+                    }
                     if rs.look != row.armor_look {
                         rs.look = row.armor_look;
+                    }
+                    let mount = crate::mounts::of_name(&row.vehicle);
+                    if rs.mount != mount {
+                        rs.mount = mount;
+                        rs.applied = false;
                     }
                     let dead = row.death_until > crate::time_ext::now_unix_secs();
                     if rs.dead != dead {
@@ -214,6 +224,7 @@ pub(super) fn sync_remote_players(
                             let w = idlecore_core::player_combat::weapon(row.weapon)
                                 .unwrap_or(&idlecore_core::player_combat::weapons()[0]);
                             rs.attack = Some((crate::skins::AttackAnim::of_weapon(w.anim), 0.0));
+                            rs.attack_span = idlecore_core::action_combat::weapon_swing(w.anim, row.combo_step).recovery_ms as f32 / 1000.0;
                         }
                         rs.attack_mark = row.attack_cd_until_ms;
                     }
@@ -247,7 +258,7 @@ pub(super) fn sync_remote_players(
         let name = row.display_name.clone().unwrap_or_else(|| row.address.clone());
         commands
             .spawn((
-                RemotePlayerMarker(row.address.clone()),
+                RemotePlayerMarker(row.address.clone(), row.display_name.clone()),
                 MarkerMove {
                     target: pos,
                     speed: 0.0,
@@ -281,20 +292,10 @@ pub(super) fn sync_remote_players(
     }
 }
 
-pub(super) fn vehicle_from_str(s: &str) -> Option<idlecore_core::Vehicle> {
-    match s {
-        "Horse" | "Car" | "Bicycle" => Some(idlecore_core::Vehicle::Bicycle),
-        "Scooter" => Some(idlecore_core::Vehicle::Scooter),
-        "Motorcycle" => Some(idlecore_core::Vehicle::Motorcycle),
-        "Boat" => Some(idlecore_core::Vehicle::Boat),
-        "Airplane" => Some(idlecore_core::Vehicle::Airplane),
-        _ => None,
-    }
-}
 
-pub(super) fn axial_tile_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
-    let dq = (a.0 - b.0).abs();
-    let dr = (a.1 - b.1).abs();
-    let ds = (a.0 + a.1 - b.0 - b.1).abs();
-    dq.max(dr).max(ds)
+pub(super) const SEE_PLAYERS_TILES: i32 = crate::net::region::REGION_RADIUS;
+
+pub(super) fn shown(me: Option<(i32, i32)>, there: (i32, i32), status: &str) -> bool {
+    idlecore_core::combat_event::PlayerStatus::is_online(status)
+        && me.is_none_or(|m| (m.0 - there.0).abs().max((m.1 - there.1).abs()) <= SEE_PLAYERS_TILES)
 }

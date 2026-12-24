@@ -160,7 +160,7 @@ fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>) {
     t.works = works;
     t.village = vl::here(here.0, here.1);
     t.donors = t.village.map_or(Vec::new(), |v| {
-        let mut all: Vec<(String, u64)> = conn.db.work_donor().iter().filter(|d| d.village == v.id).map(|d| (d.player, d.points)).collect();
+        let mut all: Vec<(String, u64)> = conn.db.work_donor().iter().filter(|d| d.village == v.id).map(|d| (crate::social::name_of(conn, &d.player), d.points)).collect();
         all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         all.truncate(idlecore_core::works::TOP_DONORS);
         all
@@ -177,7 +177,7 @@ fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>) {
     let week = dp::week_of(now);
     let mut top: Vec<_> = conn.db.depth_record().iter().filter(|r| r.week == week).collect();
     top.sort_by(|a, b| b.floor.cmp(&a.floor).then(a.reached_at.cmp(&b.reached_at)));
-    t.records = top.into_iter().take(dp::TOP_ROWS).map(|r| (r.player, r.floor)).collect();
+    t.records = top.into_iter().take(dp::TOP_ROWS).map(|r| (crate::social::name_of(conn, &r.player), r.floor)).collect();
     t.line = match &t.dive {
         Some(d) => Some(dive_line(d)),
         None => t

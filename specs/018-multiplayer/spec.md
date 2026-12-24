@@ -3,19 +3,19 @@
 > **Objective:** Let players share one persistent world: connect, see each other move, and play together, with the server holding the official state.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-23
 
-Shared world, movement sync and parties work. Automatic reconnection, tile occupancy rules, the 5-second disconnect grace period and a proven 100-player capacity do not exist.
+Shared world, movement sync, parties, text chat and friends work. Tile occupancy rules and a proven 100-player capacity do not exist.
 
 ## Current behaviour
 
 ### Connection and presence
 - The client connects by itself at start-up, reusing the SpacetimeDB token saved on the device. If that token is rejected it is erased and one anonymous retry is made.
-- The player then enters a character name and the client calls `login`. There is no wallet signature or JWT step (accounts: [014](../014-player-identity/spec.md), wallet: [013](../013-wallet-auth/spec.md)).
-- `player.status` is `online` or `offline`. `login` sets it online; `logout` or a closed connection sets it offline **immediately**, with no grace period. Enemies only consider online players.
-- The client sends `heartbeat` every 30 s. Each heartbeat marks its sender online and marks offline anyone whose `last_seen` is more than 90 s old.
+- The player then enters a character name and the client calls `login`. Accounts: [014](../014-player-identity/spec.md); Steam login: [038](../038-steam-login/spec.md).
+- `player.status` is `online` or `offline`. `login` sets it online; `logout` or a closed connection sets it offline at once when the hero is out of combat. In combat the hero stays in the world, and can be hurt, for 10 s. Coming back in that time keeps everything as it was. An old connection that closes late does not remove the new one. Enemies only consider online players.
+- The client sends `heartbeat` every 10 s. Each heartbeat marks its sender online and marks offline anyone whose `last_seen` is more than 90 s old.
 - The character row is never deleted. Position, vehicle, items and party membership survive disconnection. At login the character returns to the stored position; if that point is not on land it moves to the default spawn tile.
-- **There is no automatic reconnection.** After a drop the game stays on screen with no dedicated warning. The debug panel (F1 or Z) shows "Disconnected" and has a "Connect & Login" button, but that button does not repeat the login or renew the subscriptions around the player. After a connection *error* the button does nothing. Restarting the client is the reliable way back.
+- **Reconnection is automatic.** A closed connection, or 15 s without any answer, shows "Conexão perdida. Reconectando..." and the client tries again after 1, 2, 4 ... up to 30 s. It enters with the same hero and place. The hero does not walk while disconnected. Coming back within 2 minutes does not count as a rapid login.
 
 ### Movement sync
 - The local character moves immediately. The client sends `move_player` at most every 0.1 s while moving (more than 0.02 units), and every 0.5 s or so when still.
@@ -31,15 +31,14 @@ Shared world, movement sync and parties work. Automatic reconnection, tile occup
 - The area is chosen by the client's subscription queries.
 
 ### Seeing other players
-- A character with name, skin, armour look and attack animation is created when an online player is within **3 tiles** (less toward the north-east and south-west, because the check still uses the old hexagon formula). The distance is measured from the tile where you logged in, respawned or last jumped, not from where you are now, so after walking away nearby players may not appear ([003](../003-player-spawn/spec.md)).
-- Once created, it is not removed when that player goes past that range or offline. It stays frozen until the player's row leaves the 14-tile area. The debug panel's "jogadores por perto" count has the same delay.
+- A character with name, skin, armour look and attack animation is shown while an online player is in the 14-tile area received by the client, which is more than fits on the screen, and removed when that player goes farther or leaves the game.
 - The minimap shows every received player who is not dead, offline ones included: party members green, others blue ([009](../009-minimap/spec.md)).
 
 ### Parties
 | Rule | Value |
 |---|---|
 | Size | up to 4 |
-| Invite | nearest online player within 6 units; `P` |
+| Invite | nearest online player within 6 units; `P`. A friend can be invited from any distance in the Amigos tab |
 | Answer | `Y` accepts, `Shift+Y` declines; expires after 60 s |
 | Leave | `Shift+P`; a party left with one member is dissolved |
 | Shared kills | living, online members within 40 units of the killer |
@@ -49,11 +48,28 @@ Shared world, movement sync and parties work. Automatic reconnection, tile occup
 
 Members also share access to locked ground loot and may edit each other's house blocks. The party frame shows name, level, health and downed state. Keys are the defaults and can be changed.
 
+### Chat
+| Rule | Value |
+|---|---|
+| Open | `Enter`, the "Falar" button on the phone, `LT` + right stick press on a gamepad (on-screen keyboard) |
+| Send, cancel | `Enter`, `Esc` |
+| Channel | `Tab` switches between Perto and Grupo |
+| Perto reaches | online players within 140 units (`CHAT_REACH`) |
+| Grupo reaches | every online party member, at any distance |
+| Length | 120 letters |
+| Pace | 5 messages every 10 s |
+| Kept | 10 minutes on the server, then deleted |
+
+- Speech of Perto shows as a bubble over the character for 7 s, and in a small window above the minimap (beside the joystick on the phone). Grupo shows only in the window. The window fades when nobody talks and comes back while typing.
+- The same window carries party, friendship and other game notices. A notice repeated within 4 s is shown once.
+- **Silenciar**, in the Amigos tab, hides a player's messages and also stops their friend requests and party invitations. The list of silenced players is private.
+- Messages are private: each client reads only what was sent to it, through the `my_chat` view.
+
 ### Other shared play
 - World bosses reward every player who dealt enough damage ([025](../025-enemy-overhaul/spec.md)).
 - Players can sell recipe scrolls to each other ([011](../011-marketplace/spec.md)).
-- Players cannot damage each other.
-- There is no text chat, friends list, guild or online-player list. Voice has server-side room records only: the client never joins a room and no audio is sent ([005](../005-voice-chat/spec.md)).
+- Players can hurt each other only in regions of level 40 or more ([027](../027-player-combat/spec.md)).
+- There is no guild and no list of everyone online. Friends: [014](../014-player-identity/spec.md). Voice has server-side room records only: the client never joins a room and no audio is sent.
 - Test companions: `F9` adds 4 bots, `F10` removes all bots, up to 12 in the world.
 
 ### Capacity and latency
@@ -62,9 +78,11 @@ Members also share access to locked ground loot and may edit each other's house 
 
 ## Where it lives
 - Server connection: `crates/idlecore-server/src/lib.rs` (`login`, `logout`, `client_connected`, `client_disconnected`), `player.rs` (`resolve_login`, `online_players`, `update_hex`).
+- Server presence: `presence.rs` (`arrive`, `leave`, `tick`, `LINGER_SECS`), private table `presence`.
 - Server movement: `movement.rs` (`move_player`, `heartbeat`, `ONLINE_WINDOW_SECS`), `reducers/session.rs`.
+- Chat, friends, silence: `crates/idlecore-core/src/social.rs`, server `social.rs`, client `social/` (`chat.rs`, `tab.rs`).
 - Parties: `crates/idlecore-core/src/party.rs`, server `party.rs` and `reducers/social.rs`, client `party_hud.rs`.
-- Client connection: `crates/idlecore-client/src/net/plugin/mod.rs` (`Net::connect`, `send_heartbeat`), `token.rs`, `callbacks.rs`, and `net/login.rs`.
+- Client connection: `crates/idlecore-client/src/net/plugin/mod.rs` (`Net::connect`), `reconnect.rs` (`Line`, `keep_the_line`), `token.rs`, `callbacks.rs`, and `net/login.rs`.
 - Client sync: `net/plugin/sync.rs` (`sync_player_position`), `net/plugin/remote.rs` (`sync_remote_players`), `places/travel.rs` (`snap_after_jump`).
 - Subscriptions: `net/region.rs` (`GLOBAL_QUERIES`, `region_queries`, `REGION_RADIUS`, `RESUBSCRIBE_AFTER`).
 - Ping: `ping.rs`. Bots: server `bots.rs`. Tools: client `src/bin/e2e.rs`, `src/bin/stress/`.
@@ -78,14 +96,14 @@ Members also share access to locked ground loot and may edit each other's house 
 | Correct the client whenever the server disagrees | Partial: only for large jumps; no sequence numbers |
 | Server tracks who occupies each hex | Partial: each player row stores its tile; there is no occupancy list |
 | Two players on a hex: closest to centre wins | Not in the code: tiles are shared freely |
-| Disconnecting / Reconnecting states, cleanup after 5 s | Never built: offline at once, data kept |
+| Disconnecting / Reconnecting states, cleanup after 5 s | Changed: 10 s in the world when in combat, at once otherwise |
 | Leave voice on disconnect | Never built |
-| Receive only players within 3 hexes | Changed: 14 tiles received; 3 tiles is only the distance at which a character first appears |
+| Receive only players within 3 hexes | Changed: 14 tiles received and shown |
 | All state changes validated by the server | Partial: gameplay goes through server reducers and distance is limited, but the client is not told when a move was shortened |
 | 100 simultaneous players | Unproven: a stress tool exists, no recorded result |
 | State sync under 200 ms | Unproven: ping is displayed, not enforced |
-| Reconnect after 1, 2, 4 ... 30 s | Never built |
-| (not in original) | Added: parties, revive, bots |
+| Reconnect after 1, 2, 4 ... 30 s | Built |
+| (not in original) | Added: parties, revive, text chat, friends, bots |
 
 ## Acceptance criteria
 - [ ] Player connects through wallet signature and JWT
@@ -96,11 +114,16 @@ Members also share access to locked ground loot and may edit each other's house 
 - [ ] Two players on the same tile are resolved by proximity
 - [ ] Voice room is left on disconnect
 - [x] Logging in again restores the last position on land
-- [ ] A dropped connection is restored automatically
+- [x] A dropped connection is restored automatically (tests in `reconnect.rs`; tried on a real server on 2026-12-23)
+- [x] A hero in combat stays 10 s after a drop (tests in `presence.rs`)
 - [x] Players are received by area, not globally (`players_are_region_bounded_not_global`)
-- [ ] Characters disappear when their player leaves view or goes offline
+- [x] Characters disappear when their player leaves view or goes offline (`people_show_up_around_you_in_every_direction_and_leave_when_gone`)
 - [x] Silent players become offline after 90 s, when another player's heartbeat arrives (`stale_after_online_window` covers the time rule)
 - [x] Party kills share a bonus reward pool (`sharing_gives_group_a_bonus_pool`)
+- [x] Nearby and party messages reach only who should read them (tried on a real server on 2026-12-23)
+- [x] Nobody can flood the chat (`nobody_floods_the_chat`)
+- [x] A silenced player cannot talk to, invite or befriend who silenced them (tried on a real server on 2026-12-23)
+- [x] A friend can be invited from afar, a stranger cannot (tried on a real server on 2026-12-23)
 - [ ] 100 simultaneous players without degradation
 
 ## Dúvidas
@@ -111,7 +134,7 @@ Hoje o jogo não reconecta sozinho nem mostra um aviso claro; na prática é pre
 - b) Mostrar um aviso com um botão "Reconectar".
 - c) Voltar para a tela de entrada.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Reconectar sozinho, com o aviso "Reconectando...". _(2026-12-23)_
 
 **D2. O que acontece com o personagem se a conexão cair no meio de uma luta?**
 Hoje ele fica offline na hora e os inimigos param de atacá-lo. Fechar o jogo serve, portanto, para escapar da morte.
@@ -119,7 +142,7 @@ Hoje ele fica offline na hora e os inimigos param de atacá-lo. Fechar o jogo se
 - b) Continua sempre por 5 segundos, como no plano original.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Em combate, o personagem fica no mundo por cerca de 10 segundos; fora de combate, sai na hora. _(2026-12-23)_
 
 **D3. Até que distância devemos ver os outros jogadores?**
 Mesma decisão do spec 003: responda em [003, D3](../003-player-spawn/spec.md).
@@ -128,7 +151,7 @@ Mesma decisão do spec 003: responda em [003, D3](../003-player-spawn/spec.md).
 Mesma decisão do spec 027: responda em [027, D6](../027-player-combat/spec.md).
 
 **D5. Como os jogadores vão conversar?**
-Mesma decisão do spec 005: responda em [005, D2](../005-voice-chat/spec.md).
+**Resposta:** chat de texto para o grupo e para quem está perto, com opção de silenciar um jogador. A voz foi adiada. A fala de quem está perto aparece em um balão sobre o personagem e em uma pequena janela no canto, com as últimas mensagens. _(2026-12-23)_
 
 **D6. Quantos jogadores ao mesmo tempo queremos garantir?**
 O plano dizia 100. Existe uma ferramenta de teste, mas nenhum resultado guardado, e o jogo não limita as entradas.

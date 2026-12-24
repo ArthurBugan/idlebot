@@ -54,7 +54,7 @@ pub fn login(ctx: &ReducerContext, raw: &str, name: &str) -> Result<(), String> 
                 Some(a) => a,
                 None => {
                     let name = tk::clean_name(name)?;
-                    if taken(ctx, &name) || ctx.db.player().address().find(name.clone()).is_some() {
+                    if taken(ctx, &name) || ctx.db.player().address().find(name.clone()).is_some() || crate::social::taken(ctx, &name, &name) {
                         return Err(format!("O nome {name} já está em uso"));
                     }
                     name

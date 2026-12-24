@@ -464,7 +464,7 @@ impl World<'_> {
             elite: row.elite,
             hp_frac: row.hp as f32 / row.max_hp.max(1) as f32,
             me: at,
-            speed: if prof.rooted { 0.0 } else { prof.speed as f64 * swift },
+            speed: if prof.rooted { 0.0 } else { prof.speed as f64 * swift * idlecore_core::materials::chilled_speed(row.slow_until_ms, now, false) },
             trigger: atk.trigger_range as f64,
             leash: prof.leash as f64,
             foe: seen,
@@ -633,7 +633,8 @@ impl World<'_> {
             }
             if let Some(p) = self.ctx.db.player().address().find(&q.address) {
                 spacetimedb::log::info!("MOB-HIT {} {:?} on {} at {:.1}", row.kind, shape, q.address, dist(origin, q.at));
-                roam::hurt_player(self.ctx, &p, dmg, &row.kind, row.mob_id, row.mob_level, row.affixes, self.now_ms);
+                let blow = roam::Blow { dmg, source: &row.kind, mob_id: row.mob_id, level: row.mob_level, affixes: row.affixes, shove_from: roam::has_poise(row).then_some(origin), rival: None };
+                roam::hurt_player(self.ctx, &p, blow, self.now_ms);
             }
         }
     }
@@ -672,7 +673,7 @@ impl World<'_> {
         row.beat_count = row.beat_count.wrapping_add(1);
         let pack = self.pack_size.get(&row.pack_id).copied().unwrap_or(0);
         let helpers = self.helpers.get(&row.mob_id).copied().unwrap_or(0);
-        let call = if kind.name == "Big Slime" && row.beat_count % 2 == 0 && helpers < 2 {
+        let call = if ac::is_colossal(kind.name) && row.beat_count % 2 == 0 && helpers < 2 {
             Some(("Slime", row.mob_level))
         } else if fx::has(row.affixes, fx::SUMMONER) && row.beat_count % fx::SUMMON_EVERY_BEATS == 0 && helpers < fx::SUMMON_MAX && pack < fx::SUMMON_MAX + 4 {
             Some((kind.name, row.mob_level.saturating_sub(2)))

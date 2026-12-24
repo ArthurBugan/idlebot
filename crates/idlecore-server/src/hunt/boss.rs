@@ -13,12 +13,13 @@ pub struct Lair {
     pub home: (f64, f64),
     radius: f64,
     hp_mult: u32,
+    reset_ms: u64,
 }
 
 pub fn lairs(ctx: &ReducerContext) -> HashMap<u64, Lair> {
     let (sites, world) = (ctx.db.site_boss(), ctx.db.world_boss());
-    let sites = sites.iter().map(|b| (b.mob_id, Lair { kit: bk::kit_for(&b.name), home: (b.x, b.y), radius: bk::LAIR_RADIUS, hp_mult: lm::BOSS_HP_MULT }));
-    let world = world.iter().map(|b| (b.mob_id, Lair { kit: &bk::WORLD_KIT, home: (b.x, b.y), radius: bk::WORLD_LAIR_RADIUS, hp_mult: wb::HP_MULT }));
+    let sites = sites.iter().map(|b| (b.mob_id, Lair { kit: bk::kit_for(&b.name), home: (b.x, b.y), radius: bk::LAIR_RADIUS, hp_mult: lm::BOSS_HP_MULT, reset_ms: bk::EMPTY_RESET_MS }));
+    let world = world.iter().map(|b| (b.mob_id, Lair { kit: &bk::WORLD_KIT, home: (b.x, b.y), radius: bk::WORLD_LAIR_RADIUS, hp_mult: wb::HP_MULT, reset_ms: bk::WORLD_EMPTY_RESET_MS }));
     sites.chain(world).collect()
 }
 
@@ -121,7 +122,7 @@ impl World<'_> {
             }
             row.ai_state = ai::AI_RETURN;
             row.attack_shape = 0;
-            if now >= b.empty_ms + bk::EMPTY_RESET_MS {
+            if now >= b.empty_ms + lair.reset_ms {
                 row.max_hp = solo_hp(row, kind, lair);
                 row.hp = row.max_hp;
                 row.ai_state = ac::AI_IDLE;
@@ -167,7 +168,7 @@ impl World<'_> {
             return;
         }
         let swift = if fx::has(row.affixes, fx::SWIFT) { fx::SWIFT_SPEED_MULT } else { 1.0 };
-        let speed = (ac::mob_profile(kind.name).speed as f64).max(6.0) * 1.2 * swift * hop;
+        let speed = (ac::mob_profile(kind.name).speed as f64).max(6.0) * 1.2 * swift * hop * idlecore_core::materials::chilled_speed(row.slow_until_ms, now, true);
         let to = inside(lair.home, lair.radius - 6.0, q);
         self.travel(row, b, to, Some(to), speed * DT);
     }

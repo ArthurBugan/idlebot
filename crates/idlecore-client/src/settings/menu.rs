@@ -34,11 +34,13 @@ pub struct SettingsMenu {
     page: Page,
     capture: Capture,
     swallow: bool,
+    leaving: bool,
+    left: bool,
 }
 
 impl SettingsMenu {
     pub fn toggle(&mut self) {
-        *self = SettingsMenu { open: !self.open, page: self.page, capture: Capture::Idle, swallow: true };
+        *self = SettingsMenu { open: !self.open, page: self.page, capture: Capture::Idle, swallow: true, leaving: false, left: false };
     }
 
     pub fn turn_page(&mut self) {
@@ -140,7 +142,7 @@ impl OpenThings<'_> {
 pub fn menu_keys(
     real: Res<PhysicalKeys>,
     net: Res<crate::net::plugin::Net>,
-    name_edit: Option<Res<crate::net::hud::NameEdit>>,
+    name_edit: Option<Res<crate::social::TextEntry>>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut touch: ResMut<crate::touch::TouchControls>,
     mut menu: ResMut<SettingsMenu>,
@@ -155,7 +157,7 @@ pub fn menu_keys(
         }
         return;
     }
-    if name_edit.is_some_and(|e| e.editing) {
+    if name_edit.is_some_and(|e| e.editing()) {
         return;
     }
     let real = &real.0;
@@ -227,6 +229,7 @@ enum Flag {
     CalmFx,
     Meters,
     SoftDark,
+    HoldAttack,
 }
 
 impl Flag {
@@ -237,6 +240,7 @@ impl Flag {
             Flag::CalmFx => &mut s.calm_fx,
             Flag::Meters => &mut s.meters,
             Flag::SoftDark => &mut s.soft_dark,
+            Flag::HoldAttack => &mut s.hold_attack,
         }
     }
 
@@ -258,10 +262,12 @@ enum Click {
     Cancel,
     ResetGeneral,
     ResetKeys,
+    Leave,
 }
 
 fn press(click: Click, menu: &mut SettingsMenu, s: &mut Settings) {
     let capture = std::mem::take(&mut menu.capture);
+    let leaving = std::mem::take(&mut menu.leaving);
     match click {
         Click::Close => {
             menu.toggle();
@@ -289,11 +295,12 @@ fn press(click: Click, menu: &mut SettingsMenu, s: &mut Settings) {
         }
         Click::Cancel => {}
         Click::ResetGeneral => *s = Settings { keys: s.keys, ..Settings::DEFAULT },
+        Click::Leave => (menu.leaving, menu.left) = (!leaving, leaving),
         Click::ResetKeys => s.keys = keys::KeyMap::DEFAULT,
     }
 }
 
-fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut menu: ResMut<SettingsMenu>, mut settings: ResMut<Settings>) {
+fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut menu: ResMut<SettingsMenu>, mut settings: ResMut<Settings>, mut net: ResMut<crate::net::plugin::Net>) {
     if !menu.open {
         return;
     }
@@ -301,6 +308,10 @@ fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut menu: ResM
         if *i == Interaction::Pressed {
             press(*click, &mut menu, &mut settings);
         }
+    }
+    if menu.left {
+        menu.toggle();
+        net.sign_out();
     }
 }
 
@@ -321,6 +332,13 @@ struct KeyText(usize);
 
 #[derive(Component)]
 struct Notice;
+
+#[derive(Component)]
+struct LeaveText;
+
+fn leave_text(sure: bool) -> &'static str {
+    if sure { "Sair mesmo?" } else { "Sair da conta" }
+}
 
 #[derive(Component)]
 struct ClashOnly;
@@ -468,12 +486,14 @@ fn card(card: &mut ChildSpawnerCommands) {
                 button(r, &format!("{s}%"), ButtonKind::Secondary, Click::Scale(i));
             }
         });
+        flag_row(b, "Segurar para atacar", Flag::HoldAttack);
         flag_row(b, "Tremor da tela", Flag::Shake);
         flag_row(b, "Menos partículas e efeitos", Flag::CalmFx);
         flag_row(b, "Noite e cavernas mais claras", Flag::SoftDark);
         flag_row(b, "Mostrar FPS e ping", Flag::Meters);
         b.spawn(footer_node()).with_children(|f| {
             button(f, "Restaurar padrão", ButtonKind::Secondary, Click::ResetGeneral);
+            f.spawn((Interaction::default(), Click::Leave, theme::button_node(), theme::button_paint(ButtonKind::Danger, true), children![(LeaveText, theme::button_label(leave_text(false), ButtonKind::Danger, true))]));
         });
     });
     card.spawn(body_node(Page::Keys)).with_children(|b| {
@@ -557,6 +577,7 @@ fn sync_menu(
         Query<(&FlagText, &mut Text)>,
         Query<(&KeyText, &mut Text)>,
         Query<&mut Text, With<Notice>>,
+        Query<&mut Text, With<LeaveText>>,
     )>,
 ) {
     if !menu.is_changed() && !settings.is_changed() {
@@ -592,6 +613,9 @@ fn sync_menu(
     for mut t in &mut texts.p3() {
         t.set_if_neq(Text(menu.notice()));
     }
+    for mut t in &mut texts.p4() {
+        t.set_if_neq(Text(leave_text(menu.leaving).to_string()));
+    }
 }
 
 #[cfg(test)]
@@ -620,6 +644,18 @@ mod tests {
         assert!(m.take_swallow() && m.take_swallow());
         m.toggle();
         assert!(m.take_swallow() && !m.take_swallow());
+    }
+
+    #[test]
+    fn leaving_the_account_asks_twice() {
+        let (mut m, mut s) = (SettingsMenu { open: true, ..default() }, Settings::DEFAULT);
+        press(Click::Leave, &mut m, &mut s);
+        assert!(m.leaving && !m.left);
+        press(Click::Flip(Flag::Mute), &mut m, &mut s);
+        assert!(!m.leaving);
+        press(Click::Leave, &mut m, &mut s);
+        press(Click::Leave, &mut m, &mut s);
+        assert!(m.left);
     }
 
     #[test]

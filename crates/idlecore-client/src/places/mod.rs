@@ -20,6 +20,7 @@ pub enum Spot {
     Bench,
     Fire,
     Shrine,
+    Vendor,
 }
 
 pub fn spot_near(me: Vec2) -> Option<Spot> {
@@ -28,11 +29,12 @@ pub fn spot_near(me: Vec2) -> Option<Spot> {
 }
 
 fn spot_at(x: f64, y: f64) -> Option<Spot> {
-    match vl::nearest(x, y, &[vl::MARKET, vl::QUESTS, vl::BENCH, vl::FIRE, vl::SHRINE]) {
+    match vl::nearest(x, y, &[vl::MARKET, vl::QUESTS, vl::BENCH, vl::FIRE, vl::SHRINE, vl::VENDOR]) {
         Some(vl::MARKET) => Some(Spot::Market),
         Some(vl::QUESTS) => Some(Spot::Quests),
         Some(vl::BENCH) => Some(Spot::Bench),
         Some(vl::FIRE) => Some(Spot::Fire),
+        Some(vl::VENDOR) => Some(Spot::Vendor),
         Some(_) => Some(Spot::Shrine),
         None => idlecore_core::shrines::near(x, y).map(|_| Spot::Shrine),
     }
@@ -63,6 +65,7 @@ pub fn hint(me: Vec2) -> Option<String> {
         Spot::Bench => "Bancada da vila · [T] cria itens",
         Spot::Fire => "Fogueira da vila · [T] cozinha",
         Spot::Shrine => "Santuário · [T] viaja",
+        Spot::Vendor => "Mercador · [T] compra",
     };
     Some(line.to_string())
 }
@@ -114,6 +117,7 @@ impl Places {
             Spot::Quests => open_quest_board(panel),
             Spot::Bench | Spot::Fire => open(panel, Tab::Forge),
             Spot::Shrine => self.open_map = true,
+            Spot::Vendor => open(panel, Tab::Shop),
         }
         true
     }
@@ -154,7 +158,7 @@ mod tests {
     #[test]
     fn standing_in_front_of_each_village_piece_offers_it() {
         for v in &vl::VILLAGES {
-            for (id, spot) in [(vl::MARKET, Spot::Market), (vl::QUESTS, Spot::Quests), (vl::BENCH, Spot::Bench), (vl::FIRE, Spot::Fire), (vl::SHRINE, Spot::Shrine)] {
+            for (id, spot) in [(vl::MARKET, Spot::Market), (vl::QUESTS, Spot::Quests), (vl::BENCH, Spot::Bench), (vl::FIRE, Spot::Fire), (vl::SHRINE, Spot::Shrine), (vl::VENDOR, Spot::Vendor)] {
                 let s = v.slot_of(id);
                 let (x, y) = slot_center_global(s.0, s.1 - 1);
                 assert_eq!(spot_at(x, y), Some(spot), "{}", v.name);

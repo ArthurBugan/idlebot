@@ -1,14 +1,35 @@
 use super::*;
 
+const OUT: &str = "Entre no jogo primeiro";
+
 #[reducer]
-pub fn update_profile(
-    ctx: &ReducerContext,
-    display_name: Option<String>,
-    avatar: Option<String>,
-    bio: Option<String>,
-) {
-    let Some(address) = address_of(ctx) else { return };
-    let _ = crate::player::update_profile(ctx, &address, display_name, avatar, bio);
+pub fn rename_hero(ctx: &ReducerContext, name: String) -> Result<(), String> {
+    crate::social::rename(ctx, &address_of(ctx).ok_or(OUT)?, &name)
+}
+
+#[reducer]
+pub fn choose_hero(ctx: &ReducerContext, hero: String) -> Result<(), String> {
+    crate::social::choose_hero(ctx, &address_of(ctx).ok_or(OUT)?, &hero)
+}
+
+#[reducer]
+pub fn say(ctx: &ReducerContext, channel: u8, text: String) -> Result<(), String> {
+    crate::social::say(ctx, &address_of(ctx).ok_or(OUT)?, channel, &text)
+}
+
+#[reducer]
+pub fn befriend(ctx: &ReducerContext, name: String) -> Result<(), String> {
+    crate::social::befriend(ctx, &address_of(ctx).ok_or(OUT)?, &name)
+}
+
+#[reducer]
+pub fn unfriend(ctx: &ReducerContext, player: String) -> Result<(), String> {
+    crate::social::unfriend(ctx, &address_of(ctx).ok_or(OUT)?, &player)
+}
+
+#[reducer]
+pub fn silence(ctx: &ReducerContext, player: String, on: bool) -> Result<(), String> {
+    crate::social::silence(ctx, &address_of(ctx).ok_or(OUT)?, &player, on)
 }
 
 #[reducer]

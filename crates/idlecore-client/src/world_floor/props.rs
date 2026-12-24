@@ -27,7 +27,6 @@ pub struct PropTextures {
     pub icon_shovel: Handle<Image>,
     pub icon_hoe: Handle<Image>,
     pub icon_watering_can: Handle<Image>,
-    pub icon_car: Handle<Image>,
     pub icon_horse: Handle<Image>,
     pub icon_arrow_item: Handle<Image>,
     pub weapon_icons: std::collections::HashMap<String, Handle<Image>>,
@@ -95,7 +94,12 @@ pub fn enqueue_model_slices(
     r(atlas::ICON_SHOVEL, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Shovel.png", 2, 2, 28, 13);
     r(atlas::ICON_HOE, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Hoe.png", 2, 2, 28, 13);
     r(atlas::ICON_WATERING_CAN, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Watering_can.png", 2, 2, 28, 13);
-    r(atlas::ICON_CAR, "models/Objects/Exterior/Bus.png", 8, 6, 99, 55);
+    r(atlas::ICON_BOAT, "models/Objects/Exterior/Beach/wood_canoe.png", 0, 0, 32, 46);
+    for good in idlecore_core::shop::DECOR {
+        if let Some((path, [x, y, w, h])) = crate::housing::art::source_of(good.item) {
+            r(good.item, path, x as u32, y as u32, w as u32, h as u32);
+        }
+    }
     r(atlas::ICON_STICK, "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Staff.png", 0, 0, 16, 16);
     r(atlas::ICON_PEBBLE, "models/Icons/RPG_icons/Extras/Stones.png", 0, 0, 16, 16);
     r(atlas::ICON_ROPE, "models/Icons/RPG_icons/Extras/Rope_of_vines.png", 0, 0, 16, 16);
@@ -114,9 +118,10 @@ pub fn enqueue_model_slices(
     }
     r(atlas::ICON_BANDAGE, "models/Icons/RPG_icons/Extras/Cloth.png", 16, 32, 16, 16);
     r(atlas::ICON_POTION, "models/Icons/RPG_icons/Extras/Potions.png", 32, 32, 16, 16);
+    r(atlas::DIG_SPOT, "models/Tileset/Tilled_Soil_and_wet_soil.png", 0, 48, 16, 16);
     r(atlas::FURNACE, "models/Objects/Work_Benches/Furnace.png", 32, 0, 32, 32);
     r(atlas::ANVIL, "models/Objects/Work_Benches/Anvil.png", 0, 0, 32, 32);
-    r(atlas::ICON_HORSE, "models/Character/Character/Pre-made/Alex/Horse/Horse_idle.png", 32, 0, 32, 48);
+    r(atlas::ICON_HORSE, "models/Character/Character/Pre-made/Alex/Horse/Horse_idle.png", 132, 20, 26, 28);
 
     r(atlas::TD_SLIME, "models/Enemy/Slimes/Green/Slime/Idle.png", 0, 0, 32, 32);
     r(atlas::TD_SLIME_W0, "models/Enemy/Slimes/Green/Slime/Walk.png", 0, 0, 32, 32);
@@ -441,7 +446,6 @@ pub fn init_prop_textures(
     let Some(icon_shovel) = atlas.items.get(atlas::ICON_SHOVEL).cloned() else { return };
     let Some(icon_hoe) = atlas.items.get(atlas::ICON_HOE).cloned() else { return };
     let Some(icon_watering_can) = atlas.items.get(atlas::ICON_WATERING_CAN).cloned() else { return };
-    let Some(icon_car) = atlas.items.get(atlas::ICON_CAR).cloned() else { return };
     let Some(icon_horse) = atlas.items.get(atlas::ICON_HORSE).cloned() else { return };
     let Some(icon_arrow_item) = atlas.items.get(atlas::ICON_ARROW_ITEM).cloned() else { return };
     let mut weapon_icons = std::collections::HashMap::new();
@@ -491,7 +495,6 @@ pub fn init_prop_textures(
     props.icon_shovel = icon_shovel;
     props.icon_hoe = icon_hoe;
     props.icon_watering_can = icon_watering_can;
-    props.icon_car = icon_car;
     props.icon_horse = icon_horse;
     props.icon_arrow_item = icon_arrow_item;
     props.weapon_icons = weapon_icons;

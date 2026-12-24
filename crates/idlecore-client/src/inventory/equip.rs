@@ -2,8 +2,12 @@ use super::*;
 
 pub(super) fn handle_inventory_input(
     keys: Res<ButtonInput<KeyCode>>,
+    panel: Res<CommandPanel>,
     mut inv: ResMut<Inventory>,
 ) {
+    if panel.open {
+        return;
+    }
     const DIGITS: [KeyCode; 9] = [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -35,42 +39,17 @@ pub(super) fn sync_inventory_from_panel(
     }
 }
 
-pub(super) fn is_vehicle_item(name: &str) -> bool {
-    matches!(
-        name,
-        "Horse" | "Bicycle" | "Car" | "Scooter" | "Motorcycle" | "Boat" | "Airplane"
-    )
+pub fn is_vehicle_item(name: &str) -> bool {
+    idlecore_core::mounts::get(name).is_some()
 }
 
-pub fn normalize_item_name<'a>(name: &'a str) -> &'a str {
-    match name {
-        "Bicycle" | "Car" => "Horse",
-        other => other,
-    }
+pub fn normalize_item_name(name: &str) -> &str {
+    idlecore_core::mounts::get(name).map_or(name, |m| m.name)
 }
 
-pub(super) fn toggle_vehicle_equip(
-    name: &str,
-    player_q: &Query<&ClientPlayer, With<PhysicsBody>>,
-    net: &mut ResMut<crate::net::plugin::Net>,
-) {
+pub(super) fn toggle_vehicle_equip(name: &str, player_q: &Query<&ClientPlayer, With<PhysicsBody>>, net: &mut crate::net::plugin::Net) {
     if let Ok(player) = player_q.single() {
-        let name = normalize_item_name(name);
-        let equipped = player
-            .owned_vehicle
-            .as_ref()
-            .map(|v| v.display_name() == name)
-            .unwrap_or(false);
-        let tx = net.sender();
-        let target = if equipped {
-            "None".to_string()
-        } else {
-            name.to_string()
-        };
-        send_reducer(
-            net,
-            |r| r.equip_vehicle_then(target, reducer_report("equip_vehicle", tx.clone(), 0)),
-        );
+        crate::mounts::ride(net, player.owned_vehicle.as_ref(), name);
     }
 }
 
@@ -91,47 +70,11 @@ pub(super) fn auto_unequip_on_deselect(
     let curr_item = inv.slots[HOTBAR_BASE + active].clone();
     let curr_is_vehicle = curr_item.as_deref().map(is_vehicle_item).unwrap_or(false);
 
-    if prev_was_vehicle && !curr_is_vehicle {
-        let equipped = player_q
-            .single()
-            .ok()
-            .and_then(|p| p.owned_vehicle.as_ref())
-            .is_some();
-        if equipped {
-            let tx = net.sender();
-            send_reducer(
-                &mut net,
-                |r| {
-                    r.equip_vehicle_then(
-                        "None".to_string(),
-                        reducer_report("equip_vehicle", tx.clone(), 0),
-                    )
-                },
-            );
-        }
-    } else if curr_is_vehicle && !prev_was_vehicle {
-        let already = player_q
-            .single()
-            .ok()
-            .and_then(|p| p.owned_vehicle.as_ref())
-            .map(|v| {
-                v.display_name() == curr_item.as_deref().map(normalize_item_name).unwrap_or("")
-            })
-            .unwrap_or(false);
-        if !already {
-            if let Some(name) = curr_item {
-                let tx = net.sender();
-                send_reducer(
-                    &mut net,
-                    |r| {
-                        r.equip_vehicle_then(
-                            name,
-                            reducer_report("equip_vehicle", tx.clone(), 0),
-                        )
-                    },
-                );
-            }
-        }
+    let mount = player_q.single().ok().and_then(|p| p.owned_vehicle);
+    match curr_item.filter(|_| curr_is_vehicle) {
+        Some(name) if mount != crate::mounts::of_name(&name) && !crate::mounts::sailing(mount.as_ref()) => crate::mounts::ride(&mut net, mount.as_ref(), &name),
+        None if prev_was_vehicle && mount == Some(idlecore_core::Vehicle::Bicycle) => crate::mounts::ride(&mut net, mount.as_ref(), idlecore_core::mounts::HORSE),
+        _ => {}
     }
     *prev_active = active;
 }
@@ -285,7 +228,7 @@ pub(super) fn gear_right_click(
     let (id, tx) = (g.id, net.sender());
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     if shift && inv.locked.contains(&gear_key(id)) {
-        net.push(crate::net::plugin::NetEvent::ServerMessage("Item travado: destrave antes de desmontar".to_string()));
+        net.push(crate::net::plugin::NetEvent::Notice("Item travado: destrave antes de desmontar".to_string()));
     } else if shift {
         send_reducer(&mut net, |r| r.salvage_gear_then(id, reducer_report("salvage", tx, 0)));
     } else if g.equipped {
@@ -293,4 +236,31 @@ pub(super) fn gear_right_click(
     } else {
         send_reducer(&mut net, |r| r.equip_gear_then(id, reducer_report("equip", tx, 0)));
     }
+}
+
+pub fn next_weapon(inv: &Inventory, last: Option<usize>) -> Option<(usize, u64)> {
+    let first = last.map_or(0, |l| l + 1);
+    (0..9).map(|i| (first + i) % 9).find_map(|i| {
+        let g = inv.gear.get(inv.slots[HOTBAR_BASE + i].as_deref()?)?;
+        (g.slot == ac::SLOT_WEAPON && !g.equipped).then_some((i, g.id))
+    })
+}
+
+pub(super) fn cycle_weapon(
+    keys: Res<ButtonInput<KeyCode>>,
+    inv: Res<Inventory>,
+    panel: Res<CommandPanel>,
+    mut net: ResMut<crate::net::plugin::Net>,
+    mut last: Local<Option<usize>>,
+) {
+    if panel.open || !keys.just_pressed(KeyCode::KeyC) || net.address.is_none() {
+        return;
+    }
+    let Some((slot, id)) = next_weapon(&inv, *last) else {
+        net.push(crate::net::plugin::NetEvent::Notice("Ponha outra arma na barra rápida para trocar".to_string()));
+        return;
+    };
+    *last = Some(slot);
+    let tx = net.sender();
+    send_reducer(&mut net, |r| r.equip_gear_then(id, reducer_report("equip", tx, 0)));
 }

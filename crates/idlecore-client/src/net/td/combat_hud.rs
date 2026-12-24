@@ -6,15 +6,6 @@ pub struct TdVeilRoot;
 #[derive(Component)]
 pub struct TdVeilTxt;
 
-pub(super) fn next_owned_tier(current: u8, owned_mask: u16) -> u8 {
-    let owned = owned_mask | 0b1;
-    if (current + 1..=5).find(|&t| owned & (1 << t) != 0).is_none() {
-        (0..current).find(|&t| owned & (1 << t) != 0).unwrap_or(current)
-    } else {
-        (current + 1..=5).find(|&t| owned & (1 << t) != 0).unwrap() as u8
-    }
-}
-
 pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font: bevy::text::FontSource = crate::ui::panel::ui_font().into();
 
@@ -116,8 +107,9 @@ pub(super) fn td_combat_input(
     (mut skins, mut stamina, mut skills): (ResMut<crate::skins::PlayerSkins>, Option<ResMut<crate::stamina_hud::StaminaPrediction>>, ResMut<crate::skills_ui::SkillState>),
     minimap_state: Res<crate::minimap::MinimapState>,
     _fx: ResMut<TdFx>,
-    house: Res<crate::housing::HouseBuild>,
+    (house, mut touch): (Res<crate::housing::HouseBuild>, ResMut<crate::touch::TouchControls>),
 ) {
+    let aim = touch.aim.take();
     if net.address.is_none() {
         return;
     }
@@ -157,12 +149,13 @@ pub(super) fn td_combat_input(
         ground_zoom && mouse.just_pressed(MouseButton::Right),
     );
     if let Some(slot) = skill_slot.filter(|_| !armed_build && !panel_open) {
-        let angle = cursor_angle(&windows, &cameras, &player_xf).unwrap_or(orientation.facing_angle);
+        let angle = aim.or_else(|| cursor_angle(&windows, &cameras, &player_xf)).unwrap_or(orientation.facing_angle);
         crate::skills_ui::fire_skill(slot, angle, &mut skills, &mut player, stamina.as_deref_mut(), &mut net, &mut skins, &mut orientation);
     }
 
-    if keys.just_pressed(KeyCode::KeyF) && !armed_build {
-        let angle = orientation.facing_angle;
+    let hold = crate::settings::live().hold_attack;
+    if wants_strike(keys.just_pressed(KeyCode::KeyF), keys.pressed(KeyCode::KeyF), hold, swing_busy) && !armed_build && !panel_open {
+        let angle = aim.unwrap_or(orientation.facing_angle);
         if swing_busy {
             skins.buffered_attack = Some((angle, now_ms as f64 / 1000.0));
         } else {
@@ -179,23 +172,7 @@ pub(super) fn td_combat_input(
         }
     }
 
-    if keys.just_pressed(KeyCode::KeyC) {
-        let owned = player.weapons_owned | 0b1;
-        let next = next_owned_tier(player.weapon, owned);
-        let tx = net.sender();
-        send_reducer(&mut net, |r| {
-            r.equip_weapon_then(next, reducer_report("equip", tx.clone(), 0))
-        });
-    }
-    if keys.just_pressed(KeyCode::KeyV) && player.weapon < 5 {
-        let next = player.weapon + 1;
-        let tx = net.sender();
-        send_reducer(&mut net, |r| {
-            r.equip_weapon_then(next, reducer_report("equip", tx.clone(), 0))
-        });
-    }
-
-    if armed_build || !mouse.just_pressed(MouseButton::Left) {
+    if armed_build || !wants_strike(mouse.just_pressed(MouseButton::Left), mouse.pressed(MouseButton::Left), hold, swing_busy) {
         return;
     }
     if panel_open {
@@ -243,6 +220,15 @@ pub(super) fn td_combat_input(
     }
 }
 
+pub(super) fn swing_volume(anim: idlecore_core::player_combat::WeaponAnim, finisher: bool) -> f32 {
+    let base = if idlecore_core::action_combat::is_heavy(anim) { 0.7 } else { 0.5 };
+    if finisher { base + 0.2 } else { base }
+}
+
+pub(super) fn wants_strike(pressed_now: bool, held: bool, hold_option: bool, busy: bool) -> bool {
+    pressed_now || hold_option && held && !busy
+}
+
 pub(super) fn fire_player_strike(
     skins: &mut crate::skins::PlayerSkins,
     orientation: &mut crate::player::PlayerOrientation,
@@ -250,25 +236,24 @@ pub(super) fn fire_player_strike(
     player: &mut crate::player::ClientPlayer,
     angle: f32,
 ) {
-    if out_of_ammo(net, player) {
+    if crate::mounts::refuses_fight(net, player) || out_of_ammo(net, player) {
         return;
     }
     orientation.facing_angle = angle;
-    crate::skins::start_attack(
-        skins,
-        crate::skins::AttackAnim::of_weapon(player.weapon_def().anim),
-    );
     let now_ms = unix_ms();
     let w = player.weapon_def();
-    crate::audio::emit(crate::audio::swing_cue(w.anim), 0.5);
     let class = idlecore_core::action_combat::weapon_class(w.anim);
     let step = idlecore_core::action_combat::next_combo_step(player.combo_step, player.combo_until_ms, now_ms);
-    let sw = idlecore_core::action_combat::combo_swing(class, step, w.cd_secs >= 2);
+    let sw = idlecore_core::action_combat::weapon_swing(w.anim, step);
+    crate::skins::start_swing(skins, crate::skins::AttackAnim::of_weapon(w.anim), sw.recovery_ms as f32 / 1000.0);
+    crate::audio::emit(crate::audio::swing_cue(w.anim), swing_volume(w.anim, sw.staggers));
+    let glow = if player.empowered_until_ms > now_ms { 8 } else { step };
+    player.empowered_until_ms = 0;
     player.combo_step = step;
     player.move_lock_until_ms = now_ms + sw.commit_ms;
     player.attack_cd_until_ms = now_ms + sw.recovery_ms;
     player.combo_until_ms = now_ms + sw.recovery_ms + idlecore_core::action_combat::COMBO_WINDOW_MS;
-    crate::net::telegraph::queue_swing(Vec2::new(player.position.x, player.position.y), angle, sw, step);
+    crate::net::telegraph::queue_swing(Vec2::new(player.position.x, player.position.y), angle, sw, glow, w.id);
     let tx = net.sender();
     if class != idlecore_core::action_combat::WeaponClass::Ranged {
         let me = Vec2::new(player.position.x, player.position.y);
@@ -313,4 +298,23 @@ pub(super) fn cursor_angle(
 
 pub(super) fn unix_ms() -> u64 {
     crate::time_ext::now_unix_ms()
+}
+
+#[cfg(test)]
+mod strike_tests {
+    use super::*;
+    use idlecore_core::player_combat::WeaponAnim;
+
+    #[test]
+    fn holding_strikes_again_only_with_the_option_on() {
+        assert!(wants_strike(true, true, false, true));
+        assert!(!wants_strike(false, true, false, false));
+        assert!(wants_strike(false, true, true, false) && !wants_strike(false, true, true, true) && !wants_strike(false, false, true, false));
+    }
+
+    #[test]
+    fn heavy_weapons_and_finishers_sound_stronger() {
+        assert!(swing_volume(WeaponAnim::Axe, false) > swing_volume(WeaponAnim::Sword, false));
+        assert!(swing_volume(WeaponAnim::Sword, true) > swing_volume(WeaponAnim::Sword, false));
+    }
 }

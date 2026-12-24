@@ -14,6 +14,7 @@ pub fn encode(s: &Settings) -> String {
         "calm_fx": s.calm_fx,
         "meters": s.meters,
         "soft_dark": s.soft_dark,
+        "hold_attack": s.hold_attack,
         "keys": keys,
     })
     .to_string()
@@ -35,6 +36,7 @@ pub fn decode(text: &str) -> Settings {
         calm_fx: flag("calm_fx", base.calm_fx),
         meters: flag("meters", base.meters),
         soft_dark: flag("soft_dark", base.soft_dark),
+        hold_attack: flag("hold_attack", base.hold_attack),
         keys: keys.map_or(KeyMap::DEFAULT, |k| KeyMap::from_changes(k.iter().filter_map(|(a, k)| Some((a.as_str(), k.as_str()?))))),
     }
 }
@@ -80,7 +82,7 @@ mod tests {
 
     #[test]
     fn settings_survive_a_round_trip() {
-        let mut s = Settings { music: 3, effects: 0, mute: true, scale: 0, shake: false, calm_fx: true, meters: false, soft_dark: true, ..Settings::DEFAULT };
+        let mut s = Settings { music: 3, effects: 0, mute: true, scale: 0, shake: false, calm_fx: true, meters: false, soft_dark: true, hold_attack: true, ..Settings::DEFAULT };
         s.keys.swap(0, KeyCode::ArrowUp);
         assert_eq!(decode(&encode(&s)), s);
         assert_eq!(decode(&encode(&Settings::DEFAULT)), Settings::DEFAULT);

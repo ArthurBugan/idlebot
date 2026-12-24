@@ -3,13 +3,13 @@
 > **Objective:** Describe every table of the game server: what it stores, its key, how clients receive it and how long rows live.
 
 **Status:** Implemented (with a schema that grew well beyond the 9 tables first planned)
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-23
 
 This spec owns the list of tables. Rules and numbers of each feature belong to its own spec: scheduled jobs 015, reducers 021, gold 010, accounts 014, planting 004, crafting 022, enemies 025.
 
 ## Current behaviour
 
-The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72 declared `public` (a client can subscribe to them) and 5 private (`mob_brain`, `boss_clock`, `deco_hex`, `steam_account`, `steam_session`).
+The server is one SpacetimeDB module (`spacetimedb` 2.19) with **86 tables**: 73 declared `public` (a client can subscribe to them) and 13 private (`mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
 
 ### General rules
 - **A player is identified by `address`**, a lowercase string, and other tables refer to the player by that same string (`player` or `owner` column). There is no UUID.
@@ -20,7 +20,7 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72
 - **Adding columns.** `player`, `mob`, `world_object`, `defense_structure` and a few others use `#[default(...)]` for columns added later; newer features were added as separate tables instead of widening `player`.
 - **Names.** The word "hex" in names is historical; the map is made of squares (spec 002).
 
-### Player tables (13)
+### Player tables (15)
 | Table | Key | Stores |
 |---|---|---|
 | `player` | `address` | Profile, level, XP, gold and purification points (`eco_points`), an unused `usdt` column, position, health, timers, totals of equipped gear, counters. Indexed by `identity` and `status` |
@@ -36,8 +36,10 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72
 | `skill_loadout` | `player` | Skills on Q, E and R and when each is ready |
 | `player_vehicle` | `vehicle_id` | Vehicles owned, durability, equipped |
 | `player_cosmetic` | `cosmetic_id` | Cosmetics owned, equipped |
+| `dig_log` | text key | Spots each player already dug, until they renew |
+| `presence` (private) | `player` | Live connection of each player and when a hero left in combat goes away |
 
-### World and housing tables (15)
+### World and housing tables (16)
 | Table | Key | Stores |
 |---|---|---|
 | `hex_tile` | `hex_id` | Terrain, elevation, eco rating, pollution, the old single plant (JSON) and the farm plots (JSON) |
@@ -45,6 +47,7 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72
 | `object_removed` | text key | Objects taken and when they may return |
 | `ground_deco` | `deco_id` | Decoration that can be gathered |
 | `deco_hex` (private) | `hex_id` | Marks squares whose decoration was already created |
+| `deco_regrow` (private) | `id` | Gathered plants and when they return |
 | `scenery_stump` | computed from slot | Scenery trees being cut or regrowing |
 | `ground_item` | `drop_id` | Loot on the ground, who has priority, when it expires |
 | `fishing_cast` | `address` | Current fishing cast |
@@ -64,12 +67,15 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72
 - Party: `party_member`, `party_invitation`.
 - Trade: `scroll_listing` (recipe scrolls for gold, in use); `market_listing` (unused since the template market was removed).
 - Idle: `idle_gain` (pending XP and gold).
-- Voice: `voice_channel` (the game client never joins one, spec 005).
+- Voice: `voice_channel` (the game client never joins one, spec 018).
 - Test players: `bot`.
 - History: `transaction`, `eco_transaction`, `scheduled_log`.
 
 ### Corruption, stars, villages, Depths and Steam (14)
 `corruption`, `corruption_spot`, `purifier`, `blessing` ([039](../039-corruption/spec.md)); `star_chart` ([040](../040-constellation/spec.md)); `village_work`, `work_donor` ([041](../041-village-works/spec.md)); `depth_run`, `depth_diver`, `depth_best`, `depth_record` ([042](../042-depths/spec.md)); `auth_key`, and the private `steam_account` and `steam_session` ([038](../038-steam-login/spec.md)).
+
+### Chat and friends (6, all private)
+`hero_name` (display names in use and when each was changed), `viewer` (which player each connection is, so views can answer), `chat_line` (one row per reader), `chat_pace`, `friend_tie`, `muted`. Clients read them only through the views `my_chat`, `my_friends`, `my_muted` and `my_name` ([018](../018-multiplayer/spec.md), [014](../014-player-identity/spec.md)).
 
 ### Scheduled tables (9)
 `scheduled_idle_gains`, `scheduled_plant_growth`, `scheduled_voice_cleanup`, `scheduled_market_cleanup`, `scheduled_eco_maintenance`, `scheduled_combat_cleanup`, `scheduled_mob_tick`, `scheduled_combat_tick`, `scheduled_raid_tick`. Intervals are in spec 015. A new database creates rows for the first eight only.
@@ -80,12 +86,12 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **77 tables**: 72
 - `mob` and `combat_event` still carry `capital_id` and `wave_id`, always 0 for new enemies. In `mob`, `step_accum_secs`, `path_idx` and `next_strike_at` are also written as 0 and never read.
 
 ### Indexes
-Besides primary keys there are 35 B-tree indexes: 2 on `player` columns and 33 declared on tables, mostly "by player/owner" and "by hex". `house_block` is the only table indexed by the pair (`hex_q`, `hex_r`). Twelve declared indexes are not used by server code: `capital_by_owner`, `territory_by_owner`, `structure_by_capital`, `wave_by_capital`, `event_by_capital`, `event_by_tick`, `listing_by_seller`, `eco_tx_by_player`, `vehicle_by_player`, `cosmetic_by_player`, `mastery_by_player`, `professions_by_player`. The last four are on columns that client subscriptions filter by.
+Besides primary keys there are 45 B-tree indexes: 2 on `player` columns and 43 declared on tables, mostly "by player/owner" and "by hex". `house_block` is the only table indexed by the pair (`hex_q`, `hex_r`). Twelve declared indexes are not used by server code: `capital_by_owner`, `territory_by_owner`, `structure_by_capital`, `wave_by_capital`, `event_by_capital`, `event_by_tick`, `listing_by_seller`, `eco_tx_by_player`, `vehicle_by_player`, `cosmetic_by_player`, `mastery_by_player`, `professions_by_player`. The last four are on columns that client subscriptions filter by.
 
 ### What each client receives
-There is no server-side visibility filter; each client chooses its subscriptions.
+Each client chooses its subscriptions. The only server-side filter is in the four `my_...` views, which return just the caller's rows.
 
-**Bevy client**, 42 tables:
+**Bevy client**, 50 tables and views:
 - **Near the player:** `player`, `mob`, `world_object`, `ground_deco`, `defense_structure`, `house_block`, `site_boss` and `hex_tile` within `REGION_RADIUS` = 14 squares in each direction; stumps, casts, ground items, hazards and blasts over a matching area. The area is requested again after moving more than `RESUBSCRIBE_AFTER` = 5 squares from its centre.
 - **Own rows only:** bag, locks, known items and recipes, vehicles, cosmetics, visits, quests, collections, home, idle gains, respawn point, mastery, professions, stamina, skills. For gear and upgrades it also receives equipped gear, and gear upgrades, of nearby players.
 - **Party members** at any distance.
@@ -99,6 +105,8 @@ There is no server-side visibility filter; each client chooses its subscriptions
 | `party_invitation`, `scroll_listing`, `site_state` | Expired; an unsold scroll goes back to the seller |
 | `market_listing` | Unsold and 24 h past expiry; sold rows stay |
 | `voice_channel` | Empty for 300 s |
+| `chat_line` | 10 minutes old |
+| `viewer` | The player has left the game |
 | `object_removed` | Return time passed and someone comes near again |
 | `scenery_stump` | The tree has regrown (checked every 10 s); a tree only partly cut keeps its row until someone fells it |
 | `transaction`, `eco_transaction`, `scheduled_log` | **Never** |
@@ -162,7 +170,11 @@ Hoje não existe apagar conta: personagem, itens e casa ficam para sempre, e os 
 **Resposta:** _(aguardando)_
 
 **D3. Podemos apagar as tabelas do antigo sistema de Capital?**
-Mesma decisão do spec 023: responda em [023, D3](../023-tower-defense-pivot/spec.md).
+Restam tabelas e colunas sem uso, o código da compensação e uma função e uma imagem do antigo caminho de ataque. O banco de produção foi recriado em 2026-12-23, então não há nada antigo a pagar.
+- a) (recomendado) Apagar tudo.
+- b) Manter como está.
+
+**Resposta:** _(aguardando)_
 
 **D4. As tabelas que nenhuma tela usa devem ficar restritas ao servidor?**
 Hoje 72 das 77 tabelas são públicas, inclusive históricos e controles internos. O cliente Bevy usa pouco mais da metade.

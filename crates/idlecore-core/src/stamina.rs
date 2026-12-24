@@ -30,6 +30,7 @@ pub enum Use {
     Mine,
     FishCast,
     Till,
+    Dig,
     Plant,
     Forage,
     Skill,
@@ -47,6 +48,7 @@ impl Use {
             Use::Mine => 5.0,
             Use::FishCast => 2.0,
             Use::Till => 4.0,
+            Use::Dig => 8.0,
             Use::Plant => 2.0,
             Use::Forage => 2.0,
             Use::Skill => 12.0,
@@ -118,6 +120,17 @@ pub fn skill_cost(base: f32, level: u32) -> f32 {
 
 pub fn sprint_cost(elapsed_ms: u64, level: u32) -> f32 {
     cost_of(Use::Sprint, level) * elapsed_ms.min(MAX_SPRINT_STEP_MS) as f32 / 1000.0
+}
+
+pub const TRAVEL_COST_MULT: f32 = 0.1;
+pub const FIGHT_LINGER_MS: u64 = 4_000;
+
+pub fn in_fight(hostile_until_secs: u64, attack_cd_until_ms: u64, now_ms: u64) -> bool {
+    hostile_until_secs > now_ms / 1000 || attack_cd_until_ms != 0 && attack_cd_until_ms + FIGHT_LINGER_MS > now_ms
+}
+
+pub fn run_cost(elapsed_ms: u64, level: u32, fighting: bool) -> f32 {
+    sprint_cost(elapsed_ms, level) * if fighting { 1.0 } else { TRAVEL_COST_MULT }
 }
 
 pub fn cost_cut_pct(level: u32) -> u32 {
@@ -298,6 +311,15 @@ mod tests {
         }
         assert!((8000..=8500).contains(&ms), "{ms}");
         assert!(s.exhausted);
+    }
+
+    #[test]
+    fn running_is_almost_free_away_from_fights() {
+        assert_eq!(run_cost(250, 0, true), sprint_cost(250, 0));
+        assert!((run_cost(250, 0, false) - 0.3).abs() < 1e-6);
+        assert!(BASE_MAX / (Use::Sprint.base_cost() * TRAVEL_COST_MULT) > 60.0);
+        assert!(!in_fight(0, 0, 100_000) && !in_fight(100, 0, 100_000) && in_fight(101, 0, 100_000));
+        assert!(in_fight(0, 97_000, 100_000) && !in_fight(0, 96_000, 100_000));
     }
 
     #[test]

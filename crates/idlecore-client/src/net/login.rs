@@ -301,7 +301,7 @@ mod tests {
 }
 
 #[cfg(target_arch = "wasm32")]
-mod wasm_login {
+pub(crate) mod wasm_login {
     use super::*;
     use std::sync::{Arc, Mutex};
     use wasm_bindgen::prelude::*;
@@ -338,11 +338,13 @@ mod wasm_login {
     const INPUT_ID: &str = "idlebot-login-input";
 
     pub fn spawn_html_input(bridge: Res<LoginInputBridge>) {
-        let Some(window) = web_sys::window() else { return };
-        let Some(document) = window.document() else { return };
-        let Ok(el) = document.create_element("input") else { return };
-        let Ok(input) = el.dyn_into::<HtmlInputElement>() else { return };
-        input.set_id(INPUT_ID);
+        build_input(INPUT_ID, bridge.inner.clone());
+    }
+
+    pub fn build_input(id: &str, shared: Arc<Mutex<Bridge>>) -> Option<HtmlInputElement> {
+        let document = web_sys::window()?.document()?;
+        let input = document.create_element("input").ok()?.dyn_into::<HtmlInputElement>().ok()?;
+        input.set_id(id);
         input.set_attribute("type", "text").unwrap();
         input.set_attribute("inputmode", "text").unwrap();
         input.set_attribute("autocapitalize", "none").unwrap();
@@ -364,8 +366,8 @@ mod wasm_login {
             let _ = body.append_child(&input);
         }
 
-        let b = bridge.inner.clone();
-        let b_submit = bridge.inner.clone();
+        let b = shared.clone();
+        let b_submit = shared;
         let input_val = input.clone();
         let on_input = Closure::wrap(Box::new(move |_e: Event| {
             b.lock().unwrap().value = input_val.value();
@@ -383,6 +385,7 @@ mod wasm_login {
         }) as Box<dyn FnMut(KeyboardEvent)>);
         let _ = input.add_event_listener_with_callback("keydown", on_key.as_ref().unchecked_ref());
         on_key.forget();
+        Some(input)
     }
 
     pub fn sync_html_input(

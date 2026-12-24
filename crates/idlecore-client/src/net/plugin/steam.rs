@@ -216,11 +216,8 @@ impl Net {
 
     pub(super) fn auth_mode(&mut self, url: Option<String>) {
         self.auth = Some(url.clone());
-        if self.address.is_some() {
-            return;
-        }
         if url.is_none() {
-            if let Some(name) = self.pending_name.clone() {
+            if let Some(name) = self.address.clone().or_else(|| self.pending_name.clone()) {
                 self.send_login(&name);
             }
         } else if self.ticket.is_some() {
@@ -230,9 +227,10 @@ impl Net {
             let guard = self.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else { return };
             let _ = conn.reducers.resume_then(move |_ctx, res| {
-                if matches!(res, Ok(Ok(()))) {
-                    let _ = tx.send(NetEvent::ReducerResult { name: "steam", ok: true, msg: String::new() });
-                }
+                let _ = tx.send(match res {
+                    Ok(Ok(())) => NetEvent::ReducerResult { name: "steam", ok: true, msg: String::new() },
+                    _ => NetEvent::SessionOver,
+                });
             });
         }
     }

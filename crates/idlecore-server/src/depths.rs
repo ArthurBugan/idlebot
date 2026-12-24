@@ -29,7 +29,7 @@ fn arrive(ctx: &ReducerContext, who: &str, at: (f64, f64), now: u64) {
     let Some(mut p) = find_player(ctx, who) else { return };
     crate::villages::put(&mut p, at);
     p.grace_until = p.grace_until.max(now + 3);
-    p.last_seen = now;
+    crate::player::seen(&mut p, now);
     ctx.db.player().address().update(p);
 }
 

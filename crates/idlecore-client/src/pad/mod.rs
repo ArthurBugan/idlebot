@@ -148,12 +148,14 @@ struct Things<'w> {
     minimap: Res<'w, crate::minimap::MinimapState>,
     zoom: Res<'w, CameraZoom>,
     inv: ResMut<'w, crate::inventory::Inventory>,
+    entry: ResMut<'w, crate::social::TextEntry>,
 }
 
 impl Things<'_> {
     fn screens(&self) -> Screens {
         Screens {
             logged_out: self.net.address.is_none(),
+            typing: self.entry.editing(),
             menu: self.menu.open,
             panel: self.panel.open,
             map: self.zoom.scale < crate::world_map::SHOW_BELOW_ZOOM,
@@ -163,7 +165,7 @@ impl Things<'_> {
     }
 }
 
-const TABS: [Tab; 9] = [Tab::Inventory, Tab::Forge, Tab::Market, Tab::Professions, Tab::Skills, Tab::Journal, Tab::Collection, Tab::Stars, Tab::World];
+const TABS: [Tab; 10] = [Tab::Inventory, Tab::Forge, Tab::Market, Tab::Professions, Tab::Skills, Tab::Journal, Tab::Collection, Tab::Stars, Tab::World, Tab::Social];
 
 fn turn_tab(now: Tab, step: i32) -> Tab {
     let at = TABS.iter().position(|t| *t == now).unwrap_or(0) as i32;
@@ -346,14 +348,16 @@ fn walk_menus(
     menu_root: Query<Entity, With<crate::settings::MenuRoot>>,
     (minimap_root, panel_root): (Query<Entity, With<crate::minimap::MinimapRoot>>, Query<Entity, With<crate::ui::panel::PanelFrame>>),
     login_roots: Query<Entity, Or<(With<crate::net::login::LoginPageRoot>, With<hud::Keyboard>)>>,
-    login_button: Query<Entity, With<crate::net::login::LoginButton>>,
+    (login_button, keyboards): (Query<Entity, With<crate::net::login::LoginButton>>, Query<Entity, With<hud::Keyboard>>),
     mut lists: Query<(Entity, &mut ScrollPosition, &ComputedNode, &UiGlobalTransform, &Node, &InheritedVisibility)>,
 ) {
     if !pad.active || pad.mode != Mode::Ui {
         return;
     }
     let Ok(mut window) = windows.single_mut() else { return };
-    let scope: Option<Vec<Entity>> = if things.net.address.is_none() {
+    let scope: Option<Vec<Entity>> = if things.entry.editing() {
+        Some(keyboards.iter().collect())
+    } else if things.net.address.is_none() {
         Some(login_roots.iter().collect())
     } else if things.menu.open {
         Some(menu_root.iter().collect())
@@ -484,8 +488,8 @@ mod tests {
         while seen.len() < TABS.len() {
             seen.push(turn_tab(*seen.last().unwrap(), 1));
         }
-        assert!(!seen.contains(&Tab::Build) && seen[8] == Tab::World);
-        assert_eq!(turn_tab(Tab::World, 1), Tab::Inventory);
-        assert_eq!(turn_tab(Tab::Inventory, -1), Tab::World);
+        assert!(!seen.contains(&Tab::Build) && seen[9] == Tab::Social);
+        assert_eq!(turn_tab(Tab::Social, 1), Tab::Inventory);
+        assert_eq!(turn_tab(Tab::Inventory, -1), Tab::Social);
     }
 }

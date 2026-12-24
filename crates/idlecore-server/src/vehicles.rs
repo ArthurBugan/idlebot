@@ -1,303 +1,187 @@
 use spacetimedb::{ReducerContext, Table};
-use idlecore_core::Vehicle;
-use crate::economy::spend_gold;
-use crate::objects::add_item;
-use crate::types::{now_secs, player, player_vehicle, VEHICLE_MAINTENANCE_PER_HOUR};
 
-pub fn catalog() -> [(&'static str, f32, u64); 5] {
-    [
-        (Vehicle::Bicycle.display_name(), Vehicle::Bicycle.speed_multiplier(), 100),
-        (Vehicle::Scooter.display_name(), Vehicle::Scooter.speed_multiplier(), 1_000),
-        (Vehicle::Motorcycle.display_name(), Vehicle::Motorcycle.speed_multiplier(), 2_500),
-        (Vehicle::Boat.display_name(), Vehicle::Boat.speed_multiplier(), 2_000),
-        (Vehicle::Airplane.display_name(), Vehicle::Airplane.speed_multiplier(), 10_000),
-    ]
+use idlecore_core::mounts::{self as mt, Mount};
+use idlecore_core::villages as vl;
+
+use crate::economy::{add_gold, find_player, spend_gold};
+use crate::objects::{add_item, remove_item};
+use crate::types::{now_ms, now_secs, player, player_vehicle, Player, VehicleOwned};
+
+const NEW_RULES: u32 = u32::MAX;
+const ON_FOOT: &str = "None";
+
+fn garage<'a>(ctx: &'a ReducerContext, who: &'a str) -> impl Iterator<Item = VehicleOwned> + 'a {
+    ctx.db.player_vehicle().vehicle_by_player().filter(who)
 }
 
-pub fn canonical_type(name: &str) -> Option<&'static str> {
-    match name {
-        "Car" | "Bicycle" => Some("Horse"),
-        "Horse" => Some("Horse"),
-        "Scooter" => Some("Scooter"),
-        "Motorcycle" => Some("Motorcycle"),
-        "Boat" => Some("Boat"),
-        "Airplane" => Some("Airplane"),
-        _ => None,
-    }
+fn owned(ctx: &ReducerContext, who: &str, m: &Mount) -> Option<VehicleOwned> {
+    garage(ctx, who).find(|v| mt::get(&v.vehicle_type) == Some(m))
 }
 
-pub fn multiplier(vehicle_type: &str) -> f32 {
-    let Some(t) = canonical_type(vehicle_type) else {
-        return 1.0;
-    };
-    catalog()
-        .iter()
-        .find(|(n, _, _)| *n == t)
-        .map(|&(_, m, _)| m)
-        .unwrap_or(1.0)
+pub fn sailing(p: &Player) -> bool {
+    p.vehicle == mt::BOAT
 }
 
-pub fn resolve_purchase(
-    gold: u64,
-    owned_types: &[String],
-    vehicle_type: &str,
-) -> Result<(u64, f32), String> {
-    let vehicle_type = canonical_type(vehicle_type)
-        .ok_or_else(|| "Unknown vehicle type".to_string())?;
-    let owned: Vec<&str> = owned_types
-        .iter()
-        .map(|t| canonical_type(t).unwrap_or(t.as_str()))
-        .collect();
-    let Some(&(_, mult, cost)) = catalog().iter().find(|(t, _, _)| *t == vehicle_type) else {
-        return Err("Unknown vehicle type".to_string());
-    };
-    if owned.iter().any(|t| *t == vehicle_type) {
-        return Err("Vehicle already owned".to_string());
-    }
-    if gold < cost {
-        return Err(format!("Insufficient gold (need {cost}, have {gold})"));
-    }
-    Ok((cost, mult))
+pub fn at_vendor(p: &Player) -> Result<(), String> {
+    vl::reaches(p.position_x, p.position_y, vl::VENDOR).map(|_| ()).ok_or_else(|| "Chegue perto do mercador da vila".to_string())
 }
 
-pub fn equip_resolution(owned_types: &[(String, bool)], vehicle_type: &str) -> Result<Option<String>, String> {
-    if vehicle_type == "None" {
-        return Ok(None);
+pub fn buy_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), String> {
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    let m = mt::get(name).ok_or("Isso não está à venda")?;
+    at_vendor(&p)?;
+    if let Some(why) = m.buy_refusal(owned(ctx, &p.address, m).is_some(), p.level, p.gold) {
+        return Err(why);
     }
-    if !owned_types.iter().any(|(t, _)| t == vehicle_type) {
-        return Err("Vehicle not owned".to_string());
-    }
-    Ok(owned_types.iter().find(|(_, e)| *e).map(|(t, _)| t.clone()))
-}
-
-pub fn buy_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) -> Result<String, String> {
-    let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
-
-    let vehicle_type = canonical_type(vehicle_type)
-        .ok_or_else(|| "Unknown vehicle type".to_string())?;
-
-    let owned_types: Vec<String> = ctx
-        .db
-        .player_vehicle()
-        .iter()
-        .filter(|v| v.player == p.address)
-        .map(|v| v.vehicle_type.clone())
-        .collect();
-    let (cost, mult) = resolve_purchase(p.gold, &owned_types, vehicle_type)?;
-
-    spend_gold(ctx, &mut p, cost, "buy_vehicle")?;
-    ctx.db.player_vehicle().insert(crate::types::VehicleOwned {
+    spend_gold(ctx, &mut p, m.price, "buy_vehicle")?;
+    ctx.db.player_vehicle().insert(VehicleOwned {
         vehicle_id: 0,
         player: p.address.clone(),
-        vehicle_type: vehicle_type.to_string(),
+        vehicle_type: m.name.to_string(),
         purchased_at: now_secs(ctx),
         equipped: false,
-        durability: 100,
-        last_maintenance_day: 0,
+        durability: mt::FULL,
+        last_maintenance_day: NEW_RULES,
+        ready_at_ms: 0,
     });
-    add_item(ctx, &p.address, vehicle_type, 1);
-
-    tracing::info!("VEHICLE: {} bought {vehicle_type} ({}x speed)", address, mult);
-    Ok(format!("Purchased {vehicle_type} ({}x speed)", mult))
-}
-
-pub fn equip_vehicle(ctx: &ReducerContext, address: &str, vehicle_type: &str) -> Result<(), String> {
-    let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
-
-    let vehicle_type = if vehicle_type == "None" {
-        "None"
-    } else {
-        canonical_type(vehicle_type).ok_or_else(|| "Unknown vehicle type".to_string())?
-    };
-
-    let owned_types: Vec<(String, bool)> = ctx
-        .db
-        .player_vehicle()
-        .iter()
-        .filter(|v| v.player == p.address)
-        .map(|v| (v.vehicle_type.clone(), v.equipped))
-        .collect();
-    let prev = equip_resolution(&owned_types, vehicle_type)?;
-
-    if vehicle_type == "None" {
-        p.vehicle = "None".to_string();
-        ctx.db.player().address().update(p);
-        return Ok(());
-    }
-
-    if let Some(prev_type) = prev {
-        for mut v in ctx.db.player_vehicle().iter() {
-            if v.player == p.address
-                && canonical_type(&v.vehicle_type).unwrap_or(&v.vehicle_type) == prev_type
-            {
-                v.equipped = false;
-                ctx.db.player_vehicle().vehicle_id().update(v);
-            }
-        }
-    }
-    let mut owned = ctx
-        .db
-        .player_vehicle()
-        .iter()
-        .find(|v| {
-            v.player == p.address
-                && canonical_type(&v.vehicle_type).unwrap_or(&v.vehicle_type) == vehicle_type
-        })
-        .ok_or_else(|| "Vehicle not owned".to_string())?;
-    owned.equipped = true;
-    ctx.db.player_vehicle().vehicle_id().update(owned);
-
-    p.vehicle = vehicle_type.to_string();
-    ctx.db.player().address().update(p);
-    tracing::info!("VEHICLE: {} equipped {vehicle_type}", address);
+    add_item(ctx, &p.address, m.name, 1);
     Ok(())
 }
 
-pub fn charge_daily_maintenance(ctx: &ReducerContext, epoch_day: u32) {
-    let mut charged = 0u64;
-    for mut v in ctx.db.player_vehicle().iter() {
-        if v.last_maintenance_day == epoch_day {
-            continue;
+pub fn care(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), String> {
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    let m = mt::get(name).ok_or("Isso não precisa de cuidados")?;
+    at_vendor(&p)?;
+    let mut row = owned(ctx, &p.address, m).ok_or_else(|| format!("Você ainda não tem: {}", m.label))?;
+    let cost = m.care_cost(row.durability);
+    if cost == 0 {
+        return Err(format!("{} já está em perfeito estado", m.label));
+    }
+    if p.gold < cost {
+        return Err(format!("Falta ouro: custa {cost}"));
+    }
+    spend_gold(ctx, &mut p, cost, "vehicle_care")?;
+    row.durability = mt::FULL;
+    ctx.db.player_vehicle().vehicle_id().update(row);
+    Ok(())
+}
+
+fn open_land(ctx: &ReducerContext, sx: i32, sy: i32) -> bool {
+    !mt::afloat(sx, sy) && !crate::housing::solid_at(ctx, sx, sy).is_some_and(idlecore_core::housing::Piece::blocks_player)
+}
+
+pub fn equip_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<(), String> {
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or("Player not found")?;
+    if !crate::combat::is_alive(&p, now_secs(ctx)) {
+        return Err("Morto".to_string());
+    }
+    let here = (p.position_x, p.position_y);
+    if name == ON_FOOT {
+        if sailing(&p) {
+            let at = mt::closest_slot(here.0, here.1, mt::SHORE_REACH, |x, y| open_land(ctx, x, y)).ok_or("Chegue perto da margem para desembarcar")?;
+            crate::villages::put(&mut p, at);
         }
-        let Some(mut p) = crate::economy::find_player(ctx, &v.player) else {
-            continue;
-        };
-        let cost = VEHICLE_MAINTENANCE_PER_HOUR * 24;
-        if p.gold >= cost {
-            p.gold -= cost;
-            p.lifetime_gold_spent = p.lifetime_gold_spent.saturating_add(cost);
-            ctx.db.player().address().update(p);
-            charged += cost;
-        } else {
-            v.durability = v.durability.saturating_sub(10);
-            tracing::warn!(
-                "MAINTENANCE: {} cannot pay {cost}G — durability {}",
-                v.player,
-                v.durability
-            );
+        p.vehicle = ON_FOOT.to_string();
+        ctx.db.player().address().update(p);
+        return Ok(());
+    }
+    let m = mt::get(name).ok_or("Isso não serve de montaria")?;
+    let row = owned(ctx, &p.address, m).ok_or_else(|| format!("Você ainda não tem: {}", m.label))?;
+    if let Some(why) = m.ride_refusal(row.durability, row.ready_at_ms, now_ms(ctx)) {
+        return Err(why);
+    }
+    if idlecore_core::depths::inside(here.0, here.1) {
+        return Err("Não dá para montar nas profundezas".to_string());
+    }
+    if m.name == mt::BOAT {
+        if sailing(&p) {
+            return Ok(());
         }
-        v.last_maintenance_day = epoch_day;
+        let at = mt::closest_slot(here.0, here.1, mt::SHORE_REACH, mt::afloat).ok_or("Chegue perto da água para embarcar")?;
+        crate::villages::put(&mut p, at);
+    } else if sailing(&p) {
+        return Err("Desembarque primeiro".to_string());
+    }
+    p.vehicle = m.name.to_string();
+    ctx.db.player().address().update(p);
+    Ok(())
+}
+
+pub fn rider_falls(vehicle: &str) -> bool {
+    vehicle != ON_FOOT && vehicle != mt::BOAT
+}
+
+pub fn dismount(ctx: &ReducerContext, p: &mut Player) {
+    if !rider_falls(&p.vehicle) {
+        return;
+    }
+    let ready = now_ms(ctx) + mt::REMOUNT_MS;
+    for mut v in garage(ctx, &p.address).filter(|v| v.vehicle_type != mt::BOAT).collect::<Vec<_>>() {
+        v.ready_at_ms = ready;
         ctx.db.player_vehicle().vehicle_id().update(v);
     }
-    if charged > 0 {
-        tracing::info!("MAINTENANCE: charged {charged}G total this cycle");
+    p.vehicle = ON_FOOT.to_string();
+}
+
+pub fn fight(ctx: &ReducerContext, p: &mut Player) -> Result<(), String> {
+    if sailing(p) {
+        return Err("Não dá para lutar no barco".to_string());
+    }
+    dismount(ctx, p);
+    Ok(())
+}
+
+pub fn after_move(ctx: &ReducerContext, address: &str, distance: f64) {
+    let Some(mut p) = find_player(ctx, address) else { return };
+    let Some(m) = mt::get(&p.vehicle) else { return };
+    let roll = f64::from(ctx.random::<u32>()) / f64::from(u32::MAX);
+    if m.wears(distance, roll) {
+        if let Some(mut v) = owned(ctx, address, m) {
+            v.durability = v.durability.saturating_sub(1);
+            ctx.db.player_vehicle().vehicle_id().update(v);
+        }
+    }
+    if sailing(&p) && idlecore_core::earth::is_land_tile(p.hex_q, p.hex_r) {
+        p.vehicle = ON_FOOT.to_string();
+        ctx.db.player().address().update(p);
     }
 }
+
+pub fn retire_old(ctx: &ReducerContext) {
+    for mut v in ctx.db.player_vehicle().iter().collect::<Vec<_>>() {
+        if let Some(price) = mt::retired_price(&v.vehicle_type) {
+            ctx.db.player_vehicle().vehicle_id().delete(v.vehicle_id);
+            remove_item(ctx, &v.player, &v.vehicle_type, 1);
+            if let Some(mut p) = find_player(ctx, &v.player) {
+                if p.vehicle == v.vehicle_type {
+                    p.vehicle = ON_FOOT.to_string();
+                }
+                add_gold(ctx, &mut p, price, "vehicle_refund");
+            }
+        } else if v.last_maintenance_day != NEW_RULES {
+            v.last_maintenance_day = NEW_RULES;
+            v.durability = mt::FULL;
+            ctx.db.player_vehicle().vehicle_id().update(v);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::VEHICLE_MAINTENANCE_PER_HOUR;
 
     #[test]
-    fn catalog_has_five_unique_vehicles() {
-        let c = catalog();
-        assert_eq!(c.len(), 5);
-        let mut names: Vec<&str> = c.iter().map(|(n, _, _)| *n).collect();
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), 5);
+    fn a_fight_throws_the_rider_but_not_the_sailor() {
+        assert!(rider_falls("Horse") && rider_falls("Bicycle"));
+        assert!(!rider_falls("Boat") && !rider_falls("None"));
     }
 
     #[test]
-    fn catalog_costs_and_speeds_sane() {
-        for (name, speed, cost) in catalog() {
-            assert!(speed > 1.0, "{name} must be faster than walking");
-            assert!(speed <= 10.0, "{name} speed bounded");
-            assert!(cost > 0, "{name} must cost gold");
+    fn every_village_has_a_vendor_within_reach() {
+        for v in &vl::VILLAGES {
+            let s = v.slot_of(vl::VENDOR);
+            let (x, y) = idlecore_core::housing::slot_center_global(s.0, s.1 - 1);
+            assert!(vl::reaches(x, y, vl::VENDOR).is_some(), "{}", v.name);
         }
-    }
-
-    #[test]
-    fn faster_vehicles_cost_more() {
-        let c = catalog();
-        let airplane = c.iter().find(|(n, _, _)| *n == "Airplane").unwrap();
-        let horse = c.iter().find(|(n, _, _)| *n == "Horse").unwrap();
-        assert!(airplane.1 > horse.1, "airplane faster");
-        assert!(airplane.2 > horse.2, "airplane costs more");
-    }
-
-    #[test]
-    fn maintenance_rate_positive() {
-        assert!(VEHICLE_MAINTENANCE_PER_HOUR > 0);
-    }
-}
-
-#[cfg(test)]
-mod tests_pure {
-    use super::*;
-
-    #[test]
-    fn purchase_with_sufficient_gold() {
-        let owned: Vec<String> = vec![];
-        let (cost, mult) = resolve_purchase(10_000, &owned, "Motorcycle").unwrap();
-        assert_eq!(cost, 2_500);
-        assert_eq!(mult, 5.0);
-    }
-
-    #[test]
-    fn purchase_with_insufficient_gold() {
-        let owned: Vec<String> = vec![];
-        let err = resolve_purchase(2_499, &owned, "Motorcycle").unwrap_err();
-        assert!(err.contains("Insufficient gold"), "{err}");
-    }
-
-    #[test]
-    fn purchase_unknown_vehicle() {
-        let owned: Vec<String> = vec![];
-        assert!(resolve_purchase(1_000_000, &owned, "Rocket").is_err());
-    }
-
-    #[test]
-    fn purchase_duplicate_rejected() {
-        let owned: Vec<String> = vec!["Horse".into()];
-        let err = resolve_purchase(1_000_000, &owned, "Horse").unwrap_err();
-        assert!(err.contains("already owned"), "{err}");
-        let owned: Vec<String> = vec!["Car".into()];
-        let err = resolve_purchase(1_000_000, &owned, "Horse").unwrap_err();
-        assert!(err.contains("already owned"), "{err}");
-    }
-
-    #[test]
-    fn legacy_car_names_resolve_to_horse() {
-        assert_eq!(canonical_type("Car"), Some("Horse"));
-        assert_eq!(canonical_type("Bicycle"), Some("Horse"));
-        assert_eq!(canonical_type("Horse"), Some("Horse"));
-        assert_eq!(canonical_type("Rocket"), None);
-        assert_eq!(multiplier("Car"), 2.0);
-        assert_eq!(multiplier("Bicycle"), 2.0);
-    }
-
-    #[test]
-    fn equip_unequip_cycle() {
-        let owned: Vec<(String, bool)> = vec![("Horse".into(), true), ("Boat".into(), false)];
-        let prev = equip_resolution(&owned, "Boat").unwrap();
-        assert_eq!(prev.as_deref(), Some("Horse"));
-        assert_eq!(equip_resolution(&owned, "None").unwrap(), None);
-        assert!(equip_resolution(&owned, "Rocket").is_err());
-    }
-
-    #[test]
-    fn speed_multipliers_match_catalog() {
-        assert_eq!(multiplier("Horse"), 2.0);
-        assert_eq!(multiplier("Airplane"), 10.0);
-        assert_eq!(multiplier("None"), 1.0);
-        assert_eq!(multiplier("Rocket"), 1.0);
-    }
-
-    #[test]
-    fn persistence_row_carry_all_state() {
-        let row = crate::types::VehicleOwned {
-            vehicle_id: 7,
-            player: "0xabc".into(),
-            vehicle_type: "Boat".into(),
-            purchased_at: 123,
-            equipped: true,
-            durability: 100,
-            last_maintenance_day: 0,
-        };
-        assert!(row.equipped);
-        assert_eq!(row.vehicle_type, "Boat");
     }
 }

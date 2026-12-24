@@ -12,7 +12,7 @@ pub fn queue_action_for(label: &str) {
     let anim = match label {
         "mine" | "salvage" => AttackAnim::Pickaxe,
         "chop" => AttackAnim::Axe,
-        "gather" => AttackAnim::Shovel,
+        "gather" | "dig" => AttackAnim::Shovel,
         "till" => AttackAnim::Hoe,
         "harvest" => AttackAnim::Sickle,
         "water" => AttackAnim::Watering,
@@ -61,6 +61,10 @@ impl AttackAnim {
             AttackAnim::Caught | AttackAnim::Missed => 0.16,
             _ => ATTACK_FRAME_TIME,
         }
+    }
+
+    pub fn pace(self, span: f32, frames: usize) -> f32 {
+        if span > 0.0 { swing_frame_time(span, frames) } else { self.frame_time() }
     }
 
     pub fn loops(self) -> bool {

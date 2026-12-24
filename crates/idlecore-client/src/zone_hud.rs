@@ -32,6 +32,8 @@ struct ZoneMemory {
     name: Option<String>,
     zone: Option<&'static str>,
     toast_left: f32,
+    duel: bool,
+    duel_told: f32,
 }
 
 const BANNER_SECS: f32 = 4.5;
@@ -39,6 +41,21 @@ const BANNER_SECS: f32 = 4.5;
 pub fn zone_line(name: &str, level: u32, player_level: u32) -> String {
     let warn = if level > player_level + 4 { " !" } else { "" };
     format!("{name} · Nv {level}{warn}")
+}
+
+const DUEL_QUIET_SECS: f32 = 12.0;
+const DUEL_RED: Color = Color::srgb(1.0, 0.45, 0.38);
+
+pub fn duel_line(line: String, duel: bool) -> String {
+    if duel { format!("{line} · PvP") } else { line }
+}
+
+pub fn duel_title(duel: bool) -> &'static str {
+    if duel { "Zona de PvP" } else { "Fora da zona de PvP" }
+}
+
+pub fn duel_note(duel: bool) -> &'static str {
+    if duel { "Outros jogadores podem atacar você aqui" } else { "Outros jogadores não podem mais atacar você" }
 }
 
 pub const HEADER_FIT_CHARS: usize = 18;
@@ -145,8 +162,9 @@ fn update_zone_hud(
     let level = floor.map_or_else(|| zones::zone_level(me.hex_q, me.hex_r), idlecore_core::depths::level_of);
     let name = if floor.is_some() { "Profundezas" } else { biome.map(zones::zone_name).unwrap_or("Ermos") };
     let color = danger_color(level, player_level);
+    let duel = idlecore_core::fight::pvp_at(me.position_x, me.position_y);
     if let Ok((mut t, mut c, mut f)) = header.single_mut() {
-        let line = idlecore_core::villages::here(me.position_x, me.position_y).map_or_else(|| zone_line(name, level, player_level), |v| v.name.to_string());
+        let line = idlecore_core::villages::here(me.position_x, me.position_y).map_or_else(|| duel_line(zone_line(name, level, player_level), duel), |v| v.name.to_string());
         if t.0 != line {
             f.font_size = header_font_size(&line).into();
             t.0 = line;
@@ -173,10 +191,24 @@ fn update_zone_hud(
                 _ if floor.is_some() => format!("Nível {level} · {}", if floor.is_some_and(idlecore_core::depths::is_boss) { "Um chefe espera aqui" } else { danger_word(level, player_level) }),
                 None if village.is_some() => "Vila segura · monstros não entram".to_string(),
                 Some(s) => format!("Nível {} · {}", s.level, danger_word(s.level, player_level)),
+                None if duel => format!("Nível {lo}–{hi} · PvP: outros jogadores podem atacar você"),
                 None if themes.level > 0 => format!("Nível {lo}–{hi} · {}", idlecore_core::corruption::mood(themes.level)),
                 None => format!("Nível {lo}–{hi} · {}", danger_word(level, player_level)),
             };
         }
+        memory.toast_left = BANNER_SECS;
+        memory.duel = duel;
+    }
+    memory.duel_told = (memory.duel_told - time.delta_secs()).max(0.0);
+    if memory.duel != duel && memory.duel_told <= 0.0 {
+        memory.duel = duel;
+        if let Ok((mut t, _)) = title.single_mut() {
+            t.0 = duel_title(duel).to_string();
+        }
+        if let Ok((mut t, _)) = sub.single_mut() {
+            t.0 = duel_note(duel).to_string();
+        }
+        memory.duel_told = DUEL_QUIET_SECS;
         memory.toast_left = BANNER_SECS;
     }
     if memory.toast_left > 0.0 {
@@ -187,7 +219,7 @@ fn update_zone_hud(
             c.0 = Color::srgb(1.0, 0.95, 0.82).with_alpha(alpha);
         }
         if let Ok((_, mut c)) = sub.single_mut() {
-            c.0 = color.with_alpha(alpha);
+            c.0 = if duel { DUEL_RED } else { color }.with_alpha(alpha);
         }
         if let Ok(mut bg) = card.single_mut() {
             bg.0 = Color::srgba(0.06, 0.04, 0.03, 0.5 * alpha);
@@ -205,6 +237,14 @@ fn update_zone_hud(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_header_marks_lands_where_players_fight() {
+        assert_eq!(duel_line("Tundra · Nv 44".into(), true), "Tundra · Nv 44 · PvP");
+        assert_eq!(duel_line("Campos · Nv 3".into(), false), "Campos · Nv 3");
+        assert_ne!(duel_title(true), duel_title(false));
+        assert_ne!(duel_note(true), duel_note(false));
+    }
 
     #[test]
     fn zone_line_warns_only_when_far_above_you() {

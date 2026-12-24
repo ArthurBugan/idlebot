@@ -1,6 +1,6 @@
 # Spec 039: Corruption
 
-> **Objective:** Give the shared map a living threat that players push back together. It replaces the ecology theme of [020](../020-eco-points/spec.md).
+> **Objective:** Give the shared map a living threat that players push back together. It replaces the old ecology theme.
 
 **Status:** Implemented
 **Reviewed against code:** 2026-12-23

@@ -30,6 +30,7 @@ impl Plugin for PartyHudPlugin {
 
 #[derive(Clone, PartialEq)]
 struct Mate {
+    address: String,
     name: String,
     level: u32,
     hp: u32,
@@ -38,12 +39,13 @@ struct Mate {
     pos: Vec2,
 }
 
-fn mate_of(p: &crate::net::gen::Player, now: u64) -> Mate {
+fn mate_of(p: &crate::net::gen::Player, name: String, now: u64) -> Mate {
     let max = idlecore_core::player_combat::player_max_hp(p.level) + p.gear_hp;
     let down = p.death_until > now;
     let hp = if down { 0 } else if p.player_hp == 0 { max } else { p.player_hp.min(max) };
     Mate {
-        name: p.address.clone(),
+        address: p.address.clone(),
+        name,
         level: p.level,
         hp,
         max,
@@ -64,14 +66,14 @@ fn my_mates(net: &Net) -> Vec<Mate> {
         .iter()
         .filter(|m| m.party_id == pid && m.player != me)
         .filter_map(|m| conn.db.player().address().find(&m.player))
-        .map(|p| mate_of(&p, now))
+        .map(|p| mate_of(&p, crate::social::name_of(conn, &p.address), now))
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
 
-pub fn party_names(net: &Net) -> Vec<String> {
-    my_mates(net).into_iter().map(|m| m.name).collect()
+pub fn party_addresses(net: &Net) -> Vec<String> {
+    my_mates(net).into_iter().map(|m| m.address).collect()
 }
 
 pub fn revive_target(net: &Net, at: Vec2) -> Option<String> {
@@ -79,7 +81,7 @@ pub fn revive_target(net: &Net, at: Vec2) -> Option<String> {
         .into_iter()
         .filter(|m| m.down && m.pos.distance(at) <= pt::REVIVE_REACH as f32)
         .min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at)))
-        .map(|m| m.name)
+        .map(|m| m.address)
 }
 
 fn spawn_party_hud(mut commands: Commands) {
@@ -89,7 +91,7 @@ fn spawn_party_hud(mut commands: Commands) {
         crate::status_hud::GameHud,
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(12.0),
+            left: Val::Px(if crate::touch::is_touch_device() { 202.0 } else { 12.0 }),
             top: Val::Px(12.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(6.0),
@@ -143,7 +145,7 @@ fn spawn_party_hud(mut commands: Commands) {
         });
 }
 
-pub(crate) fn pending_invite(net: &Net) -> Option<String> {
+pub(crate) fn pending_invite(net: &Net) -> Option<(String, String)> {
     let me = net.address.clone()?;
     let guard = net.conn.lock().unwrap();
     let conn = guard.as_ref()?;
@@ -153,12 +155,12 @@ pub(crate) fn pending_invite(net: &Net) -> Option<String> {
         .iter()
         .filter(|i| i.to == me && i.sent_at + pt::INVITE_TTL_SECS > now)
         .max_by_key(|i| i.sent_at)
-        .map(|i| i.from)
+        .map(|i| (i.from_name.unwrap_or_else(|| i.from.clone()), i.from))
 }
 
 fn nearest_stranger(net: &Net, at: Vec2) -> Option<String> {
     let me = net.address.clone()?;
-    let mates = party_names(net);
+    let mates = party_addresses(net);
     let guard = net.conn.lock().unwrap();
     let conn = guard.as_ref()?;
     let now = crate::time_ext::now_unix_secs();
@@ -170,6 +172,21 @@ fn nearest_stranger(net: &Net, at: Vec2) -> Option<String> {
         .filter(|(d, _)| *d <= pt::INVITE_REACH as f32)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, a)| a)
+}
+
+pub fn invite(net: &mut Net, who: String) {
+    let tx = net.sender();
+    let name = net.conn.lock().unwrap().as_ref().map_or_else(|| who.clone(), |c| crate::social::name_of(c, &who));
+    crate::net::hud::send_reducer(net, |r| {
+        r.party_invite_then(who, move |_ctx, res| {
+            let text = match res {
+                Ok(Ok(())) => format!("Convite enviado para {name}"),
+                Ok(Err(e)) => e,
+                Err(e) => format!("Problema de conexão: {e}"),
+            };
+            let _ = tx.send(NetEvent::Notice(text));
+        })
+    });
 }
 
 fn party_keys(
@@ -186,23 +203,20 @@ fn party_keys(
     if keys.just_pressed(KeyCode::KeyP) && !shift {
         let Ok(me) = player.single() else { return };
         match nearest_stranger(&net, me.position.truncate()) {
-            Some(name) => {
-                net.push(NetEvent::ServerMessage(format!("Convite enviado para {name}")));
-                crate::net::hud::send_reducer(&mut net, |r| r.party_invite_then(name, crate::net::hud::reducer_report("party_invite", tx.clone(), 0)));
-            }
-            None => net.push(NetEvent::ServerMessage("Chegue perto de outro jogador e aperte [P] para convidar".into())),
+            Some(who) => invite(&mut net, who),
+            None => net.push(NetEvent::Notice("Chegue perto de outro jogador e aperte [P] para convidar".into())),
         }
     }
-    if let Some(from) = pending_invite(&net) {
+    if let Some((name, from)) = pending_invite(&net) {
         if keys.just_pressed(KeyCode::KeyY) && !shift {
-            net.push(NetEvent::ServerMessage(format!("Você entrou no grupo de {from}")));
+            net.push(NetEvent::Notice(format!("Você entrou no grupo de {name}")));
             crate::net::hud::send_reducer(&mut net, |r| r.party_accept_then(from, crate::net::hud::reducer_report("party_accept", tx.clone(), 0)));
         } else if keys.just_pressed(KeyCode::KeyY) {
             crate::net::hud::send_reducer(&mut net, |r| r.party_decline_then(from, crate::net::hud::reducer_report("party_decline", tx.clone(), 0)));
         }
     }
-    if shift && keys.just_pressed(KeyCode::KeyP) && !party_names(&net).is_empty() {
-        net.push(NetEvent::ServerMessage("Você saiu do grupo".into()));
+    if shift && keys.just_pressed(KeyCode::KeyP) && !party_addresses(&net).is_empty() {
+        net.push(NetEvent::Notice("Você saiu do grupo".into()));
         crate::net::hud::send_reducer(&mut net, |r| r.party_leave_then(crate::net::hud::reducer_report("party_leave", tx.clone(), 0)));
     }
 }
@@ -226,8 +240,8 @@ fn update_invite_card(
             node.display = want;
         }
     }
-    if let (Some(from), Ok(mut text)) = (invite, text.single_mut()) {
-        let want = format!("{from} convidou você para o grupo");
+    if let (Some((name, _)), Ok(mut text)) = (invite, text.single_mut()) {
+        let want = format!("{name} convidou você para o grupo");
         if text.0 != want {
             text.0 = want;
         }

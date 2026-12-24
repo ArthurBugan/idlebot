@@ -174,7 +174,7 @@ fn rebuild_box(
             h.spawn((label(&font, format!("Aprimoramento · {}", ac::slot_name(sel.slot)), theme::FONT_HEADING, panel::HEAD_TEXT), theme::shadow()));
         });
         let (Some(g), Some(p)) = (worn, p) else {
-            c.spawn(label(&font, "Clique num espaço equipado para escolher o item.", 12.0, panel::MUTED_TEXT));
+            c.spawn(label(&font, crate::settings::hint("Clique num espaço equipado para escolher o item."), 12.0, panel::MUTED_TEXT));
             return;
         };
         c.spawn(label(&font, name, 13.0, crate::net::loot::rarity_color(g.rarity, 1.0)));

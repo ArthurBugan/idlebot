@@ -10,10 +10,11 @@ pub enum CombatEventKind {
     MobWind,
     PlayerDodge,
     Pickup,
+    Shove,
 }
 
 impl CombatEventKind {
-    pub const ALL: [CombatEventKind; 10] = [
+    pub const ALL: [CombatEventKind; 11] = [
         CombatEventKind::Shot,
         CombatEventKind::Melee,
         CombatEventKind::Bomb,
@@ -24,6 +25,7 @@ impl CombatEventKind {
         CombatEventKind::MobWind,
         CombatEventKind::PlayerDodge,
         CombatEventKind::Pickup,
+        CombatEventKind::Shove,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -38,6 +40,7 @@ impl CombatEventKind {
             CombatEventKind::MobWind => "mob_wind",
             CombatEventKind::PlayerDodge => "player_dodge",
             CombatEventKind::Pickup => "pickup",
+            CombatEventKind::Shove => "shove",
         }
     }
 
@@ -56,6 +59,7 @@ pub const CE_MOB_FELL: &str = CombatEventKind::MobFell.as_str();
 pub const CE_MOB_WIND: &str = CombatEventKind::MobWind.as_str();
 pub const CE_PLAYER_DODGE: &str = CombatEventKind::PlayerDodge.as_str();
 pub const CE_PICKUP: &str = CombatEventKind::Pickup.as_str();
+pub const CE_SHOVE: &str = CombatEventKind::Shove.as_str();
 
 pub fn strike_detail(source: &str, crit: bool, dmg: u32, actor: Option<&str>) -> String {
     let bang = if crit { "!" } else { "" };
@@ -63,6 +67,10 @@ pub fn strike_detail(source: &str, crit: bool, dmg: u32, actor: Option<&str>) ->
         Some(a) => format!("{source}{bang}|{dmg}|@{a}"),
         None => format!("{source}{bang}|{dmg}"),
     }
+}
+
+pub fn dodge_detail(source: &str, actor: &str) -> String {
+    format!("{source}|@{actor}")
 }
 
 pub fn detail_actor(detail: &str) -> Option<&str> {
@@ -147,6 +155,14 @@ pub const STATUS_OFFLINE: &str = PlayerStatus::Offline.as_str();
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dodge_names_who_dodged() {
+        let d = dodge_detail("Slime", "ana");
+        assert_eq!(detail_actor(&d), Some("ana"));
+        assert_eq!(detail_body(&d), "Slime");
+        assert_eq!(detail_actor("Slime"), None);
+    }
 
     #[test]
     fn kinds_round_trip_through_strings() {

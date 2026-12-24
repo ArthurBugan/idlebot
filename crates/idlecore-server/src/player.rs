@@ -33,7 +33,7 @@ pub fn resolve_login(
     let mut player = existing.clone();
     player.identity = identity.to_string();
 
-    if !idlecore_core::earth::is_land_global(player.position_x, player.position_y) {
+    if !crate::vehicles::sailing(&player) && !idlecore_core::earth::is_land_global(player.position_x, player.position_y) {
         let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
         let (sx, sy) = tile_center(sq, sr);
         tracing::info!(
@@ -88,9 +88,12 @@ pub fn login(
     outcome.player.last_seen = now;
     if let Some(prev) = existing.as_ref() {
         let p = &mut outcome.player;
+        if crate::presence::brief_absence(prev.last_seen, now) {
+            p.rapid_login_count = prev.rapid_login_count;
+            p.idle_gains_blocked_until = prev.idle_gains_blocked_until;
+        }
         if p.player_hp > 0 && crate::combat::is_alive(p, now) {
-            let offline = now.saturating_sub(prev.last_seen);
-            p.player_hp = crate::combat::offline_regen(p.player_hp, crate::combat::max_hp_of(p), offline);
+            p.player_hp = crate::combat::offline_regen(p.player_hp, crate::combat::max_hp_of(p), prev.last_seen, prev.hostile_until, now);
         }
     }
     if outcome.rebound {
@@ -123,7 +126,7 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         identity: identity.to_string(),
         status: STATUS_ONLINE.to_string(),
         display_name: None,
-        avatar: "Tetrahedron".to_string(),
+        avatar: idlecore_core::social::hero_of(address, "").to_string(),
         bio: None,
         level: 1,
         total_xp: 0,
@@ -176,6 +179,7 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         armor_look: 0,
         rested_until: 0,
         poisoned_until: 0,
+        empowered_until_ms: 0,
     }
 }
 
@@ -204,47 +208,14 @@ pub fn logout(ctx: &ReducerContext, address: &str) {
     };
     let now = now_secs(ctx);
     p.status = STATUS_OFFLINE.to_string();
-    p.total_play_time = p.total_play_time.saturating_add(now.saturating_sub(p.last_seen));
-    p.last_seen = now;
+    seen(&mut p, now);
     ctx.db.player().address().update(p);
     tracing::info!("Player logged out: {address}");
 }
 
-pub fn update_profile(
-    ctx: &ReducerContext,
-    address: &str,
-    display_name: Option<String>,
-    avatar: Option<String>,
-    bio: Option<String>,
-) -> Result<(), String> {
-    let mut p = ctx
-        .db
-        .player()
-        .address()
-        .find(address.to_lowercase())
-        .ok_or_else(|| "Player not found".to_string())?;
-
-    if let Some(name) = display_name {
-        if name.chars().count() > 20 {
-            return Err("Display name too long (max 20 chars)".to_string());
-        }
-        if !name.chars().all(|c| c.is_alphanumeric()) {
-            return Err("Display name must be alphanumeric".to_string());
-        }
-        if !name.is_empty() {
-            p.display_name = Some(name);
-        }
-    }
-    if let Some(avatar) = avatar {
-        p.avatar = avatar;
-    }
-    if let Some(bio) = bio {
-        if bio.chars().count() <= 200 {
-            p.bio = Some(bio);
-        }
-    }
-    ctx.db.player().address().update(p);
-    Ok(())
+pub fn seen(p: &mut Player, now: u64) {
+    p.total_play_time = p.total_play_time.saturating_add(idlecore_core::social::played(p.last_seen, now));
+    p.last_seen = now;
 }
 
 pub fn update_hex(ctx: &ReducerContext, address: &str, q: i32, r: i32, x: f64, y: f64, now: u64) {
@@ -257,7 +228,7 @@ pub fn update_hex(ctx: &ReducerContext, address: &str, q: i32, r: i32, x: f64, y
     p.hex_id = tile_id_of(q, r);
     p.position_x = x;
     p.position_y = y;
-    p.last_seen = now;
+    seen(&mut p, now);
     ctx.db.player().address().update(p);
     if hex_changed {
         crate::world::ensure_tiles_around(ctx, q, r);
@@ -314,7 +285,7 @@ mod login_tests {
         assert_eq!(p.level, 1);
         assert_eq!(p.gold, STARTING_GOLD);
         assert_eq!(p.status, "online");
-        assert_eq!(p.avatar, "Tetrahedron");
+        assert!(idlecore_core::social::HEROES.contains(&p.avatar.as_str()));
     }
 
     #[test]

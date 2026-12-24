@@ -206,7 +206,7 @@ pub fn sync_sprites(
         if piece.role == Role::Roof {
             e.insert(RoofTile(s));
         }
-        if piece.id == hs::LAMP || piece.id == vl::FIRE {
+        if [hs::LAMP, vl::FIRE, vl::VENDOR].contains(&piece.id) {
             e.insert(LampFlame((s.0.rem_euclid(5)) as f32 * 0.21, piece.id));
         }
         if let Some(light) = light_of(piece, look.art.frame).filter(|_| look.lit) {
@@ -255,7 +255,8 @@ pub fn fade_roofs(time: Res<Time>, reveal: Res<Reveal>, build: Res<HouseBuild>, 
 pub fn flicker_lamps(time: Res<Time>, mut art: ResMut<HouseArt>, mut images: ResMut<Assets<Image>>, mut lamps: Query<(&LampFlame, &mut Sprite)>) {
     for (flame, mut sprite) in &mut lamps {
         let Some(piece) = hs::get(flame.1) else { return };
-        let frame = ((time.elapsed_secs() + flame.0) * 8.0) as u32 % u32::from(LAMP_FRAMES);
+        let (fps, frames) = if flame.1 == vl::VENDOR { (4.0, 4) } else { (8.0, u32::from(LAMP_FRAMES)) };
+        let frame = ((time.elapsed_secs() + flame.0) * fps) as u32 % frames;
         let Some((image, _)) = art.get(ArtKey { frame: frame as u8, ..ArtKey::plain(piece) }, &mut images) else { return };
         if sprite.image != image {
             sprite.image = image;

@@ -59,6 +59,7 @@ pub fn update_action_box(
     widgets: Query<&Interaction>,
     minimap_state: Res<crate::minimap::MinimapState>,
     player_transform: Res<PlayerTransform>,
+    facing: Res<crate::player::PlayerOrientation>,
     mut target: ResMut<ActionTarget>,
     mut box_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
@@ -72,7 +73,10 @@ pub fn update_action_box(
         player_transform.translation.y,
     );
 
-    if let Ok(window) = windows.single() {
+    if crate::touch::is_touch_device() {
+        let ahead = player_transform.translation.truncate() + Vec2::from_angle(facing.facing_angle) * idlecore_core::slots::SLOT_SIZE as f32;
+        next = world_pos_to_slot(ahead.x, ahead.y);
+    } else if let Ok(window) = windows.single() {
         if let Some(cursor) = window.cursor_position() {
             let over_widget =
                 widgets.iter().any(|i| matches!(i, Interaction::Hovered | Interaction::Pressed));

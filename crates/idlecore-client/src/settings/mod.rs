@@ -26,6 +26,7 @@ pub struct Settings {
     pub calm_fx: bool,
     pub meters: bool,
     pub soft_dark: bool,
+    pub hold_attack: bool,
     pub keys: keys::KeyMap,
 }
 
@@ -39,6 +40,7 @@ impl Settings {
         calm_fx: false,
         meters: true,
         soft_dark: false,
+        hold_attack: false,
         keys: keys::KeyMap::DEFAULT,
     };
 
@@ -63,7 +65,7 @@ pub fn live() -> Settings {
 }
 
 pub fn hint(text: &str) -> String {
-    crate::pad::hint(text).unwrap_or_else(|| live().keys.hint(text))
+    crate::pad::hint(text).or_else(|| crate::touch::hint(text)).unwrap_or_else(|| live().keys.hint(text))
 }
 
 pub fn ui_scale() -> f32 {
@@ -125,20 +127,22 @@ fn translate_keys(
     real: Res<keys::PhysicalKeys>,
     settings: Res<Settings>,
     net: Res<crate::net::plugin::Net>,
-    name_edit: Option<Res<crate::net::hud::NameEdit>>,
-    pad: Res<crate::pad::Pad>,
+    name_edit: Option<Res<crate::social::TextEntry>>,
+    (pad, touch): (Res<crate::pad::Pad>, Res<crate::touch::TouchControls>),
     mut menu: ResMut<SettingsMenu>,
     mut flow: Local<keys::KeyFlow>,
     mut out: ResMut<ButtonInput<KeyCode>>,
 ) {
-    let typing = net.address.is_none() || name_edit.is_some_and(|e| e.editing);
+    let typing = net.address.is_none() || name_edit.is_some_and(|e| e.editing());
     let blocked = menu.bypass_change_detection().take_swallow() || typing;
-    flow.step(&real.0, &settings.keys, &pad.keys, blocked, &mut out);
+    let extra = pad.keys.union(&touch.keys).copied().collect();
+    flow.step(&real.0, &settings.keys, &extra, blocked, &mut out);
 }
 
 fn apply_scale(settings: Res<Settings>, windows: Query<&Window>, mut scale: ResMut<UiScale>) {
     let Ok(w) = windows.single() else { return };
-    let want = fitted_scale(settings.scale, Vec2::new(w.width(), w.height()));
+    let size = Vec2::new(w.width(), w.height());
+    let want = if crate::touch::is_touch_device() { crate::touch::mobile_scale(size) * (f32::from(SCALES[settings.scale.min(SCALES.len() - 1)]) / 100.0).clamp(0.8, 1.1) } else { fitted_scale(settings.scale, size) };
     if scale.0 != want {
         scale.0 = want;
         UI_SCALE.store(want.to_bits(), Ordering::Relaxed);

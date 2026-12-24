@@ -20,6 +20,10 @@ pub fn hold() {
     HOLD_UNTIL.store(now_unix_ms() + HOLD_MS, Ordering::Relaxed);
 }
 
+pub fn release() {
+    HOLD_UNTIL.store(0, Ordering::Relaxed);
+}
+
 pub fn go(net: &mut Net, shrine: u64) {
     hold();
     let tx = net.sender();

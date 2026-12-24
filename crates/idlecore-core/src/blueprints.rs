@@ -178,6 +178,19 @@ mod tests {
     }
 
     #[test]
+    fn every_material_up_to_obsidian_can_be_learned_from_a_boss_of_its_level() {
+        for (i, (material, _)) in crate::player_combat::WEA_MATERIALS.iter().enumerate().skip(4) {
+            let mine: Vec<Blueprint> = all().filter(|b| b.recipe.name.starts_with(material)).collect();
+            assert_eq!(mine.len(), 11, "{material}");
+            for b in mine {
+                assert_eq!(b.level(), crate::materials::CRAFT_LEVELS[i]);
+                assert!(b.inputs().iter().any(|(i, _)| crate::landmarks::relic_label(i).is_some()), "{}", b.id);
+                assert!(boss_pool(b.level()).iter().any(|x| x.id == b.id), "{}", b.id);
+            }
+        }
+    }
+
+    #[test]
     fn regional_scrolls_drop_only_in_their_biomes() {
         let iron: Vec<Blueprint> = all().filter(|b| uses(b, cr::IRON_INGOT) && !boss_only(b) && b.level() > 6).collect();
         assert!(!iron.is_empty());

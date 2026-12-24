@@ -152,31 +152,14 @@ mod sync_tests {
     }
 
     #[test]
-    fn vehicle_from_str_maps_all_vehicles() {
-        use idlecore_core::Vehicle;
-        assert_eq!(vehicle_from_str("Horse"), Some(Vehicle::Bicycle));
-        assert_eq!(vehicle_from_str("Car"), Some(Vehicle::Bicycle));
-        assert_eq!(vehicle_from_str("Bicycle"), Some(Vehicle::Bicycle));
-        assert_eq!(vehicle_from_str("Scooter"), Some(Vehicle::Scooter));
-        assert_eq!(vehicle_from_str("Motorcycle"), Some(Vehicle::Motorcycle));
-        assert_eq!(vehicle_from_str("Boat"), Some(Vehicle::Boat));
-        assert_eq!(vehicle_from_str("Airplane"), Some(Vehicle::Airplane));
-        assert_eq!(vehicle_from_str("None"), None);
-        assert_eq!(vehicle_from_str("bicycle"), None);
-        assert_eq!(vehicle_from_str(""), None);
-    }
-
-    #[test]
-    fn axial_tile_distance_matches_cube_math() {
-        assert_eq!(axial_tile_distance((0, 0), (3, 0)), 3);
-        assert_eq!(axial_tile_distance((0, 0), (2, -2)), 2);
-        assert_eq!(axial_tile_distance((5, 3), (5, 3)), 0);
-        assert_eq!(
-            axial_tile_distance((2, -2), (0, 0)),
-            axial_tile_distance((0, 0), (2, -2))
-        );
-        assert_eq!(axial_tile_distance((0, 0), (1, 0)), 1);
-        assert_eq!(axial_tile_distance((0, 0), (1, -1)), 1);
+    fn people_show_up_around_you_in_every_direction_and_leave_when_gone() {
+        let me = Some((10, 10));
+        for there in [(24, 24), (-4, 24), (24, -4), (-4, -4), (10, 10)] {
+            assert!(shown(me, there, "online"), "{there:?}");
+        }
+        assert!(!shown(me, (25, 10), "online"));
+        assert!(!shown(me, (10, 10), "offline"));
+        assert!(shown(None, (99, 99), "online"));
     }
 
     #[test]

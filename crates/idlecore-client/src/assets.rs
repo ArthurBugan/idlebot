@@ -1,146 +1,16 @@
 use bevy::prelude::*;
 use bevy::time::Time;
-use idlecore_core::assets::{CosmeticAssetType, VehicleAssetType, vehicle_material_spec};
-use idlecore_core::Vehicle;
+use idlecore_core::assets::CosmeticAssetType;
 
-use crate::player::ClientPlayer;
 use crate::plugins::player::PhysicsBody;
 
-pub fn to_asset_type(vehicle: &Vehicle) -> VehicleAssetType {
-    match vehicle {
-        Vehicle::None => VehicleAssetType::None,
-        Vehicle::Bicycle => VehicleAssetType::Bicycle,
-        Vehicle::Scooter => VehicleAssetType::Scooter,
-        Vehicle::Motorcycle => VehicleAssetType::Motorcycle,
-        Vehicle::Boat => VehicleAssetType::Boat,
-        Vehicle::Airplane => VehicleAssetType::Airplane,
-    }
-}
-
 pub fn load_all_assets(mut commands: Commands) {
-    commands.init_resource::<TrailFx>();
     commands.init_resource::<BurstFx>();
     commands.init_resource::<CosmeticLayers>();
 }
 
 fn vfx_depth(y: f32, offset: f32) -> f32 {
     crate::world_floor::prop_depth(y) + offset
-}
-
-#[derive(Component)]
-pub struct TrailParticle {
-    pub remaining: f32,
-}
-
-#[derive(Resource, Default)]
-pub struct TrailFx {
-    pub accumulator: f32,
-    pub active: bool,
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn update_trail_vfx(
-    body: Query<(&Transform, &ClientPlayer), (With<PhysicsBody>, Without<TrailParticle>)>,
-    mut fx: ResMut<TrailFx>,
-    time: Res<Time>,
-    mut commands: Commands,
-) {
-    let Ok((body_t, player)) = body.single() else { return };
-    let Some(vehicle) = player
-        .owned_vehicle
-        .as_ref()
-        .filter(|v| **v != Vehicle::None)
-    else {
-        fx.active = false;
-        fx.accumulator = 0.0;
-        return;
-    };
-    let spec = vehicle_material_spec(to_asset_type(vehicle));
-    if !spec.has_trail {
-        fx.active = false;
-        return;
-    }
-    if player.velocity.length_squared() < 0.01 {
-        fx.active = false;
-        return;
-    }
-    fx.active = true;
-    fx.accumulator += time.delta_secs();
-    let mut spawned = 0usize;
-    while fx.accumulator >= spec.trail_interval && spawned < 8 {
-        fx.accumulator -= spec.trail_interval;
-        spawned += 1;
-        commands.spawn((
-            Name::new("trail-particle"),
-            Sprite {
-                color: Color::srgb(spec.r, spec.g, spec.b),
-                custom_size: Some(Vec2::splat(0.4)),
-                ..default()
-            },
-            Transform::from_xyz(
-                body_t.translation.x,
-                body_t.translation.y,
-                vfx_depth(body_t.translation.y, 20.0),
-            )
-            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
-            TrailParticle {
-                remaining: spec.trail_lifetime,
-            },
-        ));
-    }
-}
-
-pub fn expire_trail_particles(
-    mut commands: Commands,
-    mut particles: Query<(&mut TrailParticle, Entity)>,
-    time: Res<Time>,
-) {
-    let dt = time.delta_secs();
-    for (mut p, entity) in &mut particles {
-        p.remaining -= dt;
-        if p.remaining <= 0.0 {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bevy::app::App;
-    use bevy::time::TimePlugin;
-    use idlecore_core::assets::vehicle_material_spec;
-
-    #[test]
-    fn bicycle_material_is_painted_steel() {
-        let spec = vehicle_material_spec(VehicleAssetType::Bicycle);
-        assert!(spec.metallic > 0.5);
-        assert!(spec.roughness < 0.5);
-        assert!(!spec.has_trail);
-    }
-
-    #[test]
-    fn to_asset_type_maps_identically() {
-        assert_eq!(to_asset_type(&Vehicle::None), VehicleAssetType::None);
-        assert_eq!(to_asset_type(&Vehicle::Airplane), VehicleAssetType::Airplane);
-    }
-
-    #[test]
-    fn trail_defaults_inactive() {
-        let fx = TrailFx::default();
-        assert!(!fx.active);
-        assert_eq!(fx.accumulator, 0.0);
-    }
-
-    #[test]
-    fn trail_system_no_ops_without_body() {
-        let mut app = App::new();
-        app.add_plugins(TimePlugin);
-        app.init_resource::<TrailFx>();
-        app.add_systems(Update, update_trail_vfx);
-        app.update();
-        app.update();
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

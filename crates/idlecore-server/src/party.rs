@@ -8,8 +8,12 @@ pub fn party_of(ctx: &ReducerContext, address: &str) -> Option<u64> {
     ctx.db.party_member().player().find(&address.to_string()).map(|m| m.party_id)
 }
 
-pub fn has_party(ctx: &ReducerContext, address: &str) -> bool {
-    party_of(ctx, address).is_some()
+pub fn ally_near(ctx: &ReducerContext, p: &Player, now: u64) -> bool {
+    party_of(ctx, &p.address).is_some_and(|id| members(ctx, id).into_iter().filter(|a| *a != p.address).filter_map(|a| find_player(ctx, &a)).any(|o| can_help(p, &o, now)))
+}
+
+pub fn can_help(fallen: &Player, ally: &Player, now: u64) -> bool {
+    ally.status == STATUS_ONLINE && crate::combat::is_alive(ally, now) && (ally.position_x - fallen.position_x).hypot(ally.position_y - fallen.position_y) <= pt::SHARE_RADIUS
 }
 
 pub fn members(ctx: &ReducerContext, party_id: u64) -> Vec<String> {
@@ -43,7 +47,7 @@ fn clear_invites_to(ctx: &ReducerContext, to: &str) {
 }
 
 pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> {
-    let to = to.trim().to_lowercase();
+    let to = crate::social::who(ctx, to).ok_or("Jogador não encontrado")?;
     if to == from {
         return Err("Você não pode convidar a si mesmo".into());
     }
@@ -52,7 +56,10 @@ pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> 
     if other.status != STATUS_ONLINE {
         return Err("Esse jogador não está online".into());
     }
-    if (me.position_x - other.position_x).hypot(me.position_y - other.position_y) > pt::INVITE_REACH {
+    if crate::social::silenced(ctx, &to, from) {
+        return Err("Esse jogador não pode receber convites agora".into());
+    }
+    if !crate::social::friends(ctx, from, &to) && (me.position_x - other.position_x).hypot(me.position_y - other.position_y) > pt::INVITE_REACH {
         return Err("Chegue mais perto para convidar".into());
     }
     if let (Some(a), Some(b)) = (party_of(ctx, from), party_of(ctx, &to)) {
@@ -61,13 +68,13 @@ pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> 
         }
     }
     if party_of(ctx, &to).is_some() {
-        return Err(format!("{to} já está em outro grupo"));
+        return Err(format!("{} já está em outro grupo", crate::social::shown(ctx, &to)));
     }
     if party_of(ctx, from).is_some_and(|pid| members(ctx, pid).len() >= pt::MAX_MEMBERS) {
         return Err("Seu grupo está cheio".into());
     }
     let key = format!("{to}|{from}");
-    let row = PartyInvite { key: key.clone(), from: from.to_string(), to, sent_at: now_secs(ctx) };
+    let row = PartyInvite { key: key.clone(), from: from.to_string(), to, sent_at: now_secs(ctx), from_name: Some(crate::social::shown(ctx, from)) };
     if ctx.db.party_invitation().key().find(&key).is_some() {
         ctx.db.party_invitation().key().update(row);
     } else {
@@ -146,5 +153,25 @@ pub fn expire_invites(ctx: &ReducerContext, now: u64) {
     let old: Vec<String> = ctx.db.party_invitation().iter().filter(|i| now > i.sent_at + pt::INVITE_TTL_SECS).map(|i| i.key).collect();
     for k in old {
         ctx.db.party_invitation().key().delete(k);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_living_ally_nearby_can_help() {
+        let hero = crate::player::resolve_login(None, "ana", "id", 100).unwrap().player;
+        let mut ally = hero.clone();
+        assert!(can_help(&hero, &ally, 100));
+        ally.position_x += pt::SHARE_RADIUS + 1.0;
+        assert!(!can_help(&hero, &ally, 100));
+        ally.position_x = hero.position_x;
+        ally.death_until = 110;
+        assert!(!can_help(&hero, &ally, 100));
+        ally.death_until = 0;
+        ally.status = "offline".into();
+        assert!(!can_help(&hero, &ally, 100));
     }
 }

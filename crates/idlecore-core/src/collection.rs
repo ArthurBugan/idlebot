@@ -82,7 +82,7 @@ impl Page {
                 Entry::new(format!("{ITEM}{}", f.name), f.label, format!("{hint}{rare}"))
             }).collect(),
             Page::Crops => CROPS.iter().map(|c| {
-                Entry::new(format!("{ITEM}{}", c.name), c.label, format!("Sementes silvestres em: {} · cresce em {} min", crop_lands(c.name).join(", "), c.growth_secs / 60))
+                Entry::new(format!("{ITEM}{}", c.name), c.label, format!("{} · cresce em {} min", seed_source(c.name), c.growth_secs / 60))
             }).collect(),
             Page::Recipes => bp::all().map(|b| {
                 let hint = if bp::boss_only(&b) {
@@ -97,7 +97,7 @@ impl Page {
             }).collect(),
             Page::Relics => REGIONS.iter().map(relic).collect(),
             Page::Furniture => PIECES.iter().filter(|p| p.role == Role::Furniture).map(|p| {
-                let hint = if p.group() == Group::Rare { "Construa em [B] com relíquias" } else { "Construa em [B]" };
+                let hint = if crate::shop::decor(p.id).is_some() { "À venda com o mercador das vilas" } else if p.group() == Group::Rare { "Construa em [B] com relíquias" } else { "Construa em [B]" };
                 Entry::new(format!("{ITEM}{PIECE_PREFIX}{}", p.id), p.label, format!("{hint} · conforto +{}", p.comfort))
             }).collect(),
             Page::Places => REGIONS.iter().flat_map(|r| [SiteKind::Cave, SiteKind::Ruin, SiteKind::Lair].map(|k| place(r, k))).collect(),
@@ -202,6 +202,7 @@ pub fn mob_label(kind: &str) -> &str {
         "Pupple Slime" => "Gosma roxa",
         "Black Slime" => "Gosma negra",
         "Big Slime" => "Slime Colossal",
+        "Giant Slime" => "Gosma gigante",
         "Spear Goblin" => "Goblin lanceiro",
         "Archer Goblin" => "Goblin arqueiro",
         "Bomb Goblin" => "Goblin bombardeiro",
@@ -222,6 +223,8 @@ pub fn mob_label(kind: &str) -> &str {
 fn monster(kind: &str) -> Entry {
     let info = if kind == crate::world_boss::KIND {
         "Chefe de mundo: ponto roxo no minimapa".to_string()
+    } else if kind == crate::action_combat::GIANT_SLIME {
+        format!("Rara, em qualquer região de nível {} ou mais", zones::STARTER_MAX_LEVEL + 1)
     } else {
         let (lo, hi) = level_span(kind);
         format!("{} · nível {lo}–{hi}", homes(kind).join(", "))
@@ -256,6 +259,11 @@ fn monsters() -> Vec<Entry> {
         .map(|k| monster(k.name))
         .chain(REGIONS.iter().map(boss))
         .collect()
+}
+
+fn seed_source(name: &str) -> String {
+    let lands = crop_lands(name);
+    if lands.is_empty() { "Sementes com o mercador das vilas".to_string() } else { format!("Sementes silvestres em: {}", lands.join(", ")) }
 }
 
 fn crop_lands(name: &str) -> Vec<&'static str> {
@@ -482,7 +490,7 @@ mod tests {
     #[test]
     fn crops_tell_where_their_seeds_grow() {
         for c in CROPS {
-            assert!(!crop_lands(c.name).is_empty(), "{}", c.name);
+            assert!(!crop_lands(c.name).is_empty() || crate::shop::get(c.seed).is_some(), "{}", c.name);
         }
     }
 

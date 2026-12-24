@@ -5,6 +5,8 @@ use crate::economy::{add_xp, find_player};
 use crate::objects::{add_item, count_item, remove_item};
 use crate::types::{bot, gear, ground_deco, item_known, player, recipe_known, scenery_stump, world_object, ItemKnown, Player, RecipeKnown, SceneryStump};
 use idlecore_core::blueprints as bp;
+use idlecore_core::materials as mt;
+use idlecore_core::player_combat::WeaponAnim;
 
 pub fn mark_known(ctx: &ReducerContext, address: &str, item: &str) {
     let key = format!("{address}|{item}");
@@ -121,7 +123,9 @@ pub fn grant_output(ctx: &ReducerContext, address: &str, recipe: &cr::Recipe, ou
 }
 
 fn grant_piece(ctx: &ReducerContext, address: &str, slot: u8, weapon_id: u8, name: &str, def: u32) {
-    let g = crate::loot::grant_common(ctx, address, slot, weapon_id, name, def);
+    let smith = crate::professions::level(ctx, address, idlecore_core::professions::Prof::Smithing);
+    let mut r = ac::Roller::new(ctx.random::<u64>());
+    let g = crate::loot::grant_roll(ctx, address, idlecore_core::materials::craft_gear(&mut r, slot, weapon_id, name, def, smith));
     let slot_free = !ctx
         .db
         .gear()
@@ -211,7 +215,7 @@ pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<
     if (x - p.position_x).hypot(y - p.position_y) > cr::DECO_REACH {
         return Err("Longe demais".to_string());
     }
-    ctx.db.ground_deco().deco_id().delete(deco_id);
+    crate::objects::pick_deco(ctx, d.clone());
     let plenty = crate::constellation::harvest_mult(ctx, &address);
     for (item, n) in yields {
         add_item(ctx, &address, item, *n as u64 * plenty);
@@ -241,11 +245,8 @@ pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i3
     if row.regrow_at > now {
         return Err("Só sobrou o toco".to_string());
     }
-    let has_axe = crate::types::gear_weapon_ids(ctx, &address)
-        .into_iter()
-        .filter_map(idlecore_core::player_combat::weapon)
-        .any(|w| w.anim == idlecore_core::player_combat::WeaponAnim::Axe);
-    row.hits = row.hits.saturating_add(if has_axe { 2 } else { 1 });
+    let axe = crate::objects::tool_tier(ctx, &address, WeaponAnim::Axe);
+    row.hits = row.hits.saturating_add(mt::chop_power(axe));
     if row.hits < sc::CHOP_HITS {
         row.regrow_at = 0;
         if ctx.db.scenery_stump().key().find(key).is_some() {
@@ -265,7 +266,8 @@ pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i3
     let extra = crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Woodcutting);
     let plenty = crate::constellation::harvest_mult(ctx, &address);
     for (i, (item, n)) in sc::CHOP_YIELD.iter().enumerate() {
-        add_item(ctx, &address, item, (*n as u64 + u64::from(extra && i == 0)) * plenty);
+        let better = if i == 0 { mt::extra_unit(axe, ctx.random::<u64>()) } else { 0 };
+        add_item(ctx, &address, item, (*n as u64 + u64::from(extra && i == 0) + u64::from(better)) * plenty);
     }
     if ctx.random::<u64>() % 100 < sc::SEED_CHANCE_PCT {
         add_item(ctx, &address, cr::SEED, 1);

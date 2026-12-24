@@ -38,7 +38,7 @@ pub fn ensure_deco_around(ctx: &ReducerContext, q: i32, r: i32) {
             }
             let (hq, hr) = (q + dq, r + dr);
             let hex_id = tile_id_of(hq, hr);
-            if ctx.db.deco_hex().hex_id().find(hex_id).is_some() {
+            if ctx.db.deco_hex().hex_id().find(hex_id).is_some_and(|d| d.regrown) {
                 continue;
             }
             let Some(biome) = biome_for_hex(hq, hr) else { continue };

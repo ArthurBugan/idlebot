@@ -72,7 +72,7 @@ fn put_material(ctx: &ReducerContext, m: &Mob, item: &str, qty: u32, owner: &str
 pub const DEATH_DROP_LOCK_SECS: u64 = 120;
 pub const DEATH_DROP_LIFETIME_SECS: u64 = 600;
 
-pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s: u64) {
+pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s: u64, guard_secs: u64) {
     use crate::types::player_item;
     let items: Vec<(String, u64)> = ctx
         .db
@@ -107,7 +107,7 @@ pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s:
             hp: 0,
             crit_pct: 0,
             owner_lock: address.to_string(),
-            lock_until: now_s + DEATH_DROP_LOCK_SECS,
+            lock_until: now_s + guard_secs,
             dropped_at: now_s,
             expires_at: now_s + DEATH_DROP_LIFETIME_SECS,
         });
@@ -166,7 +166,7 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
         boss_rewards(ctx, m, winners, if area.is_some() { co::BOSS_XP_MULT } else { idlecore_core::landmarks::BOSS_XP_MULT }, now_s);
         return;
     }
-    let boss = kind.name == "Big Slime";
+    let boss = ac::is_colossal(kind.name);
     let luck = if boss { 2 } else if m.elite { 1 } else { 0 };
     let mut r = ac::Roller::new(ctx.random::<u64>());
     let gear_drops = if boss {
@@ -309,6 +309,25 @@ fn is_upgrade(ctx: &ReducerContext, owner: &str, slot: u8, candidate: u32) -> bo
     current.as_ref().is_none_or(|c| candidate > score(c))
 }
 
+pub fn grant_roll(ctx: &ReducerContext, owner: &str, g: ac::GearRoll) -> Gear {
+    ctx.db.gear().insert(Gear {
+        gear_id: 0,
+        owner: owner.to_string(),
+        slot: g.slot,
+        weapon_id: g.weapon_id,
+        base: g.base,
+        name: g.name,
+        rarity: g.rarity,
+        item_level: g.item_level,
+        dmg: g.dmg,
+        def: g.def,
+        hp: g.hp,
+        crit_pct: g.crit_pct,
+        equipped: false,
+        found_at: crate::types::now_secs(ctx),
+    })
+}
+
 pub fn grant_common(ctx: &ReducerContext, owner: &str, slot: u8, weapon_id: u8, name: &str, def: u32) -> Gear {
     ctx.db.gear().insert(Gear {
         gear_id: 0,
@@ -431,7 +450,8 @@ pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
         if let (Some(shift), Some(mat)) = (ac::armor_look_shift(g.slot), ac::armor_material(&g.base)) {
             look |= (mat as u32 + 1) << shift;
         }
-        let (gd, gf) = idlecore_core::upgrade::apply(g.slot, g.dmg, g.def, crate::upgrade::level_of(ctx, g.gear_id));
+        let base_dmg = if g.slot == ac::SLOT_WEAPON { combat::weapon(g.weapon_id).map_or(0, |w| w.dmg) } else { 0 };
+        let (gd, gf) = idlecore_core::upgrade::apply(g.slot, base_dmg, g.dmg, g.def, crate::upgrade::level_of(ctx, g.gear_id));
         dmg += gd;
         def += gf;
         hp += g.hp;

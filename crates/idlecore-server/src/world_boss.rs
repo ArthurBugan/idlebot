@@ -59,11 +59,15 @@ pub fn on_killed(ctx: &ReducerContext, m: &Mob, now: u64) -> Vec<String> {
     winners
 }
 
+pub fn leaves(hp: u32, max_hp: u32, expires_at: u64, now: u64) -> bool {
+    now >= expires_at && hp >= max_hp
+}
+
 pub fn tick(ctx: &ReducerContext, now: u64) {
     let live: Vec<WorldBoss> = ctx.db.world_boss().iter().collect();
     for b in &live {
-        let gone = ctx.db.mob().mob_id().find(b.mob_id).is_none();
-        if gone || now >= b.expires_at {
+        let row = ctx.db.mob().mob_id().find(b.mob_id);
+        if row.is_none_or(|m| leaves(m.hp, m.max_hp, b.expires_at, now)) {
             ctx.db.mob().mob_id().delete(b.mob_id);
             clear(ctx, b.mob_id, false, now);
             tracing::info!("WORLD-BOSS-LEFT {}", b.mob_id);
@@ -95,6 +99,9 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
             continue;
         }
         let (q, r) = idlecore_core::grid::global_to_tile(at.0, at.1);
+        if idlecore_core::zones::zone_level(q, r) <= idlecore_core::zones::STARTER_MAX_LEVEL {
+            continue;
+        }
         let biome = idlecore_core::earth::biome_at_tile(q, r);
         let level = wb::boss_level(idlecore_core::zones::zone_level(q, r));
         let affixes = idlecore_core::affixes::roll(30, |n| rng.gen_range(0..n)) & !idlecore_core::affixes::SUMMONER;
@@ -117,4 +124,16 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
         return;
     }
     set_next(ctx, now + 60);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_boss_stays_while_the_fight_goes_on() {
+        assert!(!leaves(100, 100, 50, 49));
+        assert!(leaves(100, 100, 50, 50));
+        assert!(!leaves(99, 100, 50, 5_000));
+    }
 }

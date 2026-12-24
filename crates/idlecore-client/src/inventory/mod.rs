@@ -17,11 +17,8 @@ use crate::net::gen::chest_item_table::ChestItemTableAccess;
 use crate::net::gen::chest_deposit_reducer::chest_deposit;
 use crate::net::gen::chest_withdraw_reducer::chest_withdraw;
 use crate::net::hud::{reducer_report, send_reducer};
-use crate::net::gen::equip_vehicle_reducer::equip_vehicle;
 use crate::net::gen::equip_weapon_reducer::equip_weapon;
 use crate::net::gen::place_station_reducer::place_station;
-use crate::net::gen::gather_object_reducer::gather_object;
-use crate::net::gen::world_object_table::WorldObjectTableAccess;
 use crate::player::ClientPlayer;
 use crate::plugins::player::PhysicsBody;
 use crate::ui::panel::{CommandPanel, Tab, TabContent};
@@ -38,6 +35,7 @@ mod equip;
 mod layout;
 mod near_chests;
 mod organize;
+mod mobile_bag;
 mod interact;
 mod toast;
 pub use icons::*;
@@ -217,7 +215,7 @@ impl Plugin for InventoryPlugin {
             .init_resource::<DragState>()
             .init_resource::<NearChests>()
             .init_resource::<LockMode>()
-            .add_systems(Startup, (spawn_hotbar, spawn_inventory_panel))
+            .add_systems(Startup, spawn_hotbar)
             .add_systems(Update, crate::status_hud::announce_rest)
             .add_systems(
                 Update,
@@ -225,19 +223,16 @@ impl Plugin for InventoryPlugin {
                     load_item_icons,
                     sync_inventory,
                     update_slot_uis,
-                    update_slot_tooltip,
                     update_chest_near,
                     update_chest_tab,
                     chest_row_clicks,
                     chest_deposit_click,
                     handle_inventory_input,
                     sync_inventory_from_panel,
-                    handle_slot_clicks,
-                    update_drag_ghost,
                     auto_unequip_on_deselect,
                     auto_equip_weapon_on_select,
                     update_toast,
-                    handle_world_click,
+                    cycle_weapon,
                     update_hotbar_xp_bar,
                     update_hotbar_cooldown,
                     crate::status_hud::update_status,
@@ -246,6 +241,13 @@ impl Plugin for InventoryPlugin {
             )
             .add_systems(Update, (update_equip_slots, gear_right_click, update_gear_stats))
             .add_systems(Update, (update_near_chests, bag_buttons, chest_scroll, lock_gesture, update_lock_marks, update_bag_hint));
+        if crate::touch::is_touch_device() {
+            app.init_resource::<mobile_bag::BagFocus>()
+                .add_systems(Startup, mobile_bag::spawn_mobile_bag)
+                .add_systems(Update, (mobile_bag::mobile_picks, mobile_bag::mobile_acts, mobile_bag::mobile_details).chain());
+        } else {
+            app.add_systems(Startup, spawn_inventory_panel).add_systems(Update, (update_slot_tooltip, handle_slot_clicks, update_drag_ghost));
+        }
     }
 }
 
@@ -308,9 +310,36 @@ mod layout_tests {
     }
 
     #[test]
+    fn special_weapons_explain_their_effect_and_upgrades_count_the_base() {
+        let frost = GearInfo { weapon_id: 7, base: "Frost Sword".into(), dmg: 10, def: 0, ..piece(5, false, ac::SLOT_WEAPON) };
+        let tip = gear_tooltip(&frost);
+        assert!(tip.contains("Gelo: deixa o inimigo lento"), "{tip}");
+        assert!(tip.contains(&format!("+{} dano", idlecore_core::upgrade::damage_bonus(20, 10, 5))), "{tip}");
+        assert!(!gear_tooltip(&GearInfo { weapon_id: 2, ..frost }).contains("Gelo"));
+    }
+
+    #[test]
     fn arcane_items_are_tinted_by_grade() {
         assert_ne!(item_tint("Arcane:baixo"), item_tint("Arcane:altissimo"));
         assert_eq!(item_tint("Wood"), Color::WHITE);
+    }
+
+    #[test]
+    fn the_weapon_key_walks_the_quick_bar() {
+        let mut inv = Inventory::default();
+        for (slot, id) in [(1, 11), (4, 14)] {
+            inv.slots[HOTBAR_BASE + slot] = Some(gear_key(id));
+            inv.gear.insert(gear_key(id), GearInfo { id, ..piece(0, false, ac::SLOT_WEAPON) });
+        }
+        inv.slots[HOTBAR_BASE + 2] = Some("Bread".into());
+        inv.slots[HOTBAR_BASE + 3] = Some(gear_key(13));
+        inv.gear.insert(gear_key(13), GearInfo { id: 13, ..piece(0, false, ac::SLOT_HELMET) });
+        inv.slots[0] = Some(gear_key(20));
+        inv.gear.insert(gear_key(20), GearInfo { id: 20, ..piece(0, false, ac::SLOT_WEAPON) });
+        assert_eq!(next_weapon(&inv, None), Some((1, 11)));
+        assert_eq!(next_weapon(&inv, Some(1)), Some((4, 14)));
+        assert_eq!(next_weapon(&inv, Some(4)), Some((1, 11)));
+        assert_eq!(next_weapon(&Inventory::default(), None), None);
     }
 
     #[test]

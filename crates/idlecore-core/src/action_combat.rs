@@ -139,6 +139,12 @@ const SLAM: MobAttack = MobAttack {
     at_target: false,
 };
 
+pub const GIANT_SLIME: &str = "Giant Slime";
+
+pub fn is_colossal(kind: &str) -> bool {
+    matches!(kind, "Big Slime" | GIANT_SLIME)
+}
+
 pub fn mob_profile(kind: &str) -> MobProfile {
     let base = MobProfile {
         speed: 6.0,
@@ -250,6 +256,10 @@ pub fn mob_profile(kind: &str) -> MobProfile {
             },
             ..base
         },
+        GIANT_SLIME => {
+            let big = mob_profile("Big Slime");
+            MobProfile { leash: 60.0, attack: MobAttack { size: 4.4, dmg_mult: 1.7, trigger_range: 5.4, ..big.attack }, ..big }
+        }
         k if k.ends_with("Sprout Slime") => MobProfile {
             speed: 7.0,
             attack: MobAttack {
@@ -322,7 +332,8 @@ pub const ROAM_SPAWN_MIN: f64 = 45.0;
 pub const ROAM_SPAWN_MAX: f64 = 85.0;
 pub const ROAM_DESPAWN_RADIUS: f64 = 200.0;
 pub const ELITE_CHANCE_PCT: u64 = 8;
-pub const BOSS_CHANCE_PCT: u64 = 2;
+pub const GIANT_CHANCE_PCT: u64 = 2;
+pub const PACK_CHANCE_PCT: u64 = 35;
 
 pub fn biome_roster(biome: crate::earth::Biome) -> &'static [&'static str] {
     use crate::earth::Biome::*;
@@ -338,16 +349,32 @@ pub fn biome_roster(biome: crate::earth::Biome) -> &'static [&'static str] {
     }
 }
 
+pub fn biome_packs(biome: crate::earth::Biome) -> &'static [&'static [&'static str]] {
+    use crate::earth::Biome::*;
+    match biome {
+        Forest => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin"], &["Myconid", "Myconid", "Myconid Blue"]],
+        Taiga => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin", "Archer Goblin"], &["Myconid Blue", "Myconid Blue", "Myconid"]],
+        Rainforest => &[&["Myconid Red", "Myconid Pink", "Myconid Purple"], &["Pink Slime", "Purple Sprout Slime", "Pink Sprout Slime"]],
+        Desert => &[&["Spear Goblin", "Spear Goblin", "Bomb Goblin"], &["Black Slime", "Archer Goblin", "Archer Goblin"]],
+        Mountain => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin"], &["Pupple Slime", "Blue Sprout Slime", "Blue Sprout Slime"]],
+        Tundra | PolarIce => &[&["Pupple Slime", "Blue Slime", "Blue Slime", "Blue Sprout Slime"], &["Spear Goblin", "Archer Goblin", "Archer Goblin"]],
+        City => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin", "Bomb Goblin"], &["Black Slime", "Bomb Goblin"]],
+        _ => &[&["Spear Goblin", "Archer Goblin"], &["Pink Slime", "Slime", "Blue Slime"]],
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WeaponClass {
     Arc,
     Thrust,
     Ranged,
+    Reap,
 }
 
 pub fn weapon_class(anim: WeaponAnim) -> WeaponClass {
     match anim {
         WeaponAnim::Bow => WeaponClass::Ranged,
+        WeaponAnim::Sickle => WeaponClass::Reap,
         WeaponAnim::Hoe | WeaponAnim::Pickaxe => WeaponClass::Thrust,
         _ => WeaponClass::Arc,
     }
@@ -369,45 +396,35 @@ pub struct Swing {
 pub const COMBO_WINDOW_MS: u64 = 600;
 pub const COMBO_LEN: u8 = 3;
 
-pub fn combo_swing(class: WeaponClass, step: u8, heavy: bool) -> Swing {
-    let slow = if heavy { 1.35 } else { 1.0 };
-    let rec = |ms: f32| (ms * slow) as u64;
-    let finisher = step >= COMBO_LEN - 1;
-    match class {
-        WeaponClass::Arc => Swing {
-            shape: Shape::Cone,
-            size: if finisher { 5.8 } else { 4.6 },
-            width: if finisher { 80.0 } else { 60.0 },
-            dmg_mult: if finisher { 1.8 } else { 1.0 },
-            knockback: if finisher { 5.0 } else { 1.0 },
-            recovery_ms: rec(if finisher { 520.0 } else { 300.0 }),
-            commit_ms: rec(if finisher { 260.0 } else { 160.0 }),
-            staggers: finisher,
-            single_target: false,
-        },
-        WeaponClass::Thrust => Swing {
-            shape: Shape::Line,
-            size: if finisher { 8.5 } else { 6.5 },
-            width: if finisher { 2.4 } else { 1.8 },
-            dmg_mult: if finisher { 1.9 } else { 1.0 },
-            knockback: if finisher { 5.5 } else { 1.2 },
-            recovery_ms: rec(if finisher { 520.0 } else { 320.0 }),
-            commit_ms: rec(if finisher { 260.0 } else { 170.0 }),
-            staggers: finisher,
-            single_target: false,
-        },
-        WeaponClass::Ranged => Swing {
-            shape: Shape::Line,
-            size: 24.0,
-            width: if finisher { 2.0 } else { 1.3 },
-            dmg_mult: if finisher { 1.6 } else { 1.0 },
-            knockback: if finisher { 4.0 } else { 0.8 },
-            recovery_ms: rec(if finisher { 560.0 } else { 380.0 }),
-            commit_ms: rec(if finisher { 220.0 } else { 160.0 }),
-            staggers: finisher,
-            single_target: !finisher,
-        },
-    }
+pub fn is_heavy(anim: WeaponAnim) -> bool {
+    matches!(anim, WeaponAnim::Axe | WeaponAnim::Pickaxe | WeaponAnim::Shovel)
+}
+
+#[allow(clippy::too_many_arguments)]
+const fn hit(shape: Shape, size: f32, width: f32, dmg_mult: f32, knockback: f32, recovery_ms: u64, commit_ms: u64) -> Swing {
+    Swing { shape, size, width, dmg_mult, knockback, recovery_ms, commit_ms, staggers: false, single_target: false }
+}
+
+const fn last(sw: Swing) -> Swing {
+    Swing { staggers: true, ..sw }
+}
+
+pub fn weapon_swing(anim: WeaponAnim, step: u8) -> Swing {
+    use Shape::{Cone, Line, Ring};
+    let (normal, finisher) = match anim {
+        WeaponAnim::Axe => (hit(Cone, 5.0, 70.0, 1.0, 2.0, 420, 220), last(hit(Ring, 6.0, 0.0, 1.9, 8.0, 720, 380))),
+        WeaponAnim::Shovel => (hit(Cone, 4.8, 90.0, 1.0, 3.0, 400, 210), last(hit(Cone, 5.6, 110.0, 1.6, 10.0, 680, 340))),
+        WeaponAnim::Pickaxe => (hit(Line, 6.2, 1.8, 1.05, 2.0, 430, 230), last(hit(Line, 8.0, 3.0, 2.2, 7.0, 740, 380))),
+        WeaponAnim::Hoe => (hit(Line, 7.4, 1.6, 0.95, 1.0, 320, 170), last(hit(Line, 9.6, 2.2, 1.7, -4.5, 520, 260))),
+        WeaponAnim::Sickle => (hit(Cone, 6.2, 70.0, 0.95, 1.0, 310, 160), last(hit(Ring, 6.8, 0.0, 1.6, 4.0, 540, 260))),
+        WeaponAnim::Bow => (
+            Swing { single_target: true, ..hit(Line, 24.0, 1.3, 1.0, 0.8, 513, 216) },
+            last(hit(Line, 24.0, 2.0, 1.6, 4.0, 756, 297)),
+        ),
+        WeaponAnim::Fists => (hit(Cone, 3.8, 50.0, 0.85, 0.8, 220, 110), last(hit(Cone, 4.2, 60.0, 2.0, 5.0, 420, 210))),
+        _ => (hit(Cone, 4.6, 60.0, 1.0, 1.0, 300, 160), last(hit(Line, 7.4, 2.6, 1.8, 5.0, 500, 260))),
+    };
+    if step >= COMBO_LEN - 1 { finisher } else { normal }
 }
 
 pub const SPECIAL_CD_MS: u64 = 6000;
@@ -606,7 +623,6 @@ const SUFFIXES: [&str; 8] = [
 pub fn roll_gear(r: &mut Roller, item_level: u32, luck: u32) -> GearRoll {
     let ilvl = item_level.max(1);
     let rarity = roll_rarity(r, luck);
-    let m = rarity_mult(rarity);
     let mat = ((ilvl / 3) + rarity as u32 + r.below(2) as u32).min(WEA_MATERIALS.len() as u32 - 1) as usize;
     let slot_roll = r.below(100);
     let slot = if slot_roll < 45 {
@@ -616,12 +632,28 @@ pub fn roll_gear(r: &mut Roller, item_level: u32, luck: u32) -> GearRoll {
     } else {
         SLOT_CHARM
     };
-    let crit = if rarity >= RARITY_RARE { 3 + r.below(4 + 3 * rarity as u64) as u32 } else { 0 };
+    let (base, weapon_id) = match slot {
+        SLOT_WEAPON => {
+            let kind = r.below(WEA_KINDS.len() as u64) as usize;
+            (format!("{} {}", WEA_MATERIALS[mat].0, WEA_KINDS[kind].name), (kind * WEA_MATERIALS.len() + mat + 1) as u8)
+        }
+        SLOT_ARMOR => {
+            let piece = r.below(ARMOR_PIECES.len() as u64) as usize;
+            (format!("{} {}", WEA_MATERIALS[mat].0, ARMOR_PIECES[piece].0), 0)
+        }
+        _ => ("Charm".to_string(), 0),
+    };
+    let slot = if slot == SLOT_ARMOR { armor_slot(&base) } else { slot };
+    GearRoll { weapon_id, ..stat_gear(r, slot, &base, ilvl, rarity) }
+}
+
+pub fn stat_gear(r: &mut Roller, slot: u8, base: &str, ilvl: u32, rarity: u8) -> GearRoll {
+    let m = rarity_mult(rarity);
     let mut g = GearRoll {
         slot,
         weapon_id: 0,
-        base: String::new(),
-        name: String::new(),
+        base: base.to_string(),
+        name: base.to_string(),
         rarity,
         item_level: ilvl,
         dmg: 0,
@@ -631,31 +663,22 @@ pub fn roll_gear(r: &mut Roller, item_level: u32, luck: u32) -> GearRoll {
     };
     match slot {
         SLOT_WEAPON => {
-            let kind = r.below(WEA_KINDS.len() as u64) as usize;
-            g.weapon_id = (kind * WEA_MATERIALS.len() + mat + 1) as u8;
-            g.base = format!("{} {}", WEA_MATERIALS[mat].0, WEA_KINDS[kind].name);
             g.dmg = ((2.0 + ilvl as f32 * 0.6) * m).round() as u32;
-            g.crit_pct = crit;
+            g.crit_pct = if rarity >= RARITY_RARE { 3 + r.below(4 + 3 * rarity as u64) as u32 } else { 0 };
         }
-        SLOT_ARMOR => {
-            let piece = r.below(ARMOR_PIECES.len() as u64) as usize;
-            let (pname, weight) = ARMOR_PIECES[piece];
-            g.base = format!("{} {}", WEA_MATERIALS[mat].0, pname);
-            g.slot = armor_slot(&g.base);
-            g.def = ((weight as f32 * (1.0 + ilvl as f32 * 0.25)) * m).round() as u32;
-            g.hp = ((5.0 + ilvl as f32 * 2.0) * m).round() as u32;
-        }
-        _ => {
-            g.base = "Charm".to_string();
+        SLOT_CHARM => {
             g.dmg = ((1.0 + ilvl as f32 * 0.25) * m).round() as u32;
             g.crit_pct = 5 + r.below(6 + 4 * rarity as u64) as u32;
         }
+        _ => {
+            let weight = ARMOR_PIECES.iter().find(|p| base.ends_with(p.0)).map_or(1, |p| p.1);
+            g.def = ((weight as f32 * (1.0 + ilvl as f32 * 0.25)) * m).round() as u32 + crate::materials::armor_bonus(base);
+            g.hp = ((5.0 + ilvl as f32 * 2.0) * m).round() as u32;
+        }
     }
-    g.name = if rarity >= RARITY_EPIC {
-        format!("{} {}", g.base, SUFFIXES[r.below(SUFFIXES.len() as u64) as usize])
-    } else {
-        g.base.clone()
-    };
+    if rarity >= RARITY_EPIC {
+        g.name = format!("{base} {}", SUFFIXES[r.below(SUFFIXES.len() as u64) as usize]);
+    }
     g
 }
 
@@ -721,9 +744,71 @@ mod tests {
         assert_eq!(next_combo_step(1, 1000, 900), 2);
         assert_eq!(next_combo_step(2, 1000, 900), 0, "finisher wraps");
         assert_eq!(next_combo_step(1, 1000, 1001), 0, "window lapsed");
-        let s = combo_swing(WeaponClass::Arc, 2, false);
-        assert!(s.staggers && s.dmg_mult > 1.0);
-        assert!(combo_swing(WeaponClass::Arc, 0, true).recovery_ms > combo_swing(WeaponClass::Arc, 0, false).recovery_ms);
+    }
+
+    const KINDS: [WeaponAnim; 8] =
+        [WeaponAnim::Fists, WeaponAnim::Sword, WeaponAnim::Axe, WeaponAnim::Pickaxe, WeaponAnim::Hoe, WeaponAnim::Shovel, WeaponAnim::Sickle, WeaponAnim::Bow];
+
+    #[test]
+    fn every_weapon_fights_its_own_way() {
+        for (i, a) in KINDS.iter().enumerate() {
+            let (one, end) = (weapon_swing(*a, 0), weapon_swing(*a, 2));
+            assert_eq!(one, weapon_swing(*a, 1));
+            assert!(end.staggers && !one.staggers && end.dmg_mult > one.dmg_mult && end.recovery_ms > one.recovery_ms);
+            for b in &KINDS[i + 1..] {
+                assert_ne!((one.shape, one.size as u32, one.recovery_ms), (weapon_swing(*b, 0).shape, weapon_swing(*b, 0).size as u32, weapon_swing(*b, 0).recovery_ms), "{a:?} {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn heavy_weapons_are_slower_and_push_farther() {
+        let (heavy, light): (Vec<_>, Vec<_>) = KINDS.into_iter().filter(|k| *k != WeaponAnim::Bow).partition(|k| is_heavy(*k));
+        assert_eq!(heavy.len(), 3);
+        for h in &heavy {
+            for l in &light {
+                for step in [0, 2] {
+                    assert!(weapon_swing(*h, step).knockback > weapon_swing(*l, step).knockback && weapon_swing(*h, step).recovery_ms > weapon_swing(*l, step).recovery_ms);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_weapon_leaves_the_others_behind() {
+        let per_sec = |a: WeaponAnim, base: f32| {
+            let s: Vec<Swing> = (0..3).map(|i| weapon_swing(a, i)).collect();
+            base * s.iter().map(|w| w.dmg_mult).sum::<f32>() / s.iter().map(|w| w.recovery_ms).sum::<u64>() as f32
+        };
+        let dps: Vec<f32> = crate::player_combat::WEA_KINDS.iter().map(|k| per_sec(k.anim, (k.dmg_base + 5 * k.dmg_step) as f32)).collect();
+        let (lo, hi) = (dps.iter().copied().fold(f32::MAX, f32::min), dps.iter().copied().fold(0.0, f32::max));
+        assert!(hi / lo < 2.0, "{dps:?}");
+    }
+
+    #[test]
+    fn the_sickle_reaches_farther_than_the_sword() {
+        let (sword, sickle) = (weapon_swing(WeaponAnim::Sword, 0), weapon_swing(WeaponAnim::Sickle, 0));
+        assert!(sickle.size > sword.size + 1.0 && sickle.width > sword.width);
+    }
+
+    #[test]
+    fn made_up_packs_use_real_mobs_with_a_fighter_in_front() {
+        use crate::earth::Biome::*;
+        for b in [Forest, Taiga, Rainforest, Desert, Tundra, Mountain, City, Grassland, Grass, PolarIce] {
+            assert!(!biome_packs(b).is_empty());
+            for p in biome_packs(b) {
+                assert!((2..=4).contains(&p.len()));
+                assert!(p.iter().all(|k| crate::mob_config::mob_kind(k).is_some() && !mob_profile(k).rooted));
+                assert_eq!(mob_profile(p[0]).keep_away, 0.0, "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_giant_slime_is_a_smaller_colossus() {
+        assert!(is_colossal(GIANT_SLIME) && is_colossal("Big Slime") && !is_colossal("Slime"));
+        assert!(mob_profile(GIANT_SLIME).attack.size < mob_profile("Big Slime").attack.size);
+        assert!(!mob_profile(GIANT_SLIME).interruptible);
     }
 
     #[test]

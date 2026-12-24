@@ -13,8 +13,11 @@ mod player;
 mod inventory;
 mod status_hud;
 mod party_hud;
+mod social;
 mod places;
 mod market_ui;
+mod mounts;
+mod shop_ui;
 mod themes;
 mod upgrade_ui;
 mod professions_ui;
@@ -83,6 +86,8 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         fit_canvas_to_parent: true,
+                        #[cfg(not(target_arch = "wasm32"))]
+                        resolution: devshot::window_size().map_or_else(default, Into::into),
                         ..default()
                     }),
                     ..default()
@@ -111,8 +116,9 @@ fn main() {
         .add_plugins(floating_origin::FloatingOriginPlugin)
         .add_plugins(world_map::WorldMapPlugin)
         .add_plugins(settings::SettingsPlugin)
-        .add_plugins(party_hud::PartyHudPlugin)
+        .add_plugins((party_hud::PartyHudPlugin, social::SocialPlugin))
         .add_plugins(market_ui::MarketUiPlugin)
+        .add_plugins((shop_ui::ShopUiPlugin, mounts::MountsPlugin))
         .add_plugins(themes::ThemesPlugin)
         .add_plugins(upgrade_ui::UpgradeUiPlugin)
         .add_plugins(professions_ui::ProfessionsUiPlugin)
@@ -172,7 +178,7 @@ fn main() {
             world_floor::update_plot_visuals,
             (world_floor::update_world_object_visuals, world_floor::shake_hit_objects),
             world_floor::update_ground_deco,
-            (world_floor::animate_ground_deco, world_floor::animate_water, world_floor::sync_scenery_stumps),
+            (world_floor::animate_ground_deco, world_floor::show_dig_spots, world_floor::pulse_dig_spots, world_floor::animate_water, world_floor::sync_scenery_stumps),
             world_floor::update_action_box,
         ))
         .add_systems(Update, (
@@ -189,8 +195,6 @@ fn main() {
             assets::spawn_cosmetic_layers,
             assets::sync_cosmetic_layers,
             assets::toggle_cosmetic_layers,
-            assets::update_trail_vfx,
-            assets::expire_trail_particles,
         ))
         .add_systems(Update, (
             assets::update_burst_vfx,
@@ -267,6 +271,9 @@ fn setup(mut commands: Commands) {
             combo_until_ms: 0,
             special_cd_until_ms: 0,
             dodge_cd_until_ms: 0,
+            empowered_until_ms: 0,
+            shove_dir: Vec2::ZERO,
+            shove_until: 0.0,
             gear_dmg: 0,
             gear_def: 0,
             gear_hp: 0,

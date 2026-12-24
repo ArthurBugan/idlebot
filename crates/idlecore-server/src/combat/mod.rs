@@ -5,11 +5,12 @@ use idlecore_core::player_combat as combat;
 use idlecore_core::mob_config as cfg;
 
 use crate::types::{
-    combat_event, mob, mob_blast, now_ms, now_secs, player, tile_center, tile_id_of, Mob,
+    combat_event, mob, mob_blast, now_ms, now_secs, player, tile_center, Mob,
     Player, CE_PLAYER_HIT,
 };
 use idlecore_core::combat_clock as clock;
 use idlecore_core::action_combat as ac;
+use idlecore_core::fight;
 use idlecore_core::mastery as ms;
 use crate::types::gear;
 

@@ -10,7 +10,7 @@ const fn mob(name: &'static str, hp: u32, dps: u32, step_interval_secs: u32) -> 
     MobKind { name, hp, dps, step_interval_secs }
 }
 
-pub const MOB_KINDS: [MobKind; 19] = [
+pub const MOB_KINDS: [MobKind; 20] = [
     mob("Slime", 22, 3, 2),
     mob("Blue Slime", 30, 4, 2),
     mob("Pink Slime", 40, 5, 1),
@@ -26,6 +26,7 @@ pub const MOB_KINDS: [MobKind; 19] = [
     mob("Bomb Goblin", 45, 10, 2),
     mob("Venom Bloom", 90, 8, 0),
     mob("Big Slime", 260, 14, 5),
+    mob("Giant Slime", 200, 12, 5),
     mob("Blue Sprout Slime", 34, 4, 2),
     mob("Pink Sprout Slime", 42, 5, 2),
     mob("Purple Sprout Slime", 52, 6, 2),

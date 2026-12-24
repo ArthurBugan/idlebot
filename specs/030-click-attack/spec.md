@@ -57,13 +57,12 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 ### Changing weapon
 
 - Moving the hotbar selection to a weapon equips it: a specific gear piece through `equip_gear`, otherwise by weapon id through `equip_weapon`. Selecting something else keeps the current weapon.
-- `C` ("Trocar de arma") reads the old `weapons_owned` field, which nothing on the server fills any more; for an account where it is 0 the key puts the weapon away (fists).
-- `V` ("Arma do próximo nível") asks for weapon id + 1 and works only while the current id is below 5, i.e. up to the first five swords. The server refuses if the player does not own it.
+- `C` ("Trocar de arma") goes to the next weapon in the quick bar.
 - No weapon sprite is drawn in the character's hand; the attack sheet shows the weapon.
 
 ### Not covered
 
-- Touch controls have no attack button.
+- Touch: an attack button aimed at the nearest enemy in reach.
 
 ## Where it lives
 
@@ -104,7 +103,7 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 - [x] Both gamepad attack buttons act as one click (`attack_and_trigger_share_one_click`)
 - [x] Gamepad aim help respects range and stick (`aim_help_picks_the_enemy_ahead_and_respects_the_stick`)
 - [x] Selecting a weapon in the hotbar equips it (`auto_equip_weapon_on_select`; no test)
-- [ ] `C` cycles through the weapons the player owns
+- [x] `C` cycles through the weapons in the quick bar (`the_weapon_key_walks_the_quick_bar`)
 
 ## Dúvidas
 

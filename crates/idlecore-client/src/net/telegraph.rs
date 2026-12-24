@@ -5,7 +5,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use idlecore_core::action_combat::{Shape, Swing};
+use idlecore_core::action_combat::{Shape, Swing, AI_RECOVER, AI_STAGGER};
+
+use crate::net::td::{Missile, Telegraph};
 
 const TELEGRAPH_Z: f32 = 50_000.0;
 const TEX: u32 = 128;
@@ -17,7 +19,7 @@ impl Plugin for TelegraphPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<TelegraphState>()
             .add_systems(Startup, init_textures)
-            .add_systems(Update, (update_telegraphs, spawn_swings, fade_fx, fly_arrows, mob_cues, hit_indicators, tick_indicators));
+            .add_systems(Update, (update_telegraphs, spawn_swings, fade_fx, fly_arrows, fly_bombs, mob_cues, hit_indicators, tick_indicators));
     }
 }
 
@@ -25,6 +27,7 @@ impl Plugin for TelegraphPlugin {
 struct TelegraphState {
     disc: Handle<Image>,
     shadow: Handle<Image>,
+    ball: Handle<Image>,
     last_event: u64,
     salt: u32,
     font: Handle<Font>,
@@ -33,6 +36,8 @@ struct TelegraphState {
     sectors: HashMap<u32, Handle<Image>>,
     live: HashMap<u64, (Entity, Entity, u8)>,
     seen: HashMap<u64, (u64, u64)>,
+    aimed: HashMap<u64, Telegraph>,
+    thrown: HashMap<u64, u64>,
 }
 
 #[derive(Component)]
@@ -52,17 +57,45 @@ struct SwingReq {
     swing: Swing,
     step: u8,
     reach: f32,
+    weapon: u8,
 }
 
 static SWINGS: Mutex<Vec<SwingReq>> = Mutex::new(Vec::new());
 
-pub fn queue_swing(origin: Vec2, angle: f32, swing: Swing, step: u8) {
-    queue_swing_at(origin, angle, swing, step, 10.0);
+pub fn queue_swing(origin: Vec2, angle: f32, swing: Swing, step: u8, weapon: u8) {
+    queue_swing_at(origin, angle, swing, step, 10.0, weapon);
 }
 
-pub fn queue_swing_at(origin: Vec2, angle: f32, swing: Swing, step: u8, reach: f32) {
+pub fn material_tint(weapon: u8) -> Option<[f32; 3]> {
+    let material = weapon.checked_sub(1)? % idlecore_core::player_combat::WEA_MATERIALS.len() as u8;
+    Some(match material {
+        0 => return None,
+        1 => [1.0, 0.70, 0.45],
+        2 => [0.85, 0.90, 1.0],
+        3 => [1.0, 0.86, 0.30],
+        4 => [0.72, 0.95, 0.95],
+        5 => [1.0, 0.28, 0.32],
+        6 => [0.50, 0.82, 1.0],
+        7 => [0.62, 0.40, 0.95],
+        8 => [1.0, 0.62, 0.90],
+        _ => [0.70, 0.45, 1.0],
+    })
+}
+
+fn swing_color(step: u8, weapon: u8) -> Color {
+    let (base, alpha) = match step {
+        9 => ([0.55, 0.85, 1.0], 0.55),
+        8 => return Color::srgba(1.0, 0.82, 0.25, 0.75),
+        2 => ([1.0, 0.92, 0.55], 0.55),
+        _ => ([1.0, 1.0, 1.0], 0.38),
+    };
+    let [r, g, b] = material_tint(weapon).unwrap_or(base);
+    Color::srgba(r, g, b, alpha)
+}
+
+pub fn queue_swing_at(origin: Vec2, angle: f32, swing: Swing, step: u8, reach: f32, weapon: u8) {
     if let Ok(mut q) = SWINGS.lock() {
-        q.push(SwingReq { origin, angle, swing, step, reach });
+        q.push(SwingReq { origin, angle, swing, step, reach, weapon });
     }
 }
 
@@ -108,6 +141,15 @@ fn init_textures(mut state: ResMut<TelegraphState>, mut images: ResMut<Assets<Im
     state.font = crate::ui::panel::ui_font();
     state.disc = images.add(shape_image(None));
     state.shadow = images.add(soft_shadow_image());
+    state.ball = images.add(ball_image());
+}
+
+fn ball_image() -> Image {
+    let mut ball = mask_image(|x, y| 1.0 - x.hypot(y));
+    if let Some(px) = ball.data.as_mut() {
+        px.chunks_exact_mut(4).filter(|p| p[3] > 0).for_each(|p| p[3] = 255);
+    }
+    ball
 }
 
 fn soft_shadow_image() -> Image {
@@ -237,10 +279,28 @@ fn update_telegraphs(
     mut state: ResMut<TelegraphState>,
     mut images: ResMut<Assets<Image>>,
     mut q: Query<(&mut Transform, &mut Sprite), With<TelegraphArea>>,
+    hero: Query<&Transform, (With<crate::player::Player>, Without<TelegraphArea>)>,
+    others: Query<&Transform, (With<crate::net::plugin::RemotePlayerMarker>, Without<TelegraphArea>)>,
 ) {
     let list = crate::net::td::roamer_telegraphs();
     let now = crate::time_ext::now_unix_ms();
     let ids: std::collections::HashSet<u64> = list.iter().map(|t| t.mob_id).collect();
+    let states = crate::net::td::roamer_states();
+    let loosed: Vec<Telegraph> = state.aimed.values().filter(|t| !ids.contains(&t.mob_id) && states.get(&t.mob_id) == Some(&AI_RECOVER)).cloned().collect();
+    if !loosed.is_empty() {
+        let bodies: Vec<Vec2> = hero.iter().chain(&others).map(|t| t.translation.truncate()).collect();
+        for t in loosed {
+            spawn_arrow(&mut commands, t.origin, (t.aim - t.origin).to_angle(), t.size, &bodies);
+        }
+    }
+    state.aimed = list.iter().filter(|t| t.missile == Missile::Arrow).map(|t| (t.mob_id, t.clone())).collect();
+    state.thrown.retain(|id, _| ids.contains(id));
+    for t in list.iter().filter(|t| t.missile == Missile::Bomb) {
+        let left = t.state_until_ms.saturating_sub(now);
+        if left > 0 && left <= BOMB_FLIGHT_MS && state.thrown.insert(t.mob_id, t.state_until_ms) != Some(t.state_until_ms) {
+            spawn_bomb(&mut commands, state.ball.clone(), t, left as f32 / 1000.0);
+        }
+    }
 
     state.seen.retain(|id, _| ids.contains(id));
     let ended: Vec<u64> = state.live.keys().copied().filter(|id| !ids.contains(id)).collect();
@@ -356,11 +416,7 @@ fn spawn_swings(mut commands: Commands, mut state: ResMut<TelegraphState>, mut i
             continue;
         }
         let aim = r.origin + Vec2::from_angle(r.angle) * r.reach;
-        let color = match r.step {
-            9 => Color::srgba(0.55, 0.85, 1.0, 0.55),
-            2 => Color::srgba(1.0, 0.92, 0.55, 0.55),
-            _ => Color::srgba(1.0, 1.0, 1.0, 0.38),
-        };
+        let color = swing_color(r.step, r.weapon);
         let sprite = shape_sprite(&mut state, &mut images, r.swing.shape, r.swing.size, r.swing.width, color);
         let (center, rot) = shape_placement(r.swing.shape, r.origin, aim, r.swing.size);
         let a = color.alpha();
@@ -470,6 +526,56 @@ fn fly_arrows(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mu
 }
 
 #[derive(Component)]
+struct BombFx {
+    mob_id: u64,
+    from: Vec2,
+    to: Vec2,
+    t: f32,
+    ttl: f32,
+}
+
+const BOMB_FLIGHT_MS: u64 = 600;
+const BOMB_ARC: f32 = 4.5;
+
+fn spawn_bomb(commands: &mut Commands, disc: Handle<Image>, t: &Telegraph, ttl: f32) {
+    let from = t.origin + Vec2::Y * ARROW_LIFT;
+    let ball = |color: Color, size: f32| Sprite { image: disc.clone(), color, custom_size: Some(Vec2::splat(size)), ..default() };
+    commands
+        .spawn((
+            Name::new("bomb-fx"),
+            BombFx { mob_id: t.mob_id, from, to: t.aim, t: 0.0, ttl },
+            ball(Color::srgb(0.12, 0.12, 0.15), 1.5),
+            Transform::from_xyz(from.x, from.y, TELEGRAPH_Z + 6.0),
+        ))
+        .with_children(|c| {
+            c.spawn((ball(Color::srgba(1.0, 1.0, 1.0, 0.5), 0.4), Transform::from_xyz(-0.25, 0.3, 0.1)));
+            c.spawn((ball(Color::srgb(1.0, 0.65, 0.15), 0.55), Transform::from_xyz(0.35, 0.85, 0.1)));
+        });
+}
+
+pub fn bomb_height(k: f32) -> f32 {
+    BOMB_ARC * (k.clamp(0.0, 1.0) * std::f32::consts::PI).sin()
+}
+
+fn fly_bombs(mut commands: Commands, time: Res<Time<Real>>, mut q: Query<(Entity, &mut BombFx, &mut Transform)>) {
+    if q.is_empty() {
+        return;
+    }
+    let states = crate::net::td::roamer_states();
+    for (e, mut b, mut xf) in &mut q {
+        b.t += time.delta_secs();
+        if b.t >= b.ttl || states.get(&b.mob_id).is_none_or(|s| *s == AI_STAGGER) {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let k = b.t / b.ttl;
+        let at = b.from.lerp(b.to, k) + Vec2::Y * bomb_height(k);
+        xf.translation = at.extend(TELEGRAPH_Z + 6.0);
+        xf.rotation = Quat::from_rotation_z(-6.0 * k);
+    }
+}
+
+#[derive(Component)]
 struct AlertFx {
     mob_id: u64,
     left: f32,
@@ -526,9 +632,10 @@ fn mob_cues(
     }
 
     let states = crate::net::td::roamer_states();
+    let tough: std::collections::HashSet<u64> = markers.iter().filter(|(a, _)| crate::net::td::poised(&a.kind, a.elite)).map(|(a, _)| a.mob_id).collect();
     for (id, ai) in &states {
         let before = state.last_ai.insert(*id, *ai);
-        if let Some((mark, tint)) = crate::net::mob_feel::mark_for(*ai).filter(|_| before != Some(*ai)) {
+        if let Some((mark, tint)) = crate::net::mob_feel::mark_for(*ai, tough.contains(id)).filter(|_| before != Some(*ai)) {
             if let Some((p, scale)) = pos.get(id) {
                 commands.spawn((
                     Name::new("mob-alert"),
@@ -565,6 +672,7 @@ fn mob_cues(
 enum Anchor {
     Player,
     Mob(u64),
+    Rival(Entity),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -599,6 +707,7 @@ fn hit_indicators(
     mut state: ResMut<TelegraphState>,
     player: Query<&Transform, With<crate::player::Player>>,
     markers: Query<(&crate::net::td::TdMobAnim, &Transform), With<crate::net::td::TdMobMarker>>,
+    others: Query<(Entity, &crate::net::plugin::RemotePlayerMarker, &Transform)>,
 ) {
     use super::gen::combat_event_table::CombatEventTableAccess;
     use spacetimedb_sdk::Table;
@@ -628,6 +737,12 @@ fn hit_indicators(
         state.last_event = state.last_event.max(id);
         let actor = detail_actor(&detail);
         if actor.is_some_and(|a| !a.eq_ignore_ascii_case(&me)) {
+            let rival = others.iter().find(|(_, m, xf)| kind == CE_PLAYER_HURT && mob_id == 0 && actor.is_some_and(|a| a.eq_ignore_ascii_case(&m.0)) && crate::net::td::duel_ground(xf.translation.truncate()));
+            if let (Some((e, ..)), Some(dmg)) = (rival, detail_damage(&detail)) {
+                state.salt = state.salt.wrapping_add(1);
+                let (font, salt) = (state.font.clone(), state.salt);
+                spawn_number(&mut commands, font, Anchor::Rival(e), dmg.to_string(), NumberStyle::Hit, 2.2, PLAYER_CENTER, None, salt);
+            }
             continue;
         }
         let mob = markers.iter().find(|(a, _)| a.mob_id == mob_id).map(|(a, xf)| {
@@ -697,6 +812,7 @@ fn tick_indicators(
     time: Res<Time>,
     player: Query<&Transform, (With<crate::player::Player>, Without<DamageNumber>)>,
     markers: Query<(&crate::net::td::TdMobAnim, &Transform), (With<crate::net::td::TdMobMarker>, Without<DamageNumber>)>,
+    others: Query<&Transform, (With<crate::net::plugin::RemotePlayerMarker>, Without<DamageNumber>)>,
     mut q: Query<(Entity, &mut DamageNumber, &mut TextColor, &mut Transform, &mut Visibility)>,
 ) {
     let dt = time.delta_secs();
@@ -711,6 +827,7 @@ fn tick_indicators(
         let at = match n.anchor {
             Anchor::Player => ppos,
             Anchor::Mob(id) => mobs.get(&id).copied(),
+            Anchor::Rival(e) => others.get(e).ok().map(|t| t.translation),
         };
         if let Some(c) = at {
             n.center = Some(Vec2::new(c.x, c.y + n.lift));
@@ -729,5 +846,26 @@ fn tick_indicators(
             color.0.set_alpha(1.0 - (n.t - fade_from) / (n.life - fade_from));
         }
         vis.set_if_neq(Visibility::Visible);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thrown_bomb_rises_and_lands() {
+        assert_eq!(bomb_height(0.0), 0.0);
+        assert!(bomb_height(0.5) > 4.0 && bomb_height(1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_trail_takes_the_color_of_the_material() {
+        assert_eq!(material_tint(0), None);
+        assert_eq!(material_tint(1), None);
+        let tints: std::collections::HashSet<String> = (2..=10).map(|w| format!("{:?}", material_tint(w).unwrap())).collect();
+        assert_eq!(tints.len(), 9);
+        assert_eq!(material_tint(7), material_tint(17), "same material, other weapon");
+        assert!(swing_color(2, 7).alpha() > swing_color(0, 7).alpha());
     }
 }

@@ -3,12 +3,11 @@
 > **Objective:** two weapons that feel different from the sword, a heavy axe
 > and a light sickle, each with its own attack animation and icon.
 
-**Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Status:** Implemented
+**Reviewed against code:** 2026-12-23
 
 Both weapons exist and work, but as two entries of the 71-weapon table, not as
-special tiers 6 and 7. The Frost Sickle can only be found as loot, and the
-"longer reach" of the sickle does not exist in real combat. The full weapon
+special tiers 6 and 7. Both can be crafted or found as loot. The full weapon
 list belongs to [spec 033](../033-weapons-armor-matrix/spec.md); combat rules
 to [spec 037](../037-combat-rebuild/spec.md).
 
@@ -21,7 +20,9 @@ to [spec 037](../037-combat-rebuild/spec.md).
 | Weapon id | 13 | 57 |
 | Base damage | 16 | 20 |
 | `cd_secs` in the table | 2 (only marks the weapon as heavy) | 1 (light) |
-| `range_hexes` in the table | 1 | 2 (see "Reach") |
+| `range_hexes` in the table | 1 | 2 (aim help only) |
+| Reach of a strike, steps 1–2 / 3 | 4.6 / 5.8 | 6.2 / 7.4 |
+| Material effect | none | slows the enemy |
 | Ammo | none | none |
 | Weapon mastery | Machado | Foice |
 
@@ -33,36 +34,49 @@ beats the Iron Axe only because frost is four materials above iron.
 ### How a player gets them
 
 - **Iron Axe, crafted:** 3 Iron Ingot + 2 Stick at an Anvil. The player must
-  know the recipe, be level 18 and have Smithing level 5. The crafted piece is
-  common, with no bonus damage, and is equipped at once if the weapon slot is
-  empty.
+  know the recipe, be level 18 and have Smithing level 5.
+- **Frost Sickle, crafted:** 3 Gold Ingot + 1 Ancient Ice (relic of the Tundra)
+  + 12 SlimeGel at an Anvil. It needs level 47 and Smithing level 18, and its
+  scroll comes only from bosses, ruins, lairs and quests.
+- Sickles have a recipe in every material, from Wood (Workbench) to Obsidian;
+  see [spec 022](../022-crafting/spec.md).
+- A crafted piece has the item level and bonus damage of its material (iron 18,
+  frost 47) and is equipped at once if the weapon slot is empty. Smithing raises
+  the chance of a better rarity.
 - **Iron Axe, loot:** can roll as gear of item level 1 to 8.
-- **Frost Sickle, loot only:** no recipe exists for any sickle, of any
-  material. It can roll as gear of item level 6 to 20; from level 21 up, drops
-  are of better materials. Dropped gear also carries bonus damage and may carry
+- **Frost Sickle, loot:** can roll as gear of item level 6 to 20; from level 21
+  up, drops are of better materials. Dropped gear also carries bonus damage and may carry
   critical chance.
 - Equipping needs item level <= player level + 2.
 - Selecting the weapon in the hotbar equips it, as with any weapon.
 
 ### In combat
 
-- Normal attacks go through the `player_strike` reducer. Both weapons use the
-  same swing: a cone in front of the player, with a three-hit combo whose last
-  hit is larger, stronger and staggers. A swing hits every enemy in the cone.
-- The only difference in swing between them is weight: the axe is heavy, so its
-  recovery and commitment times are 1.35 times those of the sickle.
-- **Reach:** the cone has the same size for both. `range_hexes` is used by the
-  client to choose which enemy the click or gamepad aims at; it does not extend the sickle's hit area.
+- Normal attacks go through the `player_strike` reducer. Both weapons hit a cone
+  in front of the player, with a three-hit combo whose last hit is larger,
+  stronger and staggers. A swing hits every enemy in the cone.
+- **Weight:** the axe is heavy, so its recovery and commitment times are 1.35
+  times those of the sickle.
+- **Reach:** the sickle has its own cone, 1.6 units longer and 10° wider on each
+  side than the one of the axe and the sword, with the same damage multiplier
+  and rhythm as the sword. `range_hexes` only helps the client choose which
+  enemy the click or gamepad aims at.
+- **Frost:** each hit of a Frost weapon, skills included, slows the enemy to 60%
+  of its speed for 2 s (85% for lair and world bosses). The enemy turns blue
+  while slowed. The other special materials have their own effects; see spec 033.
 - Each has three skills of its own, unlocked by mastery: axe `Machadada`,
   `Redemoinho`, `Fúria do Lenhador`; sickle `Ceifar`, `Gancho`,
   `Colheita Sangrenta` (heals 10% of life).
 
 ### Outside combat
 
-- Owning any axe, equipped or not, makes each chop on a scenery tree count as 2
-  hits instead of 1 (3 are needed).
-- The sickle gives no farming benefit. The harvest action plays the sickle
-  animation whatever the player owns.
+- The best axe owned, equipped or not, cuts scenery trees faster: each chop
+  counts as 2 hits with Wood or Copper and 3 from Iron up (3 are needed, 1 per
+  chop without an axe). It also gives a chance of +1 Wood, 10% per tier.
+- The best sickle owned gives a chance of one more unit when harvesting a crop
+  and of one more Fiber from grass: 25% for Wood plus 8% per tier, so 73% for
+  Frost.
+- The harvest action plays the sickle animation whatever the player owns.
 
 ### Art and sound
 
@@ -77,7 +91,9 @@ beats the Iron Axe only because frost is four materials above iron.
 
 - `crates/idlecore-core/src/player_combat.rs`: `WeaponAnim`, `WEA_KINDS`,
   `WEA_MATERIALS`, `weapons()`, `weapon()`
-- `crates/idlecore-core/src/crafting.rs`: recipe `iron_axe`, `required_level`;
+- `crates/idlecore-core/src/crafting/recipes.rs`: recipes `iron_axe` and
+  `frost_sickle`; `materials.rs`: levels, `Effect::Chill`, `chop_power`,
+  `reap_pct`; `crafting.rs`: `required_level`;
   `professions.rs`: `requirement`
 - `crates/idlecore-core/src/action_combat.rs`: `weapon_class`, `combo_swing`,
   `roll_gear`; `zones.rs`: `gear_level_ok`
@@ -101,11 +117,11 @@ beats the Iron Axe only because frost is four materials above iron.
 | Iron Axe 26 damage, hardest hit in the set | Changed: 16 base damage; many weapons hit harder |
 | Frost Sickle 20 damage | Same value |
 | Cooldown of 2 s and 1 s | Changed: combo timing; the number only marks heavy or light |
-| Sickle reaches 2 hexes, to fight at a distance | Not wired: same hit area as the axe |
+| Sickle reaches 2 hexes, to fight at a distance | Changed: its cone is 1.6 units longer than the one of the axe |
 | Iron Axe costs 5 Metal Part + 8 Wood | Changed: 3 Iron Ingot + 2 Stick at an Anvil, with requirements |
-| Frost Sickle costs 6 Metal Part + 6 Bone + 10 Grass | Dropped: no recipe; loot only |
+| Frost Sickle costs 6 Metal Part + 6 Bone + 10 Grass | Changed: 3 Gold Ingot + 1 Ancient Ice + 12 SlimeGel at an Anvil |
 | First "purchase" grants the item through `equip_weapon` | Changed: `equip_weapon` only equips an owned piece |
-| Forge lists every weapon automatically | Changed: it lists recipes, so no sickle appears |
+| Forge lists every weapon automatically | Changed: it lists the recipes the player knows |
 | Dedicated `ICON_IRON_AXE` / `ICON_FROST_SICKLE` | Changed: generic icon loop, same art |
 | Bow is the only weapon with ammo | Same rule, now for all bows |
 
@@ -119,12 +135,19 @@ beats the Iron Axe only because frost is four materials above iron.
 - [x] The Frost Sickle can be obtained, as loot (`roll_gear`;
   `gear_rolls_are_valid_and_rarity_scales` covers rolls in general, not this
   weapon)
-- [ ] The Frost Sickle can be crafted
+- [x] The Frost Sickle can be crafted, and its recipe can be learned
+  (`weapon_outputs_exist`,
+  `every_material_up_to_obsidian_can_be_learned_from_a_boss_of_its_level`)
 - [x] Striking plays the animation of the equipped weapon, for the player and
   for others (confirmed in code; no dedicated test)
 - [x] Icon files exist for every weapon (test in `world_floor/mod.rs`)
 - [x] Axe and sickle have different swing sounds (test in `audio/mod.rs`)
-- [ ] The sickle hits farther than the axe
+- [x] The sickle hits farther than the axe
+  (`the_sickle_reaches_farther_than_the_sword`; the axe uses the sword's cone)
+- [x] Frost slows the enemy for a moment, and bosses resist
+  (`only_special_materials_have_an_effect`, `chill_wears_off_and_bosses_resist`)
+- [x] Owning a sickle increases the harvest
+  (`tools_get_better_with_their_material`)
 
 ## Dúvidas
 
@@ -134,7 +157,7 @@ espada. O número só ajuda a mira a escolher o inimigo.
 - (a) Sim: aumentar a área do golpe da foice, já que essa era a ideia original (recomendado)
 - (b) Não: manter igual e tirar o alcance da ficha, para não enganar
 
-**Resposta:** _(aguardando)_
+**Resposta:** (a). Sim, a foice alcança mais longe. _(2026-12-23)_
 
 **D2. O jogador deve poder fabricar foices?**
 Hoje não há receita de foice de nenhum material; ela só aparece como item caído
@@ -143,7 +166,7 @@ de inimigos. Espada, machado, picareta e arco têm receita de madeira a ouro.
 - (b) Sim, e também uma receita própria para a Foice de Gelo
 - (c) Não: foice é só item encontrado
 
-**Resposta:** _(aguardando)_
+**Resposta:** (b). Sim, em todos os materiais, inclusive a de gelo (vale a regra de [033, D1](../033-weapons-armor-matrix/spec.md)). _(2026-12-23)_
 
 **D3. A foice deve ajudar na colheita da fazenda?**
 Hoje ter um machado acelera o corte de árvores, mas ter uma foice não muda nada
@@ -151,7 +174,7 @@ na colheita, embora a animação de colher seja a da foice.
 - (a) Sim: dar um bônus pequeno, como chance de colher uma unidade a mais (recomendado)
 - (b) Não: foice é só arma
 
-**Resposta:** _(aguardando)_
+**Resposta:** (a). Sim, a foice colhe mais. _(2026-12-23)_
 
 **D4. A Foice de Gelo deve ter efeito de gelo?**
 Hoje "gelo" é só o nome do material, a cor do ícone e o dano maior. Vale o mesmo
@@ -159,4 +182,4 @@ para Carmesim, Sombra e Fada.
 - (a) Sim: cada material especial ganha um efeito próprio, começando por gelo que deixa o inimigo lento (recomendado)
 - (b) Não: material muda só o dano
 
-**Resposta:** _(aguardando)_
+**Resposta:** (a). Sim, cada arma de material especial tem um efeito. _(2026-12-23)_

@@ -36,7 +36,6 @@ pub const ACTIONS: &[ActionDef] = &[
     act("skill_e", KeyCode::KeyE, "Habilidade 2 / próxima aba ao construir", FIGHT),
     act("skill_r", KeyCode::KeyR, "Habilidade especial", FIGHT),
     act("weapon_cycle", KeyCode::KeyC, "Trocar de arma", FIGHT),
-    act("weapon_next", KeyCode::KeyV, "Arma do próximo nível", FIGHT),
     act("inventory", KeyCode::Tab, "Mochila", PANELS),
     act("recipes", KeyCode::KeyG, "Receitas", PANELS),
     act("build", KeyCode::KeyB, "Construir", PANELS),
@@ -48,6 +47,7 @@ pub const ACTIONS: &[ActionDef] = &[
     act("collection", KeyCode::KeyL, "Coleção", PANELS),
     act("stars", KeyCode::KeyU, "Constelação", PANELS),
     act("world", KeyCode::KeyX, "Mundo: corrupção, profundezas e vila", PANELS),
+    act("social", KeyCode::KeyV, "Amigos", PANELS),
     act("options", OPTIONS_KEY, "Opções", PANELS),
     act("bar_1", KeyCode::Digit1, "Espaço 1", BAR),
     act("bar_2", KeyCode::Digit2, "Espaço 2", BAR),
@@ -58,6 +58,7 @@ pub const ACTIONS: &[ActionDef] = &[
     act("bar_7", KeyCode::Digit7, "Espaço 7", BAR),
     act("bar_8", KeyCode::Digit8, "Espaço 8", BAR),
     act("bar_9", KeyCode::Digit9, "Espaço 9", BAR),
+    act("chat", KeyCode::Enter, "Conversar", REST),
     act("party_invite", KeyCode::KeyP, "Convidar · com Shift, sair", REST),
     act("party_accept", KeyCode::KeyY, "Aceitar · com Shift, recusar", REST),
     act("zoom_in", KeyCode::Equal, "Aproximar", REST),
@@ -117,6 +118,7 @@ const KEYS: &[(KeyCode, &str, &str)] = &[
     (KeyCode::Digit8, "Digit8", "8"),
     (KeyCode::Digit9, "Digit9", "9"),
     (KeyCode::Space, "Space", "Espaço"),
+    (KeyCode::Enter, "Enter", "Enter"),
     (KeyCode::Tab, "Tab", "Tab"),
     (KeyCode::ShiftLeft, "ShiftLeft", "Shift"),
     (KeyCode::ShiftRight, "ShiftRight", "Shift dir."),
@@ -365,6 +367,10 @@ impl KeyHint {
     }
 }
 
+fn is_digit(key: KeyCode) -> bool {
+    key_name(key).parse::<u8>().is_ok()
+}
+
 #[derive(Component, Clone, Copy)]
 pub struct HintText(pub &'static str);
 
@@ -382,6 +388,14 @@ pub fn refresh_hints(
     *last = brand;
     for (h, mut t, plate) in &mut badges {
         let Some(k) = h.0.filter(|_| all || h.is_added()) else { continue };
+        if crate::touch::is_touch_device() {
+            if is_digit(k) {
+                t.set_if_neq(Text::default());
+            } else if let Ok(mut v) = plates.get_mut(plate.parent()) {
+                v.set_if_neq(Visibility::Hidden);
+            }
+            continue;
+        }
         let label = match brand {
             Some(_) if crate::pad::on_chip_only(k) => None,
             Some(b) => Some(crate::pad::badge_label(k).map_or_else(|| key_name(settings.keys.physical(k)).to_string(), |l| crate::pad::fill(l, b))),
@@ -396,7 +410,7 @@ pub fn refresh_hints(
     }
     for (h, mut t) in &mut lines {
         if all || h.is_added() {
-            t.set_if_neq(Text(crate::pad::hint(h.0).unwrap_or_else(|| settings.keys.hint(h.0))));
+            t.set_if_neq(Text(crate::pad::hint(h.0).or_else(|| crate::touch::hint(h.0)).unwrap_or_else(|| settings.keys.hint(h.0))));
         }
     }
 }

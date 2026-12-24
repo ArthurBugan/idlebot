@@ -153,7 +153,7 @@ Every gold change made through `spend_gold` / `add_gold` is written to the `tran
 | 7-day notice and player vote on prices | Never built |
 | Spring Cleanup and Summer Sale events | Never built |
 | Reputation in the community | Never built |
-| Capital, territory and raids (added later by specs 023 to 026) | Removed, with compensation. `retire.rs` and the old tables remain only for that. |
+| Capital, territory and raids | Removed, with compensation. `retire.rs` and the old tables remain only for that. |
 
 ---
 

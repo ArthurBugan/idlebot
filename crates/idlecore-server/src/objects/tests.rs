@@ -197,3 +197,31 @@ fn spacing_gate_is_pure_and_stable() {
         assert_eq!(hex_wins_spacing(id), hex_wins_spacing(id));
     }
 }
+
+#[test]
+fn every_station_comes_back_as_its_own_item() {
+    use idlecore_core::crafting::Station;
+    for item in [ITEM_WORKBENCH, "Furnace", "Anvil", idlecore_core::crafting::COOKING_POT, "Campfire"] {
+        let station = Station::of_item(item).unwrap();
+        let kind = ["CraftBench", idlecore_core::world_object::OBJ_CRAFT_BENCH, "Furnace", "Anvil", "CookingPot", "Campfire"]
+            .into_iter()
+            .find(|k| Station::of_object(k) == Some(station))
+            .unwrap();
+        assert_eq!(station_item(kind), Some(item));
+    }
+    assert_eq!(station_item(OBJ_TREE), None);
+}
+
+#[test]
+fn only_who_placed_a_station_picks_it_up() {
+    assert!(owns_station(Some("ana"), "ana"));
+    assert!(!owns_station(Some("ana"), "bia"));
+    assert!(!owns_station(None, "ana"));
+}
+
+#[test]
+fn picked_plants_come_back_within_hours() {
+    for roll in [0, 1, 9_999, u64::MAX] {
+        assert!((DECO_BACK_MIN_SECS..DECO_BACK_MAX_SECS).contains(&deco_back_in(roll)));
+    }
+}

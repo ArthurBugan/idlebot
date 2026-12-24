@@ -5,7 +5,7 @@
 > button-mashing.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-23
 
 This spec owns **player strikes, skills, dodge, stamina and enemy strike
 timing**. Life, death and respawn are in
@@ -38,21 +38,25 @@ Distances are in world units. A player walks at 10 units per second.
   within 600 ms after the previous recovery ends. A dodge or a skill resets it.
 - Step 3 is the finisher: stronger, longer push, and it can interrupt.
 
-Each cell shows steps 1–2 / step 3.
+Each cell shows steps 1–2 / step 3. Every weapon type fights its own way.
 
-| Weapons | Shape | Reach | Width | Damage | Push | Recovery ms | Stop ms |
+| Weapon | Shape | Reach | Width | Damage | Push | Recovery ms | Stop ms |
 |---|---|---|---|---|---|---|---|
-| Sword, Sickle, Fists | cone | 4.6 / 5.8 | 60° / 80° each side | ×1.0 / ×1.8 | 1 / 5 | 300 / 520 | 160 / 260 |
-| Axe, Shovel | same cone | same | same | same | same | 405 / 702 | 216 / 351 |
-| Hoe | line | 6.5 / 8.5 | 1.8 / 2.4 | ×1.0 / ×1.9 | 1.2 / 5.5 | 320 / 520 | 170 / 260 |
-| Pickaxe | same line | same | same | same | same | 432 / 702 | 229 / 351 |
+| Fists | cone | 3.8 / 4.2 | 50° / 60° each side | ×0.85 / ×2.0 | 0.8 / 5 | 220 / 420 | 110 / 210 |
+| Sword | cone / thrust line | 4.6 / 7.4 | 60° / 2.6 | ×1.0 / ×1.8 | 1 / 5 | 300 / 500 | 160 / 260 |
+| Sickle | cone / full ring | 6.2 / 6.8 | 70° / – | ×0.95 / ×1.6 | 1 / 4 | 310 / 540 | 160 / 260 |
+| Hoe | line | 7.4 / 9.6 | 1.6 / 2.2 | ×0.95 / ×1.7 | 1 / **pulls** 4.5 | 320 / 520 | 170 / 260 |
+| Axe (heavy) | cone / full ring | 5.0 / 6.0 | 70° / – | ×1.0 / ×1.9 | 2 / 8 | 420 / 720 | 220 / 380 |
+| Shovel (heavy) | cone | 4.8 / 5.6 | 90° / 110° each side | ×1.0 / ×1.6 | 3 / 10 | 400 / 680 | 210 / 340 |
+| Pickaxe (heavy) | line | 6.2 / 8.0 | 1.8 / 3.0 | ×1.05 / ×2.2 | 2 / 7 | 430 / 740 | 230 / 380 |
 | Bow | line | 24 | 1.3 / 2.0 | ×1.0 / ×1.6 | 0.8 / 4 | 513 / 756 | 216 / 297 |
 
+- A pull never drags an enemy closer than 2.4 units.
 - "Recovery" is the wait before the next strike. "Stop" is how long the client
   ignores walking input. The server stores this value but does not use it to
   limit movement.
-- The slower rows are the weapons with `cd_secs` of 2 or more; their times are
-  ×1.35. Apart from that, weapons in the same shape group swing alike.
+- Fighting is refused on the boat and dismounts the horse; see
+  [006](../006-vehicles/spec.md).
 - Weapon mastery 10 cuts recovery by 10% on the server. The client still waits
   the full time before sending the next strike.
 
@@ -60,16 +64,24 @@ Each cell shows steps 1–2 / step 3.
 
 In this order:
 
-1. (weapon damage + gear damage) × strike or skill multiplier.
+1. (weapon damage + gear damage) × strike or skill multiplier × the effect of the
+   weapon's material: ×1.3 for Shadow on enemies at 30% health or less, ×1.6 for
+   Obsidian on 15% of hits.
 2. ×2 on a critical: the gear's critical chance, plus a separate 10% roll from
    mastery 25.
 3. +1% per mastery level (maximum 30).
 4. ×0.85 for each enemy level beyond 2 above the player, never below ×0.06.
-5. **×1.5 while the enemy is recovering** from its own attack. It is shown as a
-   critical.
-6. ×0.6 if a basic strike was made with no stamina.
+5. **×1.5 while the enemy is recovering** from its own attack, or while an elite
+   or boss is stunned. It is shown as a critical.
+6. **×1.5 on the first strike or skill within 3 s of a perfect dodge.**
+7. ×0.6 if a basic strike was made with no stamina.
 
 The enemy's own modifiers (025) apply last.
+
+Three other materials act besides damage, also with skills: Crimson heals a
+little, Fairy returns 3 stamina per swing that hits, and **Frost slows** each
+enemy hit to 60% of its movement speed for 2 s (85% for lair and world bosses).
+Frost does not change wind-up or recovery. The full table is in 033.
 
 ### Interrupting and pushing enemies
 
@@ -78,9 +90,17 @@ The enemy's own modifiers (025) apply last.
 - Any other hit makes an enemy flinch for 220 ms, unless it is winding up,
   recovering, stunned or fleeing. An idle, searching or returning enemy starts
   chasing first.
-- Neither works on elites (which include lair and world bosses), Big Slimes, or
-  enemies 5 or more levels above the player.
-- Push is ×0.35 against elites and Big Slimes, and a further ×0.2 against
+- Neither works on elites, Giant Slimes, bosses, or enemies 5 or more levels
+  above the player.
+- Elites, Giant Slimes and bosses have a **resistance bar** of 100 instead. Each hit fills
+  it: 6 × the strike's multiplier, ×1.6 for finishers and skills that stun, ×1.5
+  with a heavy weapon, ×1.3 on elites, ×0.4 on bosses, and half when the enemy is
+  5 or more levels above. On a world boss it also drops with the number of
+  contributors. Full bar: the enemy is stunned for 1.6 s (2.5 s for bosses), its
+  attack is cancelled and the bar starts over. With the sword that takes about 3
+  combos on an elite and 9 on a boss. The bar resets after 6 s without a hit, and
+  does not fill during a stun or a roar.
+- Push is ×0.35 against elites, Giant Slimes and bosses, and a further ×0.2 against
   enemies 5 or more levels above. Rooted plants are never pushed. Water and
   walls stop the push.
 
@@ -135,6 +155,9 @@ M = mastery of that weapon, V = vigor. "Safe" is invulnerability in ms.
 - It is invulnerable for **400 ms**. The next dodge is available after
   **750 ms**, so chained dodges leave a 350 ms gap.
 - It costs 18 stamina, cancels the current strike and resets the combo.
+- **Perfect dodge:** if an attack lands in the first 250 ms of the dodge, the 18
+  stamina comes back and the next strike or skill within 3 s deals ×1.5 and
+  interrupts. Only one reward per dodge. The character glows gold meanwhile.
 - The window ignores enemy strikes, falling blasts and damaging pools. It does
   not stop poison already applied.
 
@@ -147,22 +170,41 @@ M = mastery of that weapon, V = vigor. "Safe" is invulnerability in ms.
 
 | Use | Cost |
 |---|---|
-| Sprint (2× walking speed) | 12 per second |
+| Sprint (2× walking speed), in a fight | 12 per second |
+| Sprint away from fights | 1.2 per second |
 | Basic strike | 6 |
 | Dodge | 18 |
 | Skill | see the table above |
+| Digging | 8 |
 | Mining / chopping / tilling | 5 / 4 / 4 |
 | Gathering grass or logs | 3 |
 | Fishing cast, planting, foraging | 2 |
 
-- At level 0 a full bar gives a little over 8 s of sprint.
+- Digging, mining, chopping and tilling cost 5% less per tier of the best tool
+  owned (022).
+- At level 0 a full bar gives a little over 8 s of sprint in a fight and 80 s
+  away from one. "In a fight" means hurt in the last 20 s, or 4 s after the
+  player's own last strike recovers.
 - An action goes through with any stamina left, even less than its cost.
 - Reaching zero makes the player **exhausted**: no sprint, dodge or skill until
   25% is back.
-- While the bar is empty, gathering, mining, chopping, farming and fishing are
+- While the bar is empty, gathering, digging, mining, chopping, farming and fishing are
   also refused, and basic strikes deal 60% damage. Both return to normal as soon
   as any stamina is back.
 - Food also restores stamina equal to the health it heals.
+
+### Heavy blows against the player
+
+- Hits from elites, Giant Slimes and bosses, including their falling blasts, push
+  the player 3.5 units in 0.14 s, away from the blow. Walls stop the push. It
+  does not happen on the boat, and common enemies never push.
+
+### Fights between players
+
+- In land where the zone level is **40 or more**, outside villages and the Depths,
+  strikes and skills also hit other players, for half the damage. Both must be
+  inside such land. Party members, protected players and players on the boat are
+  never hit. Finishers push. Death rules are in 027.
 
 ### Enemy strike timing
 
@@ -187,10 +229,10 @@ Level 1 values:
 | Myconids | cone 6, 40° each side | 5 | 1100 | 900 | ×1.5 |
 | Venom Bloom | ring 6.5 | 6.5 | 1300 | 1300 | ×1.5 |
 | Spike | line 16 × 1.4 | 14 | 1100 | 1200 | ×1.4 |
-| Big Slime | circle 5.5 on target | 6.5 | 1400 | 1100 | ×2.0 |
+| Giant Slime | circle 4.4 on target | 5.4 | 1400 | 1100 | ×1.7 |
 
 - Elites and enemies with "Veloz" recover in 60% of the time.
-- A Big Slime at 30% health or less attacks with a 1.3× larger area and 0.8×
+- A Giant Slime at 30% health or less attacks with a 1.3× larger area and 0.8×
   wind-up and recovery.
 - Lair and world bosses use their own attacks (025). Their wind-ups start at
   1000 ms or more. Chained repeats use 70% of the wind-up, never below 850 ms,
@@ -200,24 +242,32 @@ Level 1 values:
 
 - The danger area fills with red and flickers near the end. The fill is timed to
   finish 200 ms before the wind-up does. The enemy also blinks faster as the
-  strike approaches, turns bluish while recovering, and wobbles when stunned.
+  strike approaches, turns bluish while recovering or slowed by
+  frost, and wobbles when stunned. Elites, Giant Slimes and bosses show the
+  resistance left as a thin yellow bar, and "Atordoado!" when it breaks.
 - Your hits show cream numbers, criticals gold with "!", damage taken red.
   Numbers from other players' fights are not shown.
-- Hits, deaths and damage taken briefly slow the game to 30% speed and shake the
-  camera. Shaking can be turned off in Opções; the slowdown cannot.
-- Melee draws the swing area. The bow draws a flying arrow.
+- The player's own hits, kills and damage taken briefly slow the game to 30% speed; only the strong moments shake the camera (034). Shaking can be turned off in Opções; the slowdown cannot.
+- Melee draws the swing area, tinted with the colour of the weapon's material
+  (white for Wood and Fists). The bow draws a flying arrow.
 - Strikes, hits, criticals, wind-ups, dodges and deaths have sounds and
   particles.
-- A successful dodge shows the text "DODGED!", in English.
-- The slowdown, camera shake, hurt pose and "DODGED!" text do not check whose
-  event it is, so other players' fights trigger them too.
+- A successful dodge shows "Esquivou!"; a perfect one shows "Esquiva perfeita!" in gold.
+- Archers' arrows and bombers' bombs are seen flying. They do not change when or
+  where the damage lands.
+- The slowdown, camera shake, hurt pose and dodge text react only to the
+  player's own fight. A kill counts for the last player who hit the enemy.
 
 ## Where it lives
 
-- `crates/idlecore-core/src/action_combat.rs`: `combo_swing`, `special_swing`,
+- `crates/idlecore-core/src/fight.rs`: perfect dodge, resistance bar, push on
+  players and `pvp_at`.
+- `crates/idlecore-core/src/action_combat.rs`: `weapon_swing`, `is_heavy`, `special_swing`,
   `next_combo_step`, `hit_damage`, `shape_hits`, `mob_profile`,
   `enraged_attack`, `DODGE_IFRAME_MS`, `DODGE_CD_MS`, `PUNISH_MULT`,
   `AIM_TRACK_PCT`.
+- `crates/idlecore-core/src/materials.rs`: `effect_of`, `effect_mult`, `leech`,
+  `chilled_speed`.
 - `crates/idlecore-core/src/stamina.rs`, `mastery.rs`, `skills.rs`,
   `skills/catalog.rs`; `zones.rs` (`windup_scale`, `outgoing_gap_mult`);
   `boss_kit.rs` (`chain_windup`).
@@ -253,12 +303,12 @@ Left from earlier versions:
 | Fixed beat per enemy (arm, wind, strike) | Replaced by AI states: notice, chase, wind-up, recover, rest |
 | Dodge: 600 ms safe, 900 ms cooldown, 300 ms gap | Changed: 400 / 750 / 350 ms, and it costs stamina |
 | Server refuses steps during a swing | Not wired: only the client stops the character |
-| Stop time tuned per weapon family (260–800 ms) | Only in the old attack; the live combo has three shapes and a slow variant |
+| Stop time tuned per weapon family (260–800 ms) | Built again: shape, rhythm and finisher per weapon type |
 | A strike that hits nothing still costs its recovery | Kept |
 | Client predicts visuals; the server's numbers are final | Kept |
 | No dodging through walls | Kept |
-| A hit shoves the player one tile | Dropped; enemies do not push players |
-| Boss slam, summon every second beat, enrage | Kept for Big Slime; lair and world bosses have their own patterns |
+| A hit shoves the player one tile | Changed: only heavy blows push, 3.5 units |
+| Boss slam, summon every second beat, enrage | Kept for the Giant Slime; lair and world bosses have their own patterns |
 | Glowing ellipse under the enemy as the warning | Replaced by the exact attack area |
 | Melee shows contact, only the bow shows a projectile | Kept |
 | Combat sounds, skipped for lack of assets | Built |
@@ -290,7 +340,27 @@ Tests are named where they exist; they were not run in this review.
       and `fine_windows_never_desync_from_the_tick_grid` check the unused
       600 / 900.
 - [ ] Mastery 10 makes attacks faster for the player (the client ignores it).
-- [ ] Slowdown, shake and "DODGED!" react only to the player's own fight.
+- [x] Slowdown, shake and "Esquivou!" react only to the player's own fight
+      (`only_my_own_fight_moves_my_screen`,
+      `a_kill_belongs_to_the_last_one_to_hit`).
+- [x] Each weapon type has its own area, rhythm and finisher
+      (`every_weapon_fights_its_own_way`) and none is twice as strong as another
+      (`no_weapon_leaves_the_others_behind`).
+- [x] Heavy weapons are slower and push more
+      (`heavy_weapons_are_slower_and_push_farther`).
+- [x] The resistance bar breaks elites sooner than bosses and resets
+      (`steady_blows_break_elites_soon_and_bosses_later`,
+      `poise_comes_back_when_the_foe_is_left_alone`; checked live).
+- [x] Only a last-moment dodge is perfect (`only_a_last_moment_dodge_is_perfect`;
+      stamina return checked live).
+- [x] Running is almost free away from fights
+      (`running_is_almost_free_away_from_fights`).
+- [x] Players only fight in lands of level 40 or more
+      (`players_only_fight_in_the_hardest_lands`; hit, party and drop checked live).
+- [x] The sickle reaches farther than the sword
+      (`the_sickle_reaches_farther_than_the_sword`).
+- [x] Frost slows for a moment, and bosses resist
+      (`chill_wears_off_and_bosses_resist`).
 
 ## Dúvidas
 
@@ -301,7 +371,7 @@ Hoje correr gasta o mesmo fôlego sempre. No começo do jogo dá para correr uns
 - b) Manter como está; o vigor alto e os veículos resolvem as viagens.
 - c) Nunca gastar fôlego para correr.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Quase nada longe de luta; em combate fica como hoje. _(2026-12-23)_
 
 **D2. Inimigos de elite e chefes devem poder ser interrompidos?**
 Hoje o terceiro golpe do combo e várias habilidades cancelam o ataque de um
@@ -311,7 +381,7 @@ desviar e bater enquanto se recuperam.
 - b) Permitir só com habilidades especiais (`R`).
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Barra de resistência para elites e chefes; quebrada, atordoa por um momento. _(2026-12-23)_
 
 **D3. Cada tipo de arma deve ter um jeito próprio de atacar?**
 Hoje espada, foice e punhos atacam com a mesma área e o mesmo ritmo. Machado e
@@ -321,7 +391,7 @@ habilidades.
 - b) Só separar as leves das pesadas, com as pesadas empurrando e batendo mais.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Área, ritmo e golpe final próprios para cada tipo de arma. _(2026-12-23)_
 
 **D4. Desviar no último instante deve dar uma recompensa?**
 Hoje a esquiva só evita o dano (0,4 segundo sem ser atingido, com espera de
@@ -330,7 +400,31 @@ Hoje a esquiva só evita o dano (0,4 segundo sem ser atingido, com espera de
 - b) Sim, mas só devolvendo o fôlego.
 - c) Não; evitar o dano já basta.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Devolve o fôlego gasto e fortalece o próximo golpe. _(2026-12-23)_
 
 **D5. O cliente em Godot deve acompanhar este combate?**
 Mesma decisão do spec 021: responda em [021, D3](../021-server-protocol/spec.md).
+
+**D6. O jogador deve ser empurrado quando leva um golpe?**
+Hoje ele perde vida e a tela treme, mas ele não sai do lugar.
+- a) (recomendado) Só em golpes pesados, como os de chefes e elites.
+- b) Em todo golpe, como no plano original.
+- c) Nunca, como hoje.
+
+**Resposta:** a). Só golpes pesados empurram o jogador. _(2026-12-23)_
+
+**D7. Um golpe que pega vários inimigos deve causar dano total em todos?**
+Hoje sim, sem limite de inimigos. O plano original era no máximo 3 inimigos, com metade do dano nos secundários.
+- a) (recomendado) Manter como hoje: juntar inimigos e acertar todos é divertido.
+- b) Voltar ao limite de 3, com metade do dano nos secundários.
+- c) Sem limite, mas com dano menor nos secundários.
+
+**Resposta:** a). Dano total em todos os inimigos atingidos. _(2026-12-23)_
+
+**D8. Armas pesadas devem empurrar mais do que as leves?**
+Hoje todas empurram, e o que conta é o terceiro golpe da sequência. No plano original, só machado, picareta e pá empurravam.
+- a) (recomendado) Todas empurram, mas as pesadas empurram mais.
+- b) Manter como hoje.
+- c) Só as pesadas empurram.
+
+**Resposta:** a). Todas empurram; as pesadas empurram mais. _(2026-12-23)_

@@ -1,5 +1,3 @@
-use bevy::input::ButtonState;
-use bevy::input::keyboard::KeyboardInput;
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 
@@ -12,20 +10,9 @@ use crate::time_ext::Instant;
 #[derive(Debug, Clone, Copy, Component)]
 enum HudAction {
     Connect,
-    Harvest,
-    PlantTree,
     ClaimIdle,
-    BuyBicycle,
-    EquipBicycle,
     Teleport,
-    EditName,
     AvatarNext,
-}
-
-#[derive(Resource, Default)]
-pub struct NameEdit {
-    pub editing: bool,
-    pub buffer: String,
 }
 
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
@@ -50,8 +37,7 @@ const HUD_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_mill
 
 impl Plugin for NetHudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<NameEdit>()
-            .init_resource::<super::plugin::ServerLatency>()
+        app.init_resource::<super::plugin::ServerLatency>()
             .init_resource::<HudThrottle>()
             .add_systems(Startup, spawn_hud)
             .add_systems(
@@ -61,7 +47,6 @@ impl Plugin for NetHudPlugin {
                     hud_buttons,
                     hud_button_tint,
                     scroll_log_box,
-                    name_input,
                     cycle_character_keyboard,
                 ),
             );
@@ -161,13 +146,8 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         ));
         for (label, action) in [
             ("Connect & Login", HudAction::Connect),
-            ("Harvest (15G)", HudAction::Harvest),
-            ("Plant Tree (seed)", HudAction::PlantTree),
             ("Claim Idle Gains", HudAction::ClaimIdle),
-            ("Buy Horse (100G)", HudAction::BuyBicycle),
-            ("Mount Horse", HudAction::EquipBicycle),
             ("Teleport (hex)", HudAction::Teleport),
-            ("Edit Name", HudAction::EditName),
             ("Avatar -> Next", HudAction::AvatarNext),
         ] {
             parent
@@ -258,7 +238,6 @@ fn update_hud_text(
     mut status_q: Query<&mut Text, (With<HudStatusText>, Without<HudStatsText>, Without<HudLogText>)>,
     mut stats_q: Query<&mut Text, (With<HudStatsText>, Without<HudStatusText>, Without<HudLogText>)>,
     mut log_q: Query<&mut Text, (With<HudLogText>, Without<HudStatusText>, Without<HudStatsText>)>,
-    name_edit: Res<NameEdit>,
 ) {
     if throttle.last.elapsed() < HUD_REFRESH_INTERVAL {
         return;
@@ -273,9 +252,6 @@ fn update_hud_text(
     let mut status_line = status.clone();
     if !net.identity.is_empty() {
         status_line.push_str(&format!("\nidentity {}", short(&net.identity)));
-    }
-    if name_edit.editing {
-        status_line.push_str(&format!("\nname: {}_", name_edit.buffer));
     }
     if let Some(addr) = &net.address {
         let display_name = net
@@ -546,7 +522,6 @@ pub(crate) fn try_send_teleport(
 fn hud_buttons(
     mut net: ResMut<Net>,
     mut minimap_state: ResMut<crate::minimap::MinimapState>,
-    mut name_edit: ResMut<NameEdit>,
     mut latency: ResMut<super::plugin::ServerLatency>,
     mut skins: ResMut<crate::skins::PlayerSkins>,
     inventory: Res<crate::inventory::Inventory>,
@@ -572,59 +547,17 @@ fn hud_buttons(
                     continue;
                 }
                 match action {
-                    HudAction::Harvest => {
-                        let hex = idlecore_core::grid::TileCoord::new(action_target.x, action_target.y).to_id();
-                        send_reducer(&mut net, |r| r.harvest_then(hex, reducer_report("harvest", tx.clone(), hex)));
-                    }
-                    HudAction::PlantTree => {
-                        let holding_seed = inventory
-                            .active_item()
-                            .map(String::as_str)
-                            == Some(idlecore_core::crafting::SEED);
-                        if !holding_seed {
-                            let _ = tx.send(NetEvent::ServerMessage(
-                                "Select Seeds in your hotbar first [1-9]".to_string(),
-                            ));
-                            continue;
-                        }
-                        let hex = idlecore_core::grid::TileCoord::new(action_target.x, action_target.y).to_id();
-                        let (slot_x, slot_y) = (action_target.slot_x, action_target.slot_y);
-                        send_reducer(&mut net, |r| {
-                            r.plant_tree_then(hex, slot_x, slot_y, reducer_report("plant_tree", tx.clone(), hex))
-                        });
-                    }
                     HudAction::ClaimIdle => {
                         send_reducer(&mut net, |r| r.claim_idle_gains_then(reducer_report("claim_idle_gains", tx.clone(), 0)));
-                    }
-                    HudAction::BuyBicycle => {
-                        send_reducer(&mut net, |r| r.buy_vehicle_then("Horse".to_string(), reducer_report("buy_vehicle", tx.clone(), 0)));
-                    }
-                    HudAction::EquipBicycle => {
-                        let equipped = _player
-                            .as_ref()
-                            .and_then(|q| q.single().ok())
-                            .and_then(|p| p.owned_vehicle.as_ref())
-                            .map(|v| v.display_name() == "Horse")
-                            .unwrap_or(false);
-                        let target = if equipped { "None" } else { "Horse" };
-                        send_reducer(&mut net, |r| r.equip_vehicle_then(target.to_string(), reducer_report("equip_vehicle", tx.clone(), 0)));
                     }
                     HudAction::Teleport => {
                         crate::net::hud::try_send_teleport(&mut net, &mut minimap_state, &mut latency);
                     }
-                    HudAction::EditName => {
-                        name_edit.editing = !name_edit.editing;
-                        if name_edit.editing {
-                            name_edit.buffer.clear();
-                        }
-                    }
                     HudAction::AvatarNext => {
                         if let Some(skin_name) = crate::skins::cycle_skin_dir(&mut skins, 1) {
-                            send_reducer(&mut net, |r| r.update_profile_then(
-                                None,
-                                Some(skin_name),
-                                None,
-                                reducer_report("update_profile", tx.clone(), 0),
+                            send_reducer(&mut net, |r| r.choose_hero_then(
+                                skin_name,
+                                reducer_report("choose_hero", tx.clone(), 0),
                             ));
                         }
                     }
@@ -632,58 +565,6 @@ fn hud_buttons(
                 }
             }
         }
-    }
-}
-
-fn name_input(
-    mut keys: MessageReader<KeyboardInput>,
-    mut name_edit: ResMut<NameEdit>,
-    net: Res<Net>,
-) {
-    if !name_edit.editing {
-        return;
-    }
-    for event in keys.read() {
-        if event.state != ButtonState::Pressed {
-            continue;
-        }
-        let key = event.key_code;
-        match key {
-            KeyCode::Enter | KeyCode::NumpadEnter => {
-                    let name = name_edit.buffer.trim().to_string();
-                    name_edit.editing = false;
-                    name_edit.buffer.clear();
-                    if name.is_empty() {
-                        continue;
-                    }
-                    if let (Some(conn), Some(tx)) = (&*net.conn.lock().unwrap(), Some(net.sender())) {
-                        let _ = tx.send(NetEvent::ServerMessage("submitting name".to_string()));
-                        let _ = conn.reducers.update_profile_then(
-                            Some(name),
-                            None,
-                            None,
-                            reducer_report("update_profile", tx, 0),
-                        );
-                    }
-                }
-                KeyCode::Backspace => {
-                    name_edit.buffer.pop();
-                }
-                KeyCode::Escape => {
-                    name_edit.editing = false;
-                    name_edit.buffer.clear();
-                }
-                _ => {
-                    if let Some(text) = &event.text {
-                        if name_edit.buffer.chars().count() >= 20 {
-                            continue;
-                        }
-                        for ch in text.chars().filter(|c| c.is_alphanumeric()) {
-                            name_edit.buffer.push(ch);
-                        }
-                    }
-                }
-            }
     }
 }
 
@@ -719,11 +600,9 @@ pub(super) fn cycle_character_keyboard(
     }
     if let Some(skin_name) = crate::skins::cycle_skin_dir(&mut skins, dir) {
         let tx = net.sender();
-        send_reducer(&mut net, |r| r.update_profile_then(
-            None,
-            Some(skin_name),
-            None,
-            reducer_report("update_profile", tx.clone(), 0),
+        send_reducer(&mut net, |r| r.choose_hero_then(
+                                skin_name,
+                                reducer_report("choose_hero", tx.clone(), 0),
         ));
     }
 }

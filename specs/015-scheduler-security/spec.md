@@ -25,10 +25,10 @@ The jobs exist and are server-only. What is missing: seller notices, any limit o
 | `mob_tick` | 1 s | See the list below | several |
 | `plant_growth_tick` | 10 s | Removes regrown tree stumps (and stump rows with no hits), then counts mature plants for the log (only the older one-per-tile plants, not farming plots). It does **not** change crops | [022](../022-crafting/spec.md), [004](../004-interactions/spec.md) |
 | `combat_cleanup_tick` | 30 s | Deletes `combat_event` rows more than 30 s old | this spec |
-| `voice_cleanup_tick` | 60 s | Deletes voice channels with no participants and no activity for 300 s | [005](../005-voice-chat/spec.md) |
+| `voice_cleanup_tick` | 60 s | Deletes voice channels with no participants and no activity for 300 s | [018](../018-multiplayer/spec.md) |
 | `idle_gains_tick` | 300 s | Adds pending XP and gold to every player whose status is offline | [001](../001-idle-gains/spec.md) |
 | `market_cleanup_tick` | 3,600 s | Template market: deletes unsold listings 24 h after they expire, and pays sellers whose 48 h hold has ended without a dispute | [011](../011-marketplace/spec.md) |
-| `eco_maintenance_tick` | 3,600 s | Lowers tile eco ratings, re-pollutes neglected tiles that were cleaned before (new tiles start clean, so this has no effect in a world created by the current code), and charges vehicle maintenance once per UTC day per vehicle | [020](../020-eco-points/spec.md), [006](../006-vehicles/spec.md) |
+| `eco_maintenance_tick` | 3,600 s | Lowers tile eco ratings, re-pollutes neglected tiles that were cleaned before (new tiles start clean, so this has no effect in a world created by the current code), and charges vehicle maintenance once per UTC day per vehicle | [039](../039-corruption/spec.md), [006](../006-vehicles/spec.md) |
 
 `mob_tick`, every second, in this order:
 
@@ -153,4 +153,4 @@ Hoje o pergaminho volta para a mochila depois de 48 horas sem nenhum aviso.
 **Resposta:** _(aguardando)_
 
 **D6. Quando apagar o que sobrou da compensação da Capital?**
-Mesma decisão do spec 023: responda em [023, D3](../023-tower-defense-pivot/spec.md).
+Mesma decisão do spec 019: responda em [019, D3](../019-database-schema/spec.md).

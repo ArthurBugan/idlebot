@@ -29,7 +29,7 @@ pub(super) fn spawn_tab(mut commands: Commands) {
             WheelList(Tab::Journal),
             crate::plugins::camera::WheelBlocker,
             Interaction::default(),
-            Node { column_gap: Val::Px(theme::SPACE_5), max_height: Val::Vh(62.0), overflow: Overflow::scroll_y(), ..default() },
+            Node { column_gap: Val::Px(theme::SPACE_5), max_height: Val::Vh(crate::ui::panel::list_height(62.0)), overflow: Overflow::scroll_y(), ..default() },
             ScrollPosition::default(),
         )],
     ));

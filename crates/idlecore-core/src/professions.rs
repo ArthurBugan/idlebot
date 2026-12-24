@@ -102,7 +102,10 @@ pub fn perk_hits(prof: Prof, level: u32, roll: u64) -> bool {
 
 pub fn requirement(r: &Recipe) -> Option<(Prof, u32)> {
     let uses = |item: &str| r.inputs.iter().any(|(i, _)| *i == item);
-    if uses(cr::GOLD_INGOT) {
+    let material = crate::materials::index_of(r.name).map_or(0, |i| crate::materials::SMITH_NEEDS[i]);
+    if r.station == Station::Anvil && material > 0 {
+        Some((Prof::Smithing, material))
+    } else if uses(cr::GOLD_INGOT) {
         Some((Prof::Smithing, 12))
     } else if uses(cr::IRON_INGOT) && r.station == Station::Anvil {
         Some((Prof::Smithing, 5))

@@ -5,6 +5,7 @@ pub const ROAR_MS: u64 = 1750;
 pub const LAIR_RADIUS: f64 = 46.0;
 pub const WORLD_LAIR_RADIUS: f64 = 62.0;
 pub const EMPTY_RESET_MS: u64 = 4000;
+pub const WORLD_EMPTY_RESET_MS: u64 = 45_000;
 pub const PATIENCE_MS: u64 = 3000;
 pub const TARGET_MS: u64 = 6000;
 pub const CHAIN_WINDUP_PCT: u64 = 70;

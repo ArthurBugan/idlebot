@@ -118,10 +118,10 @@ pub fn read_sites(time: Res<Time>, me: Res<crate::player::PlayerTransform>, mut 
             let old = log.visits.get(cell).copied().unwrap_or_default();
             let Some(s) = (old != *p).then(|| lm::site_in(*cell)).flatten() else { continue };
             if !old.found {
-                net.push(NetEvent::ServerMessage(format!("Descoberta: {} (+{} XP)", s.title(), lm::discovery_xp(s.level))));
+                net.push(NetEvent::Notice(format!("Descoberta: {} (+{} XP)", s.title(), lm::discovery_xp(s.level))));
             }
             if p.opened_at > old.opened_at {
-                net.push(NetEvent::ServerMessage(format!("Baú aberto: {} {}", s.kind.relics(), s.region.relic_label)));
+                net.push(NetEvent::Notice(format!("Baú aberto: {} {}", s.kind.relics(), s.region.relic_label)));
                 super::mark_changed();
             }
         }

@@ -50,9 +50,6 @@ pub fn load_item_icons(
     }
     by_item.insert("Charm".to_string(), td.icon_part.clone());
     by_item.insert("Horse".to_string(), props.icon_horse.clone());
-    for v in ["Bicycle", "Car", "Scooter", "Motorcycle", "Boat", "Airplane"] {
-        by_item.insert(v.to_string(), props.icon_car.clone());
-    }
     use crate::world_floor::atlas as a;
     use idlecore_core::crafting as cr;
     let extra = [
@@ -75,7 +72,12 @@ pub fn load_item_icons(
         (cr::POTION, a::ICON_POTION),
         (cr::FURNACE, a::FURNACE),
         (cr::ANVIL, a::ANVIL),
+        (idlecore_core::mounts::BOAT, a::ICON_BOAT),
     ];
+    for good in idlecore_core::shop::DECOR {
+        let Some(h) = sliced.items.get(good.item) else { return };
+        by_item.insert(good.item.to_string(), h.clone());
+    }
     for (item, key) in extra {
         let Some(h) = sliced.items.get(key) else { return };
         by_item.insert(item.to_string(), h.clone());
@@ -144,9 +146,13 @@ pub fn upgrade_line(g: &GearInfo) -> Option<String> {
     if g.plus == 0 {
         return None;
     }
-    let base = if idlecore_core::upgrade::boosts_damage(g.slot) { g.dmg } else { g.def };
-    let stat = if idlecore_core::upgrade::boosts_damage(g.slot) { "dano" } else { "defesa" };
-    Some(format!("Aprimoramento +{}: +{} {stat}", g.plus, idlecore_core::upgrade::stat_bonus(base, g.plus)))
+    let (dmg, def) = idlecore_core::upgrade::apply(g.slot, base_damage(g), g.dmg, g.def, g.plus);
+    let (gain, stat) = if idlecore_core::upgrade::boosts_damage(g.slot) { (dmg - g.dmg, "dano") } else { (def - g.def, "defesa") };
+    Some(format!("Aprimoramento +{}: +{gain} {stat}", g.plus))
+}
+
+fn base_damage(g: &GearInfo) -> u32 {
+    idlecore_core::player_combat::weapon(g.weapon_id).filter(|_| g.slot == ac::SLOT_WEAPON).map_or(0, |w| w.dmg)
 }
 
 pub(super) fn gear_tooltip(g: &GearInfo) -> String {
@@ -165,6 +171,9 @@ pub(super) fn gear_tooltip(g: &GearInfo) -> String {
     if g.slot == ac::SLOT_WEAPON {
         if let Some(w) = idlecore_core::player_combat::weapon(g.weapon_id) {
             lines.push(format!("Dano base {}", w.dmg));
+        }
+        if let Some(effect) = idlecore_core::materials::effect_of(g.weapon_id) {
+            lines.push(effect.describe());
         }
     }
     let mut bonus = Vec::new();
@@ -190,6 +199,10 @@ pub(super) fn gear_tooltip(g: &GearInfo) -> String {
         lines.push(format!("Progresso arcano {}%", g.progress));
     }
     lines.push(if g.equipped { "Equipado".to_string() } else { String::new() });
+    if crate::touch::is_touch_device() {
+        lines.retain(|l| !l.is_empty());
+        return lines.join("\n");
+    }
     lines.push(crate::settings::hint(&format!(
         "[Botão direito] {} · [Shift + direito] Desmontar",
         if g.equipped { "Tirar" } else { "Equipar" }

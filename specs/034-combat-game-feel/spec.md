@@ -3,8 +3,8 @@
 > **Objective:** make every strike, hit, kill, dodge and wound feel immediate, through
 > attack rhythm and client-side feedback (freeze, shake, numbers, trails, sound).
 >
-> **Status:** Partially implemented
-> **Reviewed against code:** 2026-12-22
+> **Status:** Implemented
+> **Reviewed against code:** 2026-12-23
 
 This spec owns the *feedback* layer. Combat rules (swing shapes, damage, dodge,
 stamina, enemy strike timing) belong to [037](../037-combat-rebuild/spec.md),
@@ -17,7 +17,7 @@ to [025](../025-enemy-overhaul/spec.md).
 
 - **One press, one strike.** Left click aims at the cursor (snapping to a near
   enemy); `F` strikes in the facing direction. On a gamepad, X/□ or the right
-  trigger acts as the click. Holding the button does not repeat.
+  trigger acts as the click. Holding the button does not repeat, unless "Segurar para atacar" is on in Options (off by default).
 - A press during recovery is remembered for **0.5 s** and fired when the weapon is ready.
 - Strikes do not use the shared action cooldown of the gathering and land actions.
   Each strike has its own recovery and is part of a 3-step combo (values in 037).
@@ -25,39 +25,37 @@ to [025](../025-enemy-overhaul/spec.md).
   decides hits and damage.
 - Walking input is ignored during the short commitment of each strike. A dodge
   cancels the swing, the remembered press and the combo.
-- Touch controls have no attack, skill or dodge button.
+- Touch: buttons for attack, dodge and the three skills, aimed at the nearest enemy in reach ([029](../029-ui-panel-unification/spec.md)).
 
 ### Swing
 
-- The weapon clip runs at **0.07 s per frame** for every weapon; the next strike
-  restarts it. When it ends, the character returns to idle or walking.
+- The weapon clip is stretched to the real recovery of the strike, so heavy weapons
+  (axe, pickaxe, shovel) and finishers move slower. Other players' swings follow the
+  same rule. The next strike restarts it. When it ends, the character returns to idle or walking.
 - **Lunge:** each strike or skill adds a speed impulse of **6 units/s** toward the
   facing direction. Normal easing absorbs it, so from standstill the player really
   moves about 0.4 world units (a tile is about 17.3).
 - A translucent copy of the hit area flashes for 0.16 s: white, gold on the combo
-  finisher and normal skills, blue on the special. Bow strikes draw a flying arrow instead.
+  finisher and normal skills, blue on the special, bright gold on a strike strengthened by a perfect dodge. Bow strikes draw a flying arrow instead.
 
 ### Impact feedback
 
 | Moment | Slow-motion budget | Shake added | Visual |
 |---|---|---|---|
-| `player_hit` | 0.07 s | 0.18 | gold bloom |
-| `mob_fell` | 0.09 s | 0.32 | large gold bloom and a white one |
-| `player_hurt` | 0.05 s | 0.30 | red bloom, 0.45 s red tint, hurt clip if not mid-swing |
+| common hit | 0.07 s | none | gold bloom |
+| finisher or critical | 0.13 s | 0.50, or 0.70 with a heavy weapon | gold bloom |
+| `mob_fell` | 0.13 s | none; 0.85 for a boss or Giant Slime | large gold bloom and a white one |
+| `player_hurt` | none | 0.55 | red bloom, 0.45 s red tint, hurt clip if not mid-swing |
 | Boss roar | none | 0.60 | three expanding rings |
 
-- **Slow motion** runs game time at **0.3×**. The budget is counted in slowed time,
-  so the real duration is longer: about 0.2 s for a hit. Overlapping events keep the
+- **Slow motion** runs game time at **0.3×**. The budget is counted in real time. Overlapping events keep the
   largest budget; they do not add up.
 - **Shake** accumulates up to 1.0 and decays by 1.6 per second. The offset is at most
-  `shake² × 0.35` world units. At the default zoom that is under 1 pixel for a single
-  hit or wound, about 2 pixels for a hit that kills, and at most 8 pixels.
-  "Tremor da tela" in Options turns it off.
-- These reactions are not filtered by player: the client applies them to every
-  combat event it receives, including those caused by other players.
-- **Bloom position:** the blooms in the table use the centre of the target's tile,
-  not the enemy's exact position. Only a non-critical bow hit pushes its bloom
-  (0.25 units) along the shot; it also draws a gold bolt.
+  `shake² × 0.9` world units: a few pixels on a finisher, more on a boss. "Tremor da tela" in Options turns it off.
+- These reactions happen only for the player's own fight. Other fights show only sparks and sound when near.
+- **Bloom position:** a hit blooms on the enemy; deaths and wounds use the centre of
+  the target's tile. A non-critical bow hit pushes its bloom (0.25 units) along the
+  shot and also draws a gold bolt.
 - An enemy that loses life plays its hurt clip with a red tint for 0.25 s. A dead
   enemy plays its death clip and fades. New enemies pop in over 0.3 s.
 
@@ -67,7 +65,9 @@ to [025](../025-enemy-overhaul/spec.md).
   upward and fall, and fade over the last 38% of their life.
 - Hits are cream. Critical hits, and hits on a recovering enemy, are larger, gold and
   end in `!`. Wounds are red with a minus sign.
-- A dodged enemy strike shows "DODGED!" over the local character.
+- A dodged enemy strike shows "Esquivou!" over the local character; a perfect dodge
+  shows "Esquiva perfeita!" in gold.
+- In PvP land, damage between other players also shows over the one who was hit.
 
 ### Dodge trail
 
@@ -79,7 +79,7 @@ to [025](../025-enemy-overhaul/spec.md).
 - Particles: spark and splatter on a hit, a stronger burst on a critical, and bursts
   for wound, dodge, enemy wind-up and death. "Menos partículas e efeitos" keeps about
   30% of them; it does not change slow motion, shake or numbers.
-- Sound: swing by weapon type, hit, critical, enemy pain, wound, dodge, wind-up and
+- Sound: swing by weapon type, louder for heavy weapons and finishers, hit, critical, enemy pain, wound, dodge, wind-up and
   death. Sounds from events fade with distance, stop beyond 10 tiles, and are limited
   to 4 per frame.
 - There is no gamepad vibration.
@@ -99,7 +99,7 @@ to [025](../025-enemy-overhaul/spec.md).
 - `crates/idlecore-client/src/net/mob_feel.rs`: `roar_waves`.
 - `crates/idlecore-client/src/plugins/camera.rs`: `CameraShake`, `follow_camera`.
 - `crates/idlecore-client/src/plugins/player.rs`: `player_movement`, `dash_ghosts`.
-- `crates/idlecore-client/src/skins/animate.rs`: `start_attack`, `consume_lunge`, `LUNGE_IMPULSE`.
+- `crates/idlecore-client/src/skins/animate.rs`: `start_swing`, `start_attack`, `consume_lunge`, `LUNGE_IMPULSE`.
 - `crates/idlecore-client/src/particles/`, `crates/idlecore-client/src/audio/`, `crates/idlecore-client/src/settings/`.
 - `crates/idlecore-core/src/combat_event.rs`: event kinds, `strike_detail` and its parsers.
 - `crates/idlecore-server/src/combat/`: `player_strike`, `resolve_swing_at`, `kill_or_wound`, `emit_player_event`.
@@ -113,15 +113,15 @@ to [025](../025-enemy-overhaul/spec.md).
 | S3: event carries `weapon\|damage` | Extended with the critical mark and the player |
 | S4: kill event for roamers and raiders | Done for all enemies; raiders were removed with the Capital system |
 | S5: range in hexes, 120° cone, no signature change | Replaced by per-weapon shapes and free-angle aiming (037) |
-| C1: hold to swing | Dropped after playtest; click only, with a 0.5 s remembered press |
+| C1: hold to swing | An option, off by default; otherwise click only, with a 0.5 s remembered press |
 | C2: `F` strikes the facing direction | Done |
 | C3: visual lunge of 0.22 tile that never moves the player | Changed: a small real movement impulse |
-| C4: slow weapons hold their last frame | Never built |
-| C5: 0.3× for about 70 ms | Built, but lasts about 0.2 s in real time; also used on wounds |
-| C6: shake on hits and wounds | Built, also on kills and boss roars; very subtle at default zoom |
+| C4: slow weapons hold their last frame | Changed: the whole clip follows the real strike time |
+| C5: 0.3× for about 70 ms | Built: 0.07 s of real time, 0.13 s on strong moments |
+| C6: shake on hits and wounds | Changed: only finishers, criticals, wounds, boss deaths and boss roars |
 | C7: white trail every 60 ms, fading in 0.25 s | Light blue, every 30 ms, fading in 0.22 s |
 | C8: number rises for 0.7 s on hits and kills | 0.85 s arc on hits and wounds; a kill has no separate number |
-| C9: bloom pushed toward the target | Only on non-critical bow hits; melee blooms are centred on the tile |
+| C9: bloom pushed toward the target | Blooms on the enemy; pushed only on non-critical bow hits |
 
 ## Acceptance criteria
 
@@ -130,14 +130,15 @@ to [025](../025-enemy-overhaul/spec.md).
 - [x] Hit events carry weapon, critical mark, damage and player (`strike_detail_matches_legacy_formats`, `strike_detail_parses_back`).
 - [x] Every combat event kind has a client effect (`fx_plan_covers_every_server_event_kind`).
 - [x] One press makes one strike, and a press during recovery is remembered for 0.5 s (no test).
-- [x] Hits, kills and wounds trigger slow motion and shake (no test).
+- [x] Only strong moments shake the screen (`only_strong_moments_shake_the_screen`).
 - [x] Shake can be turned off in Options (setting saved: `settings_survive_a_round_trip`).
 - [x] The dodge burst leaves a fading trail (no test).
 - [x] Damage numbers show only the local player's hits and wounds (no test).
-- [ ] Slow motion, shake and wound reactions happen only for the local player's own events.
-- [ ] Slow motion lasts about 70 ms of real time.
-- [ ] The impact bloom appears on the enemy, pushed in the direction of the strike.
-- [ ] Slow weapons hold their final frame until recovery ends.
+- [x] Slow motion, shake and wound reactions happen only for the local player's own events (tests in `net/td/fx.rs`).
+- [x] Slow motion lasts 70 ms of real time, 130 ms on strong moments (no test).
+- [x] The impact bloom appears on the enemy (no test).
+- [x] The animation follows the real strike time (no test).
+- [x] Holding repeats only with the option on (`holding_strikes_again_only_with_the_option_on`).
 
 ## Dúvidas
 
@@ -148,7 +149,7 @@ também disparam com os golpes de outros jogadores, mesmo longe de você.
 - b) Igual à opção a, mas a morte de um chefe próximo treme a tela de todos.
 - c) Os golpes do seu grupo também contam, mais fracos.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Só a própria luta mexe com a tela; a dos outros mostra faíscas e som, se estiver perto. _(2026-12-23)_
 
 **D2. Quanto deve durar a "congelada" quando você acerta?**
 A ideia original era 0,07 segundo. Hoje dura perto de 0,2 segundo e, como dá para bater
@@ -157,7 +158,7 @@ cerca de 3 vezes por segundo, o jogo passa boa parte da luta em câmera lenta.
 - b) Voltar a 0,07 s em todos os acertos.
 - c) Manter como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Curta no golpe comum; mais longa no último golpe do combo, no crítico e na morte. _(2026-12-23)_
 
 **D3. O tremor da tela deve ser mais forte?**
 Hoje um acerto comum move a imagem menos de 1 pixel, ou seja, quase não se vê. Uma morte move cerca de 2.
@@ -165,7 +166,7 @@ Hoje um acerto comum move a imagem menos de 1 pixel, ou seja, quase não se vê.
 - b) Aumentar tudo por igual.
 - c) Deixar discreto como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Tremor visível só nos momentos fortes. _(2026-12-23)_
 
 **D4. Segurar o botão deve continuar atacando?**
 Mesma decisão do spec 027: responda em [027, D5](../027-player-combat/spec.md).
@@ -177,7 +178,7 @@ Hoje os controles de toque têm andar, interagir, mochila, zoom e menu, mas nenh
 - c) Tocar no inimigo para atacar, sem botões novos.
 - d) O celular não é prioridade; deixar sem combate.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Atacar, esquivar e as três habilidades, com mira automática no inimigo mais próximo. _(2026-12-23)_
 
 **D6. Armas pesadas devem parecer mais pesadas?**
 Hoje machado, picareta e pá demoram mais entre os golpes, mas a animação corre na mesma velocidade das armas leves.
@@ -186,4 +187,4 @@ A ideia de segurar o último quadro nunca foi feita.
 - b) Só segurar o último quadro, como no plano original.
 - c) Deixar igual para todas.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Animação mais lenta nas pesadas, com som e tremor mais fortes. _(2026-12-23)_

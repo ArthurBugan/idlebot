@@ -127,7 +127,7 @@ pub fn equip_options(skill: &Skill, l: &Loadout, unlocked: bool) -> Vec<(Slot, S
         .filter(|s| sk::can_equip(*s, skill))
         .map(|s| {
             let here = l.ids[s as usize] == skill.id;
-            let label = if here { format!("Em {}", s.key()) } else { format!("Equipar {}", s.key()) };
+            let label = if here { crate::settings::hint(&format!("Em [{}]", s.key())) } else { crate::settings::hint(&format!("Equipar em [{}]", s.key())) };
             (s, label, unlocked && !here)
         })
         .collect()
@@ -147,6 +147,15 @@ pub fn group_title(weapon: Option<u8>, held_type: u8) -> String {
     } else {
         base
     }
+}
+
+pub fn slot_accent(slot: Slot) -> Color {
+    accent(slot.kind())
+}
+
+pub fn slot_view(state: &SkillState, slot: Slot, weapon: u8) -> ChipView {
+    let now_ms = crate::time_ext::now_unix_ms();
+    chip_view(&state.effective(now_ms), slot, ms::weapon_type(weapon), &state.levels, now_ms)
 }
 
 fn accent(kind: Kind) -> Color {
@@ -272,6 +281,9 @@ pub fn fire_skill(
             return;
         }
     };
+    if crate::mounts::refuses_fight(net, player) {
+        return;
+    }
     let w = player.weapon_def();
     let class = ac::weapon_class(w.anim);
     if let Some(ammo) = w.ammo.filter(|_| sk::needs_ammo(skill, class == ac::WeaponClass::Ranged)) {
@@ -306,7 +318,7 @@ pub fn fire_skill(
     player.combo_until_ms = 0;
     state.local[slot as usize] = (now_ms + idlecore_core::constellation::cut(skill.cooldown_ms, state.rhythm_pct), now_ms);
     let step = if skill.kind == Kind::Special { 9 } else { 2 };
-    crate::net::telegraph::queue_swing_at(Vec2::new(player.position.x, player.position.y), angle, sw, step, sk::aim_reach(skill));
+    crate::net::telegraph::queue_swing_at(Vec2::new(player.position.x, player.position.y), angle, sw, step, sk::aim_reach(skill), w.id);
     crate::particles::request(
         crate::particles::effects::Effect::Skill(crate::particles::effects::skill_fx(skill, class == ac::WeaponClass::Ranged)),
         Vec2::new(player.position.x, player.position.y),
@@ -361,8 +373,8 @@ fn spawn_skills_tab(mut commands: Commands) {
             c.spawn((SkillSummary, Node { column_gap: Val::Px(theme::SPACE_3), margin: UiRect::vertical(Val::Px(theme::SPACE_2)), ..default() }));
             c.spawn((
                 SkillList,
-                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(46.0), overflow: Overflow::scroll_y(), ..default() },
-                ScrollPosition::default(),
+                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(panel::list_height(46.0)), overflow: Overflow::scroll_y(), ..default() },
+                panel::scroll_area(),
             ));
         });
 }
@@ -530,6 +542,7 @@ pub fn spawn_skill_dock(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) 
                 left: Val::Percent(100.0),
                 bottom: Val::Px(0.0),
                 margin: UiRect::left(Val::Px(theme::SPACE_3)),
+                display: if crate::touch::is_touch_device() { Display::None } else { Display::Flex },
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(theme::SPACE_2),
                 ..default()
@@ -731,11 +744,11 @@ mod tests {
         let normal = sk::by_id(sk::STARTER_NORMAL).unwrap();
         assert_eq!(
             equip_options(normal, &l, true),
-            vec![(Slot::Q, "Em Q".to_string(), false), (Slot::E, "Equipar E".to_string(), true)]
+            vec![(Slot::Q, "Em [Q]".to_string(), false), (Slot::E, "Equipar em [E]".to_string(), true)]
         );
         let special = sk::by_id("terremoto").unwrap();
-        assert_eq!(equip_options(special, &l, true), vec![(Slot::R, "Equipar R".to_string(), true)]);
-        assert_eq!(equip_options(special, &l, false), vec![(Slot::R, "Equipar R".to_string(), false)]);
+        assert_eq!(equip_options(special, &l, true), vec![(Slot::R, "Equipar em [R]".to_string(), true)]);
+        assert_eq!(equip_options(special, &l, false), vec![(Slot::R, "Equipar em [R]".to_string(), false)]);
     }
 
     #[test]

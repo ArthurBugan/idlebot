@@ -27,18 +27,20 @@ pub fn move_player(
     let p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
 
+    if !crate::combat::is_alive(&p, now) {
+        return Ok((p.position_x, p.position_y, p.hex_id, false));
+    }
     let elapsed = (now.saturating_sub(p.last_seen)).max(1) as f32;
     let _ = dt;
 
-    let _ = p.move_lock_until_ms;
-
-    let multiplier = crate::vehicles::multiplier(&p.vehicle);
+    let multiplier = idlecore_core::mounts::speed_of(&p.vehicle);
+    let sailing = crate::vehicles::sailing(&p);
     let dash_burst = if p.dash_until > now { combat::DASH_SPEED_MULT as f32 } else { 1.0 };
     let walk = BASE_SPEED * multiplier;
     let now_ms_val = crate::types::now_ms(ctx);
     let sprinting = dash_burst == 1.0
         && idlecore_core::stamina::is_sprinting(intended_speed, walk)
-        && crate::stamina::drain_sprint(ctx, &p.address, now_ms_val);
+        && crate::stamina::drain_sprint(ctx, &p.address, idlecore_core::stamina::in_fight(p.hostile_until, p.attack_cd_until_ms, now_ms_val), now_ms_val);
     if !sprinting && dash_burst == 1.0 {
         crate::stamina::mark_walking(ctx, &p.address);
     }
@@ -67,13 +69,40 @@ pub fn move_player(
         )
     };
 
-    let (x, y) = kept_in_world((p.position_x, p.position_y), (x, y));
+    let from = (p.position_x, p.position_y);
+    let (x, y) = way_through(from, kept_in_world(from, (x, y)), |sx, sy| shut(ctx, sailing, sx, sy));
 
     let (q, r) = tile_at(x, y);
     let corrected = (q, r) != (p.hex_q, p.hex_r);
     update_hex(ctx, &p.address, q, r, x, y, now);
+    if multiplier > 1.0 {
+        crate::vehicles::after_move(ctx, &p.address, (x - from.0).hypot(y - from.1));
+    }
 
     Ok((x, y, tile_id_of(q, r), corrected))
+}
+
+fn shut(ctx: &ReducerContext, sailing: bool, sx: i32, sy: i32) -> bool {
+    let (q, r) = idlecore_core::slots::slot_tile(sx, sy);
+    (!sailing && !idlecore_core::earth::is_land_tile(q, r)) || crate::housing::solid_at(ctx, sx, sy).is_some_and(idlecore_core::housing::Piece::blocks_player)
+}
+
+const DETOUR_NODES: usize = 80;
+
+pub fn way_through(from: (f64, f64), to: (f64, f64), shut: impl Fn(i32, i32) -> bool) -> (f64, f64) {
+    use idlecore_core::housing as hs;
+    let end = hs::walk_until_blocked(from, to, &shut);
+    if end == to {
+        return to;
+    }
+    let (start, goal) = (hs::slot_at_global(from.0, from.1), hs::slot_at_global(to.0, to.1));
+    if shut(start.0, start.1) && !shut(goal.0, goal.1) {
+        return to;
+    }
+    if shut(goal.0, goal.1) {
+        return end;
+    }
+    if idlecore_core::mob_path::search(start, goal, DETOUR_NODES, &shut).reached { to } else { end }
 }
 
 pub fn kept_in_world(from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
@@ -105,7 +134,7 @@ pub fn heartbeat(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     let now = now_secs(ctx);
     let mut p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| "Player not found".to_string())?;
-    p.last_seen = now;
+    crate::player::seen(&mut p, now);
     p.status = STATUS_ONLINE.to_string();
     ctx.db.player().address().update(p);
 
@@ -136,6 +165,33 @@ mod tests {
         assert_eq!(kept_in_world((0.0, 0.0), (5.0, 6.0)), (5.0, 6.0));
     }
 
+
+    fn spot(x: i32, y: i32) -> (f64, f64) {
+        idlecore_core::housing::slot_center_global(x, y)
+    }
+
+    #[test]
+    fn walls_and_water_stop_the_walk() {
+        let wall = |x: i32, _y: i32| x == 3;
+        assert_eq!(way_through(spot(0, 0), spot(2, 1), wall), spot(2, 1));
+        assert!(way_through(spot(0, 0), spot(6, 0), wall).0 < spot(3, 0).0);
+        assert!(way_through(spot(0, 0), spot(3, 0), wall).0 < spot(3, 0).0);
+    }
+
+    #[test]
+    fn corners_are_walked_around_and_nobody_stays_stuck() {
+        let pillar = |x: i32, y: i32| (x, y) == (1, 1);
+        assert_eq!(way_through(spot(0, 0), spot(2, 2), pillar), spot(2, 2));
+        let inside = |x: i32, y: i32| (x, y) == (0, 0);
+        assert_eq!(way_through(spot(0, 0), spot(1, 0), inside), spot(1, 0));
+    }
+
+    #[test]
+    fn a_closed_room_keeps_people_out() {
+        let room = |x: i32, y: i32| x.abs().max(y.abs()) == 2;
+        let out = way_through(spot(5, 0), spot(0, 0), room);
+        assert!(out.0 > spot(2, 0).0);
+    }
 
     #[test]
     fn sprint_cap_doubles_only_with_stamina() {

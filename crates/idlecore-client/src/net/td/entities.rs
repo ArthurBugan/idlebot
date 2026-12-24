@@ -8,7 +8,7 @@ pub(super) fn sync_td_entities(
     td_tex: Res<TdTextures>,
     player_xf: Res<PlayerTransform>,
     mut mobs: Query<(Entity, &TdMobAnim, &mut TdMove, &mut Transform), With<TdMobMarker>>,
-    mut shake: ResMut<crate::plugins::camera::CameraShake>,
+    (mut shake, mut hero): (ResMut<crate::plugins::camera::CameraShake>, Query<&mut crate::player::ClientPlayer>),
 ) {
     if !td_tex.ready || !net.poll_td_dirty() {
         return;
@@ -40,6 +40,8 @@ pub(super) fn sync_td_entities(
                 max_hp: m.max_hp,
                 level: m.mob_level,
                 affixes: m.affixes,
+                slow_until_ms: m.slow_until_ms,
+                poise: idlecore_core::fight::poise_now(m.poise, m.poise_ms, crate::time_ext::now_unix_ms()),
                 shape: m.attack_shape,
                 aim: crate::floating_origin::server_to_local(m.aim_x, m.aim_y),
                 attack_size: m.attack_size,
@@ -57,7 +59,7 @@ pub(super) fn sync_td_entities(
                 .map(|b| (b.blast_id, crate::floating_origin::server_to_local(b.x, b.y), b.radius, b.detonate_at_ms, b.delay_ms))
                 .collect()
         };
-        let events: Vec<FxEventRow> = conn
+        let mut events: Vec<FxEventRow> = conn
             .db
             .combat_event()
             .iter()
@@ -71,6 +73,7 @@ pub(super) fn sync_td_entities(
                 detail: e.detail.clone(),
             })
             .collect();
+        events.sort_by_key(|e| e.event_id);
         TdSnapshot { mobs, events, blasts, now: crate::time_ext::now_unix_secs() }
     };
     if let Ok(mut res) = TD_SNAPSHOT.lock() {
@@ -97,6 +100,7 @@ pub(super) fn sync_td_entities(
             _ => {}
         }
         tracker.last_hp.insert(row.mob_id, row.hp);
+        tracker.slow.insert(row.mob_id, row.slow_until_ms);
         let full_hp = if row.max_hp > 0 { row.max_hp } else { mob.hp };
         let ratio = clamp_ratio(row.hp as f32, full_hp as f32);
         let bar = (ratio < 0.995).then(|| (1.6 * ratio + 0.14, -(0.8 * (1.0 - ratio))));
@@ -112,30 +116,7 @@ pub(super) fn sync_td_entities(
             mv.speed = speed;
             let mut entity = commands.entity(ent);
             entity.despawn_children();
-            entity.with_child(mob_level_label(row.level, row.elite, bar_y, fx.font_dmg.as_ref()));
-            if row.affixes != 0 {
-                entity.with_child(mob_affix_label(row.affixes, bar_y, fx.font_dmg.as_ref()));
-            }
-            if let Some((_fill_w, _fill_x)) = bar {
-                entity.with_child((
-                    Sprite {
-                        color: Color::srgba(0.08, 0.05, 0.05, 0.8),
-                        custom_size: Some(Vec2::new(1.74, 0.32)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, bar_y, 0.03),
-                ));
-            }
-            if let Some((fill_w, fill_x)) = bar {
-                entity.with_child((
-                    Sprite {
-                        color: bar_color(ratio),
-                        custom_size: Some(Vec2::new(fill_w, 0.24)),
-                        ..default()
-                    },
-                    Transform::from_xyz(fill_x, bar_y, 0.04),
-                ));
-            }
+            dress(&mut entity, row, bar_y, bar, ratio, fx.font_dmg.as_ref());
         } else {
             let pos = Vec3::new(row.x, row.y, prop_depth(row.y) + 0.4);
             let spawned = commands
@@ -170,28 +151,7 @@ pub(super) fn sync_td_entities(
                     Transform::from_translation(pos),
                 ))
                 .id();
-            commands.entity(spawned).with_child(mob_level_label(row.level, row.elite, bar_y, fx.font_dmg.as_ref()));
-            if row.affixes != 0 {
-                commands.entity(spawned).with_child(mob_affix_label(row.affixes, bar_y, fx.font_dmg.as_ref()));
-            }
-            if let Some((fill_w, fill_x)) = bar {
-                commands.entity(spawned).with_child((
-                    Sprite {
-                        color: Color::srgba(0.08, 0.05, 0.05, 0.8),
-                        custom_size: Some(Vec2::new(1.74, 0.32)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, bar_y, 0.03),
-                ));
-                commands.entity(spawned).with_child((
-                    Sprite {
-                        color: bar_color(ratio),
-                        custom_size: Some(Vec2::new(fill_w, 0.24)),
-                        ..default()
-                    },
-                    Transform::from_xyz(fill_x, bar_y, 0.04),
-                ));
-            }
+            dress(&mut commands.entity(spawned), row, bar_y, bar, ratio, fx.font_dmg.as_ref());
         }
     }
     for (mob_id, ent) in alive {
@@ -222,8 +182,27 @@ pub(super) fn sync_td_entities(
     }
     let live_ids: HashSet<u64> = snap.mobs.iter().map(|m| m.mob_id).collect();
     tracker.last_hp.retain(|id, _| live_ids.contains(id));
+    tracker.slow.retain(|id, _| live_ids.contains(id));
 
-    process_combat_events(&snap, &mut fx, &mut commands, &player_xf, &mut shake, &mobs);
+    process_combat_events(net.address.as_deref(), &snap, &mut fx, &mut commands, &player_xf, &mut shake, &mobs, hero.single_mut().ok().as_deref_mut());
+}
+
+fn dress(entity: &mut EntityCommands, row: &MobRow, bar_y: f32, bar: Option<(f32, f32)>, ratio: f32, font: Option<&Handle<Font>>) {
+    let strip = |color: Color, size: Vec2, x: f32, y: f32, z: f32| (Sprite { color, custom_size: Some(size), ..default() }, Transform::from_xyz(x, y, z));
+    let back = Color::srgba(0.08, 0.05, 0.05, 0.8);
+    entity.with_child(mob_level_label(row.level, row.elite, bar_y, font));
+    if row.affixes != 0 {
+        entity.with_child(mob_affix_label(row.affixes, bar_y, font));
+    }
+    if let Some((w, x)) = bar {
+        entity.with_child(strip(back, Vec2::new(1.74, 0.32), 0.0, bar_y, 0.03));
+        entity.with_child(strip(bar_color(ratio), Vec2::new(w, 0.24), x, bar_y, 0.04));
+    }
+    if poised(&row.kind, row.elite) && row.poise > 0 {
+        let (w, x) = poise_bar(row.poise);
+        entity.with_child(strip(back, Vec2::new(1.74, 0.2), 0.0, bar_y - 0.28, 0.03));
+        entity.with_child(strip(Color::srgb(1.0, 0.86, 0.35), Vec2::new(w, 0.12), x, bar_y - 0.28, 0.04));
+    }
 }
 
 pub(super) fn mob_should_snap(jump_wu: f32) -> bool {
