@@ -682,9 +682,9 @@ impl World<'_> {
         row.beat_count = row.beat_count.wrapping_add(1);
         let pack = self.pack_size.get(&row.pack_id).copied().unwrap_or(0);
         let helpers = self.helpers.get(&row.mob_id).copied().unwrap_or(0);
-        let call = if ac::is_colossal(kind.name) && row.beat_count % 2 == 0 && helpers < 2 {
+        let call = if ac::is_colossal(kind.name) && fx::calls_help(row.beat_count, 2) && helpers < 2 {
             Some(("Slime", row.mob_level))
-        } else if fx::has(row.affixes, fx::SUMMONER) && row.beat_count % fx::SUMMON_EVERY_BEATS == 0 && helpers < fx::SUMMON_MAX && pack < fx::SUMMON_MAX + 4 {
+        } else if fx::has(row.affixes, fx::SUMMONER) && fx::calls_help(row.beat_count, fx::SUMMON_EVERY_BEATS) && helpers < fx::SUMMON_MAX && pack < fx::SUMMON_MAX + 4 {
             Some((kind.name, row.mob_level.saturating_sub(2)))
         } else {
             None

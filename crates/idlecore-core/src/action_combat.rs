@@ -367,6 +367,7 @@ pub fn mob_hp_for_level(base_hp: u32, level: u32, elite: bool) -> u32 {
 
 pub const ROAM_DENSITY: usize = 4;
 pub const ROAM_COUNT_RADIUS: f64 = 110.0;
+pub const ROAM_REST_SECS: u64 = 180;
 pub const ROAM_SPAWN_MIN: f64 = 45.0;
 pub const ROAM_SPAWN_MAX: f64 = 85.0;
 pub const ROAM_DESPAWN_RADIUS: f64 = 200.0;

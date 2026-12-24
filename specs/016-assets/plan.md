@@ -3,7 +3,7 @@
 > The 3D low-poly plan was replaced by 2D pixel art. [spec.md](spec.md) describes what exists today.
 
 ## Architecture today
-- Sprite sheets under `crates/idlecore-client/assets/models/`, cropped at startup by `src/slice.rs` or read as atlases by `src/net/mob_anim.rs`.
+- Sprite sheets under `crates/idlecore-client/assets/models/cf/`, baked by `tools/art/bake.py`, found by key through `src/art/` or read as atlases by `src/net/mob_anim.rs`.
 - Ground, water and housing blocks drawn in code (`src/ground_art.rs`, `src/housing/art.rs`).
 - Particles in `src/particles/`, light in `src/lighting.rs`, sound in `src/audio/`.
 

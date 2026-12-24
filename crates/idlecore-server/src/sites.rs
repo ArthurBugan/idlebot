@@ -52,6 +52,10 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
     }
 }
 
+pub fn at_peace(ctx: &ReducerContext, at: (f64, f64), now: u64) -> bool {
+    lm::sites_within(at.0, at.1, lm::GUARD_RANGE).any(|s| ctx.db.site_state().key().find(s.key()).is_some_and(|t| t.cleared_until > now))
+}
+
 fn discover(ctx: &ReducerContext, mut p: Player, s: &Site, now: u64) {
     if p.address.starts_with("bot-") {
         return;

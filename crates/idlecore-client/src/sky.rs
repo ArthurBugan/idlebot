@@ -231,8 +231,6 @@ fn move_veils(time: Res<Time>, w: Res<Weather>, windows: Query<&Window>, zoom: R
     }
 }
 
-const ICONS: &str = "models/UI/weather_icons.png";
-
 #[derive(Component)]
 pub struct SkyIcon;
 
@@ -240,17 +238,16 @@ pub fn sky_icon(assets: &AssetServer) -> impl Bundle {
     (
         SkyIcon,
         Node { width: Val::Px(16.0), height: Val::Px(16.0), margin: UiRect { left: Val::Auto, right: Val::Px(6.0), ..default() }, display: Display::None, ..default() },
-        ImageNode { image: assets.load(ICONS), rect: icon_rect(Sky::Rain), ..default() },
+        crate::art::picture(assets, "ui_rain"),
     )
 }
 
 pub fn icon_rect(sky: Sky) -> Option<Rect> {
-    let cell = match sky {
-        Sky::Clear => return None,
-        Sky::Rain => Vec2::new(3.0, 0.0),
-        Sky::Snow => Vec2::new(3.0, 1.0),
-    } * 16.0;
-    Some(Rect::from_corners(cell, cell + Vec2::splat(16.0)))
+    match sky {
+        Sky::Clear => None,
+        Sky::Rain => crate::art::rect("ui_rain"),
+        Sky::Snow => crate::art::rect("ui_snow"),
+    }
 }
 
 fn show_icon(w: Res<Weather>, mut q: Query<(&mut Node, &mut ImageNode), With<SkyIcon>>) {

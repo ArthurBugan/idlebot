@@ -89,14 +89,9 @@ mod model_path_case_tests {
             }
         }
         use idlecore_core::player_combat::{ARMOR_PIECES, WEA_KINDS, WEA_MATERIALS};
-        for (_, dir) in WEA_MATERIALS {
-            let dir = dir.to_string();
-            for k in WEA_KINDS.iter().map(|k| k.name).chain(ARMOR_PIECES.iter().map(|p| p.0)) {
-                let full = format!("models/Icons/RPG_icons/Weapons_and_Armor/{dir}/{k}.png");
-                if !crate::skins::exists_exact_case(&full) {
-                    bad.push(full);
-                }
-            }
+        for m in 0..WEA_MATERIALS.len() {
+            let keys = (0..WEA_KINDS.len()).map(|k| format!("wae_{m}_{k}")).chain((0..ARMOR_PIECES.len()).map(|p| format!("wae_armor_{m}_{p}")));
+            bad.extend(keys.filter(|k| crate::art::find(k).is_none()));
         }
         assert!(bad.is_empty(), "{bad:#?}");
     }

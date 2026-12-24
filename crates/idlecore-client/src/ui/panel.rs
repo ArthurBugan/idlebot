@@ -65,11 +65,7 @@ pub fn key_badge(font: &Handle<Font>, key: &str) -> impl Bundle {
 pub fn coin_icon(asset_server: &AssetServer, size: f32) -> impl Bundle {
     (
         Node { width: Val::Px(size), height: Val::Px(size), ..default() },
-        ImageNode {
-            image: asset_server.load("models/UI/HUD.png"),
-            rect: Some(Rect::new(96.0, 80.0, 112.0, 96.0)),
-            ..default()
-        },
+        crate::art::picture(asset_server, "ui_coin"),
     )
 }
 

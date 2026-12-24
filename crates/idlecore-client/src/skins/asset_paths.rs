@@ -55,22 +55,13 @@ mod sheet_path_tests {
     use super::*;
 
     #[test]
-    fn every_character_sheet_exists_with_exact_case() {
-        for name in CHARACTERS {
-            for p in sheet_paths(name).into_iter().chain(action_paths(name)) {
-                assert!(exists_exact_case(&p), "{p}");
-                assert!(web_safe_asset_path(&p), "{p}");
-            }
-        }
-    }
-
-    #[test]
-    fn every_character_has_a_swim_sheet_of_four_frames_by_three_rows() {
-        for name in CHARACTERS {
-            let p = &action_paths(name)[SWIM_SHEET];
+    fn every_hero_layer_exists_with_exact_case_and_the_full_grid() {
+        for p in wardrobe_paths() {
+            assert!(exists_exact_case(&p), "{p}");
+            assert!(web_safe_asset_path(&p), "{p}");
             let png = std::fs::read(format!("{}/assets/{p}", env!("CARGO_MANIFEST_DIR"))).unwrap();
             let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
-            assert_eq!((side(16), side(20)), (SWIM_FRAMES as u32 * FRAME_W, 3 * FRAME_H), "{p}");
+            assert_eq!((side(16), side(20)), (SHEET_COLS * CELL, CLIPS.len() as u32 * VIEWS * CELL), "{p}");
         }
     }
 
@@ -86,13 +77,6 @@ mod sheet_path_tests {
         };
         assert_eq!(seen(6.0), SWIM_FRAMES);
         assert_eq!(seen(0.0), 2);
-    }
-
-    #[test]
-    fn every_character_uses_the_same_sword_sheet_name() {
-        for name in CHARACTERS {
-            assert!(sheet_paths(name)[3].ends_with("/Sword.png"), "{name}");
-        }
     }
 }
 

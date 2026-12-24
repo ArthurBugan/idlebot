@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use idlecore_core::action_combat as ac;
 
 use crate::inventory::Inventory;
-use crate::skins::{IsoCharacter, PlayerSkins, FRAME_H, FRAME_W};
+use crate::skins::{layers, IsoCharacter, PlayerSkins};
 
 pub type Ramp = [[u8; 3]; 4];
 
@@ -42,7 +42,7 @@ pub struct ArmoredCharacter {
     pub character: IsoCharacter,
 }
 
-const MATERIALS: [(&str, Ramp); ac::ARMOR_LOOK_MATERIALS.len()] = [
+pub const MATERIALS: [(&str, Ramp); ac::ARMOR_LOOK_MATERIALS.len()] = [
     ("Leather", [[58, 30, 22], [110, 62, 38], [156, 96, 58], [196, 138, 88]]),
     ("Wood", [[64, 40, 24], [118, 78, 44], [164, 116, 70], [204, 160, 110]]),
     ("Copper", [[90, 40, 24], [168, 84, 44], [220, 128, 70], [250, 186, 120]]),
@@ -56,109 +56,13 @@ const MATERIALS: [(&str, Ramp); ac::ARMOR_LOOK_MATERIALS.len()] = [
     ("Obsidian", [[12, 8, 20], [36, 26, 52], [70, 52, 98], [120, 96, 160]]),
 ];
 
-const OUTLINE: [[u8; 3]; 2] = [[28, 10, 24], [10, 5, 20]];
-const FEET_ROW: usize = 25;
-const HEAD_TOP: usize = 6;
-const BODY_X: std::ops::Range<usize> = 8..25;
-
 pub fn material_of(base: &str) -> Option<u8> {
     ac::armor_material(base)
 }
 
-fn skin_of(character: &str) -> [[u8; 3]; 2] {
-    match character {
-        "Josh" => [[239, 123, 85], [255, 198, 139]],
-        "Lyria" => [[244, 157, 104], [255, 213, 154]],
-        "Manu" => [[187, 81, 56], [230, 142, 91]],
-        _ => [[249, 230, 207], [252, 186, 146]],
-    }
-}
-
-fn shade(c: [u8; 3], ramp: &Ramp) -> [u8; 3] {
+pub fn shade(c: [u8; 3], ramp: &Ramp) -> [u8; 3] {
     let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) / 255.0;
     ramp[((l * 4.2) as usize).min(3)]
-}
-
-fn bands(look: &ArmorLook) -> Vec<(std::ops::RangeInclusive<usize>, u8, bool)> {
-    let mut out = Vec::new();
-    if let Some(m) = look.helmet {
-        out.push((HEAD_TOP..=HEAD_TOP + 4, m, false));
-    }
-    if let Some(m) = look.chest {
-        out.push((FEET_ROW - 8..=FEET_ROW - 5, m, false));
-    }
-    if let Some(m) = look.legs {
-        out.push((FEET_ROW - 4..=FEET_ROW - 2, m, false));
-    }
-    if let Some(m) = look.boots {
-        out.push((FEET_ROW - 1..=FEET_ROW, m, true));
-    }
-    out
-}
-
-pub fn armorize_pixels(data: &mut [u8], width: usize, skin: &[[u8; 3]; 2], look: &ArmorLook) {
-    for (rows, mat, over_skin) in bands(look) {
-        let ramp = &MATERIALS[mat as usize].1;
-        for y in rows {
-            for x in BODY_X {
-                let i = (y * width + x) * 4;
-                let Some(px) = data.get(i..i + 4) else { continue };
-                if px[3] == 0 {
-                    continue;
-                }
-                let c = [px[0], px[1], px[2]];
-                if OUTLINE.contains(&c) || (!over_skin && skin.contains(&c)) {
-                    continue;
-                }
-                let s = shade(c, ramp);
-                data[i..i + 3].copy_from_slice(&s);
-            }
-        }
-    }
-}
-
-fn armorize_set(
-    images: &mut Assets<Image>,
-    frames: &[Handle<Image>],
-    skin: &[[u8; 3]; 2],
-    look: &ArmorLook,
-) -> Vec<Handle<Image>> {
-    frames
-        .iter()
-        .map(|h| {
-            let Some(src) = images.get(h) else { return h.clone() };
-            if src.width() != FRAME_W || src.height() != FRAME_H {
-                return h.clone();
-            }
-            let mut img = src.clone();
-            if let Some(data) = img.data.as_mut() {
-                armorize_pixels(data, FRAME_W as usize, skin, look);
-            }
-            images.add(img)
-        })
-        .collect()
-}
-
-fn build(images: &mut Assets<Image>, base: &IsoCharacter, look: &ArmorLook) -> IsoCharacter {
-    let skin = skin_of(&base.name);
-    let mut set = |v: &Vec<Handle<Image>>| armorize_set(images, v, &skin, look);
-    IsoCharacter {
-        name: base.name.clone(),
-        idle: set(&base.idle),
-        walk: set(&base.walk),
-        run: set(&base.run),
-        sword: set(&base.sword),
-        bow: set(&base.bow),
-        axe: set(&base.axe),
-        sickle: set(&base.sickle),
-        pickaxe: set(&base.pickaxe),
-        hoe: set(&base.hoe),
-        shovel: set(&base.shovel),
-        fists: set(&base.fists),
-        horse_idle: base.horse_idle.clone(),
-        horse_run: base.horse_run.clone(),
-        actions: std::array::from_fn(|k| if k == crate::skins::SWIM_SHEET { base.actions[k].clone() } else { set(&base.actions[k]) }),
-    }
 }
 
 fn release(images: &mut Assets<Image>, base: &IsoCharacter, old: IsoCharacter) {
@@ -192,8 +96,13 @@ pub fn bake_player_armor(
     if current == wanted {
         return;
     }
-    let Some(base) = skins.characters.get(&name) else { return };
-    let fresh = wanted.map(|_| ArmoredCharacter { name: name.clone(), look, character: build(&mut images, base, &look) });
+    let fresh = match wanted {
+        Some(_) => {
+            let Some(character) = layers::dress(&mut images, &skins.wardrobe, &name, Some(&look)) else { return };
+            Some(ArmoredCharacter { name: name.clone(), look, character })
+        }
+        None => None,
+    };
     let old = std::mem::replace(&mut skins.armored, fresh);
     if let Some(old) = old {
         if let Some(old_base) = skins.characters.get(&old.name) {
@@ -219,11 +128,7 @@ pub fn bake_remote_armor(
             entry.used = true;
             continue;
         }
-        let Some(base) = skins.characters.get(&rs.character) else { continue };
-        let look = ArmorLook::from_packed(rs.look);
-        let skin = skin_of(&base.name);
-        let idle = armorize_set(&mut images, &base.idle, &skin, &look);
-        let walk = armorize_set(&mut images, &base.walk, &skin, &look);
+        let Some([idle, walk]) = layers::dress_walker(&mut images, &skins.wardrobe, &rs.character, &ArmorLook::from_packed(rs.look)) else { continue };
         skins.remote_armored.insert(key, RemoteArmor { idle, walk, used: true });
     }
     let stale: Vec<(String, u32)> = skins.remote_armored.iter().filter(|(_, e)| !e.used).map(|(k, _)| k.clone()).collect();
@@ -254,30 +159,5 @@ mod tests {
         assert_eq!(material_of("Iron Chestplate"), Some(3));
         assert_eq!(material_of("Obsidian Boots"), Some(10));
         assert_eq!(material_of("Charm"), None);
-    }
-
-    #[test]
-    fn armor_recolors_body_but_not_skin_or_outline() {
-        let w = FRAME_W as usize;
-        let mut data = vec![0u8; w * FRAME_H as usize * 4];
-        let put = |d: &mut Vec<u8>, x: usize, y: usize, c: [u8; 3]| {
-            let i = (y * w + x) * 4;
-            d[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
-        };
-        let skin = skin_of("Alex");
-        put(&mut data, 16, FEET_ROW - 6, [40, 110, 208]);
-        put(&mut data, 15, FEET_ROW - 6, skin[0]);
-        put(&mut data, 14, FEET_ROW - 6, OUTLINE[0]);
-        put(&mut data, 2, FEET_ROW - 6, [40, 110, 208]);
-        let look = ArmorLook { chest: Some(3), ..default() };
-        armorize_pixels(&mut data, w, &skin, &look);
-        let at = |x: usize, y: usize| {
-            let i = (y * w + x) * 4;
-            [data[i], data[i + 1], data[i + 2]]
-        };
-        assert!(MATERIALS[3].1.contains(&at(16, FEET_ROW - 6)));
-        assert_eq!(at(15, FEET_ROW - 6), skin[0]);
-        assert_eq!(at(14, FEET_ROW - 6), OUTLINE[0]);
-        assert_eq!(at(2, FEET_ROW - 6), [40, 110, 208]);
     }
 }

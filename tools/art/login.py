@@ -1,10 +1,12 @@
 import math
 import random
-from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parents[2] / "crates/idlecore-client/assets/models"
+from atlas import trimmed
+from pack import BASE, OUT, cut, flat, sheet
+from world import MOVING, chunks
+
 W, H, FRAMES = 640, 360, 4
 HORIZON = 214
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
@@ -24,9 +26,14 @@ GOLD = [(255, 246, 196), (255, 238, 164), (255, 226, 130), (255, 212, 100), (252
 INK = (42, 18, 14)
 
 
-def art(path, box=None):
-    im = Image.open(ROOT / path).convert("RGBA")
-    return im.crop(box) if box else im
+def tree(name):
+    return max(chunks(sheet(BASE / "Trees" / f"{name}.png"))[:2], key=lambda im: im.height)
+
+
+def put(im, piece, x, foot):
+    left, top = x - piece.width // 2, foot - piece.height
+    box = (max(0, -left), max(0, -top), min(piece.width, W - left), min(piece.height, H - top))
+    im.alpha_composite(piece.crop(box), (max(0, left), max(0, top)))
 
 
 def dusk(im, dark, warm=(0, 0, 0)):
@@ -108,27 +115,24 @@ def scene(frame):
     im = backdrop()
     falling_star(im, frame)
     far, mid, near = (0.42, 0.42, 0.62), (0.66, 0.58, 0.66), (0.5, 0.46, 0.58)
-    pine = art("Objects/Tree/Common/No_Shadow/Pine_Tree.png", (96, 0, 128, 48))
-    maple = art("Objects/Tree/Common/No_Shadow/Maple_Tree.png", (0, 48, 32, 96))
-    birch = art("Objects/Tree/Common/No_Shadow/Birch_Tree.png", (96, 0, 128, 48))
-    fall = art("Objects/Tree/Common/No_Shadow/Maple_Tree.png", (64, 48, 96, 96))
+    pine, small_pine = tree("Big_Spruce_tree"), tree("Medium_Spruce_Tree")
+    oak, small_oak = tree("Big_Oak_Tree"), tree("Medium_Oak_Tree")
+    birch, fruit = tree("Big_Birch_Tree"), tree("Big_Fruit_Tree")
     rng = random.Random(11)
-    for x in range(-12, W, 13):
-        tree = dusk(pine if rng.random() < 0.6 else maple, far)
-        im.alpha_composite(tree.crop((max(0, -x), 0, 32, 48)), (max(0, x), HORIZON - 34 + rng.randrange(8)))
-    home = dusk(art("Objects/Exterior/Houses/11.png"), (0.78, 0.66, 0.68), (12, 4, 0))
-    im.alpha_composite(home, (462, 164))
-    lit = ImageDraw.Draw(im)
-    px, src = im.load(), art("Objects/Exterior/Houses/11.png").load()
-    for y in range(112):
-        for x in range(128):
+    for x in range(-6, W + 12, 13):
+        put(im, dusk(small_pine if rng.random() < 0.6 else small_oak, far), x, HORIZON + 6 + rng.randrange(8))
+    home = trimmed(flat(sheet(BASE / "Buildings/Buildings/Houses/Wood/House_2_Wood_Base_Red.png")))
+    at = (462, 164)
+    im.alpha_composite(dusk(home, (0.78, 0.66, 0.68), (12, 4, 0)), at)
+    px, src = im.load(), home.load()
+    for y in range(home.height):
+        for x in range(home.width):
             r, g, b, a = src[x, y]
-            if a and b > r + 12 and b > 90:
-                px[462 + x, 164 + y] = (255, 206, 112, 255)
-    del lit
-    for tree, x, y in [(maple, 64, 196), (birch, 26, 214), (pine, 94, 184), (fall, 592, 206), (pine, 440, 178), (maple, 416, 188), (pine, 4, 186), (birch, 574, 180)]:
-        im.alpha_composite(dusk(tree, mid, (6, 0, 0)), (x, y))
-    fire = (156, 258)
+            if a and b > r + 100 and b > 150:
+                px[at[0] + x, at[1] + y] = (255, 206, 112, 255) if g < 200 else (255, 236, 170, 255)
+    for kind, x, foot in [(birch, 34, 262), (oak, 74, 246), (pine, 112, 234), (pine, 14, 236), (small_oak, 432, 236), (pine, 452, 226), (birch, 594, 230), (fruit, 612, 256)]:
+        put(im, dusk(kind, mid, (6, 0, 0)), x, foot)
+    fire = (156, 264)
     glow = Image.new("RGBA", im.size)
     g = glow.load()
     reach = 88 + [0, 3, 1, 4][frame]
@@ -138,20 +142,26 @@ def scene(frame):
             if r < 1 and (1 - r) * 15 > BAYER[y % 4][x % 4]:
                 g[x, y] = (255, 168, 72, 62)
     im.alpha_composite(glow)
-    for x, y in [(82, 262), (208, 262)]:
-        im.alpha_composite(dusk(art("Objects/Tree/Deep_Forest/Big_old_Tree.png", (48, 45, 112, 73)), (0.8, 0.66, 0.6)), (x - 16, y))
-    im.alpha_composite(art("Objects/Exterior/Mine_and_Dungeon/bonfire.png", (frame * 16, 0, frame * 16 + 16, 32)), (fire[0] - 8, fire[1] - 18))
-    crew = [("Alex", 2, 112, 244, False), ("Lyria", 2, 176, 246, True), ("Josh", 0, 134, 226, False), ("Tori", 0, 160, 224, False)]
-    for name, row, x, y, flip in crew:
-        body = art(f"Character/Character/Pre-made/{name}/Idle.png", (frame * 32, row * 32, frame * 32 + 32, row * 32 + 32))
+    log = chunks(cut(BASE / "Outdoor decoration/Outdoor_Decor.png", 0, 112, 64, 16))[1]
+    crew = [("Josh", 0, 138, 246, False), ("Tori", 0, 176, 246, False), ("Alex", 2, 118, 274, False), ("Lyria", 2, 196, 274, True)]
+    for x in (118, 196):
+        put(im, dusk(log, (0.8, 0.66, 0.6)), x, 282)
+    for name, row, x, foot, flip in crew:
+        step = [0, 1, 0, 1][frame]
+        cell = (step * 64, row * 64, step * 64 + 64, row * 64 + 64)
+        body = Image.new("RGBA", (64, 64))
+        for part in ("Body", "Hands", "Hair"):
+            body.alpha_composite(sheet(OUT / f"Hero/{name}_{part}.png").crop(cell))
+        body = body.crop(body.getbbox())
         body = body.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip else body
-        im.alpha_composite(dusk(body, (0.95, 0.84, 0.76), (14, 6, 0)), (x - 8, y - 4))
-    bush = art("Objects/Tree/Deep_Forest/bushes.png", (48, 0, 96, 32))
-    for n, x in enumerate(range(-20, W, 38)):
+        put(im, dusk(body, (0.95, 0.84, 0.76), (14, 6, 0)), x, foot)
+    put(im, flat(cut(MOVING / "Campfire_Anim.png", frame * 32, 0, 16, 32)), fire[0], fire[1] + 12)
+    decor = BASE / "Outdoor decoration/Outdoor_Decor.png"
+    bush, fern = trimmed(flat(cut(decor, 48, 144, 16, 16))), trimmed(flat(cut(decor, 80, 144, 16, 16)))
+    for n, x in enumerate(range(-8, W + 10, 15)):
         if 214 < x < 392:
             continue
-        b = dusk(bush, (near[0], near[1] - n % 3 * 0.06, near[2]))
-        im.alpha_composite(b.crop((max(0, -x), 0, 48, 32)), (max(0, x), H - 30 + n * 7 % 9))
+        put(im, dusk(bush if n % 3 else fern, (near[0], near[1] - n % 3 * 0.06, near[2])).resize((24, 24), 0), x, H + 4 - n * 7 % 9)
     sparks = random.Random(frame)
     for _ in range(9):
         im.putpixel((fire[0] + sparks.randrange(-14, 14), fire[1] - 20 - sparks.randrange(44)), (255, 190, 96, 255))
@@ -178,14 +188,15 @@ def logo(text="IdleBot"):
     return im
 
 
-def main():
-    out = ROOT / "UI/Login"
-    out.mkdir(exist_ok=True)
-    sheet = Image.new("RGBA", (W, H * FRAMES))
+def bake():
+    out = OUT / "UI"
+    out.mkdir(parents=True, exist_ok=True)
+    pages = Image.new("RGBA", (W, H * FRAMES))
     for n in range(FRAMES):
-        sheet.paste(scene(n), (0, H * n))
-    sheet.convert("RGB").quantize(200, dither=Image.Dither.NONE).save(out / "Scene.png", optimize=True)
+        pages.paste(scene(n), (0, H * n))
+    pages.convert("RGB").quantize(200, dither=Image.Dither.NONE).save(out / "Scene.png", optimize=True)
     logo().save(out / "Logo.png")
 
 
-main()
+if __name__ == "__main__":
+    bake()

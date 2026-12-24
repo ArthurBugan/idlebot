@@ -17,11 +17,11 @@
 
 **Opening.** `B` (can be remapped) or the "Construir" tab. `B`, `Esc`, the close button or opening another panel leaves it. On a gamepad, D-pad down opens it and B/Circle closes it. While it is open the player does not attack with the mouse.
 
-**Panel.** Eight groups in two rows that stay on screen while the list scrolls: Paredes, Pisos (floors, rugs and roofs), Móveis, Cômodos (kitchen and bathroom), Enfeites, Quintal, Fazenda, Raros. `Q` and `E` change group, each group remembers its last chosen piece, and the list scrolls to the piece picked with a gamepad. Every piece shows its icon, cost against what is available (bag plus own chests in reach) and comfort. Six pieces in Raros (armchair, sofa, cat tower, phone booth, moai, fountain) cost no material: each needs its own item, sold by the village vendor ([010](../010-economy/spec.md)). They give 5 to 16 comfort, and removing one returns the item.
+**Panel.** Eight groups in two rows that stay on screen while the list scrolls: Paredes, Pisos (floors, rugs and roofs), Móveis, Cômodos (kitchen and bathroom), Enfeites, Quintal, Fazenda, Raros. `Q` and `E` change group, each group remembers its last chosen piece, and the list scrolls to the piece picked with a gamepad. Every piece shows its icon, cost against what is available (bag plus own chests in reach) and comfort. Six pieces in Raros (armchair, sofa, jewel chest, obelisk, gold pile, fountain) cost no material: each needs its own item, sold by the village vendor ([010](../010-economy/spec.md)). They give 5 to 16 comfort, and removing one returns the item.
 
 **Looks.** Many pieces come in several colours or designs that cost the same: 13 wall colours in three patterns, 20 windows, 8 doors, 18 beds and so on. The chosen piece shows a miniature of each one. A click picks it, `R` (Y/Triangle on a gamepad) goes to the next, and each piece remembers its choice. Placing another look over the same piece swaps it and costs nothing. A window or door takes the colour of the painted wall beside it.
 
-**Big pieces.** Some pieces cover several slots: dining table, swing, stall, barrel pile, mill, silo, coop, barn, stable, greenhouse. Every slot must be free. Removing any part removes the whole piece and returns its full cost.
+**Big pieces.** Some pieces cover several slots: dining table, stall, barrel pile, mill, silo, coop, barn, stable, greenhouse. Every slot must be free. Removing any part removes the whole piece and returns its full cost.
 
 **Wall pieces.** Pictures, clock, mirrors, weapons and curtains hang on a wall or window that faces the camera. They hide when the wall is lowered. Removing the wall, or turning it into a door, also takes them down and returns their cost.
 

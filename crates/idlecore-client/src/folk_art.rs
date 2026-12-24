@@ -6,13 +6,13 @@ pub const CELL: [i32; 2] = [32, 28];
 pub const FACE: f32 = 64.0;
 
 pub const SHEETS: [(Folk, [&str; 2], [&str; 2]); 7] = [
-    (Folk::Merchant, ["models/Character/NPC'S/Merchant/Premade/Gideon/Idle.png", "models/Character/NPC'S/Merchant/Premade/Silas/Idle.png"], ["models/Character/NPC'S/Merchant/Premade/Gideon/Portrait.png", "models/Character/NPC'S/Merchant/Premade/Silas/Portrait.png"]),
-    (Folk::Smith, ["models/Character/NPC'S/Blacksmith/Premade/Oak/Idle.png", "models/Character/NPC'S/Blacksmith/Premade/Alaric/Idle.png"], ["models/Character/NPC'S/Blacksmith/Premade/Oak/Portrait.png", "models/Character/NPC'S/Blacksmith/Premade/Alaric/Portrait.png"]),
-    (Folk::Fisher, ["models/Character/NPC'S/Fisherman/Premade/Gus/Idle.png", "models/Character/NPC'S/Fisherman/Premade/Bob/Idle.png"], ["models/Character/NPC'S/Fisherman/Premade/Gus/Portrait.png", "models/Character/NPC'S/Fisherman/Premade/Bob/Portrait.png"]),
-    (Folk::Cook, ["models/Character/NPC'S/Chef/Premade/Gaston/Idle.png", "models/Character/NPC'S/Chef/Premade/Jasper/Idle.png"], ["models/Character/NPC'S/Chef/Premade/Gaston/Chef_Portrait.png", "models/Character/NPC'S/Chef/Premade/Jasper/Portrait.png"]),
-    (Folk::Witch, ["models/Character/NPC'S/Witch/Premade/Raven/Idle.png", "models/Character/NPC'S/Witch/Premade/Rowena/Idle.png"], ["models/Character/NPC'S/Witch/Premade/Raven/Portrait.png", "models/Character/NPC'S/Witch/Premade/Rowena/Portrait.png"]),
-    (Folk::Farmer, ["models/Character/NPC'S/Farmer/Premade/Molly/Idle.png", "models/Character/NPC'S/Farmer/Premade/Rosie/Idle.png"], ["models/Character/NPC'S/Farmer/Premade/Molly/Portrait.png", "models/Character/NPC'S/Farmer/Premade/Rosie/Portrait.png"]),
-    (Folk::Mayor, ["models/Character/NPC'S/Mayor/Premade/William/Idle.png", "models/Character/NPC'S/Mayor/Premade/Arthur/Idle.png"], ["models/Character/NPC'S/Mayor/Premade/William/Portrait.png", "models/Character/NPC'S/Mayor/Premade/Arthur/Portrait.png"]),
+    (Folk::Merchant, ["models/cf/Folk/Gideon.png", "models/cf/Folk/Silas.png"], ["models/cf/Folk/Gideon_Face.png", "models/cf/Folk/Silas_Face.png"]),
+    (Folk::Smith, ["models/cf/Folk/Oak.png", "models/cf/Folk/Alaric.png"], ["models/cf/Folk/Oak_Face.png", "models/cf/Folk/Alaric_Face.png"]),
+    (Folk::Fisher, ["models/cf/Folk/Gus.png", "models/cf/Folk/Bob.png"], ["models/cf/Folk/Gus_Face.png", "models/cf/Folk/Bob_Face.png"]),
+    (Folk::Cook, ["models/cf/Folk/Gaston.png", "models/cf/Folk/Jasper.png"], ["models/cf/Folk/Gaston_Face.png", "models/cf/Folk/Jasper_Face.png"]),
+    (Folk::Witch, ["models/cf/Folk/Raven.png", "models/cf/Folk/Rowena.png"], ["models/cf/Folk/Raven_Face.png", "models/cf/Folk/Rowena_Face.png"]),
+    (Folk::Farmer, ["models/cf/Folk/Molly.png", "models/cf/Folk/Rosie.png"], ["models/cf/Folk/Molly_Face.png", "models/cf/Folk/Rosie_Face.png"]),
+    (Folk::Mayor, ["models/cf/Folk/William.png", "models/cf/Folk/Arthur.png"], ["models/cf/Folk/William_Face.png", "models/cf/Folk/Arthur_Face.png"]),
 ];
 
 pub fn idle(f: Folk, variant: u8) -> &'static str {
@@ -35,7 +35,7 @@ pub fn face(m: Mood) -> Rect {
     let col = match m {
         Mood::Calm => 0.0,
         Mood::Happy => 1.0,
-        Mood::Unsure => 3.0,
+        Mood::Unsure => 2.0,
     };
     Rect::new(col * FACE, 0.0, (col + 1.0) * FACE, FACE)
 }

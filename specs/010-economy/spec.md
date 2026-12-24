@@ -70,9 +70,9 @@ Several people sell and buy in every village; who trades what is in [044](../044
 |---|---|---|
 | Armchair | 1,500 | 1 |
 | Sofa | 2,500 | 1 |
-| Cat tower | 4,000 | 10 |
-| Phone booth | 6,000 | 15 |
-| Moai | 12,000 | 25 |
+| Jewel chest | 4,000 | 10 |
+| Obelisk | 6,000 | 15 |
+| Gold pile | 12,000 | 25 |
 | Fountain | 25,000 | 35 |
 
 Decoration arrives as an item and is placed in build mode, group Raros ([043](../043-housing/spec.md)). The vendor does not buy anything.

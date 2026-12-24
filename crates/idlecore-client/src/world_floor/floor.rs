@@ -289,7 +289,7 @@ pub fn update_world_floor(
         if !tiles.standing.contains_key(&(*sx, *sy)) {
             if let Some(tree) = crate::nature_art::scenery_tree(*sx, *sy, *terrain) {
                 if let Some(image) = sliced.items.get(crate::nature_art::tree_key(tree.style, tree.salt)).cloned() {
-                    let size = crate::nature_art::TREE_SIZE;
+                    let size = crate::nature_art::drawn_size(crate::nature_art::tree_key(tree.style, tree.salt));
                     let (tx, ty) = (cx + tree.offset.x, cy + tree.offset.y);
                     let t = commands
                         .spawn((
@@ -316,15 +316,15 @@ pub fn update_world_floor(
             let (_, lot) = city_lot(*sx, *sy, &mut lots);
             if let Some(piece) = crate::village::piece_at(*sx, *sy, lot, city_kind_at) {
                 use crate::village::{Piece, FOUNTAIN, HOUSES, STALL};
-                let (frames, rect, bob): (Vec<&'static str>, (u32, u32, u32, u32), bool) = match piece {
-                    Piece::House(v) => (vec![HOUSES[v].key], HOUSES[v].rect, false),
-                    Piece::Fountain => (FOUNTAIN.iter().map(|f| f.key).collect(), FOUNTAIN[0].rect, true),
-                    Piece::Stall => (STALL.iter().map(|f| f.key).collect(), STALL[0].rect, true),
-                    Piece::Prop(k) => (vec![k], crate::village::prop(k).rect, false),
+                let (frames, bob): (Vec<&'static str>, bool) = match piece {
+                    Piece::House(v) => (vec![HOUSES[v]], false),
+                    Piece::Fountain => (FOUNTAIN.to_vec(), true),
+                    Piece::Stall => (STALL.to_vec(), true),
+                    Piece::Prop(k) => (vec![k], false),
                 };
                 let handles: Vec<Handle<Image>> = frames.iter().filter_map(|k| sliced.items.get(*k).cloned()).collect();
                 if handles.len() == frames.len() {
-                    let size = Vec2::new(rect.2 as f32, rect.3 as f32) * crate::nature_art::TEXEL;
+                    let size = crate::nature_art::drawn_size(frames[0]);
                     let mut e = commands.spawn((
                         Name::new("village-piece"),
                         crate::shadows::CastsSunShadow,

@@ -48,7 +48,7 @@ impl AttackAnim {
     }
 
     pub fn big(self) -> bool {
-        matches!(self, AttackAnim::PickUp | AttackAnim::Cast | AttackAnim::FishWait | AttackAnim::Caught | AttackAnim::Missed)
+        !matches!(self, AttackAnim::Hurt | AttackAnim::Dead)
     }
 
     pub fn frame_time(self) -> f32 {
@@ -56,9 +56,9 @@ impl AttackAnim {
             AttackAnim::Watering | AttackAnim::PickUp | AttackAnim::Heal | AttackAnim::Learn => 0.1,
             AttackAnim::Hurt => 0.08,
             AttackAnim::Dead => 0.16,
-            AttackAnim::Cast => 0.055,
-            AttackAnim::FishWait => 0.2,
-            AttackAnim::Caught | AttackAnim::Missed => 0.16,
+            AttackAnim::Cast => 0.09,
+            AttackAnim::FishWait => 0.35,
+            AttackAnim::Caught | AttackAnim::Missed => 0.09,
             _ => ATTACK_FRAME_TIME,
         }
     }

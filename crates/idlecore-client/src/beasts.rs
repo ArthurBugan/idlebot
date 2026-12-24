@@ -27,8 +27,8 @@ const SIGHTING_SECS: u64 = 600;
 const BIRD_ONE_IN: u32 = 60;
 const FARM_ROAM: f32 = SLOT_SIZE * 1.6;
 const WILD_ROAM: f32 = SLOT_SIZE * 2.2;
-const LEAP_SECS: f64 = 11.0;
-const LEAP_LASTS: f64 = 1.1;
+const SWIM_EVERY: f64 = 6.0;
+const SWIM_LASTS: f64 = 2.6;
 const SEA_REACH: i32 = 6;
 const PET_NEAR: f32 = 4.2;
 const PET_CROWD: f32 = 2.4;
@@ -53,33 +53,43 @@ pub struct Look {
     pub shy: f32,
 }
 
-const BASE: Look = Look { path: "", cell: 32.0, faces_left: true, walk: [(0, 4), (1, 4), (2, 4)], stand: None, rest: (3, 4), eat: (3, 4), sleep: (3, 4), flee: None, shy: 7.0 };
+const BIRD: Look = Look { path: "", cell: 32.0, faces_left: true, walk: [(1, 6); 3], stand: Some((0, 2)), rest: (0, 2), eat: (0, 2), sleep: (6, 8), flee: None, shy: 5.0 };
+const HERD: Look = Look { path: "", cell: 32.0, faces_left: true, walk: [(3, 8), (4, 8), (5, 8)], stand: Some((0, 2)), rest: (0, 2), eat: (6, 8), sleep: (11, 8), flee: None, shy: 0.0 };
 
-pub const WILD: [(&str, Look); 12] = [
-    ("rabbit", Look { path: "models/Animals/Forest/Rabbit/Rabbit_Brown.png", cell: 16.0, rest: (6, 4), eat: (6, 4), sleep: (6, 4), flee: Some((3, 4)), shy: 10.0, ..BASE }),
-    ("fox", Look { path: "models/Animals/Forest/Fox/Red_Fox.png", sleep: (5, 4), shy: 9.0, ..BASE }),
-    ("deer", Look { path: "models/Animals/Forest/Deer/Female/Walk.png", rest: (0, 1), eat: (0, 1), sleep: (0, 1), shy: 12.0, ..BASE }),
-    ("frog", Look { path: "models/Animals/Forest/Frog/Yellow.png", cell: 16.0, walk: [(1, 8), (0, 8), (2, 8)], stand: Some((1, 1)), rest: (4, 4), eat: (4, 4), sleep: (1, 1), shy: 5.0, ..BASE }),
-    ("turtle", Look { path: "models/Animals/Forest/Turttle/Green/Sleep,_hide.png", faces_left: false, walk: [(0, 2), (1, 2), (2, 2)], stand: Some((0, 1)), rest: (0, 4), eat: (0, 2), sleep: (0, 4), shy: 0.0, ..BASE }),
-    ("penguin", Look { path: "models/Animals/Forest/Penguin/Penguin.png", cell: 16.0, walk: [(1, 4), (0, 4), (2, 4)], stand: Some((0, 1)), rest: (0, 4), eat: (0, 4), sleep: (0, 1), shy: 5.0, ..BASE }),
-    ("goat", Look { path: "models/Animals/Farm/Goat/Goat_Female_Brown.png", eat: (7, 4), shy: 6.0, ..BASE }),
-    ("crow", Look { path: "models/Animals/Forest/Crow/Crow.png", walk: [(2, 5), (2, 5), (2, 5)], stand: Some((1, 1)), rest: (1, 1), eat: (0, 5), sleep: (1, 1), flee: Some((2, 5)), shy: 9.0, ..BASE }),
-    ("duck", Look { path: "models/Animals/Farm/Ducks/Duck_White_2.png", cell: 16.0, eat: (6, 4), shy: 5.0, ..BASE }),
-    ("capybara", Look { path: "models/Animals/Forest/Capybara/Brown_Capybara.png", eat: (7, 4), sleep: (7, 2), shy: 0.0, ..BASE }),
-    ("seagull", Look { path: "models/Animals/Forest/Beach/seagull.png", cell: 16.0, faces_left: true, walk: [(2, 4), (3, 4), (3, 4)], stand: Some((0, 4)), rest: (0, 4), eat: (4, 3), sleep: (0, 1), flee: Some((1, 4)), shy: 9.0, ..BASE }),
-    ("swimming_duck", Look { path: "models/Animals/Farm/Ducks/Duck_White_2.png", cell: 16.0, walk: [(7, 4), (8, 4), (9, 4)], rest: (10, 4), eat: (13, 4), sleep: (11, 4), shy: 6.0, ..BASE }),
+pub const WILD: [(&str, Look); 11] = [
+    ("mouse", Look { path: "models/cf/Animals/Mouse.png", faces_left: false, stand: Some((0, 6)), rest: (0, 6), eat: (2, 10), sleep: (0, 1), shy: 10.0, ..BIRD }),
+    ("frog", Look { path: "models/cf/Animals/Frog.png", faces_left: false, walk: [(1, 8); 3], eat: (2, 10), sleep: (0, 1), ..BIRD }),
+    ("deer", Look { path: "models/cf/Animals/Reindeer.png", cell: 64.0, sleep: (0, 1), shy: 12.0, ..BIRD }),
+    ("camel", Look { path: "models/cf/Animals/Camel.png", cell: 48.0, eat: (2, 10), sleep: (3, 4), shy: 7.0, ..BIRD }),
+    ("scarab", Look { path: "models/cf/Animals/Scarab.png", cell: 16.0, walk: [(1, 4); 3], stand: Some((0, 1)), rest: (0, 1), eat: (0, 4), sleep: (0, 1), ..BIRD }),
+    ("sheep", Look { path: "models/cf/Animals/Sheep.png", shy: 6.0, ..HERD }),
+    ("goose", Look { path: "models/cf/Animals/Goose.png", eat: (2, 12), shy: 9.0, ..BIRD }),
+    ("duck", Look { path: "models/cf/Animals/Duck.png", sleep: (5, 8), ..BIRD }),
+    ("swimming_duck", Look { path: "models/cf/Animals/Duck.png", walk: [(8, 4); 3], stand: Some((7, 2)), rest: (7, 2), eat: (7, 2), sleep: (9, 8), shy: 6.0, ..BIRD }),
+    ("swimming_swan", Look { path: "models/cf/Animals/Swan.png", walk: [(8, 3); 3], stand: Some((7, 2)), rest: (7, 2), eat: (7, 2), sleep: (9, 8), shy: 6.0, ..BIRD }),
+    ("capybara", Look { path: "models/cf/Animals/Capybara.png", walk: [(0, 9); 3], stand: Some((0, 9)), rest: (1, 10), eat: (1, 10), sleep: (0, 1), flee: Some((2, 9)), shy: 4.0, ..BIRD }),
 ];
+const LAKE: [&str; 4] = ["swimming_duck", "swimming_duck", "swimming_swan", "capybara"];
+const SHORE: &str = "goose";
 
-const DOLPHINS: [&str; 2] = ["models/Animals/Forest/Beach/Blue_Dolphin.png", "models/Animals/Forest/Beach/Pink_Dolphin.png"];
+const FISH_PNG: &str = "models/cf/Animals/Fish.png";
+const FISH_CELL: f32 = 16.0;
+const FISH_FRAMES: u8 = 16;
 
 const FARM: [(&str, Look); 3] = [
-    ("Chicken", Look { path: "models/Animals/Farm/Chicken/Chicken_White.png", cell: 16.0, eat: (6, 4), shy: 0.0, ..BASE }),
-    ("Sheep", Look { path: "models/Animals/Farm/Sheep/Sheep_Female.png", eat: (7, 4), shy: 0.0, ..BASE }),
-    ("Cow", Look { path: "models/Animals/Farm/Cow/Common_Cow/Female_Cow_Black.png", eat: (7, 4), shy: 0.0, ..BASE }),
+    ("Chicken", Look { path: "models/cf/Animals/Chicken.png", eat: (2, 8), shy: 0.0, ..BIRD }),
+    ("Sheep", Look { path: "models/cf/Animals/Sheep.png", ..HERD }),
+    ("Cow", Look { path: "models/cf/Animals/Cow.png", ..HERD }),
 ];
 
-const CAT: Look = Look { sleep: (9, 4), ..BASE };
-const DOG: Look = Look { sleep: (8, 4), ..BASE };
+const PETS: [Look; 6] = [
+    Look { path: "models/cf/Animals/Duck.png", sleep: (5, 8), ..BIRD },
+    Look { path: "models/cf/Animals/Duck_Hat.png", sleep: (5, 8), ..BIRD },
+    Look { path: "models/cf/Animals/Rooster.png", eat: (2, 8), ..BIRD },
+    Look { path: "models/cf/Animals/Pig.png", ..HERD },
+    Look { path: "models/cf/Animals/Piglet.png", ..HERD },
+    Look { path: "models/cf/Animals/Mouse.png", faces_left: false, stand: Some((0, 6)), rest: (0, 6), eat: (2, 10), sleep: (0, 1), ..BIRD },
+];
 
 pub fn wild(kind: &str) -> Option<&'static Look> {
     WILD.iter().find(|w| w.0 == kind).map(|w| &w.1)
@@ -89,9 +99,8 @@ fn farm(kind: &str) -> Option<&'static Look> {
     FARM.iter().find(|w| w.0 == kind).map(|w| &w.1)
 }
 
-fn pet_look(id: u8) -> (&'static str, &'static Look) {
-    let i = usize::from(id).min(crate::food_art::PET_SHEETS.len() - 1);
-    (crate::food_art::PET_SHEETS[i], if idlecore_core::pets::get(id).is_some_and(|l| l.cat) { &CAT } else { &DOG })
+fn pet_look(id: u8) -> &'static Look {
+    &PETS[usize::from(id).min(PETS.len() - 1)]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,7 +287,7 @@ fn roam(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransform>, mut b
 }
 
 #[derive(Component)]
-struct Dolphin(i32);
+struct Fish(i32);
 
 #[derive(Resource, Default)]
 struct Wildlife {
@@ -289,9 +298,8 @@ struct Wildlife {
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Life {
-    Dolphin,
-    Duck,
-    Gull,
+    Fish,
+    Lake(&'static str),
     Land(&'static str),
 }
 
@@ -303,19 +311,19 @@ pub fn life_at(q: i32, r: i32, turn: u64) -> Option<Life> {
     use idlecore_core::earth::{biome_at_tile, Biome};
     let roll = slot_noise(q, r, 0x5EA1);
     match biome_at_tile(q, r)? {
-        Biome::Water => (roll % 34 == 0 && (-1..=1).all(|d| biome_at_tile(q + d, r) == Some(Biome::Water))).then_some(Life::Dolphin),
-        Biome::Lake => (roll % BIRD_ONE_IN == 0 && !idlecore_core::earth::is_land_tile(q, r)).then_some(Life::Duck),
+        Biome::Water => (roll % 34 == 0 && (-1..=1).all(|d| biome_at_tile(q + d, r) == Some(Biome::Water))).then_some(Life::Fish),
+        Biome::Lake => (roll % BIRD_ONE_IN == 0 && !idlecore_core::earth::is_land_tile(q, r)).then_some(Life::Lake(LAKE[(roll / BIRD_ONE_IN) as usize % LAKE.len()])),
         b if ![(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| biome_at_tile(q + d.0, r + d.1) == Some(Biome::Water)) => {
             let kinds = idlecore_core::world_deco::wildlife(b.terrain());
             let slot = |t: i32| t * idlecore_core::slots::SLOTS_PER_TILE + 2;
             let free = !kinds.is_empty() && sighting(q, r, turn) && idlecore_core::earth::is_land_tile(q, r) && !idlecore_core::villages::no_building(slot(q), slot(r));
             free.then(|| Life::Land(kinds[roll as usize % kinds.len()]))
         }
-        _ => (roll % BIRD_ONE_IN == 0).then_some(Life::Gull),
+        _ => (roll % BIRD_ONE_IN == 0).then_some(Life::Land(SHORE)),
     }
 }
 
-fn fill_the_wild(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransform>, assets: Res<AssetServer>, zoom: Res<crate::plugins::camera::CameraZoom>, mut sea: ResMut<Wildlife>, alive: Query<(), Or<(With<Beast>, With<Dolphin>)>>) {
+fn fill_the_wild(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransform>, assets: Res<AssetServer>, zoom: Res<crate::plugins::camera::CameraZoom>, mut sea: ResMut<Wildlife>, alive: Query<(), Or<(With<Beast>, With<Fish>)>>) {
     sea.wait -= time.delta_secs();
     if sea.wait > 0.0 {
         return;
@@ -344,21 +352,19 @@ fn fill_the_wild(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransfor
             let at = server_to_local(home.0, home.1);
             let id = slot_noise(t.0, t.1, 0xD01F) as i32 & 0xFFF_FFFF;
             let e = match life {
-                Life::Dolphin => commands
+                Life::Fish => commands
                     .spawn((
-                        Name::new("dolphin"),
-                        Dolphin(id),
-                        Sprite { image: assets.load(DOLPHINS[usize::from(id % 5 == 0)]), rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)), custom_size: Some(Vec2::splat(32.0 * UNITS_PER_PX * 1.3)), ..default() },
+                        Name::new("fish"),
+                        Fish(id),
+                        Sprite { image: assets.load(FISH_PNG), rect: Some(Rect::new(0.0, 0.0, FISH_CELL, FISH_CELL)), custom_size: Some(Vec2::splat(FISH_CELL * UNITS_PER_PX * 1.6)), ..default() },
                         Transform::from_xyz(at.x, at.y, prop_depth(at.y)),
                         Visibility::Hidden,
                     ))
                     .id(),
-                Life::Land(kind) => match wild(kind) {
+                Life::Land(kind) | Life::Lake(kind) => match wild(kind) {
                     Some(look) => spawn_wild(&mut commands, &assets, look, id as u64, at),
                     None => continue,
                 },
-                Life::Duck => spawn_wild(&mut commands, &assets, &WILD[11].1, id as u64, at),
-                Life::Gull => spawn_wild(&mut commands, &assets, &WILD[10].1, id as u64, at),
             };
             sea.shown.insert(t, e);
         }
@@ -372,19 +378,19 @@ fn fill_the_wild(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransfor
     });
 }
 
-pub fn leap_frame(id: i32, now: f64) -> Option<u8> {
-    let into = (now + f64::from(id % 1_000) * 0.013).rem_euclid(LEAP_SECS);
-    (into < LEAP_LASTS).then(|| ((into / LEAP_LASTS * 8.0) as u8).min(7))
+pub fn swim_frame(id: i32, now: f64) -> Option<u8> {
+    let into = (now + f64::from(id % 1_000) * 0.013).rem_euclid(SWIM_EVERY);
+    (into < SWIM_LASTS).then(|| ((into / SWIM_LASTS * f64::from(FISH_FRAMES)) as u8).min(FISH_FRAMES - 1))
 }
 
-fn leap(mut dolphins: Query<(&Dolphin, &mut Sprite, &mut Visibility)>) {
+fn swim(mut school: Query<(&Fish, &mut Sprite, &mut Visibility)>) {
     let now = crate::time_ext::now_unix_ms() as f64 / 1_000.0;
-    for (d, mut sprite, mut vis) in &mut dolphins {
-        let frame = leap_frame(d.0, now);
+    for (d, mut sprite, mut vis) in &mut school {
+        let frame = swim_frame(d.0, now);
         vis.set_if_neq(if frame.is_some() { Visibility::Inherited } else { Visibility::Hidden });
         if let Some(f) = frame {
-            let x = f32::from(f) * 32.0;
-            sprite.rect = Some(Rect::new(x, 0.0, x + 32.0, 32.0));
+            let x = f32::from(f) * FISH_CELL;
+            sprite.rect = Some(Rect::new(x, 0.0, x + FISH_CELL, FISH_CELL));
         }
     }
 }
@@ -475,7 +481,7 @@ fn tend_herd(
             Need::Ready(_) => ls::breed(&a.kind).map(|b| b.product),
         };
         if let Some(image) = item.and_then(|i| icons.by_item.get(i)).cloned() {
-            let high = look.cell * UNITS_PER_PX;
+            let high = look.cell * 0.7 * UNITS_PER_PX;
             commands.entity(e).with_child((Bubble, Sprite { image, custom_size: Some(Vec2::splat(2.0)), ..default() }, Transform::from_xyz(0.0, high + 0.8, 0.5)));
         }
         herd.shown.insert(a.animal_id, (e, state));
@@ -549,10 +555,10 @@ fn call_pets(mut commands: Commands, time: Res<Time>, net: Res<Net>, assets: Res
         if let Some((e, _)) = company.pets.remove(owner) {
             commands.entity(e).try_despawn();
         }
-        let (path, art) = pet_look(*look);
+        let art = pet_look(*look);
         let id = i32::from(*look) + owner.len() as i32;
         let e = commands
-            .spawn((body(assets.load(path), art, server_to_local(at.0, at.1)), Beast::new(art, id, *at, 0.0), Follows { owner: owner.clone(), look: *look, pos: *at, idle: 0.0 }))
+            .spawn((body(assets.load(art.path), art, server_to_local(at.0, at.1)), Beast::new(art, id, *at, 0.0), Follows { owner: owner.clone(), look: *look, pos: *at, idle: 0.0 }))
             .id();
         company.pets.insert(owner.clone(), (e, *look));
     }
@@ -677,7 +683,7 @@ impl Plugin for BeastsPlugin {
         app.init_resource::<Wildlife>()
             .init_resource::<Herd>()
             .init_resource::<Company>()
-            .add_systems(Update, (fill_the_wild, leap, tend_herd, roam, float_bubbles, call_pets, follow, hearts).chain());
+            .add_systems(Update, (fill_the_wild, swim, tend_herd, roam, float_bubbles, call_pets, follow, hearts).chain());
     }
 }
 
@@ -687,7 +693,7 @@ mod tests {
 
     fn all_looks() -> Vec<(String, &'static Look)> {
         let mut out: Vec<(String, &'static Look)> = WILD.iter().chain(&FARM).map(|w| (w.1.path.to_string(), &w.1)).collect();
-        out.extend(idlecore_core::pets::LOOKS.iter().map(|l| (pet_look(l.id).0.to_string(), pet_look(l.id).1)));
+        out.extend(idlecore_core::pets::LOOKS.iter().map(|l| (pet_look(l.id).path.to_string(), pet_look(l.id))));
         out
     }
 
@@ -814,12 +820,12 @@ mod tests {
     }
 
     #[test]
-    fn the_sea_has_dolphins_that_leap_now_and_then() {
-        let up = (0..1_100).filter(|i| leap_frame(3, f64::from(*i) * 0.01).is_some()).count();
-        assert!((100..=120).contains(&up), "{up}");
+    fn the_sea_has_fish_that_pass_now_and_then() {
+        let up = (0..600).filter(|i| swim_frame(3, f64::from(*i) * 0.01).is_some()).count();
+        assert!((255..=265).contains(&up), "{up}");
         assert_eq!(heart_pixels().len(), 400);
         let far = idlecore_core::earth::lonlat_to_tile(-40.0, 30.0);
-        let dolphins = (0..60).flat_map(|a| (0..60).map(move |b| (far.0 + a, far.1 + b))).filter(|t| life_at(t.0, t.1, 0) == Some(Life::Dolphin)).count();
-        assert!((60..160).contains(&dolphins), "{dolphins}");
+        let fish = (0..60).flat_map(|a| (0..60).map(move |b| (far.0 + a, far.1 + b))).filter(|t| life_at(t.0, t.1, 0) == Some(Life::Fish)).count();
+        assert!((60..160).contains(&fish), "{fish}");
     }
 }

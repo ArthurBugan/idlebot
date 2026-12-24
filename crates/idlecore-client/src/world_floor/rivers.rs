@@ -4,21 +4,21 @@ use idlecore_core::bridges::{self, Bridge};
 use idlecore_core::falls::{self, Fall};
 use idlecore_core::slots::SLOTS_PER_TILE;
 
-const BRIDGE_ART: &str = "models/Objects/Exterior/Deep_Forest/Bridge.png";
-const FALL_ART: [&str; 2] = ["models/Tileset/Summer_Waterfall.png", "models/Tileset/Fall_Waterfall.png"];
+const BRIDGE_ART: &str = "models/cf/Bridge.png";
+const FALL_ART: [&str; 2] = ["models/cf/Waterfall_0.png", "models/cf/Waterfall_1.png"];
 const UNIT: f32 = SLOT_SIZE / 25.0;
 const TILE_PX: usize = 25 * SLOTS_PER_TILE as usize;
 const REACH: f32 = 330.0;
 const DECK_Z: f32 = -38_900.0;
 const FALL_Z: f32 = -38_950.0;
-const FALL_FRAMES: usize = 8;
+const FALL_FRAMES: usize = 6;
 const FALL_FRAME_SECS: f32 = 0.12;
 const FALL_CELL: usize = 64;
 const BANK_PX: usize = 14;
 const RAIL_ROWS: (usize, usize) = (4, 17);
 const DECK_ROW: usize = 24;
 const FRONT_ROWS: (usize, usize) = (35, 55);
-const CLIFF_ROW: usize = 23;
+const CLIFF_ROW: usize = 15;
 const POST_X: usize = 20;
 const POST_STEP: usize = 16;
 const POST_WIDE: usize = 5;
@@ -231,7 +231,7 @@ mod river_tests {
                 let (deck, rail) = bridge_parts(&a, look, w);
                 assert_eq!((deck.w, deck.h, rail.w), (w, TILE_PX, w));
                 assert!((20..TILE_PX).all(|y| (0..w).all(|x| deck.get(x, y)[3] == 255)), "look {look}");
-                assert!((0..w).all(|x| rail.get(x, 15)[3] == 255));
+                assert!((0..w).all(|x| rail.get(x, 5)[3] == 255));
             }
         }
     }
@@ -245,7 +245,7 @@ mod river_tests {
                 let w = s.w / FALL_FRAMES;
                 assert_eq!(w, wide * TILE_PX + BANK_PX * 2);
                 for f in 0..FALL_FRAMES {
-                    let blue = |x: usize| { let c = s.get(f * w + x, 20); c[2] > c[0] };
+                    let blue = |x: usize| { let c = s.get(f * w + x, 34); c[2] > c[0].saturating_add(60) };
                     assert_eq!(s.get(f * w + 3, 10)[3], 0);
                     assert!(s.get(f * w + 3, 34)[3] == 255 && s.get(f * w + w - 4, 34)[3] == 255);
                     assert!(!blue(3) && !blue(w - 4) && blue(w / 2), "{path} {f}");

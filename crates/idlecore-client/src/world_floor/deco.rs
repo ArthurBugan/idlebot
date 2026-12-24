@@ -11,49 +11,50 @@ pub(super) struct DecoArt {
     pub(super) anim: Option<(&'static str, usize)>,
 }
 
-pub(super) const fn art(key: &'static str, height: f32, w: f32, h: f32, tint: [f32; 3]) -> DecoArt {
-    DecoArt { key, height, aspect: w / h, tint, anim: None }
+pub(super) fn art(key: &'static str, tint: [f32; 3]) -> DecoArt {
+    let size = crate::art::size(key);
+    DecoArt { key, height: size.y * crate::nature_art::TEXEL, aspect: size.x / size.y, tint, anim: None }
 }
 
 pub(super) const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
 
 pub(super) fn deco_art(kind: &str) -> Option<DecoArt> {
     Some(match kind {
-        "flowers_pink" => art(atlas::G_FLOWERS_PINK, 0.9, 13.0, 15.0, WHITE),
-        "flowers_purple" => art(atlas::G_FLOWERS_PURPLE, 0.85, 16.0, 15.0, WHITE),
-        "flower_white" => art(atlas::G_FLOWER_WHITE, 0.5, 9.0, 4.0, WHITE),
-        "flower_white_dry" => art(atlas::G_FLOWER_WHITE, 0.5, 9.0, 4.0, [1.15, 1.05, 0.8]),
-        "blue_bush" => art(atlas::G_BLUE_BUSH, 0.9, 13.0, 12.0, [1.0, 1.05, 1.1]),
-        "bush" => art(atlas::G_BUSH, 0.8, 13.0, 9.0, WHITE),
-        "bush_dry" => art(atlas::G_BUSH, 0.75, 13.0, 9.0, [1.15, 1.05, 0.75]),
-        "bush_forest" => art(atlas::G_BUSH, 0.85, 13.0, 9.0, [0.85, 1.0, 0.92]),
-        "bush_jungle" => art(atlas::G_BUSH, 0.9, 13.0, 9.0, [0.8, 1.15, 0.9]),
-        "mush_tan" => art(atlas::G_MUSH_TAN, 0.8, 16.0, 15.0, [1.05, 1.0, 0.95]),
-        "mush_tan_forest" => art(atlas::G_MUSH_TAN, 0.8, 16.0, 15.0, [0.92, 0.95, 1.0]),
-        "mush_tan2_forest" => art(atlas::G_MUSH_TAN2, 0.75, 16.0, 15.0, [0.9, 0.95, 1.0]),
-        "mush_tan2_jungle" => art(atlas::G_MUSH_TAN2, 0.8, 16.0, 15.0, [0.85, 1.05, 0.95]),
-        "mush_blue" => art(atlas::G_MUSH_BLUE, 0.8, 15.0, 13.0, [1.0, 1.05, 1.1]),
-        "mush_baby" => art(atlas::G_MUSH_BABY, 0.55, 13.0, 8.0, WHITE),
-        "mush_baby2" => art(atlas::G_MUSH_BABY2, 0.75, 12.0, 8.0, [0.95, 1.05, 1.15]),
-        "tuft" => art(atlas::G_TUFT, 0.55, 5.0, 7.0, WHITE),
-        "tuft_dry" => art(atlas::G_TUFT, 0.6, 5.0, 7.0, [1.2, 1.05, 0.72]),
-        "pebbles" => art(atlas::G_PEBBLES, 0.5, 14.0, 7.0, WHITE),
-        "pebbles_forest" => art(atlas::G_PEBBLES, 0.45, 14.0, 7.0, [0.8, 0.85, 0.9]),
-        "pebbles_desert" => art(atlas::G_PEBBLES, 0.55, 14.0, 7.0, [1.05, 1.0, 0.95]),
-        "pebbles_frost" => art(atlas::G_PEBBLES, 0.5, 13.0, 8.0, [1.05, 1.2, 1.3]),
-        "pebbles_toxic" => art(atlas::G_PEBBLES, 0.6, 13.0, 8.0, [0.72, 0.95, 0.78]),
-        "pebbles_stone" => art(atlas::G_PEBBLES_STONE, 1.2, 16.0, 16.0, [1.0, 1.0, 1.05]),
-        "pebbles_stone_desert" => art(atlas::G_PEBBLES_STONE, 1.1, 16.0, 16.0, [1.1, 1.0, 0.9]),
-        "pebbles_burnt" => art(atlas::G_PEBBLES_BURNT, 0.9, 16.0, 16.0, [0.75, 1.0, 0.8]),
-        "leaf_spray_forest" => art(atlas::G_LEAF_SPRAY, 0.9, 12.0, 13.0, [0.9, 1.0, 0.95]),
-        "leaf_spray_jungle" => art(atlas::G_LEAF_SPRAY, 0.95, 12.0, 13.0, [0.85, 1.1, 0.9]),
-        "driftwood" => art(atlas::G_DRIFTWOOD, 0.8, 32.0, 16.0, [1.1, 1.05, 0.95]),
-        "sparkle_frost" => art(atlas::G_SPARKLE, 0.5, 16.0, 16.0, [1.0, 1.0, 1.15]),
-        "sparkle_taiga" => art(atlas::G_SPARKLE, 0.55, 16.0, 16.0, [0.95, 1.0, 1.1]),
-        "droplet_toxic" => art(atlas::G_DROPLET, 0.6, 16.0, 16.0, [0.6, 1.1, 0.7]),
-        "butterfly" => DecoArt { anim: Some(("crit_butterfly_", 7)), ..art(atlas::CRIT_BUTTERFLY, 0.6, 1.0, 1.0, WHITE) },
-        "monarch" => DecoArt { anim: Some(("crit_monarch_", 7)), ..art(atlas::CRIT_MONARCH, 0.6, 1.0, 1.0, WHITE) },
-        "bee" => DecoArt { anim: Some(("crit_bee_", 4)), ..art(atlas::CRIT_BEE, 0.5, 1.0, 1.0, WHITE) },
+        "flowers_pink" => art(atlas::G_FLOWERS_PINK, WHITE),
+        "flowers_purple" => art(atlas::G_FLOWERS_PURPLE, WHITE),
+        "flower_white" => art(atlas::G_FLOWER_WHITE, WHITE),
+        "flower_white_dry" => art(atlas::G_FLOWER_WHITE, [1.15, 1.05, 0.8]),
+        "blue_bush" => art(atlas::G_BLUE_BUSH, [1.0, 1.05, 1.1]),
+        "bush" => art(atlas::G_BUSH, WHITE),
+        "bush_dry" => art(atlas::G_BUSH, [1.15, 1.05, 0.75]),
+        "bush_forest" => art(atlas::G_BUSH, [0.85, 1.0, 0.92]),
+        "bush_jungle" => art(atlas::G_BUSH, [0.8, 1.15, 0.9]),
+        "mush_tan" => art(atlas::G_MUSH_TAN, [1.05, 1.0, 0.95]),
+        "mush_tan_forest" => art(atlas::G_MUSH_TAN, [0.92, 0.95, 1.0]),
+        "mush_tan2_forest" => art(atlas::G_MUSH_TAN2, [0.9, 0.95, 1.0]),
+        "mush_tan2_jungle" => art(atlas::G_MUSH_TAN2, [0.85, 1.05, 0.95]),
+        "mush_blue" => art(atlas::G_MUSH_BLUE, [1.0, 1.05, 1.1]),
+        "mush_baby" => art(atlas::G_MUSH_BABY, WHITE),
+        "mush_baby2" => art(atlas::G_MUSH_BABY2, [0.95, 1.05, 1.15]),
+        "tuft" => art(atlas::G_TUFT, WHITE),
+        "tuft_dry" => art(atlas::G_TUFT, [1.2, 1.05, 0.72]),
+        "pebbles" => art(atlas::G_PEBBLES, WHITE),
+        "pebbles_forest" => art(atlas::G_PEBBLES, [0.8, 0.85, 0.9]),
+        "pebbles_desert" => art(atlas::G_PEBBLES, [1.05, 1.0, 0.95]),
+        "pebbles_frost" => art(atlas::G_PEBBLES, [1.05, 1.2, 1.3]),
+        "pebbles_toxic" => art(atlas::G_PEBBLES, [0.72, 0.95, 0.78]),
+        "pebbles_stone" => art(atlas::G_PEBBLES_STONE, [1.0, 1.0, 1.05]),
+        "pebbles_stone_desert" => art(atlas::G_PEBBLES_STONE, [1.1, 1.0, 0.9]),
+        "pebbles_burnt" => art(atlas::G_PEBBLES_BURNT, [0.75, 1.0, 0.8]),
+        "leaf_spray_forest" => art(atlas::G_LEAF_SPRAY, [0.9, 1.0, 0.95]),
+        "leaf_spray_jungle" => art(atlas::G_LEAF_SPRAY, [0.85, 1.1, 0.9]),
+        "driftwood" => art(atlas::G_DRIFTWOOD, [1.1, 1.05, 0.95]),
+        "sparkle_frost" => art(atlas::G_SPARKLE, [1.0, 1.0, 1.15]),
+        "sparkle_taiga" => art(atlas::G_SPARKLE, [0.95, 1.0, 1.1]),
+        "droplet_toxic" => art(atlas::G_DROPLET, [0.6, 1.1, 0.7]),
+        "butterfly" => DecoArt { anim: Some(("crit_butterfly_", 2)), ..art(atlas::CRIT_BUTTERFLY, WHITE) },
+        "monarch" => DecoArt { anim: Some(("crit_monarch_", 2)), ..art(atlas::CRIT_MONARCH, WHITE) },
+        "bee" => DecoArt { anim: Some(("crit_bee_", 4)), ..art(atlas::CRIT_BEE, WHITE) },
         _ => return None,
     })
 }
@@ -73,7 +74,7 @@ pub struct GroundDecoState {
 const CRITTER_SHOWN_ONE_IN: u64 = 8;
 
 pub fn hidden_critter(kind: &str, id: u64) -> bool {
-    crate::beasts::wild(kind).is_some() || (["butterfly", "monarch", "bee"].contains(&kind) && !id.is_multiple_of(CRITTER_SHOWN_ONE_IN))
+    deco_art(kind).is_none() || (["butterfly", "monarch", "bee"].contains(&kind) && !id.is_multiple_of(CRITTER_SHOWN_ONE_IN))
 }
 
 pub fn update_ground_deco(
@@ -205,9 +206,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_plant_the_world_grows_is_drawn_in_its_own_shape() {
+        use idlecore_core::terrain::TerrainType::*;
+        for t in [Grass, Grassland, Forest, TropicalRainforest, Desert, Tundra, Taiga, Mountain, Polluted] {
+            for kind in idlecore_core::world_deco::garnish(t).iter().chain(idlecore_core::world_deco::critters(t)) {
+                let a = deco_art(kind).unwrap_or_else(|| panic!("{kind}"));
+                assert!(crate::art::find(a.key).is_some(), "{kind}");
+                assert!((0.2..5.0).contains(&a.aspect), "{kind} {}", a.aspect);
+                for i in 0..a.anim.map_or(0, |x| x.1) {
+                    assert!(crate::art::find(&format!("{}{i}", a.anim.unwrap().0)).is_some());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn only_a_few_small_critters_are_drawn() {
         let shown = (0..800).filter(|id| !hidden_critter("bee", *id)).count();
         assert_eq!(shown, 100);
-        assert!((0..50).all(|id| hidden_critter("rabbit", id) && !hidden_critter("bush", id)));
+        assert!((0..50).all(|id| hidden_critter("rabbit", id) && hidden_critter("penguin", id) && !hidden_critter("bush", id)));
     }
 }

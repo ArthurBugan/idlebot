@@ -216,9 +216,9 @@ pub(super) fn spawn_slot_plot(
         Some((i, frame)) => {
             let c = &idlecore_core::farming::CROPS[i];
             let h = sliced.items.get(&crate::food_art::crop_frame_key(c, frame))?.clone();
-            Some((h, c.frame_h as f32 / 16.0))
+            Some((h, crate::food_art::CROP_TALL))
         }
-        None if stage >= 0 => Some((props.crop_stages[stage as usize].clone(), 1.0)),
+        None if stage >= 0 => Some((props.crop_stages[stage as usize].clone(), crate::food_art::CROP_TALL)),
         None => None,
     };
 

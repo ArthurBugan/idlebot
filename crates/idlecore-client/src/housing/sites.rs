@@ -9,15 +9,15 @@ use super::{slot_of, HouseMap, Reveal, Slot};
 use crate::net::gen::{MobTableAccess, SiteBossTableAccess, SiteStateTableAccess, SiteVisitTableAccess};
 use crate::net::plugin::{Net, NetEvent};
 
-pub const RELIC_COLUMN: [(&str, i32, [f32; 3]); 8] = [
-    ("FieldAmber", 0, [1.0, 0.62, 0.24]),
-    ("ForestEmerald", 6, [0.45, 1.0, 0.4]),
-    ("DesertGlass", 2, [1.0, 0.86, 0.4]),
-    ("TaigaQuartz", 9, [1.0, 0.72, 0.84]),
-    ("AncientIce", 3, [0.72, 0.86, 1.0]),
-    ("MountainAmethyst", 4, [0.78, 0.5, 1.0]),
-    ("JungleRuby", 5, [1.0, 0.36, 0.42]),
-    ("EternalSapphire", 7, [0.4, 0.7, 1.0]),
+pub const RELICS: [(&str, [f32; 3]); 8] = [
+    ("FieldAmber", [1.0, 0.62, 0.24]),
+    ("ForestEmerald", [0.45, 1.0, 0.4]),
+    ("DesertGlass", [1.0, 0.86, 0.4]),
+    ("TaigaQuartz", [1.0, 0.72, 0.84]),
+    ("AncientIce", [0.72, 0.86, 1.0]),
+    ("MountainAmethyst", [0.78, 0.5, 1.0]),
+    ("JungleRuby", [1.0, 0.36, 0.42]),
+    ("EternalSapphire", [0.4, 0.7, 1.0]),
 ];
 
 const NEWS_SECS: u64 = 45;
@@ -26,7 +26,7 @@ const CAVE_AMBIENT: [f32; 3] = [0.2, 0.2, 0.32];
 const CAVE_FADE_PER_SEC: f32 = 2.2;
 
 pub fn relic_art(relic: &str) -> usize {
-    RELIC_COLUMN.iter().position(|r| r.0 == relic).unwrap_or(0)
+    RELICS.iter().position(|r| r.0 == relic).unwrap_or(0)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -192,7 +192,7 @@ pub fn marker(s: &Site, p: Progress, now: u64) -> [u8; 4] {
 
 pub fn site_slot_tint(s: Slot) -> usize {
     if let Some((a, x, y)) = idlecore_core::depths::arena_at(s.0, s.1) {
-        return (a.layout + x + y).rem_euclid(RELIC_COLUMN.len() as i32) as usize;
+        return (a.layout + x + y).rem_euclid(RELICS.len() as i32) as usize;
     }
     lm::site_at(s.0, s.1, 0).map_or(0, |s| relic_art(s.region.relic))
 }
@@ -216,10 +216,11 @@ mod tests {
 
     #[test]
     fn every_relic_has_its_own_crystal() {
-        let mut cols: Vec<i32> = lm::REGIONS.iter().map(|r| RELIC_COLUMN.iter().find(|c| c.0 == r.relic).unwrap().1).collect();
-        cols.sort();
-        cols.dedup();
-        assert_eq!(cols.len(), lm::REGIONS.len());
+        let mut seen = HashSet::new();
+        for r in &lm::REGIONS {
+            assert!(RELICS.iter().any(|c| c.0 == r.relic) && seen.insert(r.relic));
+            assert!(crate::art::find(&format!("crystal/{}", r.relic)).is_some(), "{}", r.relic);
+        }
     }
 
     #[test]

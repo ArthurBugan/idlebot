@@ -38,7 +38,7 @@ Every village has seven people. They breathe, turn to face whoever comes near, a
 - Holding `T` takes the animal back to the bag, with what it had ready.
 
 ### Pet
-- The Fazendeira gives one pet for 800 gold: three cats and three dogs. Adopting another replaces the current one. The name can be up to 16 letters.
+- The Fazendeira gives one pet for 800 gold: duck, duck with a hat, rooster, pink piglet, brown piglet or mouse. Adopting another replaces the current one. The name can be up to 16 letters.
 - It follows its owner, sits and then sleeps when they stop, and hides while they swim or sail. It does not fight and cannot be hurt.
 - While it is out, items are picked up from 16 units away and the pet runs to them.
 - `T` with nothing else to do cuddles it. The first cuddle in 24 h gives `20 + 10 x level` XP.
@@ -58,12 +58,12 @@ Built in build mode, in the Fazenda group ([043](../043-housing/spec.md)).
 
 - `T` next to a machine collects what is ready and loads up to 3 batches from the bag. A bubble shows the product when ready, or the missing material. Time counts while the player is away.
 - Removing a machine returns what was ready and what was not used. Only the owner can use it.
-- Honey, butter, cheese and jam heal; cloth builds curtains, loungers, umbrellas and stalls. The Fazendeira buys all five.
+- Honey, butter, cheese and jam heal; cloth builds curtains and stalls. The Fazendeira buys all five.
 - Buildings help the owner's animals within 12 slots. Coop, barn and stable each allow 4 more animals. The coop makes chickens 25% faster, and the barn does it for sheep and cows. The silo lets each animal hold 6 feeds instead of 3.
 - Crops planted by the owner within 8 slots of their greenhouse grow 25% faster.
 
 ### Wild animals
-- Meeting one is rare. Each client draws them from a formula, with no server rows: one tile in 900 has a rabbit, crow, deer, fox, frog, capybara, penguin or goat, by terrain, and the places change every 10 minutes. Ducks and seagulls appear on one shore tile in 60, and dolphins jump in the sea.
+- Meeting one is rare. Each client draws them from a formula, with no server rows: one tile in 900 has a mouse, frog, reindeer, camel, scarab, sheep, goose or capybara, by terrain, and the places change every 10 minutes. Ducks, geese and swans appear on one shore tile in 60, and fish shadows pass in the sea.
 - An animal runs from the player as soon as they come near, fades out and does not return in that period. They cannot be hunted.
 - Two players see the same animals in the same places until one is scared away. Few bees and butterflies are drawn.
 

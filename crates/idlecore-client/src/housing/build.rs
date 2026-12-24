@@ -681,10 +681,10 @@ mod tests {
         assert_eq!(b.look(), 2);
         b.dress(PIECES[at(hs::BED)].looks.len() as u8 - 1);
         assert!(b.next_look() && b.look() == 0);
-        b.choose(at("stool"));
+        b.choose(at("barrel_pile"));
         assert!(!b.next_look());
-        assert_eq!(full_name(b.piece(), 0), "Banquinho");
-        assert_eq!(full_name(hs::get(hs::BED).unwrap(), 1), "Cama · Verde");
+        assert_eq!(full_name(b.piece(), 0), "Pilha de barris");
+        assert_eq!(full_name(hs::get(hs::BED).unwrap(), 1), "Cama · Azul");
     }
 
     #[test]

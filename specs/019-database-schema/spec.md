@@ -9,7 +9,7 @@ This spec owns the list of tables. Rules and numbers of each feature belong to i
 
 ## Current behaviour
 
-The server is one SpacetimeDB module (`spacetimedb` 2.19) with **98 tables**: 64 declared `public` (a client can subscribe to them) and 34 private, among them (`thirsty_hex`, `mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
+The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64 declared `public` (a client can subscribe to them) and 35 private, among them (`thirsty_hex`, `mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
 
 ### General rules
 - **A player is identified by `address`**, a lowercase string, and other tables refer to the player by that same string (`player` or `owner` column). There is no UUID.
@@ -63,7 +63,7 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **98 tables**: 64
 | `site_visit` | `site\|address` | Places and waterfalls a player found, cleared or looted |
 
 ### Enemies and combat (9)
-`mob` (enemies alive), `mob_brain` (private AI memory), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).
+`mob` (enemies alive), `mob_brain` (private AI memory), `resting_ground` (private, where enemies were killed in the last 3 minutes), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).
 
 ### Quests, party, market and others (14)
 - Quests: `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`.

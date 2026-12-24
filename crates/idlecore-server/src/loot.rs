@@ -158,6 +158,7 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
         boss_rewards(ctx, m, winners, idlecore_core::world_boss::XP_MULT, now_s);
         return;
     }
+    crate::roam::rest_ground(ctx, m, now_s);
     crate::sites::on_guard_down(ctx, m, killer, now_s);
     if crate::sites::is_boss(ctx, m.mob_id) {
         let winners = crate::world_boss::contributors(ctx, m.mob_id);

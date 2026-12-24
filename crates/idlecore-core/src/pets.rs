@@ -8,20 +8,19 @@ pub struct Look {
     pub id: u8,
     pub label: &'static str,
     pub name: &'static str,
-    pub cat: bool,
 }
 
-const fn look(id: u8, label: &'static str, name: &'static str, cat: bool) -> Look {
-    Look { id, label, name, cat }
+const fn look(id: u8, label: &'static str, name: &'static str) -> Look {
+    Look { id, label, name }
 }
 
 pub const LOOKS: [Look; 6] = [
-    look(0, "Gato laranja", "Mel", true),
-    look(1, "Gato preto", "Breu", true),
-    look(2, "Gato branco", "Nuvem", true),
-    look(3, "Cão branco", "Algodão", false),
-    look(4, "Cão preto e branco", "Dominó", false),
-    look(5, "Cão caramelo", "Caramelo", false),
+    look(0, "Pato", "Mel"),
+    look(1, "Pato de chapéu", "Barão"),
+    look(2, "Galo", "Clarim"),
+    look(3, "Porquinho rosa", "Pipoca"),
+    look(4, "Porquinho marrom", "Caramelo"),
+    look(5, "Ratinho", "Queijo"),
 ];
 
 pub fn get(id: u8) -> Option<&'static Look> {
@@ -55,9 +54,9 @@ mod tests {
     }
 
     #[test]
-    fn there_are_cats_and_dogs_with_their_own_numbers() {
+    fn every_pet_has_its_own_number_and_a_good_name() {
         assert!(LOOKS.iter().enumerate().all(|(i, l)| l.id as usize == i && get(l.id) == Some(l) && clean_name(l.name).as_deref() == Some(l.name)));
-        assert_eq!(LOOKS.iter().filter(|l| l.cat).count(), 3);
+        assert_eq!(LOOKS.iter().map(|l| l.label).collect::<std::collections::HashSet<_>>().len(), LOOKS.len());
         assert!(get(9).is_none());
         assert!(FETCH_RADIUS > crate::action_combat::PICKUP_RADIUS);
     }

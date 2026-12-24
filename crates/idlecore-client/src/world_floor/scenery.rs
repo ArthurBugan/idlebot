@@ -125,18 +125,20 @@ pub fn sync_scenery_stumps(
                         commands.spawn((
                             Name::new("log-pop"),
                             LogPop(0.0),
-                            Sprite { image: log, custom_size: Some(Vec2::new(32.0, 16.0) * crate::nature_art::TEXEL * 0.7), ..default() },
+                            Sprite { image: log, custom_size: Some(crate::nature_art::drawn_size(crate::nature_art::LOGS_KEY) * 0.8), ..default() },
                             bevy::sprite::Anchor::BOTTOM_CENTER,
                             Transform::from_translation(tf.translation + Vec3::new(side, 0.0, 0.02)),
                         ));
                     }
                 }
                 sprite.image = stump;
+                sprite.custom_size = Some(crate::nature_art::drawn_size(&stump_key(trunk.2)));
                 commands.entity(e).remove::<TreeHitAnim>().remove::<TreeShake>();
             }
         } else if !felled && was_felled {
             if let Some(img) = image(trunk.2) {
                 sprite.image = img;
+                sprite.custom_size = Some(crate::nature_art::drawn_size(trunk.2));
             }
         } else if !felled && prev.is_some_and(|b| hits > b) {
             commands.entity(e).insert((TreeShake(0.35), TreeHitAnim(0.0)));

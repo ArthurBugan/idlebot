@@ -122,6 +122,10 @@ fn close(ctx: &ReducerContext, e: &RegionEvent) {
     ctx.db.region_event().event_id().delete(e.event_id);
 }
 
+pub fn owns(ctx: &ReducerContext, pack: u64) -> bool {
+    ctx.db.region_event().iter().any(|e| ev::pack(e.event_id) == pack)
+}
+
 pub fn on_kill(ctx: &ReducerContext, m: &Mob, helpers: &[String], now: u64) {
     let Some(mut e) = ctx.db.region_event().iter().find(|e| ev::pack(e.event_id) == m.pack_id) else { return };
     for who in helpers.iter().filter(|w| crate::quests::takes_part(w)) {

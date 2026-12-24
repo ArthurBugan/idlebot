@@ -334,7 +334,7 @@ fn ambient_leaves(
     time: Res<Time>,
     mut acc: Local<f32>,
     mut fx: ResMut<Particles>,
-    trees: Query<(&Transform, &Visibility), With<crate::world_floor::SceneryTrunk>>,
+    trees: Query<(&Transform, &Visibility, &Sprite), With<crate::world_floor::SceneryTrunk>>,
 ) {
     if !fx.active() {
         return;
@@ -346,17 +346,16 @@ fn ambient_leaves(
     let view = fx.view;
     let visible: Vec<Vec2> = trees
         .iter()
-        .filter(|(_, v)| **v != Visibility::Hidden)
-        .map(|(t, _)| t.translation.truncate())
+        .filter(|(_, v, _)| **v != Visibility::Hidden)
+        .map(|(t, _, s)| t.translation.truncate() + Vec2::Y * s.custom_size.map_or(0.0, |z| z.y * 0.68))
         .filter(|p| super::in_view(view, *p, 0.0))
         .collect();
     if visible.is_empty() {
         return;
     }
-    let canopy = crate::nature_art::TREE_SIZE.y * 0.68;
     for _ in 0..n {
         let k = (fx.pool.rng.next_u32() as usize) % visible.len();
-        fx.spawn(Effect::LeafFall, visible[k] + Vec2::Y * canopy, None, None);
+        fx.spawn(Effect::LeafFall, visible[k], None, None);
     }
 }
 

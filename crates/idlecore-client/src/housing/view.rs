@@ -138,7 +138,7 @@ pub fn place_sprite(piece: &Piece, s: Slot, depth_row: i32) -> Vec3 {
 
 fn light_of(piece: &Piece, frame: u8) -> Option<GameLight> {
     match piece.id {
-        hs::CRYSTAL => Some(GameLight { color: super::sites::RELIC_COLUMN[frame as usize % 8].2, radius: 8.0, intensity: 0.7, ..GameLight::lamp(2.0) }),
+        hs::CRYSTAL => Some(GameLight { color: super::sites::RELICS[frame as usize % 8].1, radius: 8.0, intensity: 0.7, ..GameLight::lamp(2.0) }),
         idlecore_core::depths::STAIRS => Some(GameLight { color: [0.55, 0.8, 1.0], radius: 14.0, intensity: 0.9, ..GameLight::lamp(3.0) }),
         idlecore_core::works::FORGE_SPOT if frame > 0 => Some(GameLight::forge()),
         idlecore_core::works::MONUMENT_SPOT if frame > 0 => Some(GameLight::lamp(4.0)),

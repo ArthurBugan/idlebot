@@ -194,15 +194,16 @@ pub struct TdMobAnim {
 
 pub(crate) fn mob_body_scale(kind: &str, elite: bool, boss: bool) -> f32 {
     let base = match kind {
-        "Wolf" | "Boar" | "Hippo" => 1.25,
-        "Crow" => 1.4,
+        "Boar" | "Hippo" => 1.25,
+        "Wolf" | "Crow" => 1.1,
+        k if boss && k.starts_with("Myconid") => 0.75,
         k if k.ends_with("Sprout Slime") => 0.8,
         _ => 1.0,
     };
     if kind == idlecore_core::action_combat::GIANT_SLIME {
-        1.2
+        1.8
     } else if kind == "Big Slime" {
-        1.6
+        2.4
     } else if boss {
         2.0 * base
     } else if elite {

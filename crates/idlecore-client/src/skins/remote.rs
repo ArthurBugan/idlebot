@@ -81,7 +81,6 @@ pub fn animate_remote_skins(
             anchor.set_if_neq(SWIM_ANCHOR);
             continue;
         }
-        anchor.set_if_neq(PLAYER_FOOT_ANCHOR);
         if let Some((anim, at)) = rs.attack {
             let frames = anim.frames_of(ch);
             let per_dir = frames.len() / DIRECTIONS;
@@ -92,13 +91,16 @@ pub fn animate_remote_skins(
             } else {
                 rs.attack = Some((anim, at));
                 if let Some(h) = frames.get(d * per_dir + idx) {
-                    if sprite.image != *h {
-                        sprite.image = h.clone();
-                    }
+                    show_frame(&mut sprite, &mut anchor, h.clone(), anim.big());
                 }
                 continue;
             }
         }
+        let size = if rs.mount == Some(idlecore_core::Vehicle::Bicycle) { mount_sprite_size() } else { Vec2::splat(TINY_FIGURE_HEIGHT) };
+        if sprite.custom_size != Some(size) {
+            sprite.custom_size = Some(size);
+        }
+        anchor.set_if_neq(PLAYER_FOOT_ANCHOR);
         if crate::mounts::sailing(rs.mount.as_ref()) {
             rs.moving = 0.0;
         }

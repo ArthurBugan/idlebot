@@ -3,7 +3,7 @@
 > **Objective:** define which art, sound and effects the game uses, where they come from, and how the client loads them.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-24
 
 The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triangle budgets) was replaced by sprite sheets. Hats, trails and vehicles other than the Horse still have no real art.
 
@@ -12,7 +12,7 @@ The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triang
 ### Loading
 - Bevy `0.20.1`, one `Camera2d`, nearest-neighbour filtering (`ImagePlugin::default_nearest`).
 - Native reads `crates/idlecore-client/assets/`. The web build reads the same tree from the site root: the `Dockerfile` copies `assets/*` next to the wasm, without `.meta` checks.
-- Most world art, village art and item icons are cropped from sprite sheets at startup: each crop is queued with a key and a rectangle, then stored in `SlicedAtlas` once its sheet has loaded. A crop whose sheet never loads stays queued; there is no error message or replacement image.
+- Most world art, village art, furniture and item icons live in packed sheets. `src/art/` finds each picture by key in the baked table; `SlicedAtlas` holds the crops the world uses.
 - Characters need all their sheets loaded before any character appears. Enemies use Bevy texture atlases.
 - The light shader and the UI font (Inter SemiBold) are built into the binary. The FiraSans and Pixelify Sans files are shipped but no code uses them.
 - There is no loading screen, no loading-time measurement and no level-of-detail art. Some decoration, shadows and particles are skipped when zoomed out.
@@ -26,17 +26,17 @@ The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triang
 - Other players are drawn with idle, walk, attack and dead frames. They are never drawn on a horse.
 
 ### Enemies
-Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Slimes, sprouts, Venom Bloom and Spike reuse another sheet for some of these. Species and behaviour: [025](../025-enemy-overhaul/spec.md).
+Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Species and behaviour: [025](../025-enemy-overhaul/spec.md).
 
 ### World
 - **Ground:** generated in code, 25x25 px, 8 variants for each land terrain except City. Water is one generated texture with 6 frames, changed every 0.3 s and tinted by water type.
 - **Villages:** flat-colour roads and plazas, 7 house sprites, an animated fountain and stall, wells, lamps, barrels, boards and seven people ([044](../044-living-world/spec.md)).
 - **Shores, bridges, waterfalls, weather and animals:** [044](../044-living-world/spec.md).
-- **Trees:** 16 sprites in 8 styles chosen by biome, each with a stump; those with an animation sheet also shake when hit.
+- **Trees:** 17 sprites chosen by biome, each with a stump; those with an animation sheet also shake when hit.
 - **Tilled plots:** dry or wet soil, with the crop's own growth frames. Growth rules: [004](../004-interactions/spec.md).
 - **Old whole-hex plants:** still drawn as plain coloured diamonds if such data exists. The game client no longer plants them.
 - **Polluted hexes:** a plain diamond 2.4 units wide, dark by default. If the eco rating is below 25 it is translucent brown; at 80 or more it is translucent green (2.2 units in both cases).
-- **Housing:** block art is drawn in code, combined with crops from the sprite pack.
+- **Housing:** walls, floors and roofs are drawn in code; furniture comes from the baked House sheet.
 
 ### Vehicles and cosmetics
 - **Horse:** the only vehicle with real art (idle and running), and the only one the client offers to buy (button in the `F1` debug panel).
@@ -52,20 +52,20 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Sli
 - **Music:** 4 looping tracks of about 2 minutes chosen by biome, with a 2.5 s fade. Each one joins loops from Kenney's Music Loops.
 
 ### Files, size and licences
-- Tracked in git: 6,474 PNG (about 10 MB), 109 Aseprite source files (about 7 MB), 263 OGG (about 8 MB) and 3 fonts.
-- 7 of the sheets named directly in code are larger than 512 px on one side (up to 896x128).
-- `assets/models/` carries the licence text of the EmanuelleDev pack: commercial use and changes are allowed, credit is mandatory, and the files may not be resold or redistributed. The game has no credits screen.
+- The game reads 250 PNG files from `assets/models/cf/`. They are baked from the Cute Fantasy packs in `assets/models/v2/` by `python3 tools/art/bake.py`, which also writes the crop table `src/art/table.rs`.
+- `cf/` is in git, so a fresh clone runs and builds for the web. The source packs in `v2/` stay on the developer's computer and are only needed to bake again.
+- Cute Fantasy licence: commercial use and changes are allowed; the files may not be redistributed or resold, even modified. The pack author gave the project owner permission to publish the art on the web and on GitHub (reported by the owner on 2026-12-24).
 - All sounds and music in use are CC0, listed in `assets/audio/CREDITS.md`. Inter and Pixelify Sans include their OFL licence.
 - The original audio packs and `assets/audio/khron/` stay only on the developer's computer (`.gitignore`). `tools/audio/kenney.py` needs the Kenney packs in `assets/audio/`.
-- **Web version:** `docker/pick_assets.py` copies only the files the code uses (about 1,480 files, 9.4 MB). The Aseprite sources and loose layers are not published.
-- `tools/art/*.py` can draw original characters, enemies and props in a similar style. No build step runs these scripts.
+- **Web version:** `docker/pick_assets.py` copies only the files the code uses (521 files, 8.2 MB, sound included). The source packs are not published.
 
 ## Where it lives
 
 | Topic | Path |
 |---|---|
 | Asset root, startup order | `crates/idlecore-client/src/main.rs` |
-| Cropping sheets | `src/slice.rs`; list in `src/world_floor/props.rs` (`enqueue_model_slices`), keys in `src/world_floor/atlas.rs` |
+| Baking the art | `tools/art/bake.py` |
+| Picture table and lookup | `src/art/` |
 | Characters and armour | `src/skins/`, `src/armor_look.rs` |
 | Enemies | `src/net/mob_anim.rs`, `src/net/td/textures.rs` |
 | Ground, trees, food, villages, housing | `src/ground_art.rs`, `src/nature_art.rs`, `src/food_art.rs`, `src/village.rs`, `src/housing/art.rs` |
@@ -90,7 +90,7 @@ In `idlecore-core/src/assets.rs` the client uses only `VehicleAssetType`, `Cosme
 | 5 vehicle models with animations | Only the Horse has art and animation; the other 4 were never built |
 | Hat, aura and trail models | Never built; only the local F7 preview |
 | Animated aura and trail for bought cosmetics | Never built |
-| Wheat, Tree and RareHerb models | Changed: crop sprites with growth frames and 16 tree sprites |
+| Wheat, Tree and RareHerb models | Changed: crop sprites with growth frames and 17 tree sprites |
 | 6 terrain materials | Changed: generated ground for 9 land terrains, plus water and villages |
 | Particle effects | Built, and wider than planned |
 | Textures up to 512x512 | Not enforced; 7 directly named sheets are larger |
@@ -119,12 +119,9 @@ Tests were read, not run.
 ## Dúvidas
 
 **D1. O que fazer com a arte que tem licença restrita?**
-Hoje quase toda a arte vem do pacote EmanuelleDev. A licença permite usar no jogo, mas exige crédito e proíbe redistribuir os arquivos. O repositório é público e inclui o pacote, até os arquivos-fonte. O jogo não mostra crédito.
-- a) (recomendado) Tirar o pacote do repositório público, guardá-lo em local privado e criar uma tela de créditos.
-- b) Pedir autorização por escrito ao autor e criar a tela de créditos.
-- c) Trocar tudo por arte própria, partindo dos scripts em `tools/art`. É o caminho mais demorado.
+A arte agora vem dos pacotes Cute Fantasy, cuja licença proíbe redistribuir os arquivos.
 
-**Resposta:** _(aguardando)_
+**Resposta:** o autor do pacote autorizou publicar a arte na web e no GitHub (2026-12-24, informado pelo dono do projeto). As folhas geradas entram no git; os pacotes originais ficam só no computador do desenvolvedor.
 
 **D2. Os sons da pasta `khron` vão entrar no jogo?**
 Hoje são 17 arquivos que o jogo não usa, e a pasta ainda não foi enviada ao git. Os sons em uso são todos livres (CC0).

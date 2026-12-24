@@ -8,6 +8,7 @@ use bevy::window::{Window, WindowPlugin};
 use crate::player::{Player, PlayerTransform, PLAYER_SIZE};
 use plugins::camera::CameraZoom;
 
+mod art;
 mod player;
 
 mod inventory;

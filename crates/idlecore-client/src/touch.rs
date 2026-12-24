@@ -271,7 +271,7 @@ fn spawn_turn_notice(mut commands: Commands, assets: Res<AssetServer>) {
             GlobalZIndex(20_000),
         ))
         .with_children(|c| {
-            c.spawn((Node { width: Val::Px(472.0), height: Val::Px(120.0), ..default() }, ImageNode { image: assets.load("models/UI/Login/Logo.png"), ..default() }));
+            c.spawn((Node { width: Val::Px(472.0), height: Val::Px(120.0), ..default() }, ImageNode { image: assets.load("models/cf/UI/Logo.png"), ..default() }));
             c.spawn((
                 Node { width: Val::Px(210.0), height: Val::Px(120.0), border: UiRect::all(Val::Px(6.0)), border_radius: BorderRadius::all(Val::Px(20.0)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
                 BackgroundColor(Color::srgb(0.07, 0.05, 0.10)),

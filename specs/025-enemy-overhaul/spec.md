@@ -39,14 +39,14 @@ Distances are in world units. A walking player moves at 10 units per second.
 | Bomb Goblin (Goblin bombardeiro) | 45 | 10 | 6 | Bomber | circle of 4.2 at the target |
 | Myconid (Micônide) | 70 | 5 | 5 | Spore | cone |
 | Myconid Blue / Pink / Purple / Red | 90 / 85 / 100 / 150 | 6 / 8 / 8 / 12 | 5 | Spore | cone |
-| Venom Bloom (Flor venenosa) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
-| Spike (Espinheiro) | 70 | 8 | rooted | Turret | line, 16 |
+| Venom Bloom (Cogumelo venenoso) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
+| Spike (Caracol cuspidor) | 70 | 8 | rooted | Turret | line, 16 |
 | Giant Slime (Gosma gigante) | 200 | 12 | 4.5 | Brute | circle of 4.4 at the target |
-| Wolf (Lobo sombrio) | 48 | 7 | 8 | Stalker | short pounce, 7.5; hunts in packs |
-| Crow (Corvo agourento) | 28 | 5 | 8.2 | Stalker | dive onto the target |
-| Pirate (Pirata) | 75 | 9 | 7.2 | Stalker | cone |
+| Wolf (Esqueleto errante) | 48 | 7 | 8 | Stalker | short pounce, 7.5; hunts in packs |
+| Crow (Abutre agourento) | 28 | 5 | 8.2 | Stalker | dive onto the target |
+| Pirate (Saqueador) | 75 | 9 | 7.2 | Stalker | cone |
 | Boar (Javali) | 85 | 9 | 6 | Charger | long charge, 14, then a long rest |
-| Hippo (Hipopótamo bravo) | 170 | 12 | 4.8 | Charger | wide charge, 11; not interrupted |
+| Hippo (Orc bruto) | 170 | 12 | 4.8 | Charger | wide charge, 11; not interrupted |
 | Goblin Shaman (Goblin xamã) | 55 | 6 | 5.8 | Healer | circle at the target; heals fighting allies within 14 by 4% per second (1% for bosses and elites) |
 | Golden Slime (Gosma dourada) | 60 | 1 | 8.3 | runs away | 2% chance per group; 15× the gold |
 | Big Slime (Slime Colossal), world boss only | 260 | 14 | 4.5 | Brute | its own attacks |
@@ -98,7 +98,7 @@ modifier, or two from level 20:
 | Venenoso | a hit poisons for 6 s, 2% of maximum health per second, never lethal |
 | Veloz | 1.35× speed, 60% recovery time |
 | Escudo | takes half damage while above half health |
-| Invocador | every third attack calls a weaker copy, 2 levels lower, up to 2 |
+| Invocador | every third attack calls a weaker copy, 2 levels lower, up to 2 alive and 3 calls in its life |
 | Explosivo | on death leaves a blast of radius 3.4 that goes off after 1.5 s |
 
 ### Senses and decisions
@@ -149,7 +149,11 @@ half as long. From level 5, non-elite goblins flee once, for 2.5 s, when below
 
 - Caves have 4 guards, ruins 3 (the first is elite) and lairs 2 plus a boss.
   They appear when a living player is within 80 units. Once all are dead the
-  site stays clear for 20 minutes.
+  site stays clear for 20 minutes, and no roaming enemy appears within 80 units
+  of it in that time.
+- Away from sites, a killed enemy keeps its place in the local limit of 4 for
+  3 minutes (`resting_ground`), so clearing an area gives a real break. Moving
+  110 units away finds new enemies. Region events refill on their own rules.
 - A lair boss is an elite, 2 levels above the site, with a further 5× health.
 
 | Region | Boss | Species used |
@@ -245,7 +249,7 @@ Chance, then quantity. Helpers called by another enemy give nothing.
   `world_boss`, `boss_clock`, `boss_hit`, `combat_event`
 - `crates/idlecore-client/src/net/{mob_anim,mob_feel,telegraph}.rs`,
   `net/td/`, `boss_hud.rs`; art in
-  `crates/idlecore-client/assets/models/Enemy/`
+  `crates/idlecore-client/assets/models/cf/Enemy/`, baked by `tools/art/monsters.py`
 
 ## Differences from the original spec
 

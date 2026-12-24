@@ -203,7 +203,7 @@ impl Piece {
     pub fn blocks_player(&self) -> bool {
         match self.role {
             Role::Wall | Role::Window | Role::Fence => true,
-            Role::Furniture => ![CHAIR, "stool", "bench", "lounge_chair"].contains(&self.id),
+            Role::Furniture => ![CHAIR, "stool", "bench", "log_seat"].contains(&self.id),
             Role::Door | Role::Gate | Role::Floor | Role::Roof | Role::Hang => false,
         }
     }

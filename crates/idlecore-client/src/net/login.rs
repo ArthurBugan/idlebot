@@ -202,7 +202,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
             parent.spawn((
                 Scene,
                 Node { position_type: PositionType::Absolute, ..default() },
-                ImageNode { image: asset_server.load("models/UI/Login/Scene.png"), rect: Some(scene_frame(0.0)), ..default() },
+                ImageNode { image: asset_server.load("models/cf/UI/Scene.png"), rect: Some(scene_frame(0.0)), ..default() },
                 Pickable::IGNORE,
             ));
             parent.spawn((
@@ -210,7 +210,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                 theme::vgrad(Color::srgba(0.03, 0.02, 0.06, 0.0), Color::srgba(0.03, 0.02, 0.04, 0.45)),
                 Pickable::IGNORE,
             ));
-            parent.spawn((Logo, Node { flex_shrink: 0.0, ..default() }, ImageNode { image: asset_server.load("models/UI/Login/Logo.png"), ..default() }, Pickable::IGNORE));
+            parent.spawn((Logo, Node { flex_shrink: 0.0, ..default() }, ImageNode { image: asset_server.load("models/cf/UI/Logo.png"), ..default() }, Pickable::IGNORE));
             parent
                 .spawn((
                     LoginCard,

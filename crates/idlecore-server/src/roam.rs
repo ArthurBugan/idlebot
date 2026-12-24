@@ -11,7 +11,7 @@ use idlecore_core::player_combat as combat;
 
 use crate::combat::{emit_player_event, hp_of, is_alive};
 use crate::types::{
-    mob, player, tile_id_of, Mob, Player, CE_MOB_WIND,
+    mob, player, resting_ground, tile_id_of, Mob, Player, RestingGround, CE_MOB_WIND,
     CE_PLAYER_DODGE, CE_PLAYER_HURT,
 };
 
@@ -23,8 +23,8 @@ pub fn roamer_cap(online: usize) -> usize {
     online.saturating_mul(ROAMER_CAP_PER_PLAYER).clamp(ROAMER_CAP_FLOOR, ROAMER_CAP_CEILING)
 }
 
-pub fn crowd_full(me: (f64, f64), roamers: &[(f64, f64)]) -> bool {
-    roamers.iter().filter(|r| dist(me, **r) <= ac::ROAM_COUNT_RADIUS).count() >= ac::ROAM_DENSITY
+pub fn crowd_full(me: (f64, f64), roamers: &[(f64, f64)], quiet: &[(f64, f64)]) -> bool {
+    roamers.iter().chain(quiet).filter(|r| dist(me, **r) <= ac::ROAM_COUNT_RADIUS).count() >= ac::ROAM_DENSITY
 }
 const POISE_GAP: u32 = 5;
 const PULL_STOP: f64 = 2.4;
@@ -354,6 +354,21 @@ pub fn formation(at: (f64, f64), facing: (f64, f64), squad: &[&str]) -> Vec<(f64
         .collect()
 }
 
+pub fn rest_ground(ctx: &ReducerContext, m: &Mob, now_s: u64) {
+    if crate::region_events::owns(ctx, m.pack_id) {
+        return;
+    }
+    ctx.db.resting_ground().insert(RestingGround { rest_id: 0, x: m.position_x, y: m.position_y, until: now_s + ac::ROAM_REST_SECS });
+}
+
+fn resting(ctx: &ReducerContext, now_s: u64) -> Vec<(f64, f64)> {
+    let (over, live): (Vec<RestingGround>, Vec<RestingGround>) = ctx.db.resting_ground().iter().partition(|g| g.until <= now_s);
+    for g in over {
+        ctx.db.resting_ground().rest_id().delete(g.rest_id);
+    }
+    live.iter().map(|g| (g.x, g.y)).collect()
+}
+
 pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
     let players: Vec<Player> = crate::player::online_players(ctx)
         .filter(|p| is_alive(p, now_s))
@@ -372,9 +387,10 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
         return;
     }
 
+    let quiet = resting(ctx, now_s);
     for p in &players {
         let me = (p.position_x, p.position_y);
-        if roamers.len() >= cap || crowd_full(me, &roamers) {
+        if roamers.len() >= cap || crowd_full(me, &roamers, &quiet) {
             continue;
         }
         let mut rng = ctx.rng();
@@ -385,7 +401,7 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
             let a: f64 = rng.gen_range(0.0..std::f64::consts::TAU);
             let d: f64 = rng.gen_range(ac::ROAM_SPAWN_MIN..ac::ROAM_SPAWN_MAX);
             let at = (me.0 + a.cos() * d, me.1 + a.sin() * d);
-            if !earth::is_land_global(at.0, at.1) || crate::housing::built_near(ctx, at) {
+            if !earth::is_land_global(at.0, at.1) || crate::housing::built_near(ctx, at) || crate::sites::at_peace(ctx, at, now_s) {
                 continue;
             }
             if players.iter().any(|o| dist(at, (o.position_x, o.position_y)) < ac::ROAM_SPAWN_MIN * 0.8) {
@@ -457,9 +473,17 @@ mod tests {
     fn crowd_full_counts_only_nearby_roamers() {
         let near = (10.0, 0.0);
         let far = (500.0, 0.0);
-        assert!(!super::crowd_full((0.0, 0.0), &[near, near, near, far, far]));
-        assert!(super::crowd_full((0.0, 0.0), &[near, near, near, near]));
-        assert!(!super::crowd_full((0.0, 0.0), &[]));
+        assert!(!super::crowd_full((0.0, 0.0), &[near, near, near, far, far], &[]));
+        assert!(super::crowd_full((0.0, 0.0), &[near, near, near, near], &[]));
+        assert!(!super::crowd_full((0.0, 0.0), &[], &[]));
+    }
+
+    #[test]
+    fn a_fresh_kill_still_holds_its_place() {
+        let (near, far) = ((10.0, 0.0), (500.0, 0.0));
+        assert!(super::crowd_full((0.0, 0.0), &[near], &[near, near, near]));
+        assert!(!super::crowd_full((0.0, 0.0), &[near], &[near, near, far]));
+        assert!(!super::crowd_full((490.0, 0.0), &[near], &[near, near, near]));
     }
 
     #[test]

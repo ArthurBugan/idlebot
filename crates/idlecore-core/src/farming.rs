@@ -5,46 +5,41 @@ pub struct Crop {
     pub name: &'static str,
     pub label: &'static str,
     pub seed: &'static str,
-    pub sheet: &'static str,
-    pub frame_h: u32,
     pub stages: &'static [u32],
-    pub produce_frame: u32,
     pub growth_secs: u64,
     pub yield_max: u32,
     pub seed_back_pct: u64,
     pub heal: u32,
 }
 
+const GROWTH: &[u32] = &[1, 2, 3, 4];
+
 const fn c(
     name: &'static str,
     label: &'static str,
     seed: &'static str,
-    sheet: &'static str,
-    frame_h: u32,
-    stages: &'static [u32],
-    produce_frame: u32,
     growth_secs: u64,
     yield_max: u32,
     heal: u32,
 ) -> Crop {
-    Crop { name, label, seed, sheet, frame_h, stages, produce_frame, growth_secs, yield_max, seed_back_pct: 45, heal }
+    Crop { name, label, seed, stages: GROWTH, growth_secs, yield_max, seed_back_pct: 45, heal }
 }
 
 pub const CROPS: &[Crop] = &[
-    c("Wheat", "Trigo", "Wheat Seeds", "Summer/Wheat", 16, &[1, 2, 3, 4, 5], 9, 900, 3, 0),
-    c("Carrot", "Cenoura", "Carrot Seeds", "Spring/Carrot", 16, &[1, 2, 3, 4, 5], 7, 1200, 2, 5),
-    c("Potato", "Batata", "Potato Seeds", "Spring/Potato", 16, &[1, 2, 3, 4, 5], 7, 1500, 3, 4),
-    c("Onion", "Cebola", "Onion Seeds", "Spring/Onion", 16, &[1, 2, 3, 4, 5], 7, 1200, 2, 3),
-    c("Cabbage", "Repolho", "Cabbage Seeds", "Spring/Cabbage", 16, &[1, 2, 3, 4, 5, 6], 7, 1800, 1, 6),
-    c("Strawberry", "Morango", "Strawberry Seeds", "Spring/Strawberry", 16, &[1, 2, 3, 4, 5], 7, 1800, 3, 6),
-    c("Blueberry", "Mirtilo", "Blueberry Seeds", "Spring/Blueberry", 32, &[1, 2, 3, 4, 5], 7, 2400, 3, 6),
-    c("Rice", "Arroz", "Rice Seeds", "Spring/Rice", 16, &[1, 2, 3, 4, 5], 7, 1800, 3, 0),
-    c("Tomato", "Tomate", "Tomato Seeds", "Summer/Tomato", 16, &[1, 2, 3, 4, 5, 6], 9, 2100, 3, 5),
-    c("Corn", "Milho", "Corn Seeds", "Fall/Corn", 32, &[1, 2, 3, 4, 5, 6, 7], 9, 2400, 2, 4),
-    c("Pumpkin", "Abóbora", "Pumpkin Seeds", "Fall/Pumpkin", 16, &[2, 3, 4, 5], 7, 3600, 1, 8),
-    c("Beetroot", "Beterraba", "Beetroot Seeds", "Fall/Beetroot", 16, &[1, 2, 3, 4, 5], 7, 1500, 2, 4),
-    c("Sunflower", "Girassol", "Sunflower Seeds", "Summer/Sunflower", 32, &[1, 2, 3, 4, 5], 9, 5400, 2, 6),
-    c("RareHerb", "Erva rara", "RareHerb Seeds", "Fall/Aloe", 16, &[1, 2, 3, 4, 5], 9, 10800, 2, 35),
+    c("Wheat", "Trigo", "Wheat Seeds", 900, 3, 0),
+    c("Carrot", "Cenoura", "Carrot Seeds", 1200, 2, 5),
+    c("Potato", "Batata", "Potato Seeds", 1500, 3, 4),
+    c("Onion", "Cebola", "Onion Seeds", 1200, 2, 3),
+    c("Cabbage", "Repolho", "Cabbage Seeds", 1800, 1, 6),
+    c("Strawberry", "Morango", "Strawberry Seeds", 1800, 3, 6),
+    c("Blueberry", "Mirtilo", "Blueberry Seeds", 2400, 3, 6),
+    c("Rice", "Arroz", "Rice Seeds", 1800, 3, 0),
+    c("Tomato", "Tomate", "Tomato Seeds", 2100, 3, 5),
+    c("Corn", "Milho", "Corn Seeds", 2400, 2, 4),
+    c("Pumpkin", "Abóbora", "Pumpkin Seeds", 3600, 1, 8),
+    c("Beetroot", "Beterraba", "Beetroot Seeds", 1500, 2, 4),
+    c("Sunflower", "Girassol", "Sunflower Seeds", 5400, 2, 6),
+    c("RareHerb", "Erva rara", "RareHerb Seeds", 10800, 2, 35),
 ];
 
 pub const FALLOW_SECS: u64 = 3 * 86_400;
@@ -110,7 +105,6 @@ mod tests {
             assert!(names.insert(c.name));
             assert!(names.insert(c.seed));
             assert!(!c.stages.is_empty() && c.yield_max >= 1);
-            assert!(c.stages.iter().all(|s| *s < c.produce_frame));
             assert_eq!(crop_of_seed(c.seed).map(|x| x.name), Some(c.name));
         }
         for t in ["Grass", "Grassland", "Forest", "TropicalRainforest", "Taiga", "Tundra", "Desert", "Mountain"] {

@@ -115,7 +115,7 @@ pub(super) fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<As
                         c.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::Center, column_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|r| {
                             r.spawn(kit::well(56.0)).with_child((
                                 Node { width: Val::Px(40.0), height: Val::Px(40.0), ..default() },
-                                ImageNode { image: asset_server.load("models/Objects/Exterior/chest.png"), rect: Some(Rect::new(40.0, 0.0, 56.0, 16.0)), ..default() },
+                                crate::art::picture(&asset_server, "ui_chest"),
                             ));
                             r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), max_width: Val::Px(360.0), ..default() }).with_children(|t| {
                                 t.spawn(theme::text("Nenhum baú por perto", theme::FONT_HEADING, theme::TEXT_TITLE));

@@ -36,15 +36,15 @@ pub fn critters(terrain: TerrainType) -> &'static [&'static str] {
 
 pub fn wildlife(terrain: TerrainType) -> &'static [&'static str] {
     match terrain {
-        TerrainType::Grass => &["rabbit", "crow", "duck", "rabbit"],
-        TerrainType::Grassland => &["deer", "rabbit", "crow"],
-        TerrainType::Forest => &["deer", "rabbit", "fox", "frog"],
-        TerrainType::TropicalRainforest => &["capybara", "frog"],
-        TerrainType::Desert => &["crow"],
-        TerrainType::Tundra => &["penguin"],
-        TerrainType::Taiga => &["deer", "fox", "rabbit"],
-        TerrainType::Mountain => &["goat", "goat", "crow"],
-        TerrainType::Polluted => &["crow"],
+        TerrainType::Grass => &["mouse", "goose", "duck", "mouse"],
+        TerrainType::Grassland => &["deer", "mouse", "goose"],
+        TerrainType::Forest => &["deer", "mouse", "frog"],
+        TerrainType::TropicalRainforest => &["frog", "duck"],
+        TerrainType::Desert => &["camel", "scarab"],
+        TerrainType::Tundra => &["deer"],
+        TerrainType::Taiga => &["deer", "mouse"],
+        TerrainType::Mountain => &["sheep", "sheep", "mouse"],
+        TerrainType::Polluted => &["mouse"],
         TerrainType::Water | TerrainType::City => &[],
     }
 }
