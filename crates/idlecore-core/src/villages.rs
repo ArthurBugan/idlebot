@@ -27,7 +27,7 @@ pub const VENDOR: &str = "village_vendor";
 pub const SHRINE: &str = "shrine";
 
 const fn piece(id: &'static str, label: &'static str, role: Role) -> Piece {
-    Piece { id, label, role, cost: &[], comfort: 0 }
+    crate::housing::piece(id, label, role, &[], 0)
 }
 
 pub const PIECES: &[Piece] = &[
@@ -42,6 +42,12 @@ pub const PIECES: &[Piece] = &[
     piece(BARREL, "Barril", Role::Furniture),
     piece(SIGN, "Placa", Role::Furniture),
     piece(VENDOR, "Mercador", Role::Furniture),
+    piece("folk_smith", "Ferreiro", Role::Furniture),
+    piece("folk_fisher", "Pescador", Role::Furniture),
+    piece("folk_cook", "Cozinheiro", Role::Furniture),
+    piece("folk_witch", "Bruxa", Role::Furniture),
+    piece("folk_farmer", "Fazendeira", Role::Furniture),
+    piece("folk_mayor", "Prefeito", Role::Furniture),
     piece(SHRINE, "Santuário", Role::Furniture),
     piece(works::FORGE_SPOT, "Forja da vila", Role::Furniture),
     piece(works::MARKET_SPOT, "Mercado da vila", Role::Furniture),
@@ -112,6 +118,12 @@ const PROPS: &[(i32, i32, &str)] = &[
     (13, 7, works::MONUMENT_SPOT),
     (13, 11, BENCH),
     (17, 11, VENDOR),
+    (13, 14, "folk_smith"),
+    (15, 11, "folk_fisher"),
+    (23, 12, "folk_cook"),
+    (13, 17, "folk_witch"),
+    (20, 14, "folk_farmer"),
+    (18, 17, "folk_mayor"),
     (21, 12, FIRE),
     (20, 11, "chair"),
     (22, 11, "chair"),
@@ -271,7 +283,7 @@ pub fn covers(sx: i32, sy: i32) -> bool {
 }
 
 pub fn no_building(sx: i32, sy: i32) -> bool {
-    at(sx, sy, BUILD_GAP).is_some() || crate::depths::arena_at(sx, sy).is_some()
+    at(sx, sy, BUILD_GAP).is_some() || crate::bridges::landing(sx, sy) || crate::depths::arena_at(sx, sy).is_some()
 }
 
 pub fn safe_slot(sx: i32, sy: i32) -> bool {

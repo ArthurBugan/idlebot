@@ -85,7 +85,7 @@ pub struct ServerPlayerSnapshot {
     pub online: bool,
 }
 
-const TOLD: [&str; 11] = ["say", "befriend", "unfriend", "silence", "rename_hero", "choose_hero", "party_invite", "party_accept", "party_decline", "party_leave", "revive_ally"];
+const TOLD: [&str; 15] = ["tale", "farm", "pet", "folk", "say", "befriend", "unfriend", "silence", "rename_hero", "choose_hero", "party_invite", "party_accept", "party_decline", "party_leave", "revive_ally"];
 pub const LOG_HISTORY: usize = 80;
 
 #[derive(Resource)]

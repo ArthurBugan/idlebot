@@ -1,6 +1,6 @@
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_gold, add_xp};
-use crate::types::{player, hex_tile,
+use crate::types::{player, hex_tile, thirsty_hex, ThirstyHex,
     now_secs, PlotState, HexTile, ACTION_COOLDOWN_SECS, ITEM_SEED,
 };
 
@@ -175,10 +175,14 @@ pub fn plant_plot(
     plot.kind = Some(pt.to_string());
     plot.planted_at = now;
     plot.watered_at = None;
-    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, crop.growth_secs);
+    let built = crate::housing::farm_buildings(ctx, &p.address);
+    let glass = idlecore_core::makers::greenhouse_near((slot_x, slot_y), built.iter().map(|b| (b.0.as_str(), b.1)));
+    let growth = idlecore_core::constellation::cut(crop.growth_secs, if glass { idlecore_core::makers::GREENHOUSE_CUT_PCT } else { 0 });
+    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, growth);
     plot.planted_by = Some(p.address.clone());
     plots.insert(key, plot.clone());
     commit_plot_map(ctx, hex, &plots, now);
+    mark_thirsty(ctx, hex_id);
 
     add_xp(ctx, &mut p, 5, "plant");
     ctx.db.player().address().update(p);
@@ -207,9 +211,7 @@ pub fn water_plot(
     };
     let now = now_secs(ctx);
     if let Some(wa) = plot.watered_at {
-        if now < plot.mature_at(wa) {
-            return Outcome::err("This crop is already watered and growing");
-        }
+        return Outcome::err(if now < plot.mature_at(wa) { "Essa plantação já está regada" } else { "Já está pronta: colha antes de regar de novo" });
     }
     plot.watered_at = Some(now);
     plot.planted_at = plot.planted_at.max(1);
@@ -282,12 +284,50 @@ pub fn harvest_plot(
     ))
 }
 
+fn thirsty(p: &PlotState) -> bool {
+    p.kind.is_some() && p.watered_at.is_none()
+}
+
+fn mark_thirsty(ctx: &ReducerContext, hex_id: u64) {
+    if ctx.db.thirsty_hex().hex_id().find(hex_id).is_none() {
+        ctx.db.thirsty_hex().insert(ThirstyHex { hex_id });
+    }
+}
+
+fn rain_on(plots: &mut std::collections::HashMap<String, PlotState>, now: u64) {
+    for p in plots.values_mut().filter(|p| thirsty(p)) {
+        p.watered_at = Some(now);
+        p.planted_at = p.planted_at.max(1);
+    }
+}
+
+pub fn water_by_rain(ctx: &ReducerContext) {
+    let now = now_secs(ctx);
+    for id in ctx.db.thirsty_hex().iter().map(|t| t.hex_id).collect::<Vec<_>>() {
+        let (q, r) = crate::types::hex_coords_of(id);
+        if idlecore_core::weather::at(q, r, now) != idlecore_core::weather::Sky::Rain {
+            continue;
+        }
+        ctx.db.thirsty_hex().hex_id().delete(id);
+        let Some(mut hex) = ctx.db.hex_tile().hex_id().find(id) else { continue };
+        let mut plots = load_plot_map(&hex);
+        if plots.values().any(thirsty) {
+            rain_on(&mut plots, now);
+            hex.plots = crate::types::plot_map_to_json(&plots);
+            ctx.db.hex_tile().hex_id().update(hex);
+        }
+    }
+}
+
 pub fn reclaim_plots(ctx: &ReducerContext) {
     let now = now_secs(ctx);
     for mut hex in ctx.db.hex_tile().iter().filter(|h| h.plots.is_some()).collect::<Vec<_>>() {
         let mut plots = load_plot_map(&hex);
         let before = plots.len();
         plots.retain(|_, p| !p.reclaimed(hex.last_interaction, now));
+        if plots.values().any(thirsty) {
+            mark_thirsty(ctx, hex.hex_id);
+        }
         if plots.len() != before {
             hex.plots = crate::types::plot_map_to_json(&plots);
             ctx.db.hex_tile().hex_id().update(hex);
@@ -312,6 +352,15 @@ pub fn release_lock(_ctx: &ReducerContext, _hex_id: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rain_waters_only_the_dry_crops() {
+        let plot = |kind: Option<&str>, watered_at| PlotState { kind: kind.map(str::to_string), watered_at, growth_time: 60, ..PlotState::fallow(5) };
+        let mut plots = std::collections::HashMap::from([("a".to_string(), plot(Some("Wheat"), None)), ("b".to_string(), plot(None, None)), ("c".to_string(), plot(Some("Corn"), Some(7)))]);
+        rain_on(&mut plots, 100);
+        assert_eq!((plots["a"].watered_at, plots["b"].watered_at, plots["c"].watered_at), (Some(100), None, Some(7)));
+        assert!(!plots.values().any(thirsty));
+    }
 
     #[test]
     fn a_better_hoe_opens_a_longer_furrow_in_the_same_tile() {

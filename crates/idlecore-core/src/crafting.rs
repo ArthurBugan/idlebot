@@ -31,6 +31,9 @@ pub const SHOVEL: &str = "Shovel";
 pub const HOE: &str = "Hoe";
 pub const BANDAGE: &str = "Bandage";
 pub const POTION: &str = "Healing Potion";
+pub const GREAT_POTION: &str = "Great Healing Potion";
+pub const TONIC: &str = "Stamina Tonic";
+pub const BAIT: &str = "Bait";
 pub const WORKBENCH: &str = "Workbench";
 pub const FURNACE: &str = "Furnace";
 pub const ANVIL: &str = "Anvil";
@@ -189,10 +192,25 @@ pub fn missing(recipe: &Recipe, have: impl Fn(&str) -> u64, times: u32) -> Vec<(
         .collect()
 }
 
+pub const TONIC_STAMINA: f32 = 150.0;
+
+pub fn usable(item: &str) -> bool {
+    item == TONIC || heal_of(item).is_some()
+}
+
 pub fn heal_of(item: &str) -> Option<u32> {
     match item {
         BANDAGE => Some(25),
         POTION => Some(60),
+        GREAT_POTION => Some(150),
+        crate::livestock::EGG => Some(4),
+        crate::livestock::MILK => Some(14),
+        crate::makers::HONEY => Some(20),
+        crate::makers::BUTTER => Some(16),
+        crate::makers::CHEESE => Some(34),
+        crate::makers::JELLY => Some(38),
+        "Fried Egg" => Some(26),
+        "Cake" => Some(85),
         MUSHROOM => Some(6),
         "Bread" => Some(22),
         "Baked Potato" => Some(18),
@@ -226,6 +244,13 @@ const fn d(item: &'static str, pct: u32, min: u32, max: u32) -> Drop {
 pub fn mob_drops(kind: &str) -> &'static [Drop] {
     match kind {
         "Big Slime" | "Giant Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 100, 4, 6), d(COAL, 100, 2, 3), d(COPPER_ORE, 100, 2, 4), d(GOLD_ORE, 60, 1, 2)]; T },
+        "Golden Slime" => { const T: &[Drop] = &[d(GOLD_ORE, 100, 2, 4), d(SLIME_GEL, 100, 2, 3)]; T },
+        "Wolf" => { const T: &[Drop] = &[d(LEATHER, 80, 1, 2), d(BONE, 55, 1, 2)]; T },
+        "Boar" => { const T: &[Drop] = &[d(LEATHER, 85, 1, 2), d(BONE, 45, 1, 1), d(MUSHROOM, 30, 1, 2)]; T },
+        "Hippo" => { const T: &[Drop] = &[d(LEATHER, 100, 2, 3), d(BONE, 80, 1, 3)]; T },
+        "Crow" => { const T: &[Drop] = &[d(FEATHER, 90, 1, 3), d(SEED, 30, 1, 2)]; T },
+        "Pirate" => { const T: &[Drop] = &[d(METAL_PART, 45, 1, 2), d(GOLD_ORE, 25, 1, 1), d(LEATHER, 40, 1, 1)]; T },
+        "Goblin Shaman" => { const T: &[Drop] = &[d(SPORE, 75, 1, 2), d(FEATHER, 50, 1, 2), d(BONE, 50, 1, 1)]; T },
         "Black Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 85, 2, 3), d(COAL, 40, 1, 2)]; T },
         "Pupple Slime" => { const T: &[Drop] = &[d(SLIME_GEL, 75, 1, 2), d(SPORE, 25, 1, 1)]; T },
         k if k.contains("Slime") => { const T: &[Drop] = &[d(SLIME_GEL, 65, 1, 2)]; T },
@@ -361,6 +386,8 @@ mod tests {
             obtainable.insert(c.name);
         }
         obtainable.insert(ANY_FISH);
+        obtainable.extend(crate::livestock::BREEDS.iter().map(|b| b.product));
+        obtainable.extend(crate::makers::MAKERS.iter().map(|m| m.output));
         obtainable.extend(crate::landmarks::REGIONS.iter().map(|r| r.relic));
         let mut changed = true;
         while changed {

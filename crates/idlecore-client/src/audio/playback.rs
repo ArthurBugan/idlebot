@@ -8,6 +8,31 @@ pub struct Sfx {
     pub(super) scheduled: Vec<Shot>,
     pub(super) last_swing: f32,
     pub(super) clock: f32,
+    pub(super) mix: Voices,
+}
+
+#[derive(Default)]
+pub struct Voices {
+    live: Vec<(Cue, f32, f32)>,
+}
+
+impl Voices {
+    pub fn load(&self, clock: f32) -> f32 {
+        self.live.iter().map(|(_, at, v)| v * (1.0 - (clock - at) / VOICE_SECS).clamp(0.0, 1.0)).sum()
+    }
+
+    pub fn admit(&mut self, cue: Cue, volume: f32, clock: f32) -> Option<f32> {
+        self.live.retain(|(_, at, _)| clock - at < VOICE_SECS);
+        if self.live.iter().any(|(c, at, _)| *c == cue && clock - at < cue.gap()) {
+            return None;
+        }
+        let given = volume.min(MIX_BUDGET - self.load(clock));
+        if given < volume * MIN_SHARE {
+            return None;
+        }
+        self.live.push((cue, clock, given));
+        Some(given)
+    }
 }
 
 #[derive(Resource, Default)]
@@ -27,6 +52,7 @@ pub(super) struct AudioWatch {
     pub(super) walk_frame: usize,
     pub(super) run_frame: usize,
     pub(super) last_event: Option<u64>,
+    pub(super) cries: HashMap<u64, Cry>,
     pub(super) level: u32,
     pub(super) gold: Option<u64>,
     pub(super) inv_quiet: f32,
@@ -114,16 +140,21 @@ pub(super) fn load_sounds(mut sfx: ResMut<Sfx>, assets: Res<AssetServer>) {
 
 impl Sfx {
     pub(super) fn play(&mut self, channel: &AudioChannel<SfxChannel>, cue: Cue, volume: f32) {
+        self.play_at(channel, cue, volume, 1.0);
+    }
+
+    pub(super) fn play_at(&mut self, channel: &AudioChannel<SfxChannel>, cue: Cue, volume: f32, rate: f32) {
         if cue.is_swing() {
             if self.clock - self.last_swing < SWING_GAP_SECS {
                 return;
             }
             self.last_swing = self.clock;
         }
-        let volume = volume * crate::settings::live().effects_gain();
-        if volume <= 0.001 {
+        let gain = crate::settings::live().effects_gain();
+        if volume * gain <= 0.001 {
             return;
         }
+        let Some(volume) = self.mix.admit(cue, volume, self.clock).map(|v| v * gain) else { return };
         let Some(variants) = self.cues.get(&cue) else { return };
         let i = self.rng.pick(variants.len(), self.last.get(&cue).copied());
         let Some(h) = variants.get(i).cloned() else { return };
@@ -131,7 +162,7 @@ impl Sfx {
         channel
             .play(h)
             .with_volume(linear_to_db(volume))
-            .with_playback_rate(pitch_variation(self.rng.next(), cue.spread()));
+            .with_playback_rate(pitch_variation(self.rng.next(), cue.spread()) * rate as f64);
     }
 
     pub(super) fn shoot(&mut self, channel: &AudioChannel<SfxChannel>, shot: Shot) {

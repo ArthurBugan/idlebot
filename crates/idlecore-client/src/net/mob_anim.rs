@@ -53,201 +53,106 @@ impl MobAnims {
 #[derive(Default, Clone)]
 pub struct MobAnimLib {
     pub by_kind: HashMap<String, MobAnims>,
+    pub bosses: HashMap<String, MobAnims>,
 }
 
 impl MobAnimLib {
     pub fn get(&self, kind: &str) -> Option<&MobAnims> {
         self.by_kind.get(kind).or_else(|| self.by_kind.get("Slime"))
     }
+
+    pub fn look(&self, kind: &str, boss: bool) -> Option<&MobAnims> {
+        if boss { self.bosses.get(kind).or_else(|| self.get(kind)) } else { self.get(kind) }
+    }
 }
 
-type Sheet = (&'static str, u32, u32);
+const FOOT_PX: u32 = 6;
+const VIEWS: u32 = 4;
+const CLIPS: [&str; 5] = ["Idle", "Walk", "Attack", "Hurt", "Dead"];
 
 struct Spec {
-    kinds: &'static [&'static str],
+    kind: &'static str,
     dir: &'static str,
     px: u32,
-    pw: u32,
-    idle: Sheet,
-    walk: Sheet,
-    attack: Sheet,
-    hurt: Sheet,
-    dead: Sheet,
+    frames: [u32; 5],
     body_top: f32,
     strike_col: usize,
-    foot_px: u32,
 }
 
-const SLIME: (Sheet, Sheet, Sheet, Sheet) = (("Idle", 4, 4), ("Walk", 4, 4), ("Damage", 4, 4), ("Dead", 4, 4));
-
-fn specs() -> Vec<Spec> {
-    let slime = |kinds: &'static [&'static str], dir: &'static str| Spec {
-        kinds,
-        dir,
-        px: 32,
-        pw: 32,
-        idle: SLIME.0,
-        walk: SLIME.1,
-        attack: SLIME.1,
-        hurt: SLIME.2,
-        dead: SLIME.3,
-        body_top: 0.6,
-        strike_col: 2,
-        foot_px: 11,
-    };
-    let sprout = |kinds: &'static [&'static str], dir: &'static str| Spec {
-        kinds,
-        dir,
-        px: 32,
-        pw: 16,
-        idle: ("Idle", 2, 4),
-        walk: ("Walk", 4, 4),
-        attack: ("Walk", 4, 4),
-        hurt: ("Damage", 4, 4),
-        dead: ("Dead", 8, 4),
-        body_top: 0.75,
-        strike_col: 2,
-        foot_px: 2,
-    };
-    let myconid = |kinds: &'static [&'static str], dir: &'static str| Spec {
-        kinds,
-        dir,
-        px: 32,
-        pw: 32,
-        idle: ("Idle", 4, 4),
-        walk: ("Walk", 6, 4),
-        attack: ("Attack", 6, 4),
-        hurt: ("Damage", 4, 4),
-        dead: ("Dead", 5, 4),
-        body_top: 0.8,
-        strike_col: 2,
-        foot_px: 6,
-    };
-    vec![
-        slime(&["Slime"], "Slimes/Green/Slime"),
-        slime(&["Blue Slime"], "Slimes/Blue/Slime"),
-        slime(&["Pink Slime"], "Slimes/Pink/Slime"),
-        slime(&["Pupple Slime"], "Slimes/Pupple/Slime"),
-        slime(&["Black Slime"], "Slimes/Black/Slime"),
-        Spec { body_top: 0.85, foot_px: 10, ..slime(&["Big Slime"], "Slimes/Golden/Big_Slime") },
-        Spec { body_top: 0.85, foot_px: 10, ..slime(&["Giant Slime"], "Slimes/Green/Big_Slime") },
-        Spec {
-            kinds: &["Spear Goblin"],
-            dir: "Goblins/Spear_Goblin",
-            px: 32,
-            pw: 32,
-            idle: ("Idle", 4, 4),
-            walk: ("Walk", 6, 4),
-            attack: ("Spear", 6, 4),
-            hurt: ("Damage", 4, 4),
-            dead: ("Dead", 4, 4),
-            body_top: 0.85,
-            strike_col: 2,
-            foot_px: 6,
-        },
-        Spec {
-            kinds: &["Archer Goblin"],
-            dir: "Goblins/Archer_Goblin",
-            px: 32,
-            pw: 32,
-            idle: ("Idle", 4, 4),
-            walk: ("Walk", 6, 4),
-            attack: ("Bow", 7, 4),
-            hurt: ("Damage", 4, 4),
-            dead: ("Dead", 4, 4),
-            body_top: 0.85,
-            strike_col: 4,
-            foot_px: 6,
-        },
-        Spec {
-            kinds: &["Bomb Goblin"],
-            dir: "Goblins/Bomb_Goblin",
-            px: 32,
-            pw: 32,
-            idle: ("Idle_bomb", 4, 4),
-            walk: ("Walk_bomb", 6, 4),
-            attack: ("Throw_a_bomb", 5, 4),
-            hurt: ("Damage", 4, 4),
-            dead: ("Dead", 4, 4),
-            body_top: 0.85,
-            strike_col: 3,
-            foot_px: 6,
-        },
-        myconid(&["Myconid"], "Myconid/Green"),
-        myconid(&["Myconid Blue"], "Myconid/Blue"),
-        myconid(&["Myconid Pink"], "Myconid/Pink"),
-        myconid(&["Myconid Purple"], "Myconid/Purple"),
-        myconid(&["Myconid Red"], "Myconid/Red"),
-        Spec {
-            kinds: &["Venom Bloom"],
-            dir: "Venom_Bloom/Purple",
-            px: 48,
-            pw: 48,
-            idle: ("Idle", 3, 1),
-            walk: ("Idle", 3, 1),
-            attack: ("Attack", 4, 1),
-            hurt: ("Damage", 2, 1),
-            dead: ("Dead", 5, 1),
-            body_top: 0.75,
-            strike_col: 2,
-            foot_px: 2,
-        },
-        sprout(&["Blue Sprout Slime"], "Sprout_Slime/Blue"),
-        sprout(&["Pink Sprout Slime"], "Sprout_Slime/Pink"),
-        sprout(&["Purple Sprout Slime"], "Sprout_Slime/Purple"),
-        Spec {
-            kinds: &["Spike"],
-            dir: "Spike",
-            px: 32,
-            pw: 32,
-            idle: ("idle", 4, 4),
-            walk: ("idle", 4, 4),
-            attack: ("spitting", 5, 4),
-            hurt: ("damage", 2, 4),
-            dead: ("dead", 5, 4),
-            body_top: 0.6,
-            strike_col: 2,
-            foot_px: 6,
-        },
-    ]
+const fn spec(kind: &'static str, dir: &'static str, px: u32, frames: [u32; 5], body_top: f32, strike_col: usize) -> Spec {
+    Spec { kind, dir, px, frames, body_top, strike_col }
 }
+
+fn sheet_path(dir: &str, clip: &str) -> String {
+    format!("models/cf/Mobs/{dir}/{clip}.png")
+}
+
+const SPECS: [Spec; 27] = [
+    spec("Slime", "Slime_Green", 32, [4, 8, 8, 4, 4], 0.5, 4),
+    spec("Blue Slime", "Slime_Blue", 32, [4, 8, 8, 4, 4], 0.5, 4),
+    spec("Pink Slime", "Slime_Pink", 32, [4, 8, 8, 4, 4], 0.5, 4),
+    spec("Pupple Slime", "Slime_Purple", 32, [4, 8, 8, 4, 4], 0.5, 4),
+    spec("Black Slime", "Slime_Black", 32, [4, 8, 8, 4, 4], 0.5, 4),
+    spec("Golden Slime", "Slime_Gold", 32, [4, 8, 8, 4, 4], 0.5, 4),
+    spec("Big Slime", "Big_Gold", 48, [4, 8, 8, 4, 8], 0.46, 4),
+    spec("Giant Slime", "Big_Green", 48, [4, 8, 8, 4, 8], 0.46, 4),
+    spec("Spear Goblin", "Goblin_Spear", 48, [4, 6, 6, 2, 4], 0.58, 2),
+    spec("Archer Goblin", "Goblin_Archer", 48, [4, 6, 6, 2, 4], 0.52, 1),
+    spec("Bomb Goblin", "Goblin_Bomber", 32, [4, 6, 6, 4, 4], 0.75, 2),
+    spec("Myconid", "Shroom_Green", 32, [2, 6, 6, 4, 4], 0.69, 2),
+    spec("Myconid Blue", "Shroom_Blue", 32, [2, 6, 6, 4, 4], 0.75, 2),
+    spec("Myconid Pink", "Shroom_Pink", 32, [2, 6, 6, 4, 4], 0.78, 2),
+    spec("Myconid Purple", "Shroom_Purple", 32, [2, 6, 6, 4, 4], 0.78, 2),
+    spec("Myconid Red", "Shroom_Red", 32, [2, 6, 6, 4, 4], 0.75, 2),
+    spec("Venom Bloom", "Venom_Shroom", 48, [4, 4, 4, 2, 4], 0.77, 2),
+    spec("Blue Sprout Slime", "Sprout_Blue", 32, [4, 8, 8, 4, 4], 0.62, 4),
+    spec("Pink Sprout Slime", "Sprout_Pink", 32, [4, 8, 8, 4, 4], 0.62, 4),
+    spec("Purple Sprout Slime", "Sprout_Purple", 32, [4, 8, 8, 4, 4], 0.62, 4),
+    spec("Spike", "Snail", 32, [2, 2, 4, 2, 4], 0.94, 2),
+    spec("Wolf", "Skeleton", 32, [6, 6, 6, 4, 4], 0.75, 2),
+    spec("Boar", "Boar", 32, [2, 8, 8, 4, 4], 0.75, 4),
+    spec("Hippo", "Orc", 64, [6, 6, 6, 4, 4], 0.45, 1),
+    spec("Crow", "Vulture", 48, [6, 4, 7, 4, 4], 0.54, 3),
+    spec("Pirate", "Raider", 64, [6, 6, 6, 4, 4], 0.52, 2),
+    spec("Goblin Shaman", "Goblin_Shaman", 48, [4, 6, 6, 2, 4], 0.56, 3),
+];
+
+const BOSSES: [Spec; 8] = [
+    spec("Pink Slime", "Boss_King_Slime", 64, [4, 8, 8, 4, 8], 0.39, 4),
+    spec("Myconid", "Boss_Elder", 64, [4, 4, 4, 2, 4], 0.8, 2),
+    spec("Bomb Goblin", "Boss_Dune", 64, [6, 6, 8, 4, 4], 0.52, 3),
+    spec("Spear Goblin", "Boss_Hunter", 64, [6, 6, 8, 4, 4], 0.5, 3),
+    spec("Blue Sprout Slime", "Boss_Frost", 64, [4, 8, 8, 4, 8], 0.39, 4),
+    spec("Pupple Slime", "Boss_Colossus", 64, [4, 8, 8, 4, 8], 0.39, 4),
+    spec("Myconid Red", "Boss_Matriarch", 64, [4, 4, 4, 2, 4], 0.8, 2),
+    spec("Archer Goblin", "Boss_Archer", 64, [6, 6, 6, 2, 4], 0.45, 1),
+];
 
 pub fn load_mob_anims(
     assets: &AssetServer,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) -> MobAnimLib {
     let mut lib = MobAnimLib::default();
-    let mut cache: HashMap<(u32, u32, u32, u32), Handle<TextureAtlasLayout>> = HashMap::new();
-    for spec in specs() {
-        let mut clip = |s: Sheet| {
-            let layout = cache
-                .entry((spec.pw, spec.px, s.1, s.2))
-                .or_insert_with(|| {
-                    layouts.add(TextureAtlasLayout::from_grid(UVec2::new(spec.pw, spec.px), s.1, s.2, None, None))
-                })
-                .clone();
-            Clip {
-                image: assets.load(format!("models/Enemy/{}/{}.png", spec.dir, s.0)),
-                layout,
-                cols: s.1 as usize,
-                rows: s.2 as usize,
-            }
+    let mut cache: HashMap<(u32, u32), Handle<TextureAtlasLayout>> = HashMap::new();
+    for (spec, boss) in SPECS.iter().map(|s| (s, false)).chain(BOSSES.iter().map(|s| (s, true))) {
+        let mut clip = |i: usize| {
+            let cols = spec.frames[i];
+            let layout = cache.entry((spec.px, cols)).or_insert_with(|| layouts.add(TextureAtlasLayout::from_grid(UVec2::splat(spec.px), cols, VIEWS, None, None))).clone();
+            Clip { image: assets.load(sheet_path(spec.dir, CLIPS[i])), layout, cols: cols as usize, rows: VIEWS as usize }
         };
         let anims = MobAnims {
-            idle: clip(spec.idle),
-            walk: clip(spec.walk),
-            attack: clip(spec.attack),
-            hurt: clip(spec.hurt),
-            dead: clip(spec.dead),
+            idle: clip(0),
+            walk: clip(1),
+            attack: clip(2),
+            hurt: clip(3),
+            dead: clip(4),
             frame_px: spec.px,
-            frame_w: spec.pw,
+            frame_w: spec.px,
             body_top: spec.body_top,
             strike_col: spec.strike_col,
-            foot_px: spec.foot_px,
+            foot_px: FOOT_PX,
         };
-        for k in spec.kinds {
-            lib.by_kind.insert(k.to_string(), anims.clone());
-        }
+        if boss { &mut lib.bosses } else { &mut lib.by_kind }.insert(spec.kind.to_string(), anims);
     }
     lib
 }
@@ -268,24 +173,32 @@ mod tests {
 
     #[test]
     fn every_roster_kind_has_an_animation_set() {
-        let kinds: Vec<&str> = specs().iter().flat_map(|s| s.kinds.iter().copied()).collect();
         for k in idlecore_core::mob_config::MOB_KINDS.iter() {
-            assert!(kinds.contains(&k.name), "{} has no sheets", k.name);
+            assert!(SPECS.iter().any(|s| s.kind == k.name), "{} has no sheets", k.name);
         }
     }
 
     #[test]
     fn sheet_files_exist_with_the_declared_grid() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/models/Enemy");
-        for s in specs() {
-            for (file, cols, rows) in [s.idle, s.walk, s.attack, s.hurt, s.dead] {
-                let path = format!("{root}/{}/{file}.png", s.dir);
-                assert!(crate::skins::exists_exact_case(&format!("models/Enemy/{}/{file}.png", s.dir)), "case {path}");
-                let bytes = std::fs::read(&path).unwrap_or_else(|_| panic!("missing {path}"));
-                let w = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
-                let h = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
-                assert_eq!((w, h), (cols * s.pw, rows * s.px), "{path}");
+        for s in SPECS.iter().chain(&BOSSES) {
+            for (clip, cols) in CLIPS.iter().zip(s.frames) {
+                let path = sheet_path(s.dir, clip);
+                assert!(crate::skins::exists_exact_case(&path), "{path}");
+                let bytes = std::fs::read(format!("{}/assets/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+                let side = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+                assert_eq!((side(16), side(20)), (cols * s.px, VIEWS * s.px), "{path}");
             }
+            assert!(s.strike_col < s.frames[2] as usize, "{}", s.dir);
+            assert!(s.body_top > FOOT_PX as f32 / s.px as f32 && s.body_top <= 1.0, "{}", s.dir);
+        }
+    }
+
+    #[test]
+    fn every_region_boss_has_its_own_look() {
+        assert_eq!(BOSSES.len(), idlecore_core::landmarks::REGIONS.len());
+        for r in &idlecore_core::landmarks::REGIONS {
+            let boss = BOSSES.iter().find(|s| s.kind == r.boss).unwrap_or_else(|| panic!("{}", r.boss_name));
+            assert!(SPECS.iter().all(|s| s.dir != boss.dir));
         }
     }
 

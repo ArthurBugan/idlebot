@@ -24,7 +24,7 @@ Distances are in world units. A walking player moves at 10 units per second.
 
 ### Species
 
-20 kinds. Health and damage are the level 1 base values.
+27 kinds. Health and damage are the level 1 base values.
 
 | Kind (name shown in the bestiary) | HP | Damage | Speed | Family | Attack area |
 |---|---|---|---|---|---|
@@ -39,9 +39,16 @@ Distances are in world units. A walking player moves at 10 units per second.
 | Bomb Goblin (Goblin bombardeiro) | 45 | 10 | 6 | Bomber | circle of 4.2 at the target |
 | Myconid (Micônide) | 70 | 5 | 5 | Spore | cone |
 | Myconid Blue / Pink / Purple / Red | 90 / 85 / 100 / 150 | 6 / 8 / 8 / 12 | 5 | Spore | cone |
-| Venom Bloom (Flor venenosa) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
-| Spike (Espinheiro) | 70 | 8 | rooted | Turret | line, 16 |
+| Venom Bloom (Cogumelo venenoso) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
+| Spike (Caracol cuspidor) | 70 | 8 | rooted | Turret | line, 16 |
 | Giant Slime (Gosma gigante) | 200 | 12 | 4.5 | Brute | circle of 4.4 at the target |
+| Wolf (Esqueleto errante) | 48 | 7 | 8 | Stalker | short pounce, 7.5; hunts in packs |
+| Crow (Abutre agourento) | 28 | 5 | 8.2 | Stalker | dive onto the target |
+| Pirate (Saqueador) | 75 | 9 | 7.2 | Stalker | cone |
+| Boar (Javali) | 85 | 9 | 6 | Charger | long charge, 14, then a long rest |
+| Hippo (Orc bruto) | 170 | 12 | 4.8 | Charger | wide charge, 11; not interrupted |
+| Goblin Shaman (Goblin xamã) | 55 | 6 | 5.8 | Healer | circle at the target; heals fighting allies within 14 by 4% per second (1% for bosses and elites) |
+| Golden Slime (Gosma dourada) | 60 | 1 | 8.3 | runs away | 2% chance per group; 15× the gold |
 | Big Slime (Slime Colossal), world boss only | 260 | 14 | 4.5 | Brute | its own attacks |
 
 - Health at level L = base × (1 + 0.2 × (L − 1)); damage = base ×
@@ -62,7 +69,7 @@ Distances are in world units. A walking player moves at 10 units per second.
   8% chance to be elite. From zone level 5 up there is
   also a 2% chance of a lone **Giant Slime**, 3 levels above the zone, and a 35%
   chance of a **ready-made pack** of 2 to 4 of the region, with fighters in front
-  and archers and bombers 5 units behind (two packs per region, `biome_packs`).
+  and archers and bombers 5 units behind (two to four packs per region, `biome_packs`).
 - Enemy level = zone level + 0 to 2, capped at 60. Zone levels by biome are
   `zones::band`.
 - Enemies with no online player within 200 units are removed. The world boss is
@@ -70,14 +77,14 @@ Distances are in world units. A walking player moves at 10 units per second.
 
 | Biome | Kinds (repeats are more common) |
 |---|---|
-| Fields | Slime ×2, Blue Slime, Pink Slime, Spear Goblin, Archer Goblin, Pink and Blue Sprout |
-| Forest | Myconid ×2, Myconid Blue, Slime, Venom Bloom, Spear Goblin, Pink Sprout |
-| Taiga | Myconid, Myconid Blue, Blue Sprout, Spike, Venom Bloom, Spear Goblin |
-| Rainforest | Myconid Pink, Purple and Red, Venom Bloom, Pink Slime, Purple and Pink Sprout |
-| Desert | Spike ×2, Bomb Goblin, Archer Goblin, Black Slime, Spear Goblin |
-| Mountain | Spike ×2, Pupple Slime, Blue Sprout, Archer Goblin, Spear Goblin |
-| Tundra and polar ice | Blue Sprout ×2, Pupple Slime, Blue Slime, Archer Goblin, Spike |
-| City ruins | Spear, Archer and Bomb Goblin, Black Slime, Spike |
+| Fields | Boar, Crow, Slime ×2, Blue Slime, Pink Slime, Spear Goblin, Archer Goblin, Pink and Blue Sprout |
+| Forest | Wolf, Boar, Goblin Shaman, Myconid ×2, Myconid Blue, Slime, Venom Bloom, Spear Goblin, Pink Sprout |
+| Taiga | Wolf ×2, Crow, Goblin Shaman, Myconid, Myconid Blue, Blue Sprout, Spike, Venom Bloom, Spear Goblin |
+| Rainforest | Hippo, Boar, Goblin Shaman, Myconid Pink, Purple and Red, Venom Bloom, Pink Slime, Purple and Pink Sprout |
+| Desert | Pirate ×2, Crow, Spike ×2, Bomb Goblin, Archer Goblin, Black Slime, Spear Goblin |
+| Mountain | Crow, Wolf, Goblin Shaman, Spike ×2, Pupple Slime, Blue Sprout, Archer Goblin, Spear Goblin |
+| Tundra and polar ice | Wolf, Crow, Blue Sprout ×2, Pupple Slime, Blue Slime, Archer Goblin, Spike |
+| City ruins | Pirate, Goblin Shaman, Spear, Archer and Bomb Goblin, Black Slime, Spike |
 
 ### Elites
 
@@ -91,8 +98,8 @@ modifier, or two from level 20:
 | Venenoso | a hit poisons for 6 s, 2% of maximum health per second, never lethal |
 | Veloz | 1.35× speed, 60% recovery time |
 | Escudo | takes half damage while above half health |
-| Invocador | every third attack calls a weaker copy, 2 levels lower, up to 2 |
-| Explosivo | on death leaves a blast of radius 3.4 that goes off after 1.5 s |
+| Invocador | every third attack calls a weaker copy, 2 levels lower, up to 2 alive and 3 calls in its life |
+| Explosivo | on death leaves a blast of radius 3.4 that goes off after 1.5 s, unless it is killed while winding up an attack |
 
 ### Senses and decisions
 
@@ -128,7 +135,7 @@ The AI runs every 250 ms on the server.
 | Ambusher | stays still until someone is close, then leaps and rests longer |
 | Lancer | circles at about 7, then charges |
 | Archer / Bomber | stands at about 13 / 11.5 and backs off when approached |
-| Spore | holds its ground; from level 5, or when elite, its attack leaves a cloud of radius 2.6 for 4 s |
+| Spore | holds its ground; from level 5, or when elite, its attack leaves a cloud of radius 2.6 for 4 s, gone as soon as it dies |
 | Turret | never moves |
 | Brute | slow, long hops |
 
@@ -142,7 +149,11 @@ half as long. From level 5, non-elite goblins flee once, for 2.5 s, when below
 
 - Caves have 4 guards, ruins 3 (the first is elite) and lairs 2 plus a boss.
   They appear when a living player is within 80 units. Once all are dead the
-  site stays clear for 20 minutes.
+  site stays clear for 20 minutes, and no roaming enemy appears within 80 units
+  of it in that time.
+- Away from sites, a killed enemy keeps its place in the local limit of 4 for
+  3 minutes (`resting_ground`), so clearing an area gives a real break. Moving
+  110 units away finds new enemies. Region events refill on their own rules.
 - A lair boss is an elite, 2 levels above the site, with a further 5× health.
 
 | Region | Boss | Species used |
@@ -238,7 +249,7 @@ Chance, then quantity. Helpers called by another enemy give nothing.
   `world_boss`, `boss_clock`, `boss_hit`, `combat_event`
 - `crates/idlecore-client/src/net/{mob_anim,mob_feel,telegraph}.rs`,
   `net/td/`, `boss_hud.rs`; art in
-  `crates/idlecore-client/assets/models/Enemy/`
+  `crates/idlecore-client/assets/models/cf/Enemy/`, baked by `tools/art/monsters.py`
 
 ## Differences from the original spec
 

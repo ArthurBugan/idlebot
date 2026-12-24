@@ -1,7 +1,9 @@
 use super::*;
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update_slot_tooltip(
     inv: Res<Inventory>,
+    drag: Res<DragState>,
     view: Res<crate::net::forge::CraftView>,
     tooltip: Res<TooltipRoot>,
     mut tip: Query<(&mut Text, &mut Node, &mut Visibility, &mut BorderColor, &ComputedNode), With<SlotTooltip>>,
@@ -9,6 +11,9 @@ pub(super) fn update_slot_tooltip(
     inv_q: Query<(&Interaction, &InvSlot)>,
     equip_q: Query<(&Interaction, &EquipSlot)>,
     windows: Query<&Window>,
+    mut card: Query<(&mut Node, &mut Visibility, &mut BorderColor, &ComputedNode), (With<compare::CompareCard>, Without<SlotTooltip>)>,
+    mut card_body: Query<&mut Text, (With<compare::CompareBody>, Without<compare::CompareRow>, Without<SlotTooltip>)>,
+    mut card_rows: Query<(&compare::CompareRow, &mut Text, &mut TextColor, &mut Node), (Without<compare::CompareBody>, Without<SlotTooltip>, Without<compare::CompareCard>)>,
 ) {
     let Some(entity) = tooltip.0 else { return };
     let Ok((mut text, mut node, mut vis, mut border, computed)) = tip.get_mut(entity) else {
@@ -29,8 +34,11 @@ pub(super) fn update_slot_tooltip(
         .iter()
         .find(|(i, _)| **i == Interaction::Hovered)
         .and_then(|(_, s)| inv.equipped_in(s.0).map(|g| gear_key(g.id)).or_else(|| Some(format!("empty:{}", s.0))));
-    let show = worn
-        .or_else(|| hovered.and_then(|idx| inv.slots[idx].clone()))
+    let item = worn.or_else(|| hovered.and_then(|idx| inv.slots[idx].clone()));
+    let rival = item.as_ref().and_then(|k| inv.gear.get(k)).filter(|g| !g.equipped);
+    let show = item
+        .clone()
+        .filter(|_| drag.item.is_none())
         .map(|item| {
             if let Some(slot) = item.strip_prefix("empty:").and_then(|s| s.parse::<u8>().ok()) {
                 return (format!("{} — vazio", ac::slot_name(slot)), None);
@@ -55,7 +63,23 @@ pub(super) fn update_slot_tooltip(
             if *vis != want {
                 *vis = want;
             }
-            let at = tooltip_anchor(cursor, size, screen);
+            let mut at = tooltip_anchor(cursor, size, screen);
+            if let Ok((mut card_node, mut card_vis, mut card_border, card_size)) = card.single_mut() {
+                if let Some(new) = rival {
+                    let worn = inv.equipped_in(new.slot);
+                    compare::fill_card(new, worn, &mut card_body, &mut card_rows);
+                    let (tip_at, card_at) = compare::side_by_side(cursor, size, card_size.size() * card_size.inverse_scale_factor(), screen);
+                    at = tip_at;
+                    let (left, top) = (Val::Px(card_at.x), Val::Px(card_at.y));
+                    if card_node.left != left || card_node.top != top {
+                        card_node.left = left;
+                        card_node.top = top;
+                    }
+                    let frame = worn.map_or(theme::TEXT_MUTED, |g| theme::rarity_frame(g.rarity));
+                    card_border.set_if_neq(BorderColor { top: frame, left: frame.with_alpha(0.6), right: frame.with_alpha(0.6), bottom: frame.with_alpha(0.6) });
+                }
+                card_vis.set_if_neq(if rival.is_some() { Visibility::Visible } else { Visibility::Hidden });
+            }
             let left = Val::Px(at.x);
             let top = Val::Px(at.y);
             if node.left != left {
@@ -66,6 +90,9 @@ pub(super) fn update_slot_tooltip(
             }
         }
         _ => {
+            if let Ok((_, mut card_vis, ..)) = card.single_mut() {
+                card_vis.set_if_neq(Visibility::Hidden);
+            }
             let want = Visibility::Hidden;
             if *vis != want {
                 *vis = want;

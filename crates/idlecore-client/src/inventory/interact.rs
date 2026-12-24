@@ -1,88 +1,10 @@
 use super::*;
 
-pub(super) fn handle_slot_clicks(
-    mut inv: ResMut<Inventory>,
-    mut net: ResMut<crate::net::plugin::Net>,
-    player_q: Query<&ClientPlayer, With<PhysicsBody>>,
-    target: Res<ActionTarget>,
-    mut drag: ResMut<DragState>,
-    mut commands: Commands,
-    hotbar_q: Query<(&Interaction, &HotbarSlot), Changed<Interaction>>,
-    inv_q: Query<(&Interaction, &InvSlot), Changed<Interaction>>,
-    lock_mode: Res<LockMode>,
-    keys: Res<ButtonInput<KeyCode>>,
-) {
+pub(super) fn handle_slot_clicks(mut inv: ResMut<Inventory>, hotbar_q: Query<(&Interaction, &HotbarSlot), Changed<Interaction>>) {
     for (interaction, slot) in &hotbar_q {
         if *interaction == Interaction::Pressed {
             inv.active = slot.0;
-        }
-    }
-    if !inv.open {
-        if let Some(g) = drag.ghost.take() {
-            commands.entity(g).despawn();
-        }
-        drag.item = None;
-        return;
-    }
-    for (interaction, slot) in &inv_q {
-        if *interaction != Interaction::Pressed || lock_mode.0 || alt_held(&keys) {
-            continue;
-        }
-        let idx = slot.0;
-        if let Some(name) = inv.slots[idx].clone() {
-            if idlecore_core::crafting::Station::of_item(&name).is_some() {
-                try_place_station(&mut net, &target, &name);
-                inv.picked = None;
-                inv.held = None;
-                continue;
-            }
-            if is_vehicle_item(&name) {
-                toggle_vehicle_equip(&name, &player_q, &mut net);
-                inv.picked = None;
-                continue;
-            }
-        }
-        inv.held = inv.slots[idx].clone();
-        if let Some(name) = inv.slots[idx].clone() {
-            if drag.item.is_none() {
-                drag.item = Some(name.clone());
-                let ghost = commands
-                    .spawn((
-                        DragGhost,
-                        Node {
-                            position_type: PositionType::Absolute,
-                            width: Val::Px(CELL_SIZE),
-                            height: Val::Px(CELL_SIZE),
-                            ..default()
-                        },
-                        ImageNode::default(),
-                        Visibility::Hidden,
-                        GlobalZIndex(9_000),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                drag.ghost = Some(ghost);
-            }
-        } else {
-            drag.item = None;
-            if let Some(g) = drag.ghost.take() {
-                commands.entity(g).despawn();
-            }
-        }
-        match inv.picked {
-            None => {
-                if inv.slots[idx].is_some() {
-                    inv.picked = Some(idx);
-                }
-            }
-            Some(from) => {
-                if from == idx {
-                    inv.picked = None;
-                } else {
-                    inv.slots.swap(from, idx);
-                    inv.picked = None;
-                }
-            }
+            inv.chosen |= inv.open;
         }
     }
 }
@@ -97,50 +19,10 @@ pub(super) fn try_place_station(net: &mut ResMut<crate::net::plugin::Net>, targe
     });
 }
 
-pub(super) fn update_drag_ghost(
-    windows: Query<&Window>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut drag: ResMut<DragState>,
-    mut commands: Commands,
-    mut ghost_q: Query<(&mut Node, &mut ImageNode, &mut Visibility), With<DragGhost>>,
-    icons: Option<Res<ItemIcons>>,
-) {
-    let Some(item) = drag.item.clone() else {
-        return;
-    };
-    if let Ok(window) = windows.single() {
-        if let Some(cursor) = window.cursor_position().map(|c| c / crate::settings::ui_scale()) {
-            if let Some(g) = drag.ghost {
-                if let Ok((mut node, mut image, mut vis)) = ghost_q.get_mut(g) {
-                    if node.left != Val::Px(cursor.x - CELL_SIZE / 2.0) {
-                        node.left = Val::Px(cursor.x - CELL_SIZE / 2.0);
-                    }
-                    if node.top != Val::Px(cursor.y - CELL_SIZE / 2.0) {
-                        node.top = Val::Px(cursor.y - CELL_SIZE / 2.0);
-                    }
-                    if let Some(icons) = icons.as_ref() {
-                        if let Some(h) = icons.by_item.get(&item) {
-                            if image.image.id() != h.id() {
-                                image.image = h.clone();
-                            }
-                        }
-                    }
-                    vis.set_if_neq(Visibility::Visible);
-                }
-            }
-        }
-    }
-    if mouse.just_released(MouseButton::Left) {
-        if let Some(g) = drag.ghost.take() {
-            commands.entity(g).despawn();
-        }
-        drag.item = None;
-    }
-}
-
 #[allow(clippy::type_complexity)]
 pub(super) fn update_slot_uis(
     inv: Res<Inventory>,
+    drag: Res<DragState>,
     icons: Option<Res<ItemIcons>>,
     hotbar_q: Query<(Entity, &HotbarSlot, &Children, &Hovered)>,
     inv_q: Query<(Entity, &InvSlot, &Children, &Hovered)>,
@@ -217,16 +99,16 @@ pub(super) fn update_slot_uis(
             for child in children.iter() {
                 if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
                     let want_visible = item.is_some() && icon.is_some();
-                    if *vis != (if want_visible { Visibility::Visible } else { Visibility::Hidden })
+                    if *vis != (if want_visible { Visibility::Inherited } else { Visibility::Hidden })
                     {
                         *vis = if want_visible {
-                            Visibility::Visible
+                            Visibility::Inherited
                         } else {
                             Visibility::Hidden
                         };
                     }
                     if let Some(name) = &item {
-                        let want_color = item_tint(name);
+                        let want_color = if drag.moving(idx) { item_tint(name).with_alpha(0.3) } else { item_tint(name) };
                         if image.color != want_color {
                             image.color = want_color;
                         }
@@ -243,7 +125,7 @@ pub(super) fn update_slot_uis(
                     let label = match (&item, piece) {
                         (_, Some(g)) => plus_badge(g),
                         (Some(n), None) if icon.is_none() => item_badge(n).1.to_string(),
-                        _ if count > 1 || (count == 1 && piece.is_none()) => count.to_string(),
+                        _ if count > 1 || (count == 1 && piece.is_none()) => count_label(count),
                         _ => String::new(),
                     };
                     if text.0 != label {

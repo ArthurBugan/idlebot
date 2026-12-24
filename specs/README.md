@@ -1,7 +1,7 @@
 # IdleBot: specs
 
 Cada spec descreve como o jogo funciona **hoje**. O código é a referência: se os dois discordarem, o spec está errado.
-Última revisão geral contra o código: 2026-12-22. Specs 038 a 043 escritos em 2026-12-23, quando os specs de sistemas que saíram do jogo foram apagados (o histórico do git guarda tudo).
+Última revisão geral contra o código: 2026-12-22. Specs 038 a 043 escritos em 2026-12-23 e 044 em 2026-12-24, quando os specs de sistemas que saíram do jogo foram apagados (o histórico do git guarda tudo).
 
 ## Como responder às dúvidas
 
@@ -31,7 +31,7 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 |---|---|---|
 | [022](022-crafting/spec.md) Grass Regrowth, Logs, Craft Bench & Discovery Crafting | Implementado | 0 |
 | [004](004-interactions/spec.md) Farming (Till, Plant, Water, Harvest) | Parcial | 0 |
-| [017](017-level-progression/spec.md) Level Progression System | Parcial | 5 |
+| [017](017-level-progression/spec.md) Level Progression System | Parcial | 4 |
 | [007](007-cosmetics/spec.md) Cosmetics System | Parcial | 5 |
 
 ### Mundo vivo e longo prazo
@@ -41,7 +41,11 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 | [039](039-corruption/spec.md) Corruption | Implementado | 1 |
 | [040](040-constellation/spec.md) Constellation | Implementado | 0 |
 | [041](041-village-works/spec.md) Villages that grow | Implementado | 1 |
-| [042](042-depths/spec.md) The Depths | Implementado | 1 |
+| [042](042-depths/spec.md) The Depths | Implementado | 0 |
+| [045](045-talents-and-unique-gear/spec.md) Talents, unique gear and gentler deaths | Implementado | 1 |
+| [046](046-story/spec.md) The story, "A Estrela Partida" | Implementado | 1 |
+| [047](047-region-events/spec.md) Region events | Implementado | 0 |
+| [048](048-letters-and-gear-trade/spec.md) Letters and gear trade | Implementado | 0 |
 
 ### Economia
 
@@ -50,7 +54,7 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 | [ECOSYSTEM](ECOSYSTEM_SPEC.md) IdleBot — Ecosystem Mechanics Specification | Parcial | 1 |
 | [010](010-economy/spec.md) Economy System | Parcial | 1 |
 | [001](001-idle-gains/spec.md) Idle Gains Calculation | Parcial | 3 |
-| [011](011-marketplace/spec.md) Marketplace System | Parcial | 4 |
+| [011](011-marketplace/spec.md) Marketplace System | Parcial | 2 |
 | [006](006-vehicles/spec.md) Mounts | Implementado | 0 |
 
 ### Mundo e mapa
@@ -60,6 +64,7 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 | [002](002-world-map/spec.md) World map | Parcial | 3 |
 | [003](003-player-spawn/spec.md) Player Spawn and WASD Movement | Implementado | 0 |
 | [043](043-housing/spec.md) Housing | Implementado | 7 |
+| [044](044-living-world/spec.md) Living world | Implementado | 0 |
 | [008](008-teleport/spec.md) Teleport Mechanic | Implementado | 6 |
 | [009](009-minimap/spec.md) Minimap and Global Map | Parcial | 5 |
 | [016](016-assets/spec.md) Assets (Placeholder → Low-Poly → Polish) | Parcial | 4 |
@@ -77,11 +82,12 @@ Já respondidas: ganho offline baixo (001), Godot removido (021), celular é pla
 
 | Spec | Estado | Dúvidas abertas |
 |---|---|---|
-| [019](019-database-schema/spec.md) Database Schema Design | Implementado | 5 |
+| [019](019-database-schema/spec.md) Database Schema Design | Implementado | 3 |
 | [021](021-server-protocol/spec.md) Server-Client Protocol | Parcial | 4 |
 | [015](015-scheduler-security/spec.md) Scheduler Security | Parcial | 4 |
+| [049](049-backup/spec.md) Backup and restore | Implementado | 1 |
 
-Números que faltam (005, 012, 013, 020, 023, 024, 026, 028, 032, 035, 036) não são reutilizados. O próximo livre é o 044.
+Números que faltam (005, 012, 013, 020, 023, 024, 026, 028, 032, 035, 036) não são reutilizados. O próximo livre é o 050.
 
 ## Sistemas que existem e ainda não têm spec próprio
 

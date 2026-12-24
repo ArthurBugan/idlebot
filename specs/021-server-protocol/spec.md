@@ -40,6 +40,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Farming | `till`, `plant_plot`, `water_plot`, `harvest_plot`, `plant_tree`, `plant_grass`, `harvest`, `clean` | `plant` (only the `e2e` test tool) | [004](../004-interactions/spec.md) |
 | Gathering and crafting | `gather_object`, `gather_deco`, `chop_scenery`, `fish_cast`, `fish_reel`, `use_item`, `place_station`, `craft_batch`, `write_scroll`, `read_scroll` | `craft_recipe` | [022](../022-crafting/spec.md) |
 | Storage | `chest_deposit`, `chest_withdraw`, `chest_quick_stack`, `chest_store_materials`, `set_item_lock` | | chests: [043](../043-housing/spec.md) |
+| Living world | `folk_sell`, `place_animal`, `tend_animal`, `take_animal`, `adopt_pet`, `call_pet`, `cuddle_pet` | | [044](../044-living-world/spec.md) |
 | Housing | `place_block`, `remove_block`, `rest_in_bed` | | building: [043](../043-housing/spec.md) |
 | Quests and collection | `refresh_quests`, `claim_chapter`, `claim_daily`, `reroll_daily`, `claim_collection` | | no spec |
 | Exploration | `open_site_chest`, `travel_to_shrine` | | shrines: [008](../008-teleport/spec.md); site chests: no spec |
@@ -49,7 +50,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Template market | | `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing` | [011](../011-marketplace/spec.md) |
 | Economy | `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `equip_vehicle` | `buy_cosmetic`, `equip_cosmetic` | [008](../008-teleport/spec.md), [001](../001-idle-gains/spec.md), [006](../006-vehicles/spec.md), [007](../007-cosmetics/spec.md) |
 | Voice | | `voice_join`, `voice_leave` | [018](../018-multiplayer/spec.md) |
-| Test and maintenance | `spawn_bots` (F9), `remove_bots` (F10) | `backfill_hex_coords` | [018](../018-multiplayer/spec.md) |
+| Test and maintenance | | `spawn_bots`, `remove_bots`, `backfill_hex_coords` (only with the `dev_tools` feature); `restore_*` (only with `restore`, [049](../049-backup/spec.md)) | [018](../018-multiplayer/spec.md) |
 
 - `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `plant_tree` are reachable only through the debug panel (F1, or Z by default).
 - Nine more reducers are run by the scheduler, not by players ([015](../015-scheduler-security/spec.md)). `init`, `client_connected` and `client_disconnected` are run by SpacetimeDB.
@@ -82,9 +83,6 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | `ping` | every 3 s, one at a time; the round trip is smoothed and shown on screen |
 
 Movement, dodge, attack, sprint and skill feedback starts on the client before the server replies. The server's position is applied only on first load and after large jumps; `move_player` does not tell the client that a move was shortened.
-
-### Code that exists but is not wired
-`crates/idlecore-core/src/protocol.rs` holds the originally planned messages (`InputMessage`, `ActionResult`, `ServerEvent`, `MessageSequence`, `PROTOCOL_VERSION = 1`) with JSON helpers. Only its own unit tests use it.
 
 ## Where it lives
 - Reducers: `crates/idlecore-server/src/reducers/` (one file per group), `lib.rs` (`init`, `login`, `logout`, connection hooks), `buildings.rs` (`chest_deposit`, `chest_withdraw`), `types/mod.rs` (scheduled ones)

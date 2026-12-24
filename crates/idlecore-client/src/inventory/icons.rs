@@ -155,9 +155,9 @@ fn base_damage(g: &GearInfo) -> u32 {
     idlecore_core::player_combat::weapon(g.weapon_id).filter(|_| g.slot == ac::SLOT_WEAPON).map_or(0, |w| w.dmg)
 }
 
-pub(super) fn gear_tooltip(g: &GearInfo) -> String {
+pub(super) fn gear_facts(g: &GearInfo) -> Vec<String> {
     let mut lines = vec![
-        idlecore_core::upgrade::plus_name(&g.name, g.plus),
+        idlecore_core::upgrade::plus_name(&crate::net::forge::gear_label(&g.name), g.plus),
         format!(
             "{} · {} · nível {}",
             crate::net::loot::rarity_label(g.rarity),
@@ -192,12 +192,20 @@ pub(super) fn gear_tooltip(g: &GearInfo) -> String {
     if !bonus.is_empty() {
         lines.push(bonus.join(" · "));
     }
+    if let Some((power, n)) = idlecore_core::powers::item_power(&g.name, g.rarity) {
+        lines.push(format!("Efeito único: {}", power.describe(n)));
+    }
     if let Some(line) = upgrade_line(g) {
         lines.push(line);
     }
     if g.progress > 0 {
         lines.push(format!("Progresso arcano {}%", g.progress));
     }
+    lines
+}
+
+pub(super) fn gear_tooltip(g: &GearInfo) -> String {
+    let mut lines = gear_facts(g);
     lines.push(if g.equipped { "Equipado".to_string() } else { String::new() });
     if crate::touch::is_touch_device() {
         lines.retain(|l| !l.is_empty());

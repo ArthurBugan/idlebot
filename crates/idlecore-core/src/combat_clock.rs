@@ -1,9 +1,5 @@
 pub const COMBAT_TICK_MS: u64 = 250;
 
-pub const DODGE_IFRAME_MS: u64 = 600;
-
-pub const DODGE_CD_MS: u64 = 900;
-
 #[inline]
 pub fn due(now_ms: u64, target_ms: u64) -> bool {
     target_ms != 0 && now_ms >= target_ms
@@ -16,9 +12,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dodge_window_matches_the_client_burst() {
-        assert_eq!(DODGE_IFRAME_MS, 600, "the client's 0.6 s step — server window mirrors it");
-        assert_eq!(DODGE_CD_MS, 900, "dodge chained twice, never spammed");
+    fn the_dodge_window_fits_the_server_clock() {
+        use crate::action_combat::{DODGE_CD_MS, DODGE_IFRAME_MS};
+        assert!(DODGE_IFRAME_MS > COMBAT_TICK_MS, "a dodge always covers one whole server tick");
+        assert!(DODGE_CD_MS - DODGE_IFRAME_MS >= COMBAT_TICK_MS, "there is always a tick when a dodger can be hit");
         assert_eq!(COMBAT_TICK_MS, 250, "the fine clock");
     }
 

@@ -49,3 +49,14 @@ pub struct MobHazard {
     pub born_ms: u64,
     pub until_ms: u64,
 }
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = resting_ground)]
+pub struct RestingGround {
+    #[primary_key]
+    #[auto_inc]
+    pub rest_id: u64,
+    pub x: f64,
+    pub y: f64,
+    pub until: u64,
+}

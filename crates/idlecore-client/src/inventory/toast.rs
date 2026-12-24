@@ -19,9 +19,46 @@ pub fn friendly_toast(line: &str) -> Option<String> {
         "Slot is outside the selected hex" => "Fora da área selecionada",
         "The chest does not hold that item" => "O baú não tem esse item",
         "Only the owner withdraws from a chest" | "Only the owner stores items here" => "Só o dono pode usar este baú",
-        other => other,
+        "Not your cosmetic" | "Cosmetic not found" | "Unknown cosmetic" | "No such item" => "Esse item não existe mais",
+        "Cosmetic already owned" => "Você já tem isso",
+        "Chest not found" | "That structure is not a chest" => "Esse baú não existe mais",
+        "Object not found" => "Isso já foi levado",
+        "Hex not found" | "Destination hex does not exist" => "Esse lugar não existe",
+        "No pending idle gains" => "Nada para receber agora",
+        "No seeds — destroy tall grass first" => "Sem sementes: corte capim alto para achar",
+        "Player not found" => "Jogador não encontrado",
+        other => return Some(loose(other)),
     };
     Some(pt.to_string())
+}
+
+fn between<'a>(text: &'a str, from: &str, to: &str) -> Option<&'a str> {
+    text.strip_prefix(from)?.split(to).next()
+}
+
+fn loose(msg: &str) -> String {
+    if msg.starts_with("Action cooldown") {
+        return "Espere um instante".to_string();
+    }
+    if msg.starts_with("Chest is full") {
+        return "O baú está cheio".to_string();
+    }
+    if let Some((kind, rest)) = msg.split_once(" still growing (") {
+        return format!("{} ainda está crescendo: faltam {}", crate::net::forge::item_label(kind), rest.split(" left").next().unwrap_or_default());
+    }
+    if msg.starts_with("Cannot grow ") {
+        return "Isso não cresce neste tipo de terreno".to_string();
+    }
+    if let Some(need) = between(msg, "Insufficient gold (need ", ",") {
+        return format!("Ouro insuficiente: precisa de {need}");
+    }
+    if let Some(item) = between(msg, "No ", " — craft more in the forge") {
+        return format!("Sem {}: crie mais na bancada", crate::net::forge::item_label(item).to_lowercase());
+    }
+    if msg.ends_with("cannot be gathered") {
+        return "Isso não pode ser coletado".to_string();
+    }
+    msg.to_string()
 }
 
 pub fn toast_worthy(line: &str) -> bool {
@@ -71,4 +108,21 @@ pub(super) fn update_toast(
         *xf = want_xf;
     }
     vis.set_if_neq(Visibility::Inherited);
+}
+
+#[cfg(test)]
+mod loose_tests {
+    use super::*;
+
+    #[test]
+    fn refusals_with_numbers_are_told_in_portuguese() {
+        let say = |m: &str| friendly_toast(&format!("x FAILED: {m}")).unwrap();
+        assert_eq!(say("Insufficient gold (need 50, have 3)"), "Ouro insuficiente: precisa de 50");
+        assert_eq!(say("Chest is full (20 stacks)"), "O baú está cheio");
+        assert_eq!(say("Action cooldown (2s)"), "Espere um instante");
+        assert_eq!(say("Cannot grow trees on Desert here"), "Isso não cresce neste tipo de terreno");
+        assert!(say("Grass still growing (4s left)").ends_with("faltam 4s"));
+        assert_eq!(say("No seeds — destroy tall grass first"), "Sem sementes: corte capim alto para achar");
+        assert_eq!(say("Baú trancado"), "Baú trancado");
+    }
 }

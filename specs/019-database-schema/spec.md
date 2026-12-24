@@ -9,7 +9,7 @@ This spec owns the list of tables. Rules and numbers of each feature belong to i
 
 ## Current behaviour
 
-The server is one SpacetimeDB module (`spacetimedb` 2.19) with **86 tables**: 73 declared `public` (a client can subscribe to them) and 13 private (`mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
+The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64 declared `public` (a client can subscribe to them) and 35 private, among them (`thirsty_hex`, `mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
 
 ### General rules
 - **A player is identified by `address`**, a lowercase string, and other tables refer to the player by that same string (`player` or `owner` column). There is no UUID.
@@ -51,16 +51,19 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **86 tables**: 73
 | `scenery_stump` | computed from slot | Scenery trees being cut or regrowing |
 | `ground_item` | `drop_id` | Loot on the ground, who has priority, when it expires |
 | `fishing_cast` | `address` | Current fishing cast |
+| `maker` | `key` | Machines in a player's house or farm ([044](../044-living-world/spec.md)) |
+| `farm_animal` | `animal_id` | Animals a player keeps ([044](../044-living-world/spec.md)) |
+| `pet` | `owner` | Pet of each player |
 | `house_block` | computed from slot and layer | Every placed building block and its owner |
 | `player_home` | `player` | Bed used as home, its tier, rest bonus |
 | `defense_structure` | `structure_id` | **Only house chests today**; the name is left from the removed Capital system |
 | `chest_item` | `chest\|item` | Items inside chests |
 | `site_state` | computed from site | Exploration places cleared, until the guards return |
 | `site_boss` | `mob_id` | Boss guarding a place |
-| `site_visit` | `site\|address` | Places a player found, cleared or looted |
+| `site_visit` | `site\|address` | Places and waterfalls a player found, cleared or looted |
 
 ### Enemies and combat (9)
-`mob` (enemies alive), `mob_brain` (private AI memory), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).
+`mob` (enemies alive), `mob_brain` (private AI memory), `resting_ground` (private, where enemies were killed in the last 3 minutes), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).
 
 ### Quests, party, market and others (14)
 - Quests: `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`.
@@ -76,6 +79,9 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **86 tables**: 73
 
 ### Chat and friends (6, all private)
 `hero_name` (display names in use and when each was changed), `viewer` (which player each connection is, so views can answer), `chat_line` (one row per reader), `chat_pace`, `friend_tie`, `muted`. Clients read them only through the views `my_chat`, `my_friends`, `my_muted` and `my_name` ([018](../018-multiplayer/spec.md), [014](../014-player-identity/spec.md)).
+
+### Talents, story, letters and events (8)
+`talent_pick`, `hero_fire` ([045](../045-talents-and-unique-gear/spec.md)); `tale_line` ([046](../046-story/spec.md)); `region_event`, `event_deed`, `event_clock` ([047](../047-region-events/spec.md)); `letter`, `gear_listing` ([048](../048-letters-and-gear-trade/spec.md)).
 
 ### Scheduled tables (9)
 `scheduled_idle_gains`, `scheduled_plant_growth`, `scheduled_voice_cleanup`, `scheduled_market_cleanup`, `scheduled_eco_maintenance`, `scheduled_combat_cleanup`, `scheduled_mob_tick`, `scheduled_combat_tick`, `scheduled_raid_tick`. Intervals are in spec 015. A new database creates rows for the first eight only.
@@ -109,7 +115,7 @@ Each client chooses its subscriptions. The only server-side filter is in the fou
 | `viewer` | The player has left the game |
 | `object_removed` | Return time passed and someone comes near again |
 | `scenery_stump` | The tree has regrown (checked every 10 s); a tree only partly cut keeps its row until someone fells it |
-| `transaction`, `eco_transaction`, `scheduled_log` | **Never** |
+| `transaction`, `scheduled_log` | 90 days and 7 days, in batches by the market cleanup job |
 | `hex_tile`, `world_object`, `ground_deco`, `deco_hex` | No age limit. Created when a player first comes near (tiles radius 3, decoration radius 6); objects and decoration go only when gathered or cleared |
 | `player` and everything a player owns | Never by age, and there is no account deletion. `remove_bots` deletes test players |
 
@@ -159,7 +165,7 @@ Hoje o jogo anota para sempre cada ganho e gasto de ouro e XP, e também cada ex
 - b) Guardar ouro para sempre e apagar o resto depois de 7 dias.
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** a), para ouro, XP e tarefas automáticas. _(2026-12-24)_
 
 **D2. O que fazer quando um jogador some ou quer apagar a conta?**
 Hoje não existe apagar conta: personagem, itens e casa ficam para sempre, e os blocos de quem parou de jogar continuam ocupando o mapa.
@@ -181,7 +187,7 @@ Hoje 72 das 77 tabelas são públicas, inclusive históricos e controles interno
 - a) (recomendado) Restringir históricos e controles internos ao servidor.
 - b) Manter públicas, para criar no futuro telas como "extrato de ouro".
 
-**Resposta:** _(aguardando)_
+**Resposta:** a). Históricos e controles internos agora são privados. _(2026-12-24)_
 
 **D5. Como será o backup do banco?**
 No repositório não há rotina de cópia de segurança. Como a progressão leva meses, perder o banco seria perder tudo. Se você já faz backup por fora, basta dizer como.

@@ -61,7 +61,7 @@ pub fn tree_spot(sx: i32, sy: i32, terrain: TerrainType) -> Option<TreeSpot> {
 
 pub fn tree_at_slot(sx: i32, sy: i32) -> Option<TreeSpot> {
     let (q, r) = crate::slots::slot_tile(sx, sy);
-    tree_spot(sx, sy, crate::earth::terrain_at_tile(q, r)?)
+    tree_spot(sx, sy, crate::earth::terrain_at_tile(q, r)?).filter(|_| !crate::bridges::landing(sx, sy))
 }
 
 pub const BUILT_OVER_SECS: u64 = 5 * 365 * 24 * 3600;

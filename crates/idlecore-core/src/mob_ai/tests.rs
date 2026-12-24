@@ -87,8 +87,8 @@ fn every_roster_enemy_has_a_family_and_reaches_its_target() {
     for b in [Forest, Taiga, Rainforest, Desert, Tundra, Mountain, City, Grassland, PolarIce] {
         found.extend(biome_roster(b).iter().map(|k| family(k)));
     }
-    assert_eq!(found.len(), 7, "{found:?}");
-    for k in MOB_KINDS.iter() {
+    assert_eq!(found.len(), 10, "{found:?}");
+    for k in MOB_KINDS.iter().filter(|k| family(k.name) != Family::Runner) {
         let near = mob_profile(k.name).attack.trigger_range as f64 * 0.8;
         let mut s = sim(k.name, (if family(k.name) == Family::Turret { near.min(12.0) } else { 18.0 }, 0.0));
         run(&mut s, 120, (0.0, 0.0), true);
@@ -286,4 +286,40 @@ fn nobody_outruns_a_walking_player_for_long() {
         assert!(avg <= 1.05);
         assert!(mob_profile(k.name).speed as f64 * avg * 1.2 <= crate::player::BASE_SPEED as f64, "{}", k.name);
     }
+}
+
+#[test]
+fn wolves_circle_while_they_wait_their_turn() {
+    let mut s = sim("Wolf", (10.0, 0.0));
+    run(&mut s, 60, (0.0, 0.0), false);
+    assert!(s.strikes.is_empty());
+    let tail = &s.path[20..];
+    assert!(tail.iter().all(|p| (5.5..13.0).contains(&dist(*p, (0.0, 0.0)))), "{tail:?}");
+    assert!(tail.iter().any(|p| p.0 < 0.0) || tail.iter().any(|p| p.1.abs() > 5.0), "{tail:?}");
+}
+
+#[test]
+fn a_charger_stands_winded_after_the_rush() {
+    let mut s = sim("Boar", (8.0, 0.0));
+    s.mind.rest_until_ms = 5000;
+    assert_eq!(s.step(1000, seen((0.0, 0.0)), 0.0, true), Act::Hold);
+    assert_eq!(s.step(6000, seen((0.0, 0.0)), 0.0, true), Act::Strike);
+}
+
+#[test]
+fn the_golden_slime_only_runs() {
+    let mut s = sim("Golden Slime", (6.0, 0.0));
+    run(&mut s, 30, (0.0, 0.0), true);
+    assert!(s.strikes.is_empty());
+    assert!(dist(s.me, (0.0, 0.0)) > 15.0, "{:?}", s.me);
+}
+
+#[test]
+fn shamans_mend_the_wounded_but_never_the_dead() {
+    assert_eq!(mended(0, 100, false), 0);
+    assert_eq!(mended(50, 100, false), 54);
+    assert_eq!(mended(50, 100, true), 51);
+    assert_eq!(mended(99, 100, false), 100);
+    assert_eq!(mended(1, 10, false), 2);
+    assert!(mends(AI_CHASE) && !mends(AI_IDLE) && !mends(AI_RETURN));
 }

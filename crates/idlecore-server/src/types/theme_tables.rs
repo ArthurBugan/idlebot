@@ -34,7 +34,7 @@ pub struct CorruptionSpot {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = purifier, public, index(accessor = purifiers_by_area, btree(columns = [area])))]
+#[spacetimedb::table(accessor = purifier, index(accessor = purifiers_by_area, btree(columns = [area])))]
 pub struct Purifier {
     #[primary_key]
     pub key: String,
@@ -159,4 +159,30 @@ pub struct Presence {
     pub player: String,
     pub connection: String,
     pub leave_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = talent_pick, public)]
+pub struct TalentPick {
+    #[primary_key]
+    pub player: String,
+    pub picks: Vec<u8>,
+    pub saved_ms: u64,
+    pub charged: bool,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = hero_fire, public)]
+pub struct HeroFire {
+    #[primary_key]
+    #[auto_inc]
+    pub fire_id: u64,
+    pub owner: String,
+    pub x: f64,
+    pub y: f64,
+    pub radius: f32,
+    pub dmg: u32,
+    pub mob_id: u64,
+    pub born_ms: u64,
+    pub until_ms: u64,
 }

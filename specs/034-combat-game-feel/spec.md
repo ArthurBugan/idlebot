@@ -54,8 +54,7 @@ to [025](../025-enemy-overhaul/spec.md).
   `shake² × 0.9` world units: a few pixels on a finisher, more on a boss. "Tremor da tela" in Options turns it off.
 - These reactions happen only for the player's own fight. Other fights show only sparks and sound when near.
 - **Bloom position:** a hit blooms on the enemy; deaths and wounds use the centre of
-  the target's tile. A non-critical bow hit pushes its bloom (0.25 units) along the
-  shot and also draws a gold bolt.
+  the target's tile. A bow shot draws one arrow and no other projectile.
 - An enemy that loses life plays its hurt clip with a red tint for 0.25 s. A dead
   enemy plays its death clip and fades. New enemies pop in over 0.3 s.
 
@@ -79,8 +78,13 @@ to [025](../025-enemy-overhaul/spec.md).
 - Particles: spark and splatter on a hit, a stronger burst on a critical, and bursts
   for wound, dodge, enemy wind-up and death. "Menos partículas e efeitos" keeps about
   30% of them; it does not change slow motion, shake or numbers.
-- Sound: swing by weapon type, louder for heavy weapons and finishers, hit, critical, enemy pain, wound, dodge, wind-up and
-  death. Sounds from events fade with distance, stop beyond 10 tiles, and are limited
+- Sound: swing by weapon type, louder for heavy weapons and finishers, hit, critical, wound and dodge.
+- Each enemy has a voice with its own pain, wind-up and death sounds: slime, goblin, bone (Esqueleto errante),
+  vulture, raider, boar, orc, mushroom and snail. Elites, bosses and giant slimes sound deeper, sprout slimes higher.
+  Slime, bone and shell bodies also change the sound of the hit. A killing blow plays the death sound without the
+  pain cry, and a normal hit draws a cry half of the time (always on a critical).
+- Enemy arrows and bombs are heard when shot and when they land; a boss roars when it changes phase.
+- Sounds from events fade with distance, stop beyond 10 tiles, and are limited
   to 4 per frame.
 - There is no gamepad vibration.
 

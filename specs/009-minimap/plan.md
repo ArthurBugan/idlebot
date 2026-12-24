@@ -14,7 +14,6 @@
 - `crates/idlecore-client/src/world_map.rs`: Earth tiles
 - `crates/idlecore-client/src/places/`: icons, card, personal marker, arrow, trip request
 - `crates/idlecore-client/src/plugins/camera.rs`: zoom and drag
-- `crates/idlecore-core/src/minimap.rs`: original model, not used by the client or server
 
 ## Dependencies
 

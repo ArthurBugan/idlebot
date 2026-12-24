@@ -62,6 +62,12 @@ fn player_movement(
     mut stamina: Option<ResMut<crate::stamina_hud::StaminaPrediction>>,
     (house, panel): (Res<crate::housing::HouseMap>, Res<crate::ui::panel::CommandPanel>),
 ) {
+    if let Ok((t, mut p)) = player_query.single_mut() {
+        let swimming = crate::mounts::swims(p.owned_vehicle.as_ref(), t.translation.truncate());
+        if p.swimming != swimming {
+            p.swimming = swimming;
+        }
+    }
     let ui_focus = net.as_ref().map(|n| n.address.is_none() || n.cut_off()).unwrap_or(false)
         || name_edit.as_ref().map(|e| e.editing()).unwrap_or(false);
     if ui_focus {
@@ -88,6 +94,8 @@ fn player_movement(
     let mut speed = BASE_SPEED;
     if let Some(v) = &player.owned_vehicle {
         speed *= v.speed_multiplier();
+    } else if player.swimming {
+        speed *= idlecore_core::mounts::SWIM_SPEED;
     }
     let sailing = crate::mounts::sailing(player.owned_vehicle.as_ref());
     let sprint_held = !sailing && (keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight) || touch.sprint || pad.sprint);
@@ -101,7 +109,7 @@ fn player_movement(
     {
         let now = crate::time_ext::now_unix_ms() as f64 / 1000.0;
         let now_ms = crate::time_ext::now_unix_ms();
-        if keyboard.just_pressed(KeyCode::Space) && !panel.open && !sailing {
+        if keyboard.just_pressed(KeyCode::Space) && !panel.open && !sailing && !player.swimming {
             let heading = if dir != Vec2::ZERO {
                 idlecore_core::player_combat::heading_index(dir.y.atan2(dir.x))
             } else {
@@ -183,7 +191,7 @@ fn player_movement(
         .map(|(t, _)| crate::world_floor::trunk_base(t))
         .filter(|c| c.distance_squared(here) < 36.0)
         .collect();
-    let free = |x: f32, y: f32| (sailing || walkable_at(world, x, y)) && house.open_for_player(x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
+    let free = |x: f32, y: f32| (sailing || player.owned_vehicle.is_none() || walkable_at(world, x, y)) && house.open_for_player(x, y) && !crate::world_floor::hits_trunk(&trunks, Vec2::new(x, y));
     if free(next_x, next_y) || !free(here.x, here.y) {
         transform.translation.x = next_x;
         transform.translation.y = next_y;
@@ -223,7 +231,7 @@ fn walkable_at(world: &StreamingWorldResource, x: f32, y: f32) -> bool {
     let Some(chunk) = world.chunks.chunks.get(&(cq, cr)) else { return true };
     for cell in &chunk.cells {
         if cell.x == hq && cell.y == hr {
-            return cell.terrain.is_walkable();
+            return cell.terrain.is_walkable() || crate::mounts::on_bridge(Vec2::new(x, y));
         }
     }
     true

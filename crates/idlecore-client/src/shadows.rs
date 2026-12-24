@@ -15,7 +15,7 @@ impl Plugin for ShadowsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ShadowArt>()
             .add_systems(Startup, init_shadow_art)
-            .add_systems(Update, (attach_blob_shadows, attach_sun_shadows, update_sun_shadows).chain());
+            .add_systems(Update, (attach_blob_shadows, hide_blobs_in_water, attach_sun_shadows, update_sun_shadows).chain());
     }
 }
 
@@ -64,6 +64,16 @@ fn blob_image(n: u32) -> Image {
     )
 }
 
+#[derive(Component)]
+struct Blob;
+
+fn hide_blobs_in_water(bodies: Query<&Transform, With<BlobShadow>>, mut blobs: Query<(&ChildOf, &mut Visibility), With<Blob>>) {
+    for (of, mut vis) in &mut blobs {
+        let Ok(at) = bodies.get(of.parent()) else { continue };
+        vis.set_if_neq(if crate::mounts::afloat(at.translation.truncate()) { Visibility::Hidden } else { Visibility::Inherited });
+    }
+}
+
 fn attach_blob_shadows(
     mut commands: Commands,
     art: Res<ShadowArt>,
@@ -73,6 +83,7 @@ fn attach_blob_shadows(
         let shadow = commands
             .spawn((
                 Name::new("blob-shadow"),
+                Blob,
                 Sprite {
                     image: art.blob.clone(),
                     color: Color::srgba(0.0, 0.0, 0.0, 0.34),

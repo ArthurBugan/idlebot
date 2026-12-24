@@ -33,7 +33,6 @@ impl Inventory {
         bag::organize(&mut slots, HOTBAR_BASE, |k| entry_of(self, k));
         self.slots = slots;
         self.picked = None;
-        self.held = None;
     }
 
     pub fn without_slot(&self) -> usize {
@@ -51,9 +50,9 @@ pub(super) fn alt_held(keys: &ButtonInput<KeyCode>) -> bool {
 
 pub(super) fn spawn_bag_header(panel: &mut ChildSpawnerCommands) {
     panel
-        .spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), margin: UiRect::vertical(Val::Px(2.0)), ..default() })
+        .spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), height: Val::Px(22.0), flex_shrink: 0.0, ..default() })
         .with_children(|h| {
-            h.spawn(theme::section_header_in(Node { flex_grow: 1.0, ..theme::section_header_node() }, "Mochila"));
+            h.spawn(theme::section_header_in(Node { flex_grow: 1.0, margin: UiRect::ZERO, ..theme::section_header_node() }, "Mochila"));
             for (button, label) in [(BagButton::Organize, "Organizar"), (BagButton::Lock, "Travar")] {
                 let kind = theme::ButtonKind::Secondary;
                 h.spawn((
@@ -117,7 +116,6 @@ pub(super) fn bag_buttons(buttons: Query<(&Interaction, &BagButton), Changed<Int
             BagButton::Lock => {
                 mode.0 = !mode.0;
                 inv.picked = None;
-                inv.held = None;
             }
         }
         crate::audio::emit(crate::audio::Cue::UiConfirm, 0.25);
@@ -169,7 +167,7 @@ pub(super) fn update_lock_marks(
 pub fn hint_text(locking: bool, hidden: usize) -> String {
     match (locking, hidden) {
         (true, _) => "Toque nos itens para travar ou destravar. Toque em Travar para sair.".to_string(),
-        (_, 0) => "Dois cliques trocam · Botão direito equipa · [T] usa · Alt+clique trava".to_string(),
+        (_, 0) => "Arraste para mover · Botão direito equipa · [T] usa · Alt+clique trava".to_string(),
         (_, 1) => "1 item não cabe na mochila: guarde algo num baú".to_string(),
         (_, n) => format!("{n} itens não cabem na mochila: guarde algo num baú"),
     }
@@ -224,13 +222,12 @@ mod tests {
     fn sorted_order_survives_a_restart_and_spares_the_hotbar() {
         let mut inv = full();
         inv.picked = Some(5);
-        inv.held = Some("Bread".into());
         let hotbar = inv.slots[HOTBAR_BASE..].to_vec();
         inv.organize();
         let bag: Vec<&str> = inv.slots[..HOTBAR_BASE].iter().flatten().map(String::as_str).collect();
         assert_eq!(bag, ["gear:4", "Bread", "Wood", "Stone"]);
         assert_eq!(inv.slots[HOTBAR_BASE..].to_vec(), hotbar);
-        assert!(inv.picked.is_none() && inv.held.is_none());
+        assert!(inv.picked.is_none());
         let mut back = decode_layout(&encode_layout(&inv.slots)).unwrap();
         settle_slots(&mut back, &inv.counts, &inv.gear);
         assert_eq!(back, inv.slots);

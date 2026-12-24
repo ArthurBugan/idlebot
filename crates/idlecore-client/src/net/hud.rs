@@ -480,7 +480,7 @@ pub(crate) fn send_reducer(
         let conn_guard = net.conn.lock().unwrap();
         let Some(conn) = conn_guard.as_ref() else {
             let _ = net.sender().send(NetEvent::ServerMessage(
-                "not connected — click Connect first".to_string(),
+                "Você não está conectado".to_string(),
             ));
             return;
         };
@@ -493,7 +493,7 @@ pub(crate) fn send_reducer(
             net.mark_td_dirty();
         }
         Err(e) => {
-            let _ = tx.send(NetEvent::ServerMessage(format!("send failed: {e}")));
+            let _ = tx.send(NetEvent::ServerMessage(format!("Não deu para enviar: {e}")));
         }
     }
 }
@@ -505,7 +505,7 @@ pub(crate) fn try_send_teleport(
 ) -> bool {
     let Some((q, r)) = minimap_state.selected_hex else {
         let _ = net.sender().send(NetEvent::ServerMessage(
-            "Teleport: click a hex on the map or minimap first".to_string(),
+            "Escolha antes um lugar no mapa".to_string(),
         ));
         return false;
     };
@@ -542,7 +542,7 @@ fn hud_buttons(
             _ => {
                 if net.conn.lock().unwrap().is_none() {
                     let _ = net.sender().send(NetEvent::ServerMessage(
-                        "not connected — click Connect first".to_string(),
+                        "Você não está conectado".to_string(),
                     ));
                     continue;
                 }

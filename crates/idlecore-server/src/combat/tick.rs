@@ -11,6 +11,7 @@ pub fn tick(ctx: &ReducerContext) {
     crate::scroll_market::expire(ctx, now);
     crate::corruption::tick(ctx, now);
     crate::depths::tick(ctx, now);
+    crate::region_events::tick(ctx, now);
 }
 
 pub(super) fn blast_pass(ctx: &ReducerContext, now_ms: u64) {

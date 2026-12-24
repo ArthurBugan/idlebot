@@ -43,6 +43,8 @@ pub(super) fn update_chest_tab(
     time: Res<Time>,
     mut throttle: Local<f32>,
     mut tabs: Query<&mut Node, With<ChestTabRoot>>,
+    icons: Option<Res<ItemIcons>>,
+    mut away: Query<&mut Node, (With<ChestAway>, Without<ChestTabRoot>)>,
     lists: Query<Entity, With<ChestRowList>>,
     existing: Query<Entity, With<ChestRow>>,
 ) {
@@ -54,6 +56,12 @@ pub(super) fn update_chest_tab(
     let open = chest.0.is_some();
     if let Ok(mut node) = tabs.single_mut() {
         let want = if open { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+    if let Ok(mut node) = away.single_mut() {
+        let want = if open { Display::None } else { Display::Flex };
         if node.display != want {
             node.display = want;
         }
@@ -81,7 +89,8 @@ pub(super) fn update_chest_tab(
                 Interaction::default(),
                 Node {
                     width: Val::Px(164.0),
-                    height: Val::Px(22.0),
+                    height: Val::Px(26.0),
+                    column_gap: Val::Px(theme::SPACE_2 + 1.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     padding: UiRect::horizontal(Val::Px(6.0)),
@@ -98,12 +107,13 @@ pub(super) fn update_chest_tab(
                 },
             ))
             .with_children(|row| {
+                crate::ui::kit::icon(row, icons.as_deref(), &item, 18.0, true);
                 row.spawn((
                     Text::new(crate::net::forge::display_label(&item)),
                     TextFont { font_size: theme::FONT_LABEL.into(), ..default() },
                     TextColor(TEXT_COLOR),
                     TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
-                    Node { flex_shrink: 1.0, overflow: Overflow::clip(), ..default() },
+                    Node { flex_grow: 1.0, flex_shrink: 1.0, overflow: Overflow::clip(), ..default() },
                 ));
                 row.spawn((
                     Text::new(count.to_string()),

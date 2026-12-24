@@ -46,6 +46,7 @@ pub fn record(ctx: &ReducerContext, player: &str, ev: Event) {
     if let Some((entry, elite)) = tally_entry(&ev) {
         bump_tally(ctx, player, entry, elite);
     }
+    crate::tales::record(ctx, player, &ev);
     let me = player.to_string();
     if let Some(mut line) = ctx.db.quest_line().player().find(&me) {
         if let Some(counts) = q::advance_chapter(line.chapter, &line.counts, &ev) {
@@ -91,6 +92,7 @@ fn visited(ctx: &ReducerContext, player: &str) -> Vec<(SiteKind, &'static str, b
         .site_visit()
         .visits_by_player()
         .filter(player)
+        .filter(|v| v.kind != idlecore_core::falls::KIND)
         .filter_map(|v| lm::site_in((v.cell_x, v.cell_y)).map(|s| (s.kind, s.region.place, v.opened_at > 0)))
         .collect()
 }
@@ -131,7 +133,7 @@ pub fn unpaid(d: &QuestDaily) -> Vec<usize> {
     (0..d.tasks.len()).filter(|i| !d.claimed.get(*i).copied().unwrap_or(false) && q::daily_done(&d.tasks, &d.counts, d.level, *i)).collect()
 }
 
-fn pay(ctx: &ReducerContext, player: &str, r: &Reward, action: &str) -> Result<(), String> {
+pub(crate) fn pay(ctx: &ReducerContext, player: &str, r: &Reward, action: &str) -> Result<(), String> {
     let mut p = find_player(ctx, player).ok_or("Jogador não encontrado")?;
     add_gold(ctx, &mut p, r.gold, action);
     if r.xp > 0 {

@@ -348,7 +348,8 @@ fn pickup_toasts(
             continue;
         }
         let (rarity, qty) = (pick.rarity, pick.qty);
-        let mut text = if qty > 1 { format!("+{qty} {}", pick.name) } else { format!("+ {}", pick.name) };
+        let label = crate::net::forge::gear_label(&crate::net::forge::display_label(&pick.name));
+        let mut text = if qty > 1 { format!("+{qty} {label}") } else { format!("+ {label}") };
         if pick.upgrade {
             text.push_str("  ↑ melhor que o equipado — [Tab]");
         }

@@ -9,13 +9,15 @@ use crate::ui::{panel, theme};
 const FRESH_SECS: f64 = 14.0;
 const TALL: usize = 9;
 const SHORT: usize = 5;
-const PHONE: usize = 3;
+const PHONE: usize = 2;
 const INK: f32 = 0.034;
 const BUBBLE_WIDTH: f32 = 440.0;
 const OVER_ALL: f32 = 40.0;
 
 #[derive(Component)]
 struct ChatRoot;
+
+const UNDER_PANEL: usize = 1;
 
 #[derive(Component)]
 struct Bubble(String);
@@ -27,7 +29,7 @@ struct BubbleText;
 struct ChatClick;
 
 pub fn register(app: &mut App) {
-    app.add_systems(Startup, spawn).add_systems(Update, (rebuild, channel_click, bubbles, shape_bubbles).chain().after(super::submit));
+    app.add_systems(Startup, spawn).add_systems(Update, (place, rebuild, channel_click, bubbles, shape_bubbles).chain().after(super::submit));
 }
 
 fn spawn(mut commands: Commands) {
@@ -35,18 +37,35 @@ fn spawn(mut commands: Commands) {
     commands.spawn((
         Name::new("chat"),
         ChatRoot,
-        crate::status_hud::GameHud,
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(if phone { 202.0 } else { 12.0 }),
-            bottom: Val::Px(if phone { 152.0 } else { 204.0 }),
+            bottom: Val::Px(if phone { 166.0 } else { 204.0 }),
             width: Val::Px(if phone { 320.0 } else { 350.0 }),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(2.0),
             ..default()
         },
+        GlobalZIndex(0),
         Pickable::IGNORE,
     ));
+}
+
+fn place(view: Res<crate::status_hud::HudView>, panel: Res<panel::CommandPanel>, map: Res<crate::minimap::MinimapState>, mut root: Query<(&mut Node, &mut Visibility, &mut GlobalZIndex), With<ChatRoot>>) {
+    let Ok((mut node, mut seen, mut layer)) = root.single_mut() else { return };
+    seen.set_if_neq(if view.talk() { Visibility::Inherited } else { Visibility::Hidden });
+    let phone = crate::touch::is_touch_device();
+    let (left, bottom, width, z) = match (panel.open, phone) {
+        (true, true) => (12.0, 4.0, 520.0, 30),
+        (true, false) => (62.0, 8.0, 900.0, 30),
+        (false, true) => (202.0, 166.0, 320.0, 0),
+        (false, false) => (12.0, map.above(), 350.0, 0),
+    };
+    let want = (Val::Px(left), Val::Px(bottom), Val::Px(width));
+    if (node.left, node.bottom, node.width) != want {
+        (node.left, node.bottom, node.width) = want;
+    }
+    layer.set_if_neq(GlobalZIndex(z));
 }
 
 pub fn shown(lines: &[Line], now: f64, typing: bool, phone: bool) -> Vec<Line> {
@@ -74,13 +93,22 @@ fn rebuild(
     time: Res<Time<Real>>,
     social: Res<Social>,
     entry: Res<TextEntry>,
+    open: Res<panel::CommandPanel>,
+    mut opened: Local<(bool, f64)>,
     root: Query<Entity, With<ChatRoot>>,
     mut last: Local<Option<(Vec<Line>, Option<String>, bool, bool)>>,
 ) {
     let Ok(root) = root.single() else { return };
     let typing = entry.is(Field::Say);
     let all: Vec<Line> = social.lines.iter().cloned().collect();
-    let lines = shown(&all, time.elapsed_secs_f64(), typing, crate::touch::is_touch_device());
+    let mut lines = shown(&all, time.elapsed_secs_f64(), typing, crate::touch::is_touch_device());
+    if open.is_changed() && open.open != opened.0 {
+        *opened = (open.open, time.elapsed_secs_f64());
+    }
+    if open.open {
+        lines.retain(|l| l.born >= opened.1);
+        lines.drain(..lines.len().saturating_sub(UNDER_PANEL));
+    }
     let now = Some((lines, typing.then(|| entry.buffer.clone()), social.party, social.grouped));
     if *last == now {
         return;
@@ -110,7 +138,7 @@ fn rebuild(
         let Some(draft) = draft else { return };
         col.spawn((
             Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), margin: UiRect::top(Val::Px(3.0)), padding: UiRect::all(Val::Px(5.0)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() },
-            theme::vgrad(theme::HUD_PLATE_TOP, theme::HUD_PLATE_BOTTOM),
+            theme::vgrad(theme::HUD_PLATE_TOP.with_alpha(0.97), theme::HUD_PLATE_BOTTOM.with_alpha(0.97)),
             BorderColor::all(theme::GOLD.with_alpha(0.7)),
         ))
         .with_children(|r| {
@@ -126,7 +154,7 @@ fn rebuild(
         });
         if !crate::touch::is_touch_device() {
             let hint = if *grouped { "Enter envia · Tab troca o canal · Esc cancela" } else { "Enter envia · Esc cancela" };
-            col.spawn((theme::text(hint, 11.0, panel::MUTED_TEXT), Pickable::IGNORE));
+            col.spawn((theme::text(hint, 11.0, panel::BODY_TEXT), Node { align_self: AlignSelf::Start, padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)), ..default() }, BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.8)), Pickable::IGNORE));
         }
     });
 }

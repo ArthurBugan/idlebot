@@ -8,7 +8,7 @@ use idlecore_core::quests::{self as q, Reward, Task};
 use spacetimedb_sdk::Table;
 
 use crate::net::gen::{
-    CollectionPerkTableAccess, CollectionTallyTableAccess, ItemKnownTableAccess, PlayerTableAccess, QuestDailyTableAccess, QuestLineTableAccess,
+    CollectionPerkTableAccess, DepthBestTableAccess, TaleLineTableAccess, CollectionTallyTableAccess, ItemKnownTableAccess, PlayerTableAccess, QuestDailyTableAccess, QuestLineTableAccess,
     RecipeKnownTableAccess, SiteVisitTableAccess,
 };
 use crate::net::hud::{reducer_report, send_reducer};
@@ -17,6 +17,7 @@ use crate::ui::panel::{self, CommandPanel, Tab};
 
 mod book;
 mod journal;
+pub mod tale;
 mod tracker;
 
 pub const JOURNAL_KEY: KeyCode = KeyCode::KeyN;
@@ -61,6 +62,7 @@ pub struct Tracked {
 pub struct QuestLog {
     pub line: Option<Line>,
     pub daily: Option<Daily>,
+    pub tale: Option<tale::TaleState>,
     pub pins: Vec<Track>,
     pub hidden: bool,
     pub level: u32,
@@ -138,15 +140,17 @@ impl QuestLog {
         let mut day = (0..days).map(Track::Daily).filter(open);
         let auto = [main.next(), main.next(), day.next()].into_iter().flatten().chain(main).chain(day);
         let mut picked: Vec<Track> = self.pins.iter().copied().filter(open).collect();
+        let story = tale::tracked(self);
+        let room = q::TRACKED_MAX - usize::from(story.is_some());
         for t in auto {
-            if picked.len() >= q::TRACKED_MAX {
+            if picked.len() >= room {
                 break;
             }
             if !picked.contains(&t) {
                 picked.push(t);
             }
         }
-        picked.into_iter().filter_map(|t| self.show(t)).collect()
+        story.into_iter().chain(picked.into_iter().filter_map(|t| self.show(t))).collect()
     }
 }
 
@@ -226,7 +230,7 @@ impl Plugin for QuestsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<QuestLog>()
             .add_systems(Startup, (journal::spawn_tab, book::spawn_tab, tracker::spawn))
-            .add_systems(Update, (quest_keys, sync_log, sync_seen, welcome_after_tips, wheel).chain())
+            .add_systems(Update, (quest_keys, sync_log, sync_tale, tale::villager_marks, sync_seen, welcome_after_tips).chain())
             .add_systems(Update, (journal::clicks, journal::rebuild, book::clicks, book::rebuild, tracker::clicks, tracker::update).chain().after(sync_seen));
         book::register(app);
     }
@@ -247,6 +251,42 @@ fn quest_keys(
     if keys.just_pressed(COLLECTION_KEY) {
         panel::on_key(&mut panel, Tab::Collection);
     }
+}
+
+pub fn tale_news(old: Option<tale::TaleState>, new: tale::TaleState, level: u32) -> Option<String> {
+    let old = old?;
+    if old.step < new.step {
+        return idlecore_core::tales::tale(old.step).map(|t| format!("“{}”", t.thanks));
+    }
+    let done = new.stage(level) == Some(tale::Stage::Ready) && old.stage(level) == Some(tale::Stage::Busy);
+    done.then(|| tale::next_line(&new, level)).flatten()
+}
+
+fn sync_tale(time: Res<Time>, net: Res<Net>, inventory: Res<crate::inventory::Inventory>, mut log: ResMut<QuestLog>, mut wait: Local<f32>) {
+    *wait -= time.delta_secs();
+    if *wait > 0.0 || log.line.is_none() {
+        return;
+    }
+    *wait = SYNC_SECS;
+    let Some(me) = net.address.clone() else { return };
+    let mut now = {
+        let guard = net.conn.lock().unwrap();
+        let Some(conn) = guard.as_ref() else { return };
+        let row = conn.db.tale_line().player().find(&me);
+        let deepest = conn.db.depth_best().player().find(&me).map_or(0, |d| d.best);
+        let (step, accepted, count) = row.map_or((0, false, 0), |r| (r.step, r.accepted, r.count));
+        tale::TaleState { step, accepted, bag: idlecore_core::tales::Bag { count, deepest, item: 0 } }
+    };
+    if let Some(idlecore_core::tales::Errand::Bring(item, _)) = now.tale().map(|t| t.errand) {
+        now.bag.item = inventory.counts.get(item).copied().unwrap_or(0);
+    }
+    if log.tale == Some(now) {
+        return;
+    }
+    if let Some(m) = tale_news(log.tale, now, log.level) {
+        net.push(NetEvent::Notice(m));
+    }
+    log.tale = Some(now);
 }
 
 fn sync_log(time: Res<Time>, mut net: ResMut<Net>, mut log: ResMut<QuestLog>, mut wait: Local<f32>, mut asked: Local<f64>, mut owner: Local<Option<String>>) {
@@ -322,7 +362,7 @@ fn sync_seen(time: Res<Time>, net: Res<Net>, panel: Res<CommandPanel>, mut log: 
             tallies: conn.db.collection_tally().iter().filter(|t| t.player == me).map(|t| (t.entry, (t.count, t.elites))).collect(),
             sites: HashSet::new(),
         };
-        for v in conn.db.site_visit().iter().filter(|v| v.player == me) {
+        for v in conn.db.site_visit().iter().filter(|v| v.player == me && v.kind != idlecore_core::falls::KIND) {
             let cell = (v.cell_x, v.cell_y);
             let place = *mem.places.entry(cell).or_insert_with(|| lm::site_in(cell).map(|s| (s.kind, s.region.place)));
             seen.sites.extend(place);
@@ -354,32 +394,6 @@ fn welcome_after_tips(time: Res<Time>, tips: Res<crate::onboarding::Onboarding>,
         waiting.get_or_insert(now);
     } else if waiting.take().is_some_and(|t| now - t > TIPS_SETTLE_SECS) {
         net.push(NetEvent::Notice("Dicas concluídas! Sua história continua no Diário [N]".into()));
-    }
-}
-
-#[derive(Component)]
-pub(super) struct WheelList(Tab);
-
-fn wheel(
-    panel: Res<CommandPanel>,
-    mut scroll: MessageReader<bevy::input::mouse::MouseWheel>,
-    mut lists: Query<(&WheelList, &mut ScrollPosition, &ComputedNode)>,
-) {
-    let turn: f32 = scroll
-        .read()
-        .map(|e| match e.unit {
-            bevy::input::mouse::MouseScrollUnit::Line => e.y * 40.0,
-            bevy::input::mouse::MouseScrollUnit::Pixel => e.y,
-        })
-        .sum();
-    if turn == 0.0 {
-        return;
-    }
-    for (list, mut pos, node) in &mut lists {
-        if panel.is_open(list.0) {
-            let max = ((node.content_size.y - node.size.y) * node.inverse_scale_factor).max(0.0);
-            pos.y = (pos.y - turn).clamp(0.0, max);
-        }
     }
 }
 

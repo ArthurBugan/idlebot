@@ -3,7 +3,6 @@
 > **Implementation Checklist** (reviewed against code 2026-12-22; see [spec.md](spec.md))
 
 ## Phase 1: Player Data Structures
-- [x] **T1.1** Create `CorePlayer` struct in idlecore-core/src/player.rs (exists, used only by tests; the live player is the server `player` table)
 - [x] **T1.2** Implement `new(address, spawn_position)` constructor (tests only)
 - [x] **T1.3** Implement `speed_multiplier()` — returns vehicle multiplier
 - [x] **T1.4** Write unit tests for player spawn logic (core `player.rs` and `villages.rs`)

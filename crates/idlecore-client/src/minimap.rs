@@ -18,6 +18,7 @@ pub const HEADER_TEXT_WIDTH: f32 = COMPACT_SIZE - 4.0 - 16.0 - 18.0;
 const EXPANDED_SIZE: f32 = 340.0;
 const MINIMAP_PADDING: f32 = 10.0;
 const PIXEL: f32 = 2.0;
+const EXPANDED_BOTTOM: f32 = 150.0;
 const ZOOMS: [f32; 4] = [1.5, 2.5, 4.0, 7.0];
 const DEFAULT_ZOOM: usize = 1;
 const OVERLAY_SECS: f32 = 0.15;
@@ -42,6 +43,14 @@ impl Default for MinimapState {
 impl MinimapState {
     pub fn mm_size(&self) -> f32 {
         if self.expanded { EXPANDED_SIZE } else { COMPACT_SIZE }
+    }
+
+    pub fn bottom(&self) -> f32 {
+        if self.expanded { EXPANDED_BOTTOM } else { MINIMAP_PADDING }
+    }
+
+    pub fn above(&self) -> f32 {
+        self.bottom() + self.mm_size() + 14.0
     }
 
     fn image_size(&self) -> u32 {
@@ -170,6 +179,7 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                         TextColor(Color::WHITE),
                         crate::ui::panel::text_shadow(),
                     ));
+                    h.spawn(crate::sky::sky_icon(&asset_server));
                     h.spawn((
                         Text::new("N"),
                         TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
@@ -272,7 +282,7 @@ pub fn cursor_over_rect(w: &Window, c: Vec2, state: &MinimapState) -> bool {
     let size = state.mm_size();
     let ui = crate::settings::ui_scale();
     let c = c / ui;
-    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() / ui - MINIMAP_PADDING - size };
+    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() / ui - state.bottom() - size };
     c.x >= MINIMAP_PADDING && c.x < MINIMAP_PADDING + size && c.y >= top && c.y < top + size
 }
 
@@ -290,8 +300,9 @@ pub fn handle_input(
     windows: Query<&Window>,
     mut state: ResMut<MinimapState>,
     mut root: Query<&mut Node, With<MinimapRoot>>,
+    zoom: Res<crate::plugins::camera::CameraZoom>,
 ) {
-    if keyboard.just_pressed(KeyCode::KeyM) {
+    if keyboard.just_pressed(KeyCode::KeyM) && zoom.scale >= crate::world_map::SHOW_BELOW_ZOOM {
         state.expanded = !state.expanded;
     }
     if keyboard.just_pressed(KeyCode::Equal) || keyboard.just_pressed(KeyCode::NumpadAdd) {
@@ -320,6 +331,9 @@ pub fn handle_input(
         if node.width != want {
             node.width = want;
             node.height = want;
+            if !crate::touch::is_touch_device() {
+                node.bottom = Val::Px(state.bottom());
+            }
         }
     }
 }
@@ -421,7 +435,8 @@ fn paint_base(data: &mut MinimapCanvasData, center: Vec2, upp: f32, themes: &cra
                     if seen.insert((sx, sy)) {
                         slots.push((sx, sy, t));
                     }
-                    let base = crate::places::ground_rgb(sx, sy).unwrap_or_else(|| terrain_rgb(t, w));
+                    let planks = (t == TerrainType::Water && idlecore_core::bridges::at_tile(q, r).is_some()).then_some([0.62, 0.40, 0.22]);
+                    let base = planks.or_else(|| crate::places::ground_rgb(sx, sy)).unwrap_or_else(|| terrain_rgb(t, w));
                     let base = crate::themes::corrupt_ground(base, themes.area_level(q, r));
                     let k = slot_noise(sx, sy);
                     [base[0] * k, base[1] * k, base[2] * k]

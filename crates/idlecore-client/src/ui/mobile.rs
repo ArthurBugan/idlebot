@@ -32,7 +32,7 @@ impl Plugin for MobilePlugin {
 }
 
 pub fn title(tab: Tab) -> &'static str {
-    if tab == Tab::Shop { "Mercador" } else { TABS.iter().find(|t| t.0 == tab).map_or("Menu", |t| t.1) }
+    if tab == Tab::Shop { "Moradores" } else { TABS.iter().find(|t| t.0 == tab).map_or("Menu", |t| t.1) }
 }
 
 pub fn picture(tab: Tab) -> &'static str {

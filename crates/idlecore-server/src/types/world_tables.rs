@@ -104,6 +104,8 @@ pub struct FishingCast {
     pub y: f64,
     pub cast_at_ms: u64,
     pub bite_at_ms: u64,
+    #[default(false)]
+    pub baited: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -219,7 +221,6 @@ pub struct DecoHex {
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = object_removed,
-    public,
     index(accessor = removed_by_hex, btree(columns = [hex_id]))
 )]
 pub struct ObjectRemoved {

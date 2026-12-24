@@ -18,6 +18,16 @@ pub fn reset_stars(ctx: &ReducerContext) -> Result<(), String> {
 }
 
 #[reducer]
+pub fn pick_talent(ctx: &ReducerContext, tier: u8, option: u8) -> Result<(), String> {
+    crate::powers::pick(ctx, &address_of(ctx).ok_or(LOGGED_OUT)?, tier, option)
+}
+
+#[reducer]
+pub fn reset_talents(ctx: &ReducerContext) -> Result<(), String> {
+    crate::powers::reset(ctx, &address_of(ctx).ok_or(LOGGED_OUT)?)
+}
+
+#[reducer]
 pub fn donate(ctx: &ReducerContext, work: u8, item: String, qty: u64) -> Result<(), String> {
     crate::works::donate(ctx, &address_of(ctx).ok_or(LOGGED_OUT)?, work, &item, qty)
 }

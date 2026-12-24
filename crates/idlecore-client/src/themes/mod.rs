@@ -16,6 +16,7 @@ use crate::ui::panel::{self, CommandPanel, Tab};
 mod rifts;
 pub use rifts::CorruptionPlate;
 mod stars;
+pub mod talents;
 mod world_tab;
 
 const REFRESH_SECS: f32 = 0.25;
@@ -46,6 +47,8 @@ pub struct Themes {
     pub blessed_until: u64,
     pub prayed_at: u64,
     pub chart: Vec<u8>,
+    pub picks: Vec<u8>,
+    pub powers: idlecore_core::powers::Powers,
     pub total_xp: u64,
     pub gold: u64,
     pub works: HashMap<u32, (u8, Vec<u64>)>,
@@ -153,6 +156,13 @@ fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>) {
     t.player_level = me.level;
     (t.blessed_until, t.prayed_at) = conn.db.blessing().player().find(&address).map_or((0, 0), |b| (b.until, b.prayed_at));
     t.chart = conn.db.star_chart().player().find(&address).map(|c| c.nodes).unwrap_or_default();
+    t.picks = conn.db.talent_pick().player().find(&address).map(|c| c.picks).unwrap_or_default();
+    let mut powers = idlecore_core::powers::Powers::default();
+    idlecore_core::talents::grant(&t.picks, &mut powers);
+    for (power, n) in conn.db.gear().iter().filter(|g| g.equipped && g.owner == address).filter_map(|g| idlecore_core::powers::item_power(&g.name, g.rarity)) {
+        powers.add(power, n);
+    }
+    t.powers = powers;
     let works: HashMap<u32, (u8, Vec<u64>)> = conn.db.village_work().iter().map(|w| (w.key, (w.stage, w.given))).collect();
     if works.iter().any(|(k, w)| t.works.get(k).map_or(0, |o| o.0) != w.0) {
         crate::housing::mark_changed();
@@ -267,8 +277,9 @@ pub struct ThemesPlugin;
 impl Plugin for ThemesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Themes>()
+            .init_resource::<talents::Choice>()
             .add_systems(Startup, (stars::spawn_tab, world_tab::spawn_tab, rifts::paint))
-            .add_systems(Update, (read_themes, share_bonuses, keys, stars::rebuild, stars::clicks, world_tab::rebuild, world_tab::clicks, rifts::sync, rifts::pulse, rifts::plate).chain());
+            .add_systems(Update, (read_themes, share_bonuses, keys, (talents::nudge, talents::show, talents::rebuild, talents::clicks), stars::rebuild, stars::clicks, world_tab::rebuild, world_tab::clicks, rifts::sync, rifts::pulse, rifts::plate).chain());
     }
 }
 

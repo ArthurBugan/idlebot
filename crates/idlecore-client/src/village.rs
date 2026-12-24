@@ -1,56 +1,12 @@
 use idlecore_core::world_detail::CityCellKind;
 
-pub struct VillageSprite {
-    pub key: &'static str,
-    pub path: &'static str,
-    pub rect: (u32, u32, u32, u32),
-}
+pub const HOUSES: [&str; 7] = ["vil_house_0", "vil_house_1", "vil_house_2", "vil_house_3", "vil_house_4", "vil_house_5", "vil_house_6"];
+pub const FOUNTAIN: [&str; 4] = ["vil_fountain_0", "vil_fountain_1", "vil_fountain_2", "vil_fountain_3"];
+pub const STALL: [&str; 4] = ["vil_stall_0", "vil_stall_1", "vil_stall_2", "vil_stall_3"];
+const WIDE_PX: f32 = 80.0;
 
-const fn s(key: &'static str, path: &'static str, x: u32, y: u32, w: u32, h: u32) -> VillageSprite {
-    VillageSprite { key, path, rect: (x, y, w, h) }
-}
-
-pub const HOUSES: [VillageSprite; 7] = [
-    s("vil_house_3", "models/Objects/Exterior/Houses/3.png", 0, 0, 128, 112),
-    s("vil_house_7", "models/Objects/Exterior/Houses/7.png", 0, 0, 128, 96),
-    s("vil_house_8", "models/Objects/Exterior/Houses/8.png", 0, 0, 128, 128),
-    s("vil_house_11", "models/Objects/Exterior/Houses/11.png", 0, 0, 128, 112),
-    s("vil_house_10", "models/Objects/Exterior/Houses/10.png", 0, 0, 80, 112),
-    s("vil_house_2", "models/Objects/Exterior/Houses/2.png", 0, 0, 80, 112),
-    s("vil_house_9", "models/Objects/Exterior/Houses/9.png", 0, 0, 80, 112),
-];
-
-pub const FOUNTAIN: [VillageSprite; 4] = [
-    s("vil_fountain_0", "models/Objects/Exterior/Water_fountain.png", 0, 0, 48, 64),
-    s("vil_fountain_1", "models/Objects/Exterior/Water_fountain.png", 48, 0, 48, 64),
-    s("vil_fountain_2", "models/Objects/Exterior/Water_fountain.png", 96, 0, 48, 64),
-    s("vil_fountain_3", "models/Objects/Exterior/Water_fountain.png", 144, 0, 48, 64),
-];
-
-pub const STALL: [VillageSprite; 4] = [
-    s("vil_stall_0", "models/Enemy/Goblins/Goblin_merchant/1.png", 0, 0, 96, 64),
-    s("vil_stall_1", "models/Enemy/Goblins/Goblin_merchant/1.png", 96, 0, 96, 64),
-    s("vil_stall_2", "models/Enemy/Goblins/Goblin_merchant/1.png", 192, 0, 96, 64),
-    s("vil_stall_3", "models/Enemy/Goblins/Goblin_merchant/1.png", 288, 0, 96, 64),
-];
-
-pub const PROPS: [VillageSprite; 8] = [
-    s("vil_well", "models/Objects/Exterior/Well.png", 0, 0, 32, 48),
-    s("vil_statue", "models/Objects/Exterior/Stone_Statue.png", 0, 0, 32, 48),
-    s("vil_lamp", "models/Objects/Exterior/Street_Lamp.png", 32, 0, 32, 48),
-    s("vil_barrel_0", "models/Objects/Exterior/Village_Barrels.png", 0, 0, 32, 32),
-    s("vil_barrel_1", "models/Objects/Exterior/Village_Barrels.png", 32, 0, 32, 32),
-    s("vil_stack", "models/Objects/Exterior/Stacked_Barrels.png", 0, 0, 48, 48),
-    s("vil_board", "models/Objects/Exterior/Notice_Boards.png", 0, 0, 32, 32),
-    s("vil_news", "models/Objects/Exterior/Newsstand.png", 0, 0, 32, 48),
-];
-
-pub fn all_sprites() -> impl Iterator<Item = &'static VillageSprite> {
-    HOUSES.iter().chain(FOUNTAIN.iter()).chain(STALL.iter()).chain(PROPS.iter())
-}
-
-pub fn prop(key: &str) -> &'static VillageSprite {
-    PROPS.iter().find(|p| p.key == key).unwrap_or(&PROPS[0])
+fn is_wide(house: usize) -> bool {
+    crate::art::size(HOUSES[house]).x > WIDE_PX
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,8 +72,8 @@ pub fn lot_at(
             .find(|&(ax, ay)| open(ax, ay, half, 1))
             .map_or(Lot::Empty, |(ax, ay)| Lot::Plaza(ax, ay, landmark));
     }
-    let wide: Vec<usize> = (0..HOUSES.len()).filter(|i| HOUSES[*i].rect.2 > 80).collect();
-    let narrow: Vec<usize> = (0..HOUSES.len()).filter(|i| HOUSES[*i].rect.2 <= 80).collect();
+    let wide: Vec<usize> = (0..HOUSES.len()).filter(|i| is_wide(*i)).collect();
+    let narrow: Vec<usize> = (0..HOUSES.len()).filter(|i| !is_wide(*i)).collect();
     let pick_narrow = |r: usize| if r % 5 == 0 { narrow[(r / 5) % narrow.len()] } else { narrow[0] };
     for &(ax, ay) in &spots {
         if open(ax, ay, 2, 2) {
@@ -136,7 +92,7 @@ pub fn lot_at(
 fn covered(sx: i32, sy: i32, lot: Lot) -> bool {
     let (ax, ay, half, up) = match lot {
         Lot::Empty => return false,
-        Lot::House(ax, ay, v) => (ax, ay, if HOUSES[v].rect.2 > 80 { 2 } else { 1 }, 4),
+        Lot::House(ax, ay, v) => (ax, ay, if is_wide(v) { 2 } else { 1 }, 4),
         Lot::Plaza(ax, ay, Piece::Stall) => (ax, ay, 2, 2),
         Lot::Plaza(ax, ay, _) => (ax, ay, 1, 2),
     };
@@ -175,9 +131,13 @@ mod tests {
     const LOT: i32 = 8;
 
     #[test]
-    fn sprites_exist_with_exact_case() {
-        for s in all_sprites() {
-            assert!(crate::skins::exists_exact_case(s.path), "{}", s.path);
+    fn everything_in_a_village_has_a_picture() {
+        let props = ["vil_well", "vil_statue", "vil_lamp", "vil_barrel_0", "vil_barrel_1", "vil_stack", "vil_board", "vil_news"];
+        for key in HOUSES.iter().chain(&FOUNTAIN).chain(&STALL).chain(&props) {
+            assert!(crate::art::find(key).is_some(), "{key}");
+        }
+        for frames in [FOUNTAIN, STALL] {
+            assert!(frames.iter().all(|k| crate::art::size(k) == crate::art::size(frames[0])), "{frames:?}");
         }
     }
 
@@ -219,7 +179,7 @@ mod tests {
     fn a_narrow_lot_gets_a_narrow_house() {
         let strip = |x: i32, _: i32| if (2..=4).contains(&x.rem_euclid(LOT)) { CityCellKind::Building } else { CityCellKind::Road };
         let (_, _, _, v) = first_house_lot(strip);
-        assert!(HOUSES[v].rect.2 <= 80);
+        assert!(!is_wide(v));
         assert_eq!(lot_at((0, 0), |_: i32, _: i32| CityCellKind::Road, grid_block), Lot::Empty);
     }
 

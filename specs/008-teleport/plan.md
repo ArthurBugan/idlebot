@@ -11,7 +11,6 @@
 
 ## Files
 
-- Core: `crates/idlecore-core/src/shrines.rs` (used); `crates/idlecore-core/src/teleport.rs` (old rules, only the base cost constant is used)
 - Server: `crates/idlecore-server/src/shrines.rs`, `src/sites.rs`, `src/reducers/shrines.rs`; leftover `src/teleport.rs`, `src/reducers/economy.rs`
 - Client: `crates/idlecore-client/src/places/`; leftover `src/net/hud.rs`
 

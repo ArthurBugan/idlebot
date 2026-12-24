@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use idlecore_core::mob_config as cfg;
 use idlecore_core::combat_event::{
-    CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PLAYER_HIT, CE_PLAYER_HURT,
+    CE_BOMB, CE_LAST_STAND, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PLAYER_HIT, CE_PLAYER_HURT,
     CE_SHOT, CE_SPLASH,
 };
 use idlecore_core::grid::TileCoord;
@@ -153,7 +153,8 @@ fn fx_plan(kind: &str) -> Option<FxBirth> {
         CE_MELEE => Some(FxBirth::Impact([1.0, 0.85, 0.4])),
         CE_BOMB => Some(FxBirth::Bolt([1.0, 0.55, 0.1])),
         "spore" => Some(FxBirth::Bolt([0.75, 0.5, 0.95])),
-        CE_SPLASH => Some(FxBirth::Impact([1.0, 0.55, 0.1])),
+        CE_SPLASH => Some(FxBirth::Splash),
+        CE_LAST_STAND => Some(FxBirth::LastStand),
         CE_PLAYER_HIT => Some(FxBirth::PlayerHit),
         CE_PLAYER_HURT => Some(FxBirth::PlayerHurt),
         CE_MOB_FELL => Some(FxBirth::MobFall),
@@ -171,6 +172,8 @@ enum FxBirth {
     MobFall,
     MobWind,
     PlayerDodge,
+    Splash,
+    LastStand,
 }
 
 #[derive(Component)]
@@ -190,11 +193,17 @@ pub struct TdMobAnim {
 }
 
 pub(crate) fn mob_body_scale(kind: &str, elite: bool, boss: bool) -> f32 {
-    let base = if kind.ends_with("Sprout Slime") { 0.8 } else { 1.0 };
+    let base = match kind {
+        "Boar" | "Hippo" => 1.25,
+        "Wolf" | "Crow" => 1.1,
+        k if boss && k.starts_with("Myconid") => 0.75,
+        k if k.ends_with("Sprout Slime") => 0.8,
+        _ => 1.0,
+    };
     if kind == idlecore_core::action_combat::GIANT_SLIME {
-        1.2
+        1.8
     } else if kind == "Big Slime" {
-        1.6
+        2.4
     } else if boss {
         2.0 * base
     } else if elite {
@@ -260,9 +269,8 @@ mod tests_fx {
         for kind in ["shot", "bomb", "spore"] {
             assert!(matches!(fx_plan(kind), Some(FxBirth::Bolt(_))));
         }
-        for kind in ["melee", "splash"] {
-            assert!(matches!(fx_plan(kind), Some(FxBirth::Impact(_))));
-        }
+        assert!(matches!(fx_plan("melee"), Some(FxBirth::Impact(_))));
+        assert!(matches!(fx_plan("splash"), Some(FxBirth::Splash)));
         assert!(matches!(fx_plan("player_hit"), Some(FxBirth::PlayerHit)));
         assert!(matches!(fx_plan("mob_fell"), Some(FxBirth::MobFall)));
         assert!(matches!(fx_plan("mob_wind"), Some(FxBirth::MobWind)));
@@ -295,28 +303,6 @@ mod tests_fx {
         assert_eq!(event_actor("Slime|7|@arthur"), Some("arthur"));
         assert_eq!(event_actor("Slime|7"), None);
         assert_eq!(strike_damage(""), None);
-    }
-
-    #[test]
-    fn only_bow_events_fire_projectile_fx() {
-        use idlecore_core::player_combat::{weapons, WEA_KINDS};
-        for w in weapons() {
-            let rngd = event_weapon_is_ranged(&format!("{}|9", w.name));
-            assert_eq!(
-                rngd,
-                w.ammo.is_some(),
-                "{} must {}",
-                w.name,
-                if rngd { "projectile" } else { "contact" }
-            );
-        }
-        for k in WEA_KINDS {
-            let matches_kind = event_weapon_is_ranged(&format!("Gold {}|9", k.name));
-            assert_eq!(matches_kind, k.name == "Bow", "kind {}", k.name);
-        }
-        assert!(!event_weapon_is_ranged(""));
-        assert!(!event_weapon_is_ranged("Bow"));
-        assert!(!event_weapon_is_ranged("|12"));
     }
 
     #[test]

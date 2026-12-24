@@ -173,6 +173,7 @@ pub fn wake_outside(ctx: &ReducerContext, p: &Player, now: u64) -> bool {
 }
 
 pub fn tick(ctx: &ReducerContext, now: u64) {
+    settle_week(ctx, dp::week_of(now));
     for d in ctx.db.depth_diver().iter().collect::<Vec<_>>() {
         let Some(p) = find_player(ctx, &d.player) else {
             ctx.db.depth_diver().player().delete(d.player);
@@ -239,11 +240,34 @@ pub fn overflow(mut rows: Vec<(String, u32, u64)>, keep: usize) -> Vec<String> {
     rows.into_iter().skip(keep).map(|r| r.0).collect()
 }
 
+pub fn ranking(mut rows: Vec<(String, u32, u64)>) -> Vec<(String, u32)> {
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
+    rows.into_iter().map(|r| (r.0, r.1)).collect()
+}
+
+fn settle_week(ctx: &ReducerContext, week: u64) {
+    let old: Vec<DepthRecord> = ctx.db.depth_record().iter().filter(|r| r.week != week).collect();
+    if old.is_empty() {
+        return;
+    }
+    let board = ranking(old.iter().map(|r| (r.player.clone(), r.floor, r.reached_at)).collect());
+    for r in old {
+        ctx.db.depth_record().player().delete(r.player);
+    }
+    for (i, (who, floor)) in board.into_iter().enumerate() {
+        let (Some(r), Some(mut p)) = (dp::prize(i + 1, floor), find_player(ctx, &who)) else { continue };
+        add_gold(ctx, &mut p, r.gold, "depths_week");
+        add_item(ctx, &who, &r.grade.item(), u64::from(r.stones));
+        if r.relics > 0 {
+            add_item(ctx, &who, dp::region(floor).relic, r.relics);
+        }
+        crate::letters::send(ctx, &who, format!("Ranking das Profundezas: {}º lugar da semana, andar {floor}. Você ganhou {} de ouro e {} × Aprimoramento Arcano", i + 1, r.gold, r.stones));
+    }
+}
+
 fn record(ctx: &ReducerContext, who: &str, floor: u32, now: u64) {
     let week = dp::week_of(now);
-    for old in ctx.db.depth_record().iter().filter(|r| r.week != week).collect::<Vec<_>>() {
-        ctx.db.depth_record().player().delete(old.player);
-    }
+    settle_week(ctx, week);
     let row = DepthRecord { player: who.to_string(), week, floor, reached_at: now };
     match ctx.db.depth_record().player().find(who.to_string()) {
         Some(r) if r.floor >= floor => {}
@@ -269,6 +293,12 @@ mod tests {
         assert_eq!(free_place(&[]), Some(0));
         assert_eq!(free_place(&[0, 1, 3]), Some(2));
         assert_eq!(free_place(&(0..dp::MAX_RUNS).collect::<Vec<_>>()), None);
+    }
+
+    #[test]
+    fn the_week_ranks_the_deepest_and_then_the_fastest() {
+        let rows = vec![("a".to_string(), 5, 10), ("b".to_string(), 9, 20), ("c".to_string(), 5, 5)];
+        assert_eq!(ranking(rows), vec![("b".to_string(), 9), ("c".to_string(), 5), ("a".to_string(), 5)]);
     }
 
     #[test]

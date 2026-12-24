@@ -8,13 +8,14 @@ use spacetimedb_sdk::Table;
 use crate::net::gen::{SkillLoadoutTableAccess, WeaponMasteryTableAccess};
 use crate::net::plugin::{Net, NetEvent};
 use crate::player::ClientPlayer;
+use crate::skill_art::SkillGlyphs;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::ui::theme;
+use crate::ui::kit;
 
 pub const PRIME_AFTER_SECS: f64 = 3.0;
 pub const LOCAL_GRACE_MS: u64 = 1500;
-pub const DOCK_W: f32 = 178.0;
-pub const CHIP_H: f32 = 34.0;
+pub const COST_TEXT: Color = Color::srgb(0.70, 0.92, 0.52);
 pub const TAB_KEY: &str = "H";
 pub const INTERACT_KEY: KeyCode = KeyCode::KeyT;
 pub const INTERACT_LABEL: &str = "T";
@@ -182,10 +183,22 @@ struct SkillEquipButton {
 pub struct SkillChip(pub Slot);
 
 #[derive(Component)]
-pub struct SkillChipName(pub Slot);
+pub struct SkillChipTime(pub Slot);
 
 #[derive(Component)]
-pub struct SkillChipSub(pub Slot);
+pub struct SkillChipCost(pub Slot);
+
+#[derive(Component)]
+pub struct SkillTip(pub Slot);
+
+#[derive(Component)]
+pub struct SkillTipText(pub Slot, pub usize);
+
+#[derive(Component)]
+struct SkillFace(Slot);
+
+#[derive(Component)]
+struct SkillChipEmpty(Slot);
 
 #[derive(Component)]
 pub struct SkillChipVeil(pub Slot);
@@ -195,8 +208,9 @@ pub struct SkillsUiPlugin;
 impl Plugin for SkillsUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SkillState>()
+            .init_resource::<SkillGlyphs>()
             .add_systems(Startup, spawn_skills_tab)
-            .add_systems(Update, (skills_key, sync_skills, equip_clicks, rebuild_skills_tab, update_skill_dock).chain());
+            .add_systems(Update, (skills_key, sync_skills, equip_clicks, open_from_slots, rebuild_skills_tab, update_skill_slots).chain());
     }
 }
 
@@ -302,7 +316,7 @@ pub fn fire_skill(
     crate::skins::start_attack(skins, crate::skins::AttackAnim::of_weapon(w.anim));
     let mut sw = sk::swing(skill, class);
     sw.size *= 1.0 + state.sweep_pct as f32 / 100.0;
-    player.attack_cd_until_ms = now_ms + sw.recovery_ms;
+    player.attack_cd_until_ms = now_ms + crate::net::td::strike_recovery(&state.levels, player.weapon, sw.recovery_ms);
     player.move_lock_until_ms = now_ms + sw.commit_ms;
     if skill.guard_ms > 0 {
         player.dodge_until_ms = player.dodge_until_ms.max(now_ms + skill.guard_ms);
@@ -357,26 +371,17 @@ const SLOT_HELP: &str = "[Q] e [E] aceitam habilidades normais; [R] aceita uma e
 
 fn spawn_skills_tab(mut commands: Commands) {
     let font = panel::ui_font();
-    commands
-        .spawn((
-            Name::new("skills_tab"),
-            TabContent(Tab::Skills),
-            Node { width: Val::Px(520.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), display: Display::None, ..default() },
-        ))
-        .with_children(|c| {
-            c.spawn((label(&font, "Habilidades", theme::FONT_TITLE, panel::HEAD_TEXT), theme::shadow()));
-            c.spawn((
-                crate::settings::HintText(SLOT_HELP),
-                label(&font, SLOT_HELP, theme::FONT_LABEL, panel::MUTED_TEXT),
-                theme::shadow(),
-            ));
-            c.spawn((SkillSummary, Node { column_gap: Val::Px(theme::SPACE_3), margin: UiRect::vertical(Val::Px(theme::SPACE_2)), ..default() }));
-            c.spawn((
-                SkillList,
-                Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), max_height: Val::Vh(panel::list_height(46.0)), overflow: Overflow::scroll_y(), ..default() },
-                panel::scroll_area(),
-            ));
+    commands.spawn((Name::new("skills_tab"), TabContent(Tab::Skills), kit::tab_root())).with_children(|c| {
+        c.spawn((SkillSummary, Node { column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }));
+        c.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| {
+            c.spawn((SkillList, panel::scroll_area(), Node { row_gap: Val::Px(theme::SPACE_3 - 2.0), ..kit::fill_list() }));
         });
+        c.spawn((crate::settings::HintText(SLOT_HELP), label(&font, SLOT_HELP, theme::FONT_LABEL, panel::MUTED_TEXT), theme::shadow(), Node { align_self: AlignSelf::Center, flex_shrink: 0.0, ..default() }));
+    });
+}
+
+fn spawn_page_face(parent: &mut ChildSpawnerCommands, size: f32, glyph: Option<Handle<Image>>) {
+    parent.spawn(Node { width: Val::Px(size), height: Val::Px(size), flex_shrink: 0.0, ..default() }).with_child(face(glyph));
 }
 
 type ShownKey = ([String; 3], Levels, u8);
@@ -385,6 +390,7 @@ fn rebuild_skills_tab(
     mut commands: Commands,
     panel_state: Res<CommandPanel>,
     state: Res<SkillState>,
+    glyphs: Res<SkillGlyphs>,
     player: Query<&ClientPlayer>,
     summary: Query<Entity, With<SkillSummary>>,
     list: Query<Entity, With<SkillList>>,
@@ -405,26 +411,33 @@ fn rebuild_skills_tab(
     commands.entity(summary).despawn_children();
     commands.entity(summary).with_children(|row| {
         for slot in SLOTS {
-            spawn_summary_slot(row, &font, slot, state.loadout.skill(slot), held);
+            spawn_summary_slot(row, &font, slot, state.loadout.skill(slot), held, state.loadout.skill(slot).map(|s| glyphs.get(s)));
         }
     });
     commands.entity(list).despawn_children();
     commands.entity(list).with_children(|col| {
         for (weapon, skills) in sk::grouped() {
             col.spawn(theme::section_header(group_title(weapon, held)));
-            for skill in skills {
-                spawn_skill_card(col, &font, skill, &state);
+            for pair in skills.chunks(2) {
+                col.spawn(Node { column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }).with_children(|row| {
+                    for skill in pair {
+                        spawn_skill_card(row, &font, skill, &state, glyphs.get(skill));
+                    }
+                    if pair.len() == 1 {
+                        row.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() });
+                    }
+                });
             }
         }
     });
 }
 
-fn spawn_summary_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: Slot, skill: Option<&'static Skill>, held: u8) {
+fn spawn_summary_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: Slot, skill: Option<&'static Skill>, held: u8, glyph: Option<Handle<Image>>) {
     let tint = accent(slot.kind());
     let (name, sub, sub_color) = match skill {
         Some(s) if !sk::usable_with(s, held) => (s.name.to_string(), sk::requires_text(s), REQ_UNMET),
         Some(s) => (s.name.to_string(), sk::weapon_label(s).to_string(), panel::MUTED_TEXT),
-        None => ("Vazio".to_string(), sk::kind_label(slot.kind()).to_string(), panel::MUTED_TEXT),
+        None => ("Vazio".to_string(), format!("Escolha abaixo · {}", sk::kind_label(slot.kind())), panel::MUTED_TEXT),
     };
     row.spawn((
         Node {
@@ -442,6 +455,7 @@ fn spawn_summary_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot:
     ))
     .with_children(|b| {
         b.spawn(key_square(font, slot, 24.0));
+        spawn_page_face(b, 34.0, glyph);
         b.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(1.0), ..default() }).with_children(|t| {
             t.spawn((label(font, name, theme::FONT_BODY, if skill.is_some() { panel::HEAD_TEXT } else { panel::MUTED_TEXT }), theme::shadow()));
             t.spawn(label(font, sub, theme::FONT_CAPTION, sub_color));
@@ -470,11 +484,11 @@ fn key_square(font: &Handle<Font>, slot: Slot, size: f32) -> impl Bundle {
     )
 }
 
-fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: &'static Skill, state: &SkillState) {
+fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: &'static Skill, state: &SkillState, glyph: Handle<Image>) {
     let open = sk::unlocked(skill, &state.levels);
     let tint = accent(skill.kind);
     col.spawn((
-        Node { border: UiRect::new(Val::Px(3.0), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)), ..theme::card_node() },
+        Node { border: UiRect::new(Val::Px(3.0), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..theme::card_node() },
         theme::vgrad(
             if open { theme::CARD_TOP } else { Color::srgba(0.12, 0.10, 0.09, 0.5) },
             if open { theme::CARD_BOTTOM } else { Color::srgba(0.07, 0.06, 0.05, 0.5) },
@@ -483,6 +497,7 @@ fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: 
     ))
     .with_children(|card| {
         card.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
+            spawn_page_face(h, 32.0, Some(glyph));
             h.spawn((label(font, skill.name, theme::FONT_HEADING, if open { panel::HEAD_TEXT } else { panel::MUTED_TEXT }), theme::shadow()));
             h.spawn((
                 Node {
@@ -533,67 +548,116 @@ fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: 
     });
 }
 
-pub fn spawn_skill_dock(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
-    parent
-        .spawn((
-            Name::new("skill-dock"),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(100.0),
-                bottom: Val::Px(0.0),
-                margin: UiRect::left(Val::Px(theme::SPACE_3)),
-                display: if crate::touch::is_touch_device() { Display::None } else { Display::Flex },
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(theme::SPACE_2),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|dock| {
-            for slot in SLOTS {
-                dock.spawn((
-                    SkillChip(slot),
-                    Node {
-                        width: Val::Px(DOCK_W),
-                        height: Val::Px(CHIP_H),
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(theme::SPACE_3),
-                        padding: UiRect::axes(Val::Px(5.0), Val::Px(0.0)),
-                        border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)),
-                        overflow: Overflow::clip(),
-                        ..default()
-                    },
-                    theme::vgrad(Color::srgba(0.13, 0.095, 0.07, 0.95), Color::srgba(0.05, 0.035, 0.028, 0.97)),
-                    BorderColor::all(accent(slot.kind()).with_alpha(0.7)),
-                    BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(2.0), Val::Px(0.0), Val::Px(6.0)),
-                    Pickable::IGNORE,
-                ))
-                .with_children(|chip| {
-                    chip.spawn((
-                        SkillChipVeil(slot),
-                        Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), bottom: Val::Px(0.0), width: Val::Percent(0.0), ..default() },
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
-                        Pickable::IGNORE,
-                    ));
-                    chip.spawn(key_square(font, slot, 22.0));
-                    chip.spawn((Node { flex_direction: FlexDirection::Column, ..default() }, Pickable::IGNORE)).with_children(|t| {
-                        t.spawn((
-                            SkillChipName(slot),
-                            label(font, "", theme::FONT_BODY, theme::TEXT_TITLE),
-                            TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
-                            theme::shadow(),
-                        ));
-                        t.spawn((
-                            SkillChipSub(slot),
-                            label(font, "", theme::FONT_CAPTION, theme::TEXT_MUTED),
-                            TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
-                            theme::shadow(),
-                        ));
-                    });
-                });
-            }
+pub fn spawn_skill_slots(row: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+    for slot in SLOTS {
+        spawn_skill_slot(row, font, slot);
+    }
+}
+
+pub fn ability_frame(tint: Color) -> impl Bundle {
+    let size = Val::Px(crate::inventory::bar_slot());
+    (
+        Interaction::default(),
+        crate::inventory::BarCell,
+        Node {
+            width: size,
+            height: size,
+            margin: UiRect::all(Val::Px(2.0)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM + 1.0)),
+            ..default()
+        },
+        theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.72), tint.with_alpha(0.22)),
+        BorderColor::all(tint.with_alpha(0.7)),
+    )
+}
+
+pub fn ability_face() -> Node {
+    Node { position_type: PositionType::Absolute, left: Val::Percent(11.0), top: Val::Percent(9.0), width: Val::Percent(78.0), height: Val::Percent(78.0), ..default() }
+}
+
+pub fn ability_veil() -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            bottom: Val::Px(0.0),
+            height: Val::Percent(0.0),
+            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.02, 0.015, 0.01, 0.72)),
+        Pickable::IGNORE,
+    )
+}
+
+pub fn ability_time() -> impl Bundle {
+    (theme::text("", theme::FONT_TITLE, Color::srgb(1.0, 0.95, 0.82)), Pickable::IGNORE)
+}
+
+pub fn ability_cost(cost: impl Into<String>) -> impl Bundle {
+    (
+        theme::text(cost, theme::FONT_LABEL, COST_TEXT),
+        Node { position_type: PositionType::Absolute, right: Val::Px(3.0), bottom: Val::Px(0.0), ..default() },
+        Pickable::IGNORE,
+    )
+}
+
+pub fn ability_tip() -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Percent(122.0),
+            right: Val::Px(-6.0),
+            width: Val::Px(250.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(theme::SPACE_1),
+            padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_3)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)),
+            display: Display::None,
+            ..default()
+        },
+        theme::surface(),
+        GlobalZIndex(30),
+        Pickable::IGNORE,
+    )
+}
+
+fn spawn_skill_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: Slot) {
+    row.spawn((SkillChip(slot), ability_frame(accent(slot.kind())))).with_children(|chip| {
+        chip.spawn((SkillFace(slot), face(None))).insert(ability_face());
+        chip.spawn((SkillChipEmpty(slot), label(font, "+", 20.0, theme::TEXT_MUTED.with_alpha(0.7)), Pickable::IGNORE));
+        chip.spawn((SkillChipVeil(slot), ability_veil()));
+        chip.spawn((SkillChipTime(slot), ability_time()));
+        chip.spawn((SkillChipCost(slot), ability_cost("")));
+        crate::inventory::key_plate(chip, slot.key());
+        chip.spawn((SkillTip(slot), ability_tip())).with_children(|t| {
+            t.spawn((SkillTipText(slot, 0), label(font, "", theme::FONT_HEADING, theme::TEXT_TITLE), theme::shadow(), Pickable::IGNORE));
+            t.spawn((SkillTipText(slot, 1), label(font, "", theme::FONT_LABEL, theme::TEXT_BODY), Pickable::IGNORE));
+            t.spawn((SkillTipText(slot, 2), label(font, "", theme::FONT_LABEL, theme::TEXT_MUTED), Pickable::IGNORE));
         });
+    });
+}
+
+fn face(glyph: Option<Handle<Image>>) -> impl Bundle {
+    let shown = glyph.is_some();
+    (
+        Node { width: Val::Percent(84.0), height: Val::Percent(84.0), ..default() },
+        ImageNode { image: glyph.unwrap_or_default(), ..default() },
+        if shown { Visibility::Inherited } else { Visibility::Hidden },
+        Pickable::IGNORE,
+    )
+}
+
+pub fn tip_lines(skill: Option<&Skill>, view: &ChipView) -> [String; 3] {
+    match skill {
+        Some(s) => [view.name.clone(), s.desc.to_string(), if view.tone == Tone::Blocked { view.sub.clone() } else { stats_line(s) }],
+        None => ["Vazio".to_string(), view.sub.clone(), String::new()],
+    }
 }
 
 pub fn tone_colors(tone: Tone, kind: Kind) -> (Color, Color, Color) {
@@ -606,45 +670,84 @@ pub fn tone_colors(tone: Tone, kind: Kind) -> (Color, Color, Color) {
     }
 }
 
-#[allow(clippy::type_complexity)]
-fn update_skill_dock(
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_skill_slots(
     state: Res<SkillState>,
+    glyphs: Res<SkillGlyphs>,
     player: Query<&ClientPlayer>,
-    mut chips: Query<(&SkillChip, &mut BorderColor)>,
-    mut names: Query<(&SkillChipName, &mut Text, &mut TextColor), Without<SkillChipSub>>,
-    mut subs: Query<(&SkillChipSub, &mut Text, &mut TextColor), Without<SkillChipName>>,
-    mut veils: Query<(&SkillChipVeil, &mut Node)>,
+    mut chips: Query<(&SkillChip, &Interaction, &mut BorderColor)>,
+    mut faces: Query<(&SkillFace, &mut ImageNode, &mut Visibility)>,
+    mut empties: Query<(&SkillChipEmpty, &mut Visibility), Without<SkillFace>>,
+    mut texts: ParamSet<(Query<(&SkillChipTime, &mut Text)>, Query<(&SkillChipCost, &mut Text)>, Query<(&SkillTipText, &mut Text, &mut TextColor)>)>,
+    mut veils: Query<(&SkillChipVeil, &mut Node), Without<SkillTip>>,
+    mut tips: Query<(&SkillTip, &mut Node), Without<SkillChipVeil>>,
 ) {
     let Ok(p) = player.single() else { return };
     let now_ms = crate::time_ext::now_unix_ms();
     let loadout = state.effective(now_ms);
     let held = ms::weapon_type(p.weapon);
-    let views: Vec<ChipView> = SLOTS.iter().map(|s| chip_view(&loadout, *s, held, &state.levels, now_ms)).collect();
-    for (chip, mut border) in &mut chips {
-        let want = BorderColor::all(tone_colors(views[chip.0 as usize].tone, chip.0.kind()).0);
+    let views = SLOTS.map(|s| chip_view(&loadout, s, held, &state.levels, now_ms));
+    let skills = SLOTS.map(|s| loadout.skill(s));
+    let mut pointed = None;
+    for (chip, hover, mut border) in &mut chips {
+        let on = *hover != Interaction::None;
+        if on {
+            pointed = Some(chip.0);
+        }
+        let want = BorderColor::all(if on { theme::GOLD_BRIGHT } else { tone_colors(views[chip.0 as usize].tone, chip.0.kind()).0 });
         if *border != want {
             *border = want;
         }
     }
-    for (n, mut text, mut color) in &mut names {
-        let v = &views[n.0 as usize];
-        if text.0 != v.name {
-            text.0 = v.name.clone();
-        }
-        color.set_if_neq(TextColor(tone_colors(v.tone, n.0.kind()).1));
+    for (empty, mut vis) in &mut empties {
+        vis.set_if_neq(if skills[empty.0 as usize].is_none() { Visibility::Inherited } else { Visibility::Hidden });
     }
-    for (s, mut text, mut color) in &mut subs {
-        let v = &views[s.0 as usize];
-        if text.0 != v.sub {
-            text.0 = v.sub.clone();
+    for (face, mut image, mut vis) in &mut faces {
+        let want = skills[face.0 as usize].map(|s| glyphs.get(s));
+        vis.set_if_neq(if want.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        let tint = if views[face.0 as usize].tone == Tone::Blocked { Color::srgba(0.55, 0.50, 0.50, 0.55) } else { Color::WHITE };
+        if let Some(want) = want.filter(|w| image.image != *w) {
+            image.image = want;
         }
-        color.set_if_neq(TextColor(tone_colors(v.tone, s.0.kind()).2));
+        if image.color != tint {
+            image.color = tint;
+        }
+    }
+    for (t, mut text) in &mut texts.p0() {
+        let v = &views[t.0 as usize];
+        text.set_if_neq(Text(if v.tone == Tone::Cooling { v.sub.trim_end_matches('s').to_string() } else { String::new() }));
+    }
+    for (c, mut text) in &mut texts.p1() {
+        let want = skills[c.0 as usize].filter(|_| views[c.0 as usize].tone != Tone::Cooling).map(|s| (s.stamina.round() as u32).to_string());
+        text.set_if_neq(Text(want.unwrap_or_default()));
     }
     for (veil, mut node) in &mut veils {
         let want = Val::Percent(100.0 * views[veil.0 as usize].veil);
-        if node.width != want {
-            node.width = want;
+        if node.height != want {
+            node.height = want;
         }
+    }
+    for (tip, mut node) in &mut tips {
+        let want = if pointed == Some(tip.0) { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+    for (t, mut text, mut color) in &mut texts.p2() {
+        if pointed != Some(t.0) {
+            continue;
+        }
+        let v = &views[t.0 as usize];
+        text.set_if_neq(Text(tip_lines(skills[t.0 as usize], v)[t.1].clone()));
+        if t.1 == 2 {
+            color.set_if_neq(TextColor(if v.tone == Tone::Blocked { REQ_UNMET } else { theme::TEXT_MUTED }));
+        }
+    }
+}
+
+fn open_from_slots(slots: Query<&Interaction, (With<SkillChip>, Changed<Interaction>)>, mut panel: ResMut<CommandPanel>) {
+    if slots.iter().any(|i| *i == Interaction::Pressed) {
+        panel::on_key(&mut panel, Tab::Skills);
     }
 }
 
@@ -758,6 +861,15 @@ mod tests {
         assert_eq!(group_title(Some(TYPE_AXE), TYPE_AXE), "Machado · em mãos");
         assert_eq!(group_title(None, TYPE_AXE), "Qualquer arma");
         assert_eq!(group_title(Some(TYPE_BOW), TYPE_AXE), "Arco");
+    }
+
+    #[test]
+    fn the_tip_tells_the_skill_or_what_blocks_it() {
+        let skill = &sk::SKILLS[0];
+        let view = |tone| ChipView { name: skill.name.into(), sub: "Exige arco".into(), tone, veil: 0.0 };
+        assert_eq!(tip_lines(Some(skill), &view(Tone::Ready)), [skill.name.to_string(), skill.desc.to_string(), stats_line(skill)]);
+        assert_eq!(tip_lines(Some(skill), &view(Tone::Blocked))[2], "Exige arco");
+        assert_eq!(tip_lines(None, &view(Tone::Empty))[0], "Vazio");
     }
 
     #[test]

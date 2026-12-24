@@ -19,3 +19,22 @@ node_modules/
 .cargo/
 
 crates/idlecore-client/assets/audio/Humble Bundle*/
+crates/idlecore-client/assets/audio/Casino Audio/
+crates/idlecore-client/assets/audio/Digital Audio/
+crates/idlecore-client/assets/audio/Foley Sounds/
+crates/idlecore-client/assets/audio/Impact Sounds/
+crates/idlecore-client/assets/audio/Interface Sounds/
+crates/idlecore-client/assets/audio/Music Jingles/
+crates/idlecore-client/assets/audio/Music Loops/
+crates/idlecore-client/assets/audio/Retro Sounds 1/
+crates/idlecore-client/assets/audio/Retro Sounds 2/
+crates/idlecore-client/assets/audio/RPG Audio/
+crates/idlecore-client/assets/audio/Sci-Fi Sounds/
+crates/idlecore-client/assets/audio/Synth Voice 1/
+crates/idlecore-client/assets/audio/Synth Voice 2/
+crates/idlecore-client/assets/audio/UI Audio/
+crates/idlecore-client/assets/audio/Voiceover Pack/
+crates/idlecore-client/assets/audio/Voiceover Pack Fighter/
+crates/idlecore-client/assets/audio/khron/
+
+crates/idlecore-client/assets/models/v2/

@@ -70,14 +70,22 @@ pub(super) fn interact_key_press(
     inventory: Res<crate::inventory::Inventory>,
     mut places: ResMut<crate::places::Places>,
     themes: Res<crate::themes::Themes>,
+    (herd, workshop): (Res<crate::beasts::Herd>, Res<crate::housing::workshop::Workshop>),
+    mut company: ResMut<crate::beasts::Company>,
     mut hold: Local<StationHold>,
 ) {
     let pressed = keyboard.just_pressed(crate::skills_ui::INTERACT_KEY);
     let held = keyboard.pressed(crate::skills_ui::INTERACT_KEY);
-    let station = if pressed && !panel.open { station_at(&net, &target).map(|s| s.0) } else { None };
+    let station = if pressed && !panel.open { station_at(&net, &target).map(|s| s.0).or(herd.near.map(|id| id | crate::beasts::TAKE_FLAG)) } else { None };
     match hold.step(pressed, held, station, time.elapsed_secs_f64()) {
         Press::Nothing => return,
         Press::Quick => {}
+        Press::PickUp(id) if id & crate::beasts::TAKE_FLAG != 0 => {
+            use crate::net::gen::take_animal_reducer::take_animal;
+            let tx = net.sender();
+            send_reducer(&mut net, |r| r.take_animal_then(id & !crate::beasts::TAKE_FLAG, reducer_report("farm", tx, 0)));
+            return;
+        }
         Press::PickUp(id) => {
             use crate::net::gen::pick_up_station_reducer::pick_up_station;
             let tx = net.sender();
@@ -113,6 +121,21 @@ pub(super) fn interact_key_press(
         if places.interact(me.position.truncate(), &mut panel) {
             return;
         }
+        if let Some(breed) = inventory.active_item().and_then(|i| idlecore_core::livestock::breed(i)) {
+            use crate::net::gen::place_animal_reducer::place_animal;
+            send_reducer(&mut net, |r| r.place_animal_then(breed.item.to_string(), target.slot_x, target.slot_y, reducer_report("farm", tx.clone(), 0)));
+            return;
+        }
+        if let Some(id) = herd.near {
+            use crate::net::gen::tend_animal_reducer::tend_animal;
+            send_reducer(&mut net, |r| r.tend_animal_then(id, reducer_report("farm", tx.clone(), 0)));
+            return;
+        }
+        if let Some((sx, sy)) = workshop.near {
+            use crate::net::gen::tend_maker_reducer::tend_maker;
+            send_reducer(&mut net, |r| r.tend_maker_then(sx, sy, reducer_report("farm", tx.clone(), 0)));
+            return;
+        }
         if let Some((sx, sy)) = crate::housing::bed_near(&net, me.position.truncate()) {
             use crate::net::gen::rest_in_bed_reducer::rest_in_bed;
             crate::net::hud::send_reducer(&mut net, |r| r.rest_in_bed_then(sx, sy, crate::net::hud::reducer_report("rest", tx.clone(), 0)));
@@ -129,7 +152,7 @@ pub(super) fn interact_key_press(
         let nodes: Vec<(f32, u64, String, bool)> = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
-                net.push(NetEvent::ServerMessage("[T] not connected".to_string()));
+                net.push(NetEvent::ServerMessage("Você não está conectado".to_string()));
                 return;
             };
             let mut nodes = Vec::new();
@@ -159,13 +182,17 @@ pub(super) fn interact_key_press(
             crate::mounts::ride(&mut net, me.owned_vehicle.as_ref(), mount);
             return;
         }
-        if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::heal_of(i).is_some()) {
+        if let Some(item) = held.as_deref().filter(|i| idlecore_core::crafting::usable(i)) {
             let item = item.to_string();
             let cue = crate::audio::use_cue(&item);
             crate::net::hud::send_reducer(&mut net, |r| {
                 crate::audio::expect_ok("use", cue);
                 r.use_item_then(item.clone(), crate::net::hud::reducer_report("use", tx.clone(), hex_id))
             });
+            return;
+        }
+        if me.swimming {
+            net.push(NetEvent::Notice(idlecore_core::mounts::NO_SWIM_WORK.to_string()));
             return;
         }
         if let Some(scroll) = held.as_deref().filter(|h| idlecore_core::blueprints::scroll_of(h).is_some()) {
@@ -189,7 +216,7 @@ pub(super) fn interact_key_press(
                     r.fish_cast_then(x, y, crate::net::hud::reducer_report("cast", tx.clone(), hex_id))
                 }),
                 crate::net::fishing::RodAction::NoWater => {
-                    net.push(NetEvent::ServerMessage("[T] nenhuma água ao alcance para pescar".to_string()))
+                    net.push(NetEvent::ServerMessage("Nenhuma água ao alcance para pescar".to_string()))
                 }
             }
             return;
@@ -206,7 +233,7 @@ pub(super) fn interact_key_press(
                             )
                         })
                     }
-                    None => net.push(NetEvent::ServerMessage("[T] no rock here to mine".to_string())),
+                    None => net.push(NetEvent::ServerMessage("Nenhuma pedra aqui para minerar".to_string())),
                 }
                 return;
             }
@@ -219,13 +246,13 @@ pub(super) fn interact_key_press(
                         )
                     }),
                     Some((_, false)) => {
-                        net.push(NetEvent::ServerMessage("[T] tree still growing".to_string()))
+                        net.push(NetEvent::ServerMessage("Essa árvore ainda está crescendo".to_string()))
                     }
                     None => match nearest_scenery_tree(&net, Vec2::new(me.position.x, me.position.y)) {
                         Some((sx, sy)) => crate::net::hud::send_reducer(&mut net, |r| {
                             r.chop_scenery_then(sx, sy, crate::net::hud::reducer_report("chop", tx.clone(), hex_id))
                         }),
-                        None => net.push(NetEvent::ServerMessage("[T] no tree here to chop".to_string())),
+                        None => net.push(NetEvent::ServerMessage("Nenhuma árvore aqui para cortar".to_string())),
                     },
                 }
                 return;
@@ -239,9 +266,9 @@ pub(super) fn interact_key_press(
                         )
                     }),
                     Some((_, false)) => {
-                        net.push(NetEvent::ServerMessage("[T] grass still growing".to_string()))
+                        net.push(NetEvent::ServerMessage("Esse capim ainda está crescendo".to_string()))
                     }
-                    None => net.push(NetEvent::ServerMessage("[T] no grass here to dig".to_string())),
+                    None => net.push(NetEvent::ServerMessage("Nenhum capim aqui para colher".to_string())),
                 }
                 return;
             }
@@ -257,7 +284,7 @@ pub(super) fn interact_key_press(
                         )
                     });
                 } else {
-                    net.push(NetEvent::ServerMessage("[T] clear the plot before tilling".to_string()));
+                    net.push(NetEvent::ServerMessage("Limpe o canteiro antes de arar".to_string()));
                 }
                 return;
             }
@@ -298,7 +325,7 @@ pub(super) fn interact_key_press(
             .map(|(_, id, kind, mature)| (*id, kind.clone(), *mature));
         if let Some((object_id, kind, mature)) = node {
             if !mature {
-                net.push(NetEvent::ServerMessage(format!("[T] {kind} still growing")));
+                net.push(NetEvent::ServerMessage("Ainda está crescendo".to_string()));
                 return;
             }
             let action = match kind.as_str() {
@@ -370,15 +397,13 @@ pub(super) fn interact_key_press(
         let hex_opt = {
             let guard = net.conn.lock().unwrap();
             let Some(conn) = guard.as_ref() else {
-                net.push(NetEvent::ServerMessage("[T] not connected".to_string()));
+                net.push(NetEvent::ServerMessage("Você não está conectado".to_string()));
                 return;
             };
             conn.db.hex_tile().hex_id().find(&hex_id)
         };
         let Some(hex) = hex_opt else {
-            net.push(NetEvent::ServerMessage(format!(
-                "[T] hex {hex_id} not found"
-            )));
+            net.push(NetEvent::ServerMessage("Nada para usar aqui".to_string()));
             return;
         };
         let slot_key = format!("{}:{}", target.slot_x, target.slot_y);
@@ -402,14 +427,15 @@ pub(super) fn interact_key_press(
                         return;
                     }
                     net.push(NetEvent::ServerMessage(format!(
-                        "[T] {kind} still growing ({}s left)",
+                        "{} ainda está crescendo: faltam {} s",
+                        crate::net::forge::item_label(kind),
                         plot.mature_at(wa).saturating_sub(now)
                     )));
                     return;
                 }
                 if held.as_deref() != Some("WateringCan") {
                     net.push(NetEvent::ServerMessage(format!(
-                        "[T] {kind} needs water before it can grow"
+                        "{} precisa de água para crescer", crate::net::forge::item_label(kind)
                     )));
                     return;
                 }
@@ -457,11 +483,13 @@ pub(super) fn interact_key_press(
                     )
                 });
             }
+            _ if company.near => {
+                use crate::net::gen::cuddle_pet_reducer::cuddle_pet;
+                company.cuddled = true;
+                send_reducer(&mut net, |r| r.cuddle_pet_then(reducer_report("pet", tx.clone(), hex_id)));
+            }
             _ => {
-                net.push(NetEvent::ServerMessage(format!(
-                    "[T] nothing to interact with on {}",
-                    hex.terrain
-                )));
+                net.push(NetEvent::ServerMessage("Nada para usar aqui".to_string()));
             }
         }
     }

@@ -109,7 +109,8 @@ fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
             wrap.spawn((
                 HintCard,
                 Node {
-                    max_width: Val::Px(540.0),
+                    max_width: Val::Px(if crate::touch::is_touch_device() { 440.0 } else { 540.0 }),
+                    margin: UiRect::right(Val::Px(if crate::touch::is_touch_device() { 18.0 } else { 0.0 })),
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(theme::SPACE_4),
                     padding: UiRect::new(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_5), Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3)),
@@ -154,17 +155,19 @@ fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
 }
 
 fn update_hint(
-    panel: Res<crate::ui::panel::CommandPanel>,
+    view: Res<crate::status_hud::HudView>,
     inv: Res<Inventory>,
     log: Res<crate::quests::QuestLog>,
-    net: Option<Res<crate::net::plugin::Net>>,
     mut state: ResMut<Onboarding>,
     mut card: Query<&mut Visibility, With<HintCard>>,
     mut q: Query<&mut Text, (With<HintText>, Without<HintStep>)>,
     mut step_q: Query<&mut Text, (With<HintStep>, Without<HintText>)>,
+    plates: Query<&Node, Or<(With<crate::boss_hud::BossBar>, With<crate::event_hud::EventPlate>)>>,
+    party: Query<(), (With<crate::party_hud::PartyFrame>, With<Children>)>,
 ) {
     let (Ok(mut vis), Ok(mut text), Ok(mut step_text)) = (card.single_mut(), q.single_mut(), step_q.single_mut()) else { return };
-    if net.as_ref().is_none_or(|n| n.address.is_none()) || panel.open {
+    let plate = plates.iter().any(|n| n.display != Display::None);
+    if !view.hud() || !crate::status_hud::tip_fits(crate::touch::is_touch_device(), plate, !party.is_empty()) {
         vis.set_if_neq(Visibility::Hidden);
         return;
     }

@@ -3,14 +3,12 @@
 > Reviewed against code on 2026-12-22. A tick means the code exists, not that the tests were run. See [spec.md](spec.md).
 
 ## Phase 1: Plant system
-- [x] **T1.1** `PlantType` in idlecore-core/src/plant.rs (not used by the game; live crops are in farming.rs)
 - [x] **T1.2** Plant data with planting time and growth time (live version: `Plant` and `PlotState` in the server's types/world_tables.rs)
 - [x] **T1.3** Maturity check
 - [x] **T1.4** Remaining time (`Plant::time_remaining`)
 - [x] **T1.5** Unit tests for maturity
 
 ## Phase 2: Action validation
-- [x] **T2.1** idlecore-core/src/actions.rs
 - [x] **T2.2** to **T2.4** `validate_plant`, `validate_harvest`, `validate_clean` in core (not called by the server, which validates in interactions.rs)
 - [x] **T2.5** Unit tests for those core functions
 

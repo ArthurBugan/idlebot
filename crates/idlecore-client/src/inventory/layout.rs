@@ -179,6 +179,9 @@ pub(super) fn sync_inventory(
         layout.restored_for = Some(mine.clone());
     }
     let mut slots = std::mem::replace(&mut inv.slots, std::array::from_fn(|_| None));
+    inv.slots = slots;
+    inv.land();
+    let mut slots = std::mem::replace(&mut inv.slots, std::array::from_fn(|_| None));
     settle_slots(&mut slots, &counts, &inv.gear);
     inv.slots = slots;
     if layout.restored_for.as_deref() == Some(mine.as_str()) && inv.picked.is_none() {

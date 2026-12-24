@@ -1,16 +1,10 @@
 use serde::{Deserialize, Serialize};
-use crate::cosmetic::CosmeticCategory;
 
 pub mod actions;
-pub mod economy;
 pub mod grid;
-pub mod world;
 
 pub mod scenery;
 pub mod slots;
-pub mod hex_tile;
-pub mod plant;
-pub mod cosmetic;
 pub mod player;
 pub mod player_combat;
 pub mod action_combat;
@@ -35,10 +29,21 @@ pub mod quests;
 pub mod collection;
 pub mod villages;
 pub mod shop;
+pub mod folk;
+pub mod livestock;
+pub mod makers;
+pub mod pets;
+pub mod weather;
+pub mod bridges;
 pub mod social;
 pub mod shrines;
 pub mod corruption;
 pub mod constellation;
+pub mod powers;
+pub mod tales;
+pub mod region_events;
+pub mod gear_market;
+pub mod talents;
 pub mod works;
 pub mod depths;
 pub mod dig;
@@ -49,36 +54,23 @@ pub mod daylight;
 pub mod progression;
 pub mod teleport;
 pub mod terrain;
-pub mod ui;
-pub mod vehicle;
-pub mod vehicle_persistence;
-pub mod vehicle_visual;
-pub mod voice;
 pub mod idle_config;
-pub mod minimap;
 pub mod mounts;
 pub mod world_gen;
 pub mod earth;
-pub mod world_biome;
 pub mod world_detail;
 pub mod world_deco;
 pub mod crafting;
 pub mod gather;
 pub mod bag;
 pub mod blueprints;
+pub mod falls;
 pub mod farming;
 pub mod fight;
 pub mod fishing;
 pub mod zones;
-pub mod world_water;
-pub mod world_mesh;
-pub mod world_persist;
-pub mod world_nav;
-pub mod protocol;
 pub mod mob_config;
 pub mod retired;
-pub mod player_identity;
-pub mod scheduler;
 #[cfg(feature = "bevy")]
 pub mod assets;
 
@@ -101,339 +93,17 @@ impl Color {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-pub struct Position {
-    pub x: f32,
-    pub y: f32,
-}
-
-impl Position {
-    pub fn new(x: f32, y: f32) -> Self {
-        Self { x, y }
-    }
-
-    pub fn distance_to(&self, other: &Position) -> f32 {
-        ((self.x - other.x).powi(2) + (self.y - other.y).powi(2)).sqrt()
-    }
-
-    pub fn to_tile_id(&self, tile_size: f32) -> u64 {
-        let (q, r) = grid::world_pos_to_tile(self.x, self.y, tile_size);
-        ((q as u32 as u64) << 32) | (r as u32 as u64)
-    }
-}
-
-pub use hex_tile::HexTileData;
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum PlantStage {
-    Planted,
-    Growing,
-    Ready,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Plant {
-    pub plant_type: PlantType,
-    pub stage: PlantStage,
-    pub planted_at: u64,
-    pub grow_duration: std::time::Duration,
-    pub owner: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum PlantType {
-    Wheat,
-    Corn,
-    Tree,
-    RareHerb,
-}
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Vehicle {
-    None,
     Bicycle,
-    Scooter,
-    Motorcycle,
     Boat,
-    Airplane,
 }
 
 impl Vehicle {
     pub fn speed_multiplier(&self) -> f32 {
-        match self {
-            Vehicle::None => 1.0,
-            Vehicle::Bicycle => 2.0,
-            Vehicle::Scooter => 3.0,
-            Vehicle::Motorcycle => 5.0,
-            Vehicle::Boat => 4.0,
-            Vehicle::Airplane => 10.0,
-        }
-    }
-
-    pub fn purchase_cost(&self) -> u64 {
-        match self {
-            Vehicle::None => 0,
-            Vehicle::Bicycle => 500,
-            Vehicle::Scooter => 1000,
-            Vehicle::Motorcycle => 2500,
-            Vehicle::Boat => 2000,
-            Vehicle::Airplane => 10000,
-        }
-    }
-
-    pub fn display_name(&self) -> &'static str {
-        match self {
-            Vehicle::None => "None",
-            Vehicle::Bicycle => "Horse",
-            Vehicle::Scooter => "Scooter",
-            Vehicle::Motorcycle => "Motorcycle",
-            Vehicle::Boat => "Boat",
-            Vehicle::Airplane => "Airplane",
-        }
-    }
-
-    pub fn all_vehicles() -> &'static [Vehicle] {
-        &[
-            Vehicle::Bicycle,
-            Vehicle::Scooter,
-            Vehicle::Motorcycle,
-            Vehicle::Boat,
-            Vehicle::Airplane,
-        ]
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Cosmetic {
-    pub cosmetic_id: u64,
-    pub name: String,
-    pub category: CosmeticCategory,
-    pub cost_gold: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Player {
-    pub address: String,
-    pub position: Position,
-    pub hex_id: u64,
-    pub vehicle: Vehicle,
-    pub xp: u64,
-    pub gold: u64,
-    pub level: u32,
-    pub eco_points: u64,
-    pub last_seen: u64,
-    pub is_online: bool,
-    pub cosmetics: Vec<Cosmetic>,
-}
-
-impl Player {
-    pub fn new(address: String, spawn_position: Position) -> Self {
-        Self {
-            address,
-            position: spawn_position,
-            hex_id: spawn_position.to_tile_id(17.320508),
-            vehicle: Vehicle::None,
-            xp: 0,
-            gold: 100,
-            level: 1,
-            eco_points: 0,
-            last_seen: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs(),
-            is_online: false,
-            cosmetics: Vec::new(),
-        }
-    }
-
-    pub fn xp_for_next_level(level: u32) -> u64 {
-        crate::progression::xp_for_next_level(level)
-    }
-
-    pub fn calculate_level(total_xp: u64) -> u32 {
-        crate::progression::calculate_level(total_xp)
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum HexAction {
-    Plant(PlantType),
-    Harvest,
-    CleanPollution,
-    ClearTerrain,
-    Teleport,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum ActionResult {
-    Success {
-        xp_gained: u64,
-        gold_gained: u64,
-        message: String,
-    },
-    Failed {
-        reason: String,
-    },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum BuyableItem {
-    Vehicle(Vehicle),
-    Cosmetic(Cosmetic),
-}
-
-impl BuyableItem {
-    pub fn cost_gold(&self) -> u64 {
-        match self {
-            BuyableItem::Vehicle(v) => match v {
-                Vehicle::None => 0,
-                Vehicle::Bicycle => 500,
-                Vehicle::Scooter => 1_000,
-                Vehicle::Motorcycle => 2_500,
-                Vehicle::Boat => 2_000,
-                Vehicle::Airplane => 10_000,
-            },
-            BuyableItem::Cosmetic(c) => c.cost_gold,
-        }
-    }
-
-    pub fn name(&self) -> &str {
-        match self {
-            BuyableItem::Vehicle(v) => match v {
-                Vehicle::None => "None",
-                Vehicle::Bicycle => "Horse",
-                Vehicle::Scooter => "Electric Scooter",
-                Vehicle::Motorcycle => "Electric Motorcycle",
-                Vehicle::Boat => "Electric Boat",
-                Vehicle::Airplane => "Electric Airplane",
-            },
-            BuyableItem::Cosmetic(c) => &c.name,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GameConfig {
-    pub hex_radius_meters: f32,
-    pub max_players_per_hex: u32,
-    pub voice_channel_timeout: std::time::Duration,
-    pub idle_max_hours: u32,
-}
-
-impl Default for GameConfig {
-    fn default() -> Self {
-        Self {
-            hex_radius_meters: 10.0,
-            max_players_per_hex: 20,
-            voice_channel_timeout: std::time::Duration::from_secs(300),
-            idle_max_hours: 24,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn position_new() {
-        let pos = Position::new(10.0, 20.0);
-        assert_eq!(pos.x, 10.0);
-        assert_eq!(pos.y, 20.0);
-    }
-
-    #[test]
-    fn position_distance_to() {
-        let a = Position::new(0.0, 0.0);
-        let b = Position::new(3.0, 4.0);
-        assert!((a.distance_to(&b) - 5.0).abs() < 0.001);
-    }
-
-    #[test]
-    fn position_distance_same() {
-        let a = Position::new(5.0, 10.0);
-        assert!((a.distance_to(&a)).abs() < 0.001);
-    }
-
-    #[test]
-    fn position_to_hex_center() {
-        let pos = Position::new(0.0, 0.0);
-        let hex = pos.to_tile_id(17.320508);
-        assert_eq!(hex, 0);
-    }
-
-    #[test]
-    fn position_to_hex_asymmetric() {
-        let a = Position::new(25.0, 1.0);
-        let b = Position::new(1.0, 25.0);
-        assert_ne!(a.to_tile_id(17.320508), b.to_tile_id(17.320508));
-    }
-
-    #[test]
-    fn player_new_default() {
-        let p = Player::new("0x1234".into(), Position::new(0.0, 0.0));
-        assert_eq!(p.xp, 0);
-        assert_eq!(p.gold, 100);
-        assert_eq!(p.level, 1);
-        assert!(!p.is_online);
-    }
-
-    #[test]
-    fn player_xp_for_next_level() {
-        assert_eq!(Player::xp_for_next_level(1), 100);
-        assert_eq!(Player::xp_for_next_level(2), 400);
-        assert_eq!(Player::xp_for_next_level(3), 900);
-    }
-
-    #[test]
-    fn player_calculate_level() {
-        assert_eq!(Player::calculate_level(0), 1);
-        assert_eq!(Player::calculate_level(99), 1);
-        assert_eq!(Player::calculate_level(100), 2);
-        assert_eq!(Player::calculate_level(499), 2);
-        assert_eq!(Player::calculate_level(500), 3);
-    }
-
-    #[test]
-    fn vehicle_speed() {
-        assert_eq!(Vehicle::None.speed_multiplier(), 1.0);
-        assert_eq!(Vehicle::Bicycle.speed_multiplier(), 2.0);
-        assert_eq!(Vehicle::Scooter.speed_multiplier(), 3.0);
-        assert_eq!(Vehicle::Motorcycle.speed_multiplier(), 5.0);
-        assert_eq!(Vehicle::Boat.speed_multiplier(), 4.0);
-        assert_eq!(Vehicle::Airplane.speed_multiplier(), 10.0);
-    }
-
-    #[test]
-    fn buyable_vehicle_cost() {
-        assert_eq!(BuyableItem::Vehicle(Vehicle::Bicycle).cost_gold(), 500);
-        assert_eq!(BuyableItem::Vehicle(Vehicle::Airplane).cost_gold(), 10_000);
-    }
-
-    #[test]
-    fn buyable_vehicle_name() {
-        assert_eq!(
-            BuyableItem::Vehicle(Vehicle::Bicycle).name(),
-            "Horse"
-        );
-        assert_eq!(
-            BuyableItem::Vehicle(Vehicle::Airplane).name(),
-            "Electric Airplane"
-        );
-    }
-
-    #[test]
-    fn game_config_default() {
-        let cfg = GameConfig::default();
-        assert_eq!(cfg.hex_radius_meters, 10.0);
-        assert_eq!(cfg.max_players_per_hex, 20);
-        assert_eq!(cfg.idle_max_hours, 24);
-    }
-
-    #[test]
-    fn idle_gains_structure() {
-        let gains = idle_config::IdleGains { xp: 10, gold: 5 };
-        assert_eq!(gains.xp, 10);
-        assert_eq!(gains.gold, 5);
+        mounts::speed_of(match self {
+            Vehicle::Bicycle => mounts::HORSE,
+            Vehicle::Boat => mounts::BOAT,
+        })
     }
 }

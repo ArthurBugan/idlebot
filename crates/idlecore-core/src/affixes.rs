@@ -18,6 +18,12 @@ pub const SHIELD_TAKEN_PCT: u32 = 50;
 pub const POISON_SECS: u64 = 6;
 pub const SUMMON_EVERY_BEATS: u32 = 3;
 pub const SUMMON_MAX: usize = 2;
+pub const SUMMON_CALLS: u32 = 3;
+
+pub fn calls_help(beat: u32, every: u32) -> bool {
+    beat > 0 && beat.is_multiple_of(every) && beat / every <= SUMMON_CALLS
+}
+
 pub const BLAST_RADIUS: f32 = 3.4;
 pub const BLAST_DELAY_MS: u64 = 1500;
 pub const BLAST_DMG_MULT: f32 = 2.2;
@@ -43,6 +49,10 @@ pub fn has(mask: u8, affix: u8) -> bool {
     mask & affix != 0
 }
 
+pub fn bursts_on_death(mask: u8, casting: bool) -> bool {
+    has(mask, VOLATILE) && !casting
+}
+
 pub fn names(mask: u8) -> Vec<&'static str> {
     ALL.iter().filter(|(a, _)| has(mask, *a)).map(|(_, n)| *n).collect()
 }
@@ -66,6 +76,21 @@ pub fn taken_damage(mask: u8, hp: u32, max_hp: u32, dmg: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn killing_a_volatile_elite_mid_attack_stops_the_burst() {
+        assert!(bursts_on_death(VOLATILE, false));
+        assert!(bursts_on_death(VOLATILE | SWIFT, false));
+        assert!(!bursts_on_death(VOLATILE, true));
+        assert!(!bursts_on_death(POISON, false));
+    }
+
+    #[test]
+    fn a_summoner_runs_out_of_helpers() {
+        let calls = (0..1000).filter(|b| calls_help(*b, SUMMON_EVERY_BEATS)).count();
+        assert_eq!(calls as u32, SUMMON_CALLS);
+        assert!(!calls_help(0, 2) && calls_help(2, 2) && !calls_help(3, 2));
+    }
 
     #[test]
     fn roll_gives_distinct_affixes_by_level() {

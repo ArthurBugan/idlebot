@@ -80,11 +80,12 @@ pub fn realign_floor_after_shift(
     mut shifted: MessageReader<crate::floating_origin::OriginShifted>,
     tiles: Res<FloorTiles>,
     mut transforms: Query<&mut Transform>,
+    shores: Query<(), With<Shore>>,
 ) {
     if shifted.read().count() == 0 {
         return;
     }
-    for (&(sx, sy), &entity) in &tiles.live {
+    for (&(sx, sy), &entity) in tiles.live.iter().chain(tiles.standing.iter().filter(|s| shores.contains(*s.1))) {
         if let Ok(mut t) = transforms.get_mut(entity) {
             let (cx, cy) = slot_center(sx, sy);
             t.translation = Vec3::new(cx, cy, t.translation.z);
@@ -115,6 +116,8 @@ pub fn update_world_floor(
     solid: Res<SolidFloorTextures>,
     city: Option<Res<CityTextures>>,
     sliced: Res<crate::slice::SlicedAtlas>,
+    mut shores: ResMut<Shores>,
+    mut images: ResMut<Assets<Image>>,
     mut lots: Local<HashMap<(i64, i64), crate::village::Lot>>,
 ) {
     if solid.by_terrain.is_empty() {
@@ -213,8 +216,16 @@ pub fn update_world_floor(
                 .copied()
                 .unwrap_or([0.15, 0.36, 0.58]);
             let tile = slot_tile(*sx, *sy);
-            let tint = if shallow.contains(&idlecore_core::grid::TileCoord::new(tile.0, tile.1).to_id()) {
-                [base[0] * 1.5, base[1] * 1.35, base[2] * 1.2]
+            let kind = |q: i32, r: i32| terrain_of.get(&idlecore_core::grid::TileCoord::new(q, r).to_id()).map(|t| t.0).filter(|t| *t != TerrainType::Water);
+            let pale = if shallow.contains(&idlecore_core::grid::TileCoord::new(tile.0, tile.1).to_id()) { shallow_share(*sx, *sy, |q, r| kind(q, r).is_some()) } else { 0.0 };
+            let edge = |dx: i32, dy: i32| { let t = slot_tile(*sx + dx, *sy + dy); kind(t.0, t.1) };
+            if pale > 0.5 && !tiles.standing.contains_key(&(*sx, *sy)) {
+                if let Some(shore) = shores.edge(&mut images, (*sx, *sy), Vec2::new(cx, cy), &edge) {
+                    tiles.standing.insert((*sx, *sy), commands.spawn(shore).id());
+                }
+            }
+            let tint = if pale > 0.0 {
+                [base[0] * (1.0 + 0.5 * pale), base[1] * (1.0 + 0.35 * pale), base[2] * (1.0 + 0.2 * pale)]
             } else {
                 let h = slot_hash(*sx, *sy, 0x5E17_A17D);
                 match h % 3 {
@@ -278,7 +289,7 @@ pub fn update_world_floor(
         if !tiles.standing.contains_key(&(*sx, *sy)) {
             if let Some(tree) = crate::nature_art::scenery_tree(*sx, *sy, *terrain) {
                 if let Some(image) = sliced.items.get(crate::nature_art::tree_key(tree.style, tree.salt)).cloned() {
-                    let size = crate::nature_art::TREE_SIZE;
+                    let size = crate::nature_art::drawn_size(crate::nature_art::tree_key(tree.style, tree.salt));
                     let (tx, ty) = (cx + tree.offset.x, cy + tree.offset.y);
                     let t = commands
                         .spawn((
@@ -305,15 +316,15 @@ pub fn update_world_floor(
             let (_, lot) = city_lot(*sx, *sy, &mut lots);
             if let Some(piece) = crate::village::piece_at(*sx, *sy, lot, city_kind_at) {
                 use crate::village::{Piece, FOUNTAIN, HOUSES, STALL};
-                let (frames, rect, bob): (Vec<&'static str>, (u32, u32, u32, u32), bool) = match piece {
-                    Piece::House(v) => (vec![HOUSES[v].key], HOUSES[v].rect, false),
-                    Piece::Fountain => (FOUNTAIN.iter().map(|f| f.key).collect(), FOUNTAIN[0].rect, true),
-                    Piece::Stall => (STALL.iter().map(|f| f.key).collect(), STALL[0].rect, true),
-                    Piece::Prop(k) => (vec![k], crate::village::prop(k).rect, false),
+                let (frames, bob): (Vec<&'static str>, bool) = match piece {
+                    Piece::House(v) => (vec![HOUSES[v]], false),
+                    Piece::Fountain => (FOUNTAIN.to_vec(), true),
+                    Piece::Stall => (STALL.to_vec(), true),
+                    Piece::Prop(k) => (vec![k], false),
                 };
                 let handles: Vec<Handle<Image>> = frames.iter().filter_map(|k| sliced.items.get(*k).cloned()).collect();
                 if handles.len() == frames.len() {
-                    let size = Vec2::new(rect.2 as f32, rect.3 as f32) * crate::nature_art::TEXEL;
+                    let size = crate::nature_art::drawn_size(frames[0]);
                     let mut e = commands.spawn((
                         Name::new("village-piece"),
                         crate::shadows::CastsSunShadow,

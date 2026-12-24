@@ -53,14 +53,19 @@ pub(super) fn toggle_vehicle_equip(name: &str, player_q: &Query<&ClientPlayer, W
     }
 }
 
+pub fn took_in_hand(panel_open: bool, before: usize, now: usize, chosen: bool) -> bool {
+    !panel_open && (chosen || before != now)
+}
+
 pub(super) fn auto_unequip_on_deselect(
+    panel: Res<CommandPanel>,
     inv: Res<Inventory>,
     player_q: Query<&ClientPlayer, With<PhysicsBody>>,
     mut net: ResMut<crate::net::plugin::Net>,
     mut prev_active: Local<usize>,
 ) {
     let active = inv.active;
-    if *prev_active == active {
+    if !took_in_hand(panel.open, *prev_active, active, inv.chosen) {
         return;
     }
     let prev_was_vehicle = inv.slots[HOTBAR_BASE + *prev_active]
@@ -80,16 +85,20 @@ pub(super) fn auto_unequip_on_deselect(
 }
 
 pub(super) fn auto_equip_weapon_on_select(
-    inv: Res<Inventory>,
+    panel: Res<CommandPanel>,
+    mut inv: ResMut<Inventory>,
     player_q: Query<&ClientPlayer, With<crate::plugins::player::PhysicsBody>>,
     mut net: ResMut<crate::net::plugin::Net>,
     mut prev_active: Local<usize>,
 ) {
     let active = inv.active;
-    if *prev_active == active {
+    if !took_in_hand(panel.open, *prev_active, active, inv.chosen) {
         return;
     }
     *prev_active = active;
+    if inv.chosen {
+        inv.chosen = false;
+    }
     let name = match inv.slots[HOTBAR_BASE + active].as_deref() {
         Some(n) => n,
         None => return,
@@ -126,12 +135,12 @@ pub(super) fn auto_equip_weapon_on_select(
 #[allow(clippy::type_complexity)]
 pub(super) fn equip_placeholder(slot: u8) -> &'static str {
     match slot {
-        ac::SLOT_WEAPON => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Sword.png",
-        ac::SLOT_HELMET => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Helmet.png",
-        ac::SLOT_ARMOR => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Chestplate.png",
-        ac::SLOT_LEGS => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Leggings.png",
-        ac::SLOT_BOOTS => "models/Icons/RPG_icons/Weapons_and_Armor/1._Wood/Boots.png",
-        _ => "models/Icons/RPG_icons/Extras/Amulet.png",
+        ac::SLOT_WEAPON => "wae_0_0",
+        ac::SLOT_HELMET => "wae_armor_0_0",
+        ac::SLOT_ARMOR => "wae_armor_0_1",
+        ac::SLOT_LEGS => "wae_armor_0_2",
+        ac::SLOT_BOOTS => "wae_armor_0_3",
+        _ => "icon_amulet",
     }
 }
 
@@ -180,7 +189,7 @@ pub(super) fn update_equip_slots(
                 text.set_if_neq(Text(want));
             }
             if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
-                *vis = Visibility::Visible;
+                *vis = Visibility::Inherited;
                 match &icon {
                     Some(h) => {
                         if image.image.id() != h.id() {
@@ -190,9 +199,7 @@ pub(super) fn update_equip_slots(
                         image.color = Color::WHITE;
                     }
                     None => {
-                        image.image = asset_server.load(equip_placeholder(slot.0));
-                        image.rect = Some(Rect::new(0.0, 0.0, 16.0, 16.0));
-                        image.color = Color::srgba(0.0, 0.0, 0.0, 0.45);
+                        *image = ImageNode { color: Color::srgba(0.0, 0.0, 0.0, 0.45), ..crate::art::picture(&asset_server, equip_placeholder(slot.0)) };
                     }
                 }
             }

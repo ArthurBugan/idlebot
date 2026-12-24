@@ -10,7 +10,7 @@ const fn mob(name: &'static str, hp: u32, dps: u32, step_interval_secs: u32) -> 
     MobKind { name, hp, dps, step_interval_secs }
 }
 
-pub const MOB_KINDS: [MobKind; 20] = [
+pub const MOB_KINDS: [MobKind; 27] = [
     mob("Slime", 22, 3, 2),
     mob("Blue Slime", 30, 4, 2),
     mob("Pink Slime", 40, 5, 1),
@@ -31,6 +31,13 @@ pub const MOB_KINDS: [MobKind; 20] = [
     mob("Pink Sprout Slime", 42, 5, 2),
     mob("Purple Sprout Slime", 52, 6, 2),
     mob("Spike", 70, 8, 0),
+    mob("Wolf", 48, 7, 1),
+    mob("Boar", 85, 9, 2),
+    mob("Hippo", 170, 12, 3),
+    mob("Crow", 28, 5, 1),
+    mob("Pirate", 75, 9, 2),
+    mob("Goblin Shaman", 55, 6, 2),
+    mob("Golden Slime", 60, 1, 1),
 ];
 
 pub fn mob_kind(name: &str) -> Option<&'static MobKind> {

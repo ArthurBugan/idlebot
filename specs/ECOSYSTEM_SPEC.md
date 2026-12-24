@@ -127,7 +127,6 @@ Every gold change made through `spend_gold` / `add_gold` is written to the `tran
 | Scheduled jobs | `crates/idlecore-server/src/scheduler.rs`, `lib.rs` (`init`) | 015 |
 | Technical panel | `crates/idlecore-client/src/net/hud.rs` (`HudAction`) | 029 |
 
-`crates/idlecore-core/src/economy.rs` holds an older economy model (`PlayerEconomy`, `calculate_idle_gains`, `apply_vehicle_maintenance`). The server does not use it for the rules above.
 
 ---
 

@@ -53,9 +53,6 @@
 - The list shows who is in the game. An online friend can be invited to the party from any distance ([018](../018-multiplayer/spec.md)).
 - Only the two players can read their friendship: the table is private and each client reads its own through the `my_friends` view.
 
-### In core, not wired
-`player_identity.rs` in `idlecore-core` has `Player`, `PlayerManager`, `PlayerStats` and `AvatarType` (the five shapes). Only its own unit tests use them. Its rules differ from the real ones, for example a default name `Player_...` and Sphere as the default avatar.
-
 ## Where it lives
 - Login page: `crates/idlecore-client/src/net/login.rs` (`LoginPlugin`, `LoginPage`)
 - Gamepad keyboard: `crates/idlecore-client/src/pad/hud.rs` (`show_keyboard`, `type_name`)
@@ -70,7 +67,6 @@
 - Account rules: `crates/idlecore-server/src/player.rs` (`resolve_login`, `login`, `logout`, `seen`, `address_of_identity`)
 - Heartbeat and offline rule: `crates/idlecore-server/src/movement.rs` (`heartbeat`, `is_stale`)
 - `Player` table: `crates/idlecore-server/src/types/player_tables.rs`; full schema in [spec 019](../019-database-schema/spec.md)
-- Unwired prototype: `crates/idlecore-core/src/player_identity.rs`
 
 ## Differences from the original spec
 

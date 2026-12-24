@@ -17,7 +17,6 @@
 ## Files
 - Server: `crates/idlecore-server/src/reducers/`, `lib.rs`, `buildings.rs`
 - Client: `crates/idlecore-client/src/net/plugin/`, `net/region.rs`, `net/hud.rs`, `ping.rs`, generated `net/gen/`
-- Not wired: `crates/idlecore-core/src/protocol.rs`
 
 ## Dropped from the original plan
 - Custom Borsh messages and `protocol/handlers.rs`: replaced by reducers
@@ -32,5 +31,4 @@
 - `net/region.rs`: subscription queries
 - `net/plugin/sync.rs`: movement sending rules
 - `ping.rs`: smoothing and label
-- `idlecore-core/src/protocol.rs`: the unwired messages
 - `src/bin/e2e.rs` and `src/bin/stress/`: tools run by hand against a server

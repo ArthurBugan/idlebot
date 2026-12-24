@@ -33,7 +33,7 @@ pub fn resolve_login(
     let mut player = existing.clone();
     player.identity = identity.to_string();
 
-    if !crate::vehicles::sailing(&player) && !idlecore_core::earth::is_land_global(player.position_x, player.position_y) {
+    if idlecore_core::mounts::water_stops(&player.vehicle) && !idlecore_core::earth::is_land_global(player.position_x, player.position_y) {
         let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
         let (sx, sy) = tile_center(sq, sr);
         tracing::info!(

@@ -15,7 +15,7 @@
 - **Reward per floor:** upgrade stones of the floor's level and `8 + 3 × floor` gold; boss floors give 3 stones, triple gold and a relic.
 - **Group:** a party member who enters a cleared cave joins the group's run. More people mean more enemies.
 - **Death or leaving:** the player returns to the cave where they entered. Whoever died cannot rejoin that run.
-- The window shows the personal record and the week's 10 deepest players. The weekly ranking restarts on Mondays (UTC).
+- The window shows the personal record and the week's 10 deepest players. The weekly ranking restarts on Mondays (UTC) and pays the first 10 ([048](../048-letters-and-gear-trade/spec.md)).
 - The rooms lie beyond the north edge of the map, in 5 layouts; 512 groups can be inside at once. Walking in or out of them is refused by the server.
 
 ## Where it lives
@@ -29,6 +29,7 @@
 - [x] Every layout can be walked from the entrance to the stairs (tests in `depths.rs`)
 - [x] Floors 1 to 6, boss, checkpoint, record and death checked on a local server
 - [x] Camera and minimap show the room (`camera_follows_the_player_into_the_depths`, `the_depths_draw_walls_floor_and_stairs`)
+- [x] A descent with two players checked on a local server
 - [ ] A descent with two or more real players
 
 ## Dúvidas
@@ -39,4 +40,4 @@ Hoje só mostra os nomes.
 - b) Ouro e pedras de aprimoramento.
 - c) Só os nomes.
 
-**Resposta:** _(aguardando)_
+**Resposta:** b), escolhida no pedido "ajuste todos os pontos"; ver [048](../048-letters-and-gear-trade/spec.md). _(2026-12-24)_

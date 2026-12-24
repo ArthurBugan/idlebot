@@ -3,7 +3,7 @@
 > **Objective:** Let the player build a home block by block, live in it and get something back from it.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-24
 
 ## Current behaviour
 
@@ -17,7 +17,17 @@
 
 **Opening.** `B` (can be remapped) or the "Construir" tab. `B`, `Esc`, the close button or opening another panel leaves it. On a gamepad, D-pad down opens it and B/Circle closes it. While it is open the player does not attack with the mouse.
 
-**Panel.** Four groups: Paredes, Pisos (floors, rugs and roofs), Móveis, Raros. `Q` and `E` change group, and each group remembers its last chosen piece. Every piece shows its icon, cost against what is available (bag plus own chests in reach) and comfort. Six pieces in Raros (armchair, sofa, cat tower, phone booth, moai, fountain) cost no material: each needs its own item, sold by the village vendor ([010](../010-economy/spec.md)). They give 5 to 16 comfort, and removing one returns the item.
+**Panel.** Eight groups in two rows that stay on screen while the list scrolls: Paredes, Pisos (floors, rugs and roofs), Móveis, Cômodos (kitchen and bathroom), Enfeites, Quintal, Fazenda, Raros. `Q` and `E` change group, each group remembers its last chosen piece, and the list scrolls to the piece picked with a gamepad. Every piece shows its icon, cost against what is available (bag plus own chests in reach) and comfort. Six pieces in Raros (armchair, sofa, jewel chest, obelisk, gold pile, fountain) cost no material: each needs its own item, sold by the village vendor ([010](../010-economy/spec.md)). They give 5 to 16 comfort, and removing one returns the item.
+
+**Looks.** Many pieces come in several colours or designs that cost the same: 13 wall colours in three patterns, 20 windows, 8 doors, 18 beds and so on. The chosen piece shows a miniature of each one. A click picks it, `R` (Y/Triangle on a gamepad) goes to the next, and each piece remembers its choice. Placing another look over the same piece swaps it and costs nothing. A window or door takes the colour of the painted wall beside it.
+
+**Big pieces.** Some pieces cover several slots: dining table, stall, barrel pile, mill, silo, coop, barn, stable, greenhouse. Every slot must be free. Removing any part removes the whole piece and returns its full cost.
+
+**Wall pieces.** Pictures, clock, mirrors, weapons and curtains hang on a wall or window that faces the camera. They hide when the wall is lowered. Removing the wall, or turning it into a door, also takes them down and returns their cost.
+
+**Gate.** A gate opens when someone comes near. It stops enemies, not players, and does not close a room.
+
+**Farm pieces.** The Fazenda group has machines and buildings that do something, described in [044](../044-living-world/spec.md). The panel says what each one does.
 
 **Preview.** The chosen piece is drawn at the slot under the cursor, green when the client sees no problem and red otherwise, with the reason in the panel. The client checks:
 
@@ -35,13 +45,15 @@ The server repeats these checks and adds others that the preview does **not** sh
 
 **Placing.** Left click places at once; holding and dragging places a line. There is no confirmation step.
 
-**Removing.** Right click removes at once, also by dragging, with no confirmation and no preview of what comes back. It takes the layer of the chosen piece first, then solid, floor, roof. The refund is **100%** of the cost, to the block's owner. Removing a chest also returns its contents to the owner.
+**Removing.** Right click removes at once, also by dragging, with no confirmation and no preview of what comes back. It takes the layer of the chosen piece first, then what hangs on the wall, solid, floor, roof. The refund is **100%** of the cost, to the block's owner. Removing a chest also returns its contents to the owner.
 
 **Who may edit.** The owner and members of the owner's party.
 
 **Swapping.** Placing a different piece of the same layer over an old one replaces it and returns the old material. Furniture only swaps with furniture.
 
 **Chests.** A chest is a house piece (`StorageChest`). Its content list opens in the inventory while the owner stands on the chest's tile; there is no click on the chest itself.
+
+A block is stored as one row per slot. The `kind` column holds the piece id and, for a look other than the first, `#` and its number (`bed#3`). The extra slots of a big piece are rows of kind `part#n`, where `n` gives the distance to the first slot.
 
 The chest record is the table `defense_structure`; its `level`, `total_xp`, `hp` and `capital_id` columns have no effect. Tables: [019](../019-database-schema/spec.md).
 
@@ -52,7 +64,9 @@ The chest record is the table `defense_structure`; its `level`, `total_xp`, `hp`
 | Build mode: panel, keys, cursor, preview | `crates/idlecore-client/src/housing/build.rs` (`HouseBuild`, `house_keys`, `house_cursor`, `problem`, `removal_order`, `rebuild_house_ui`) |
 | Plugin registration | `crates/idlecore-client/src/housing/mod.rs` (`HousingPlugin`), added in `main.rs` |
 | Gamepad | `crates/idlecore-client/src/pad/bindings.rs` (`Mode::Build`), `pad/mod.rs` |
-| Pieces, costs, limits | `crates/idlecore-core/src/housing.rs` (`PIECES`, `REACH`, `ROOF_SPAN`, `MAX_BLOCKS`, `NEIGHBOR_GAP`) |
+| Pieces, looks, costs | `crates/idlecore-core/src/housing/catalog.rs` (`PIECES`) |
+| Art of each look | `crates/idlecore-client/src/housing/looks.rs`, `art.rs` |
+| Rules and limits | `crates/idlecore-core/src/housing.rs` (`split`, `buildable`, `swaps`, `REACH`, `ROOF_SPAN`, `MAX_BLOCKS`, `NEIGHBOR_GAP`) |
 | Reducers `place_block`, `remove_block` | `crates/idlecore-server/src/reducers/housing.rs`, rules in `crates/idlecore-server/src/housing.rs` |
 | Chest contents | `crates/idlecore-server/src/buildings.rs`, `storage.rs`; `crates/idlecore-client/src/inventory/chest.rs` |
 
@@ -64,6 +78,10 @@ The chest record is the table `defense_structure`; its `level`, `total_xp`, `hp`
 - [x] Each group remembers its piece (`tabs_remember_their_piece`).
 - [x] Right click starts with the layer being edited (`right_click_starts_with_the_layer_being_edited`).
 - [x] Only the owner and the party edit a house (`only_the_owner_and_the_party_touch_a_house`).
+- [x] Every look of every piece has its own picture (`every_look_of_every_piece_is_its_own_picture`).
+- [x] Each piece remembers its colour (`each_piece_remembers_its_colour`).
+- [x] Big pieces need room and wall pieces need a wall (`big_pieces_need_room_and_wall_pieces_need_a_wall`).
+- [x] A gate opens for people and not for monsters (`a_gate_opens_for_people_and_not_for_monsters`).
 - [ ] The preview turns red for every reason the server would refuse.
 - [ ] Pieces can be rotated.
 - [ ] A built piece can be inspected by click or hover.

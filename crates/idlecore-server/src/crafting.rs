@@ -293,7 +293,11 @@ pub fn clear_regrown_stumps(ctx: &ReducerContext) {
 
 pub fn use_item(ctx: &ReducerContext, address: &str, item: &str) -> Result<(), String> {
     let address = address.to_lowercase();
-    let heal = cr::heal_of(item).ok_or("Esse item não pode ser usado")?;
+    if !cr::usable(item) {
+        return Err("Esse item não pode ser usado".to_string());
+    }
+    let heal = cr::heal_of(item).unwrap_or(0);
+    let breath = if item == cr::TONIC { cr::TONIC_STAMINA } else { idlecore_core::stamina::food_stamina(heal) };
     let mut p = find_player(ctx, &address).ok_or("Player not found")?;
     let now = crate::types::now_secs(ctx);
     if !crate::combat::is_alive(&p, now) {
@@ -301,9 +305,9 @@ pub fn use_item(ctx: &ReducerContext, address: &str, item: &str) -> Result<(), S
     }
     let max = crate::combat::max_hp_of(&p);
     let cur = crate::combat::hp_of(&p);
-    let refreshed = crate::stamina::restore(ctx, &address, idlecore_core::stamina::food_stamina(heal), crate::types::now_ms(ctx));
-    if cur >= max && !refreshed {
-        return Err("Vida cheia".to_string());
+    let refreshed = crate::stamina::restore(ctx, &address, breath, crate::types::now_ms(ctx));
+    if (heal == 0 || cur >= max) && !refreshed {
+        return Err(if heal == 0 { "Fôlego cheio" } else { "Vida cheia" }.to_string());
     }
     if !remove_item(ctx, &address, item, 1) {
         return Err(format!("Sem {item}"));

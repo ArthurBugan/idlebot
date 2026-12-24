@@ -41,3 +41,14 @@ pub struct CollectionPerk {
     pub set_id: String,
     pub claimed_at: u64,
 }
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = tale_line, public)]
+pub struct TaleLine {
+    #[primary_key]
+    pub player: String,
+    pub step: u32,
+    pub count: u32,
+    pub accepted: bool,
+    pub since: u64,
+}

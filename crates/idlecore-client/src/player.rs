@@ -19,6 +19,7 @@ pub struct ClientPlayer {
     pub level: u32,
     pub eco_points: u64,
     pub owned_vehicle: Option<idlecore_core::Vehicle>,
+    pub swimming: bool,
     pub avatar: String,
     pub position_restored: bool,
     pub last_action_seen: u64,

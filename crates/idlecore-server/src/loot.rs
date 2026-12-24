@@ -5,6 +5,7 @@ use idlecore_core::constellation as cs;
 use idlecore_core::corruption as co;
 use idlecore_core::mob_config as cfg;
 use idlecore_core::player_combat as combat;
+use idlecore_core::powers::{self as pw, Power};
 
 use crate::combat::{emit_player_event, is_alive};
 use crate::objects::add_item;
@@ -81,9 +82,11 @@ pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s:
         .filter(address)
         .map(|i| (i.item.clone(), i.count))
         .collect();
+    let level = crate::economy::find_player(ctx, address).map_or(1, |p| p.level);
+    let pct = pw::death_loss_pct(level, crate::powers::of(ctx, address).of(Power::SafePack));
     let mut n = 0u32;
     for (item, count) in items {
-        let lost = count / 2;
+        let lost = count * pct / 100;
         if lost == 0 || !crate::objects::remove_item(ctx, address, &item, lost) {
             continue;
         }
@@ -155,6 +158,7 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
         boss_rewards(ctx, m, winners, idlecore_core::world_boss::XP_MULT, now_s);
         return;
     }
+    crate::roam::rest_ground(ctx, m, now_s);
     crate::sites::on_guard_down(ctx, m, killer, now_s);
     if crate::sites::is_boss(ctx, m.mob_id) {
         let winners = crate::world_boss::contributors(ctx, m.mob_id);
@@ -199,9 +203,10 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
     if let Some(k) = crate::economy::find_player(ctx, killer) {
         let group = crate::party::share_targets(ctx, &k);
         let n = group.len();
+        let helpers: Vec<String> = group.iter().map(|p| p.address.clone()).collect();
         for mut p in group {
-            let gold = idlecore_core::party::share_xp(idlecore_core::zones::kill_gold(m.mob_level.max(1), mult) * danger / 100, n);
-            let gold = cs::raise(gold, crate::constellation::bonus(ctx, &p.address, cs::FORTUNE));
+            let gold = idlecore_core::party::share_xp(idlecore_core::zones::kill_gold(m.mob_level.max(1), if kind.name == ac::GOLDEN_SLIME { ac::GOLDEN_GOLD_MULT } else { mult }) * danger / 100, n);
+            let gold = cs::raise(gold, crate::constellation::bonus(ctx, &p.address, cs::FORTUNE) + crate::powers::of(ctx, &p.address).of(Power::GoldFind));
             crate::economy::add_gold(ctx, &mut p, gold, "kill_gold");
             let xp = idlecore_core::zones::kill_xp(m.mob_level.max(1), p.level.max(1), mult);
             let xp = idlecore_core::party::share_xp(xp * danger / 100, n);
@@ -211,6 +216,7 @@ pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer
             }
             crate::quests::record_kill(ctx, &p.address, m);
         }
+        crate::region_events::on_kill(ctx, m, &helpers, now_s);
     }
 }
 
@@ -223,6 +229,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
     let players: Vec<Player> = crate::player::online_players(ctx)
         .filter(|p| is_alive(p, now_s))
         .collect();
+    let reach: std::collections::HashMap<String, f64> = players.iter().map(|p| (p.address.clone(), crate::pets::reach(ctx, &p.address))).collect();
     for d in drops {
         if d.expires_at <= now_s {
             ctx.db.ground_item().drop_id().delete(d.drop_id);
@@ -233,7 +240,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
             .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || crate::party::same_party(ctx, &d.owner_lock, &p.address))
             .filter(|p| {
                 let (dx, dy) = (p.position_x - d.position_x, p.position_y - d.position_y);
-                (dx * dx + dy * dy).sqrt() <= ac::PICKUP_RADIUS
+                (dx * dx + dy * dy).sqrt() <= reach.get(&p.address).copied().unwrap_or(ac::PICKUP_RADIUS)
             })
             .min_by(|a, b| {
                 let da = (a.position_x - d.position_x).powi(2) + (a.position_y - d.position_y).powi(2);
@@ -369,6 +376,13 @@ pub fn owns_tool(ctx: &ReducerContext, owner: &str, kind: &str) -> bool {
         .any(|g| g.slot == ac::SLOT_WEAPON && (g.base == kind || g.base.ends_with(&suffix)))
 }
 
+pub fn current_defense(g: &Gear) -> u32 {
+    if g.rarity != ac::RARITY_COMMON || g.slot == ac::SLOT_WEAPON {
+        return g.def;
+    }
+    combat::armors().iter().find(|a| a.name == g.base).map_or(g.def, |a| a.def.max(g.def))
+}
+
 pub fn migrate_legacy(ctx: &ReducerContext, owner: &str) {
     use crate::objects::{count_item, remove_item};
     let Some(p) = ctx.db.player().address().find(owner.to_string()) else { return };
@@ -380,6 +394,13 @@ pub fn migrate_legacy(ctx: &ReducerContext, owner: &str) {
                 g.slot = want;
                 ctx.db.gear().gear_id().update(g);
             }
+        }
+    }
+    for mut g in ctx.db.gear().gear_by_owner().filter(owner).collect::<Vec<_>>() {
+        let def = current_defense(&g);
+        if def != g.def {
+            g.def = def;
+            ctx.db.gear().gear_id().update(g);
         }
     }
     for w in combat::weapons().iter().filter(|w| w.id != 0) {
@@ -464,7 +485,8 @@ pub fn refresh_stats(ctx: &ReducerContext, owner: &str) {
     let stars = crate::constellation::chart(ctx, owner);
     p.gear_dmg = dmg + perk.dmg + cs::bonus(&stars, cs::EDGE);
     p.gear_def = def + perk.def + cs::bonus(&stars, cs::GUARD);
-    p.gear_hp = hp + perk.hp + cs::bonus(&stars, cs::VITALITY);
+    let extra = hp + perk.hp + cs::bonus(&stars, cs::VITALITY);
+    p.gear_hp = extra + (combat::player_max_hp(p.level) + extra) * crate::powers::of(ctx, owner).of(Power::Vitality) / 100;
     p.gear_crit = (crit + perk.crit + cs::bonus(&stars, cs::PRECISION)).min(60);
     p.armor_look = look;
     p.weapon = weapon.filter(|w| combat::weapon(*w).is_some()).unwrap_or(0);
@@ -539,4 +561,22 @@ pub fn salvage(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
     }
     refresh_stats(ctx, owner);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(base: &str, rarity: u8, def: u32) -> Gear {
+        Gear { gear_id: 1, owner: "ana".into(), slot: ac::armor_slot(base), weapon_id: 0, base: base.into(), name: base.into(), rarity, item_level: 1, dmg: 0, def, hp: 0, crit_pct: 0, equipped: false, found_at: 0 }
+    }
+
+    #[test]
+    fn crafted_armor_catches_up_with_todays_defense() {
+        let a = combat::armors().iter().max_by_key(|a| a.def).unwrap();
+        assert_eq!(current_defense(&piece(&a.name, ac::RARITY_COMMON, 1)), a.def);
+        assert_eq!(current_defense(&piece(&a.name, ac::RARITY_COMMON, a.def + 5)), a.def + 5);
+        assert_eq!(current_defense(&piece(&a.name, ac::RARITY_RARE, 1)), 1);
+        assert_eq!(current_defense(&piece("Nada", ac::RARITY_COMMON, 3)), 3);
+    }
 }

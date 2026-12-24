@@ -1,84 +1,20 @@
 use super::*;
 
-pub(super) fn setup_skins(
-    mut images: ResMut<Assets<Image>>,
-    asset_server: Res<AssetServer>,
-    mut skins: ResMut<PlayerSkins>,
-    mut sources: Local<Option<Vec<Handle<Image>>>>,
-) {
+pub(super) fn setup_skins(mut images: ResMut<Assets<Image>>, asset_server: Res<AssetServer>, mut skins: ResMut<PlayerSkins>) {
     if !skins.characters.is_empty() {
         return;
     }
-    let handles: Vec<Handle<Image>> = if let Some(h) = sources.as_ref() {
-        h.clone()
-    } else {
-        let h: Vec<Handle<Image>> = CHARACTERS
-            .iter()
-            .flat_map(|name| {
-                sheet_paths(name).into_iter().chain(action_paths(name)).map(|p| asset_server.load::<Image>(&p)).collect::<Vec<_>>()
-            })
-            .collect();
-        *sources = Some(h.clone());
-        h
-    };
-    if handles.iter().any(|h| images.get(h).is_none()) {
+    if skins.wardrobe.is_empty() {
+        skins.wardrobe = wardrobe_paths().into_iter().map(|p| (p.clone(), asset_server.load::<Image>(p))).collect();
+    }
+    if skins.wardrobe.values().any(|h| images.get(h).is_none()) {
         return;
     }
-    let mut map = HashMap::new();
-    for (i, name) in CHARACTERS.iter().enumerate() {
-        let h: &Vec<Handle<Image>> = &handles;
-        let base = i * SHEETS_PER_CHARACTER;
-        let sheet = |idx: usize| -> (u32, u32, Vec<u8>) {
-            let img = images.get(&h[base + idx]).expect(
-                "attack sheet loaded",
-            );
-            (
-                img.width(),
-                img.height(),
-                img.data.as_deref().unwrap_or(&[]).to_vec(),
-            )
-        };
-        let (iw, ih, idle_data) = sheet(0);
-        let (ww, wh, walk_data) = sheet(1);
-        let (rw, rh, run_data) = sheet(2);
-        let (sw, sh, sword_data) = sheet(3);
-        let (bw, bh, bow_data) = sheet(4);
-        let (xw, xh, axe_data) = sheet(5);
-        let (kw, kh, sickle_data) = sheet(6);
-        let (pw, ph, pickaxe_data) = sheet(7);
-        let (ow, oh, hoe_data) = sheet(8);
-        let (vw, vh, shovel_data) = sheet(9);
-        let (fw, fh, fists_data) = sheet(10);
-        let (hiw, hih, horse_idle_data) = sheet(11);
-        let (hrw, hrh, horse_run_data) = sheet(12);
-        let action_data: Vec<(u32, u32, Vec<u8>)> = (0..ACTION_SHEETS).map(|k| sheet(13 + k)).collect();
-        let character = IsoCharacter {
-            name: name.to_string(),
-            idle: build_action_frames(&mut images, &idle_data, iw, ih, iw / FRAME_W),
-            walk: build_action_frames(&mut images, &walk_data, ww, wh, ww / FRAME_W),
-            run: build_action_frames(&mut images, &run_data, rw, rh, rw / FRAME_W),
-            sword: build_action_frames(&mut images, &sword_data, sw, sh, sw / FRAME_W),
-            bow: build_action_frames(&mut images, &bow_data, bw, bh, bw / FRAME_W),
-            axe: build_action_frames(&mut images, &axe_data, xw, xh, xw / FRAME_W),
-            sickle: build_action_frames(&mut images, &sickle_data, kw, kh, kw / FRAME_W),
-            pickaxe: build_action_frames(&mut images, &pickaxe_data, pw, ph, pw / FRAME_W),
-            hoe: build_action_frames(&mut images, &hoe_data, ow, oh, ow / FRAME_W),
-            shovel: build_action_frames(&mut images, &shovel_data, vw, vh, vw / FRAME_W),
-            fists: build_action_frames(&mut images, &fists_data, fw, fh, fw / FRAME_W),
-            horse_idle: build_horse_idle_frames(&mut images, &horse_idle_data, hiw, hih),
-            horse_run: build_horse_run_frames(&mut images, &horse_run_data, hrw, hrh),
-            actions: std::array::from_fn(|k| {
-                let (w, h, data) = &action_data[k];
-                let fw = if matches!(k, 1 | 6 | 7 | 8 | 9) { BIG_FRAME } else { FRAME_W };
-                build_action_frames_at(&mut images, data, *w, *h, fw, fw, *w / fw)
-            }),
-        };
-        map.insert(name.to_string(), character);
-    }
+    let map = CHARACTERS.iter().filter_map(|name| Some((name.to_string(), dress(&mut images, &skins.wardrobe, name, None)?))).collect();
     skins.characters = map;
     skins.selected = Some(CHARACTERS[0].to_string());
     skins.need_bake = true;
-    info!("Pre-made skins sliced for {CHARACTERS:?}");
+    info!("Heroes dressed: {CHARACTERS:?}");
 }
 
 pub(super) fn apply_skin_to_sprite(
@@ -226,6 +162,19 @@ pub(super) fn animate_player_sprite(
                 sprite.image = target;
             }
         }
+        transform.scale = Vec3::ONE;
+        transform.rotation = Quat::IDENTITY;
+        return;
+    }
+
+    if player.swimming && skins.pose != Some(AttackAnim::Dead) {
+        skins.attack = None;
+        skins.attack_time = 0.0;
+        (skins.swim_time, skins.swim_frame) = swim_step(skins.swim_time, skins.swim_frame, time.delta_secs(), speed);
+        if let Some(h) = character.actions[SWIM_SHEET].get(d * SWIM_FRAMES + skins.swim_frame) {
+            show_frame(&mut sprite, &mut anchor, h.clone(), false);
+        }
+        anchor.set_if_neq(SWIM_ANCHOR);
         transform.scale = Vec3::ONE;
         transform.rotation = Quat::IDENTITY;
         return;
@@ -436,40 +385,6 @@ mod tests {
     use super::*;
     use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_8, PI};
 
-    fn synthetic_sheet(cols: u32) -> (Vec<u8>, u32, u32) {
-        let w = cols * FRAME_W;
-        let h = 3 * FRAME_H;
-        let mut data = vec![0u8; (w * h * 4) as usize];
-        for row in 0..3u32 {
-            for col in 0..cols {
-                let tag = (row * 100 + col) as u8;
-                for fy in 0..FRAME_H {
-                    for fx in 0..FRAME_W {
-                        let sx = col * FRAME_W + fx;
-                        let sy = row * FRAME_H + fy;
-                        let i = ((sy * w + sx) * 4) as usize;
-                        data[i] = tag;
-                        data[i + 1] = tag;
-                        data[i + 2] = tag;
-                        data[i + 3] = 255;
-                    }
-                }
-            }
-        }
-        (data, w, h)
-    }
-
-    fn tag_of(f: &Frame) -> u8 {
-        for y in 0..FRAME_H as usize {
-            for x in 0..FRAME_W as usize {
-                if let Some(c) = f[y][x] {
-                    return c[0];
-                }
-            }
-        }
-        0
-    }
-
     #[test]
     fn facing_from_angle_maps_eight_ways() {
         assert_eq!(Facing::from_angle(0.0), Facing::East);
@@ -503,9 +418,9 @@ mod tests {
     }
 
     #[test]
-    fn run_frame_wraps_at_eight() {
+    fn run_frame_wraps_at_six() {
         assert_eq!(step_run_frame(0), 1);
-        assert_eq!(step_run_frame(7), 0);
+        assert_eq!(step_run_frame(5), 0);
     }
 
     #[test]
@@ -519,57 +434,15 @@ mod tests {
     }
 
     #[test]
-    fn mount_frame_is_taller_not_wider_than_the_character() {
+    fn mount_frame_keeps_the_pixel_scale_of_the_character() {
         let size = mount_sprite_size();
-        assert_eq!(size.x, TINY_FIGURE_HEIGHT);
+        assert_eq!(size.x, TINY_FIGURE_HEIGHT * 1.5);
         assert_eq!(size.y, TINY_FIGURE_HEIGHT * 1.5);
     }
 
     #[test]
-    fn idle_frame_wraps_at_four() {
+    fn idle_frame_wraps_at_six() {
         assert_eq!(step_idle_frame(0), 1);
-        assert_eq!(step_idle_frame(3), 0);
-    }
-
-    #[test]
-    fn slice_reads_the_right_row_and_column() {
-        let (data, w, h) = synthetic_sheet(4);
-        let f = slice_frame(&data, w, h, 3, ROW_SIDE, false);
-        assert_eq!(tag_of(&f), 203);
-        let f = slice_frame(&data, w, h, 0, ROW_DOWN, false);
-        assert_eq!(tag_of(&f), 0);
-    }
-
-    #[test]
-    fn slice_mirrors_horizontally() {
-        let (data, w, h) = synthetic_sheet(4);
-        let mut tag_left = vec![0u8; (FRAME_W * FRAME_H * 4) as usize];
-        for y in 0..FRAME_H as usize {
-            for x in 0..(FRAME_W as usize / 2) {
-                let i = (y * FRAME_W as usize + x) * 4;
-                tag_left[i] = 90;
-                tag_left[i + 1] = 90;
-                tag_left[i + 2] = 90;
-                tag_left[i + 3] = 255;
-            }
-        }
-        let plain = slice_frame(&tag_left, FRAME_W, FRAME_H, 0, 0, false);
-        let mir = slice_frame(&tag_left, FRAME_W, FRAME_H, 0, 0, true);
-        assert!(plain[0][0].is_some());
-        assert!(plain[0][FRAME_W as usize - 1].is_none());
-        assert!(mir[0][0].is_none());
-        assert!(mir[0][FRAME_W as usize - 1].is_some());
-    }
-
-    #[test]
-    fn direction_picks_the_correct_view_row() {
-        let (data, w, h) = synthetic_sheet(6);
-        let e = slice_frame(&data, w, h, 0, ROW_SIDE, false);
-        let w_ = slice_frame(&data, w, h, 0, ROW_SIDE, true);
-        for y in 0..FRAME_H as usize {
-            for x in 0..FRAME_W as usize {
-                assert_eq!(e[y][x], w_[y][FRAME_W as usize - 1 - x]);
-            }
-        }
+        assert_eq!(step_idle_frame(5), 0);
     }
 }

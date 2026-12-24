@@ -11,7 +11,7 @@ use crate::net::plugin::{Net, NetEvent};
 use crate::ui::panel;
 
 #[derive(Component)]
-struct PartyFrame;
+pub struct PartyFrame;
 
 #[derive(Component)]
 struct InviteCard;
@@ -92,8 +92,9 @@ fn spawn_party_hud(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(if crate::touch::is_touch_device() { 202.0 } else { 12.0 }),
-            top: Val::Px(12.0),
-            flex_direction: FlexDirection::Column,
+            top: Val::Px(if crate::touch::is_touch_device() { 5.0 } else { 12.0 }),
+            flex_direction: if crate::touch::is_touch_device() { FlexDirection::Row } else { FlexDirection::Column },
+            column_gap: Val::Px(6.0),
             row_gap: Val::Px(6.0),
             ..default()
         },
@@ -276,11 +277,12 @@ fn update_party_frame(
         return;
     }
     let font = panel::ui_font();
+    let phone = crate::touch::is_touch_device();
     commands.entity(root).with_children(|col| {
         for m in &mates {
             col.spawn((
                 Node {
-                    width: Val::Px(190.0),
+                    width: Val::Px(if phone { 108.0 } else { 190.0 }),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(crate::ui::theme::SPACE_2 + 1.0),
                     padding: UiRect::new(Val::Px(10.0), Val::Px(10.0), Val::Px(7.0), Val::Px(8.0)),
@@ -304,7 +306,11 @@ fn update_party_frame(
                         TextFont { font: font.clone().into(), font_size: 14.0.into(), ..default() },
                         TextColor(panel::HEAD_TEXT),
                         panel::text_shadow(),
+                        TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
                     ));
+                    if phone {
+                        return;
+                    }
                     r.spawn((
                         Text::new(format!("Nv {}", m.level)),
                         TextFont { font: font.clone().into(), font_size: 12.0.into(), ..default() },
@@ -313,8 +319,8 @@ fn update_party_frame(
                 });
                 if m.down {
                     card.spawn((
-                        crate::settings::HintText("Caído · chegue perto e aperte [T]"),
-            Text::new("Caído · chegue perto e aperte [T]"),
+                        crate::settings::HintText(if phone { "Caído: levante" } else { "Caído · chegue perto e aperte [T]" }),
+            Text::new(if phone { "Caído: levante" } else { "Caído · chegue perto e aperte [T]" }),
                         TextFont { font: font.clone().into(), font_size: 12.0.into(), ..default() },
                         TextColor(Color::srgb(1.0, 0.55, 0.5)),
                     ));
@@ -325,12 +331,17 @@ fn update_party_frame(
                 }
             });
         }
+        if phone {
+            return;
+        }
         col.spawn((
             crate::settings::HintText("[P] convidar · [Shift]+[P] sair"),
             Text::new("[P] convidar · [Shift]+[P] sair"),
             TextFont { font: font.clone().into(), font_size: 11.0.into(), ..default() },
-            TextColor(panel::MUTED_TEXT),
+            TextColor(panel::BODY_TEXT),
             panel::text_shadow(),
+            Node { align_self: AlignSelf::Start, padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(crate::ui::theme::RADIUS_SM)), ..default() },
+            BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.72)),
         ));
     });
 }

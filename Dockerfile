@@ -3,7 +3,7 @@ FROM rust:1.97.1 AS builder
 # Build essentials for any C-based build scripts (zstd/lz4/openssl, etc.).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        build-essential pkg-config libssl-dev ca-certificates \
+        build-essential pkg-config libssl-dev ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/*
 
 # wasm target + the wasm-bindgen CLI pinned to the version in Cargo.lock
@@ -44,7 +44,7 @@ RUN cargo build -p idlecore-client --bin idlecore-client \
         --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
         --enable-mutable-globals --enable-reference-types --enable-multivalue \
         -o dist/idlecore_client_bg.wasm dist/idlecore_client_bg.wasm \
-    && cp -R crates/idlecore-client/assets/* dist/ \
+    && python3 docker/pick_assets.py crates/idlecore-client/src crates/idlecore-client/assets dist \
     && cp docker/index.html dist/index.html
 
 # ---------------------------------------------------------------------------

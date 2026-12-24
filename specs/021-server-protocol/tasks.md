@@ -3,7 +3,6 @@
 > Reviewed against code on 2026-12-22. Ticked means confirmed in the code. See `spec.md` for the current protocol.
 
 ## Phase 1: Data Model
-- [ ] **T1.1** `InputMessage`: defined in `idlecore-core/src/protocol.rs`, not wired (replaced by reducers)
 - [ ] **T1.2** `ActionResult`: defined there, not wired (replaced by "ok" or error text)
 - [ ] **T1.3** `ServerEvent`: defined there, not wired
 - [ ] **T1.4** Borsh serialization: dropped (the unwired types use JSON; the real wire format is BSATN)

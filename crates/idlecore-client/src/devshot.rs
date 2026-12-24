@@ -53,7 +53,12 @@ impl Plugin for DevShotPlugin {
             .add_systems(PreUpdate, tap_screen.before(bevy::input::InputSystems))
             .add_systems(PreUpdate, press_keys.before(bevy::input::InputSystems))
             .add_systems(PreUpdate, play_pad.before(bevy::input::InputSystems))
-            .add_systems(Update, take_shot);
+            .add_systems(PreUpdate, (hold_cursor, drag_mouse).after(bevy::input::InputSystems).before(bevy::ui::UiSystems::Focus))
+            .init_resource::<Canvas>()
+            .add_systems(Update, paint_offscreen)
+            .add_systems(Update, show_stars.run_if(|| std::env::var("IDLEBOT_SHOT_STARS").is_ok()))
+            .add_systems(Update, far_zoom.run_if(|| std::env::var("IDLEBOT_SHOT_ZOOM").is_ok()))
+            .add_systems(Update, (take_shot.run_if(|| std::env::var("IDLEBOT_SHOT_TOUR").is_err()), tour));
     }
 }
 
@@ -64,6 +69,64 @@ struct DevShot {
     taken: Option<f32>,
     keys: Vec<KeyCode>,
     pressed: Option<usize>,
+}
+
+#[derive(Resource, Default)]
+struct Canvas(Option<Handle<Image>>);
+
+impl Canvas {
+    fn capture(&self) -> Screenshot {
+        self.0.clone().map_or_else(Screenshot::primary_window, Screenshot::image)
+    }
+}
+
+fn paint_offscreen(mut commands: Commands, time: Res<Time>, mut canvas: ResMut<Canvas>, mut images: ResMut<Assets<Image>>, windows: Query<&Window>, mut cameras: Query<(Entity, &mut bevy::camera::RenderTarget), With<Camera2d>>) {
+    let from = std::env::var("IDLEBOT_SHOT_OFFSCREEN").ok().and_then(|v| v.parse::<f32>().ok());
+    if from.is_none_or(|t| time.elapsed_secs() < t) {
+        return;
+    }
+    let Ok(window) = windows.single() else { return };
+    let image = canvas.0.get_or_insert_with(|| {
+        images.add(Image::new_target_texture(window.physical_width(), window.physical_height(), bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None))
+    });
+    for (camera, mut target) in &mut cameras {
+        if !matches!(*target, bevy::camera::RenderTarget::Image(_)) {
+            *target = bevy::camera::RenderTarget::Image(bevy::camera::ImageRenderTarget { handle: image.clone(), scale_factor: window.scale_factor() });
+            commands.entity(camera).insert(IsDefaultUiCamera);
+        }
+    }
+}
+
+fn points(text: &str) -> Option<(Vec2, Vec2)> {
+    let point = |t: &str| t.split_once(':').and_then(|(x, y)| Some(Vec2::new(x.parse().ok()?, y.parse().ok()?)));
+    let (a, b) = text.split_once('>')?;
+    Some((point(a)?, point(b)?))
+}
+
+fn drag_mouse(time: Res<Time>, shot: Res<DevShot>, mut windows: Query<(Entity, &mut Window)>, mut out: MessageWriter<bevy::input::mouse::MouseButtonInput>, mut step: Local<u8>) {
+    let Some((a, b)) = std::env::var("IDLEBOT_SHOT_DRAG").ok().as_deref().and_then(points) else { return };
+    let Ok((id, mut window)) = windows.single_mut() else { return };
+    let hold = std::env::var("IDLEBOT_SHOT_DROP").is_err();
+    let t = time.elapsed_secs() - (shot.delay - 2.0);
+    let share = ((t - 0.2) / 0.5).clamp(0.0, 1.0);
+    window.bypass_change_detection().set_cursor_position(Some(a.lerp(b, share)));
+    let mut send = |state| {
+        out.write(bevy::input::mouse::MouseButtonInput { button: MouseButton::Left, state, window: id });
+    };
+    if *step == 0 && t > 0.0 {
+        *step = 1;
+        send(ButtonState::Pressed);
+    } else if *step == 1 && t > 0.9 && !hold {
+        *step = 2;
+        send(ButtonState::Released);
+    }
+}
+
+fn hold_cursor(mut windows: Query<&mut Window>) {
+    let Ok(text) = std::env::var("IDLEBOT_SHOT_HOVER") else { return };
+    let (Some((x, y)), Ok(mut window)) = (text.split_once(':'), windows.single_mut()) else { return };
+    let (Ok(x), Ok(y)) = (x.parse(), y.parse()) else { return };
+    window.bypass_change_detection().set_cursor_position(Some(Vec2::new(x, y)));
 }
 
 fn press_keys(time: Res<Time>, mut shot: ResMut<DevShot>, mut input: MessageWriter<KeyboardInput>, window: Query<Entity, With<Window>>) {
@@ -155,11 +218,51 @@ fn play_pad(time: Res<Time>, shot: Res<DevShot>, mut commands: Commands, mut out
     }
 }
 
-fn take_shot(mut commands: Commands, time: Res<Time>, mut shot: ResMut<DevShot>, mut exit: MessageWriter<AppExit>) {
+const TOUR_STEP: f32 = 1.3;
+
+fn tour(mut commands: Commands, time: Res<Time>, shot: Res<DevShot>, canvas: Res<Canvas>, mut panel: ResMut<crate::ui::panel::CommandPanel>, mut at: Local<usize>, mut taken: Local<bool>, mut exit: MessageWriter<AppExit>) {
+    use crate::ui::panel::{Tab, TABS};
+    let Ok(list) = std::env::var("IDLEBOT_SHOT_TOUR") else { return };
+    let t = time.elapsed_secs() - shot.delay;
+    if t < 0.0 {
+        return;
+    }
+    let names: Vec<&str> = list.split(',').collect();
+    let step = (t / TOUR_STEP) as usize;
+    if step != *at {
+        *at = step;
+        *taken = false;
+    }
+    let Some(name) = names.get(step) else {
+        if step > names.len() {
+            exit.write(AppExit::Success);
+        }
+        return;
+    };
+    let tab = TABS.iter().map(|t| t.0).chain([Tab::Shop, Tab::Home]).find(|t| format!("{t:?}") == *name).unwrap_or_default();
+    panel.open = true;
+    panel.tab = tab;
+    if !*taken && t - step as f32 * TOUR_STEP > TOUR_STEP * 0.75 {
+        *taken = true;
+        commands.spawn(canvas.capture()).observe(save_to_disk(shot.path.replace(".png", &format!("_{name}.png"))));
+    }
+}
+
+fn show_stars(mut choice: ResMut<crate::themes::talents::Choice>) {
+    choice.stars = true;
+}
+
+fn far_zoom(mut zoom: ResMut<crate::plugins::camera::CameraZoom>) {
+    if let Some(z) = std::env::var("IDLEBOT_SHOT_ZOOM").ok().and_then(|v| v.parse().ok()) {
+        zoom.scale = z;
+    }
+}
+
+fn take_shot(mut commands: Commands, time: Res<Time>, mut shot: ResMut<DevShot>, canvas: Res<Canvas>, mut exit: MessageWriter<AppExit>) {
     let t = time.elapsed_secs();
     match shot.taken {
         None if t >= shot.delay => {
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot.path.clone()));
+            commands.spawn(canvas.capture()).observe(save_to_disk(shot.path.clone()));
             shot.taken = Some(t);
         }
         Some(at) if t >= at + 2.0 => {

@@ -10,6 +10,7 @@ pub enum Icon {
     Cave,
     Ruin,
     Lair,
+    Fall,
     Home,
     Camp,
     Personal,
@@ -18,7 +19,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 9] = [Icon::Village, Icon::Cave, Icon::Ruin, Icon::Lair, Icon::Home, Icon::Camp, Icon::Personal, Icon::Me, Icon::Arrow];
+    pub const ALL: [Icon; 10] = [Icon::Village, Icon::Cave, Icon::Ruin, Icon::Lair, Icon::Fall, Icon::Home, Icon::Camp, Icon::Personal, Icon::Me, Icon::Arrow];
 
     fn rows(self) -> [&'static str; SIZE] {
         match self {
@@ -33,6 +34,9 @@ impl Icon {
             ],
             Icon::Lair => [
                 "  .......  ", " .ooooooo. ", ".ooooooooo.", ".o##ooo##o.", ".o..ooo..o.", ".o..ooo..o.", ".oooo.oooo.", " .ooooooo. ", " .o.o.o.o. ", " .o.o.o.o. ", "  .......  ",
+            ],
+            Icon::Fall => [
+                "...........", ".oo#oo#oo#.", ".#oo#oo#oo.", ".oo#oo#oo#.", ".#oo#oo#oo.", ".oo#oo#oo#.", ".#oo#oo#oo.", " .ooooooo. ", ".#########.", " .o#####o. ", "  .......  ",
             ],
             Icon::Home => [
                 "           ", "..         ", ".#.        ", ".#.........", ".#.ooo####.", ".#.ooo####.", ".#########.", ".#########.", "...........", ".#.     .#.", "...     ...",
@@ -58,6 +62,7 @@ impl Icon {
             Icon::Cave => [96, 200, 200],
             Icon::Ruin => [226, 176, 92],
             Icon::Lair => [240, 84, 140],
+            Icon::Fall => [84, 170, 250],
             Icon::Home => [120, 170, 255],
             Icon::Camp => [255, 140, 40],
             Icon::Personal => [255, 84, 84],

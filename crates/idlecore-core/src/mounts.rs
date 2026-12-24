@@ -22,6 +22,10 @@ pub const MOUNTS: [Mount; 2] = [
     Mount { name: BOAT, label: "Barco", speed: 4.0, price: 6_000, level: 20, units_per_point: 2_400.0, care_gold: 8 },
 ];
 
+pub const SWIM_SPEED: f32 = 0.6;
+pub const NO_SWIM_FIGHT: &str = "Não dá para lutar nadando";
+pub const NO_SWIM_WORK: &str = "Saia da água para fazer isso";
+
 const RETIRED: [(&str, u64); 3] = [("Scooter", 1_000), ("Motorcycle", 2_500), ("Airplane", 10_000)];
 
 pub fn get(name: &str) -> Option<&'static Mount> {
@@ -35,6 +39,18 @@ pub fn retired_price(name: &str) -> Option<u64> {
 
 pub fn speed_of(name: &str) -> f32 {
     get(name).map_or(1.0, |m| m.speed)
+}
+
+pub fn swims(vehicle: &str, x: f64, y: f64) -> bool {
+    get(vehicle).is_none() && !crate::earth::is_land_global(x, y)
+}
+
+pub fn pace(vehicle: &str, swimming: bool) -> f32 {
+    if swimming { SWIM_SPEED } else { speed_of(vehicle) }
+}
+
+pub fn water_stops(vehicle: &str) -> bool {
+    get(vehicle).is_some_and(|m| m.name != BOAT)
 }
 
 impl Mount {
@@ -89,6 +105,22 @@ pub fn afloat(sx: i32, sy: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_people_on_foot_swim_and_only_in_water() {
+        let village = crate::villages::VILLAGES[0].center();
+        let sea = (0..).map(|i| (village.0 + f64::from(i) * 500.0, village.1)).find(|p| !crate::earth::is_land_global(p.0, p.1)).unwrap();
+        assert!(swims("None", sea.0, sea.1) && !swims("None", village.0, village.1));
+        assert!(!swims(BOAT, sea.0, sea.1) && !swims(HORSE, sea.0, sea.1));
+        let arena = crate::depths::Arena { place: 4, layout: 0 }.entry(0);
+        assert!(!swims("None", arena.0, arena.1));
+    }
+
+    #[test]
+    fn swimming_is_the_slowest_way_and_only_the_horse_refuses_water() {
+        assert!(pace("None", true) < pace("None", false) && pace(BOAT, false) > 5.0 * pace("None", true));
+        assert!(water_stops(HORSE) && !water_stops(BOAT) && !water_stops("None"));
+    }
 
     #[test]
     fn the_boat_is_a_bigger_goal_than_the_horse() {

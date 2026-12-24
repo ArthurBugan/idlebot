@@ -117,7 +117,9 @@ pub struct OpenThings<'w> {
     panel: ResMut<'w, CommandPanel>,
     house: Res<'w, crate::housing::HouseBuild>,
     minimap: ResMut<'w, crate::minimap::MinimapState>,
-    zoom: ResMut<'w, CameraZoom>,
+    zoom: Res<'w, CameraZoom>,
+    pan: ResMut<'w, crate::plugins::camera::MapPan>,
+    glide: ResMut<'w, crate::plugins::camera::ZoomGlide>,
 }
 
 impl OpenThings<'_> {
@@ -133,7 +135,7 @@ impl OpenThings<'_> {
         if self.minimap.expanded {
             self.minimap.expanded = false;
         } else {
-            self.zoom.scale = CameraZoom::default().scale;
+            crate::plugins::camera::return_to_hero(&self.zoom, &mut self.pan, &mut self.glide, CameraZoom::default().scale);
         }
     }
 }

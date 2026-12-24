@@ -83,7 +83,7 @@ pub(super) fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
     if stored.as_ref().is_some_and(|s| (s.hex_q, s.hex_r) == here) {
         return;
     }
-    if !idlecore_core::zones::is_safe_for(here.0, here.1, p.level) {
+    if !idlecore_core::earth::is_land_tile(here.0, here.1) || !idlecore_core::zones::is_safe_for(here.0, here.1, p.level) {
         return;
     }
     let row = RespawnPoint { player: p.address.clone(), hex_q: here.0, hex_r: here.1, set_at: now, campfire_id: 0 };

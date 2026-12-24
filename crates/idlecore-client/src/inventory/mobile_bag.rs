@@ -55,7 +55,7 @@ fn actions(inv: &Inventory, pick: Pick, chest: bool) -> Vec<BagAct> {
     let mut out = Vec::new();
     if let Some(g) = gear {
         out.push(if g.equipped { BagAct::Unequip } else { BagAct::Equip });
-    } else if cr::heal_of(&key).is_some() {
+    } else if cr::usable(&key) {
         out.push(BagAct::Use);
     } else if idlecore_core::blueprints::scroll_of(&key).is_some() {
         out.push(BagAct::Learn);
@@ -130,13 +130,13 @@ pub(super) fn spawn_mobile_bag(mut commands: Commands) {
                     });
                 }
             });
-            bag.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|right| {
+            bag.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|right| {
                 right.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|row| {
                     for slot in ac::EQUIP_SLOTS {
                         row.spawn(slot_bundle(EquipSlot(slot), CELL)).with_children(|cell| spawn_texts(cell, &font, 0));
                     }
                 });
-                right.spawn((GearStatsText, text(theme::FONT_LABEL, theme::TEXT_GOLD)));
+                right.spawn((GearStatsText(GEAR_STATS.len()), text(theme::FONT_LABEL, theme::TEXT_GOLD)));
                 right.spawn((theme::card_paint(), theme::card_node())).with_children(|card| {
                     card.spawn((DetailText, text(theme::FONT_HEADING, theme::TEXT_BODY), TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary)));
                     card.spawn((ActionRow, Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), ..default() }));
@@ -163,6 +163,9 @@ pub(super) fn mobile_picks(slots: Query<(&Interaction, &InvSlot), Changed<Intera
     let Some(tap) = tap else { return };
     if let (true, Some(Pick::Slot(from)), Pick::Slot(to)) = (focus.moving, focus.pick, tap) {
         inv.slots.swap(from, to);
+    }
+    if let Pick::Slot(i) = tap {
+        inv.choose(i);
     }
     *focus = BagFocus { pick: Some(tap), ..default() };
     inv.picked = if let Pick::Slot(i) = tap { inv.slots[i].is_some().then_some(i) } else { None };
@@ -235,7 +238,15 @@ pub(super) fn mobile_details(
     let key = focus.pick.and_then(|p| key_of(&inv, p));
     let want = match (&key, focus.moving, focus.pick) {
         (Some(_), true, _) => "Toque no lugar para onde o item vai.".to_string(),
-        (Some(k), ..) => describe(&inv, &view, k).0,
+        (Some(k), ..) => {
+            let mut text = describe(&inv, &view, k).0;
+            if let Some(g) = inv.gear.get(k).filter(|g| !g.equipped) {
+                let list = compare::changes(g, inv.equipped_in(g.slot));
+                let lines = if list.is_empty() { "mesmos atributos".to_string() } else { list.into_iter().map(|c| c.text).collect::<Vec<_>>().join("\n") };
+                text.push_str(&format!("\n\nComparado ao equipado:\n{lines}"));
+            }
+            text
+        }
         (None, _, Some(Pick::Worn(s))) => format!("{}: vazio", ac::slot_name(s)),
         _ => match inv.without_slot() {
             0 => "Toque em um item para ver o que ele faz.".to_string(),

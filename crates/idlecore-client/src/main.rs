@@ -8,6 +8,7 @@ use bevy::window::{Window, WindowPlugin};
 use crate::player::{Player, PlayerTransform, PLAYER_SIZE};
 use plugins::camera::CameraZoom;
 
+mod art;
 mod player;
 
 mod inventory;
@@ -18,12 +19,18 @@ mod places;
 mod market_ui;
 mod mounts;
 mod shop_ui;
+mod folk_art;
+mod beasts;
+mod sky;
 mod themes;
 mod upgrade_ui;
 mod professions_ui;
+mod skill_art;
 mod skills_ui;
 mod housing;
 mod boss_hud;
+mod event_hud;
+mod letters;
 mod mastery_hud;
 mod stamina_hud;
 mod ping;
@@ -74,7 +81,7 @@ fn main() {
                     file_path: if cfg!(target_arch = "wasm32") {
                         ".".to_string()
                     } else {
-                        format!("{}/assets", env!("CARGO_MANIFEST_DIR"))
+                        std::env::var("IDLEBOT_ASSETS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/assets").to_string())
                     },
                     meta_check: if cfg!(target_arch = "wasm32") {
                         bevy::asset::AssetMetaCheck::Never
@@ -103,10 +110,13 @@ fn main() {
         ))
         .insert_resource(CameraZoom::default())
         .insert_resource(plugins::world::StreamingWorldResource::default())
+        .init_resource::<status_hud::HudView>()
         .insert_resource(minimap::MinimapState::default())
         .insert_resource(minimap::ChunkLoadState::default())
         .insert_resource(world_floor::FloorTiles::default())
         .insert_resource(world_floor::WaterTextures::default())
+        .init_resource::<world_floor::Shores>()
+        .init_resource::<world_floor::Rivers>()
         .insert_resource(world_floor::SolidFloorTextures::default())
         .insert_resource(world_floor::CityTextures::default())
         .insert_resource(world_floor::PropTextures::default())
@@ -118,7 +128,7 @@ fn main() {
         .add_plugins(settings::SettingsPlugin)
         .add_plugins((party_hud::PartyHudPlugin, social::SocialPlugin))
         .add_plugins(market_ui::MarketUiPlugin)
-        .add_plugins((shop_ui::ShopUiPlugin, mounts::MountsPlugin))
+        .add_plugins((shop_ui::ShopUiPlugin, beasts::BeastsPlugin, sky::SkyPlugin, mounts::MountsPlugin))
         .add_plugins(themes::ThemesPlugin)
         .add_plugins(upgrade_ui::UpgradeUiPlugin)
         .add_plugins(professions_ui::ProfessionsUiPlugin)
@@ -126,6 +136,7 @@ fn main() {
         .add_plugins(housing::HousingPlugin)
         .add_plugins(places::PlacesPlugin)
         .add_plugins(boss_hud::BossHudPlugin)
+        .add_plugins((event_hud::EventHudPlugin, letters::LettersPlugin))
         .add_plugins(mastery_hud::MasteryHudPlugin)
         .add_plugins(stamina_hud::StaminaHudPlugin)
         .add_plugins(ping::PingPlugin)
@@ -178,7 +189,7 @@ fn main() {
             world_floor::update_plot_visuals,
             (world_floor::update_world_object_visuals, world_floor::shake_hit_objects),
             world_floor::update_ground_deco,
-            (world_floor::animate_ground_deco, world_floor::show_dig_spots, world_floor::pulse_dig_spots, world_floor::animate_water, world_floor::sync_scenery_stumps),
+            (world_floor::animate_ground_deco, world_floor::show_dig_spots, world_floor::pulse_dig_spots, world_floor::animate_water, world_floor::wash_shores, world_floor::draw_rivers, world_floor::pour, world_floor::sync_scenery_stumps),
             world_floor::update_action_box,
         ))
         .add_systems(Update, (
@@ -247,6 +258,7 @@ fn setup(mut commands: Commands) {
             level: 1,
             eco_points: 0,
             owned_vehicle: None,
+            swimming: false,
             avatar: "alienA".to_string(),
             position_restored: false,
             last_action_seen: 0,

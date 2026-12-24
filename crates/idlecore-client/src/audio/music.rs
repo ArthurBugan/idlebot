@@ -1,5 +1,7 @@
 use super::*;
 
+pub const TRACK_GAIN_DB: f32 = -6.3;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Track {
     Campos,
@@ -18,20 +20,11 @@ impl Track {
         }
     }
 
-    pub fn gain_db(self) -> f32 {
-        match self {
-            Track::Campos => 0.0,
-            Track::Floresta => -8.5,
-            Track::Neve => 8.0,
-            Track::Ermos => 1.5,
-        }
-    }
-
     pub fn volume(self, gain: f32) -> Decibels {
         if gain <= 0.001 {
             return Decibels::SILENCE;
         }
-        Decibels(linear_to_db(MUSIC_VOLUME * gain).0 + self.gain_db())
+        Decibels(linear_to_db(MUSIC_VOLUME * gain).0 + TRACK_GAIN_DB)
     }
 
     pub fn for_biome(biome: Option<Biome>) -> Track {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::status_hud::{spawn_vital, ChipKind, Vital};
 
 pub(super) fn slot_bundle(marker: impl Component, size: f32) -> impl Bundle {
     (
@@ -55,8 +56,8 @@ pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>
         Name::new("slot-icon"),
         SlotIcon,
         Node {
-            width: Val::Percent(78.0),
-            height: Val::Percent(78.0),
+            width: Val::Percent(ICON_SHARE),
+            height: Val::Percent(ICON_SHARE),
             ..default()
         },
         ImageNode::default(),
@@ -128,14 +129,14 @@ pub(super) fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Fo
         });
 }
 
-pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
+pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art::SkillGlyphs>, mut images: ResMut<Assets<Image>>) {
     let font: Handle<Font> = crate::ui::panel::ui_font();
-    let hearts = crate::status_hud::heart_images(&mut images);
-    commands.insert_resource(hearts.clone());
+    let phone = crate::touch::is_touch_device();
     commands
         .spawn((
             Name::new("hotbar"),
             crate::status_hud::GameHud,
+            crate::status_hud::ActionBar,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(8.0),
@@ -175,24 +176,18 @@ pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer
                 TextColor(Color::srgb(1.0, 0.86, 0.66)),
                 theme::shadow(),
             ));
-            bar.spawn((
-                ActiveItemLabel,
-                Text::new(""),
-                TextFont {
-                    font: FontSource::Handle(font.clone()),
-                    font_size: theme::FONT_HEADING.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_TITLE),
-                theme::deep_shadow(),
-            ));
+            bar.spawn((UnderPanel, Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), min_height: Val::Px(22.0), ..default() }, Pickable::IGNORE)).with_children(|notes| {
+                crate::status_hud::spawn_chip(notes, ChipKind::Rested);
+                notes.spawn((ActiveItemLabel, theme::text("", theme::FONT_HEADING, theme::TEXT_TITLE)));
+                crate::status_hud::spawn_chip(notes, ChipKind::Ammo);
+            });
             bar.spawn((
                 Name::new("hud-console"),
+                UnderPanel,
                 Node {
                     flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(theme::SPACE_2),
-                    padding: UiRect::new(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2), Val::Px(theme::SPACE_3)),
+                    row_gap: Val::Px(theme::SPACE_3),
+                    padding: UiRect::axes(Val::Px(theme::SPACE_4 - 2.0), Val::Px(theme::SPACE_3 + 1.0)),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                     ..default()
@@ -203,97 +198,127 @@ pub(super) fn spawn_hotbar(mut commands: Commands, asset_server: Res<AssetServer
                 BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0), Val::Px(16.0)),
             ))
             .with_children(|console| {
-                crate::status_hud::spawn_status_row(console, &font, &hearts, HOTBAR_W);
-                console
-                    .spawn((
-                        Name::new("hotbar-xp"),
-                        Node {
-                            width: Val::Px(HOTBAR_W),
-                            height: Val::Px(16.0),
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(theme::SPACE_3),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|row| {
-                        row.spawn((
-                            Node {
-                                height: Val::Px(16.0),
-                                padding: UiRect::horizontal(Val::Px(6.0)),
-                                align_items: AlignItems::Center,
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
-                                ..default()
-                            },
-                            theme::vgrad(Color::srgb(0.36, 0.27, 0.12), Color::srgb(0.20, 0.14, 0.06)),
-                            BorderColor::all(theme::GOLD.with_alpha(0.8)),
-                        ))
-                        .with_child((
-                            Text::new("Nv 1"),
-                            TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_LABEL.into(), ..default() },
-                            TextColor(theme::GOLD_BRIGHT),
-                            theme::shadow(),
-                            XpLevelText,
-                        ));
-                        row.spawn((Node { flex_grow: 1.0, ..theme::bar_track_node(8.0) }, theme::bar_track_paint()))
-                            .with_child((XpBarFill, theme::bar_fill(Color::srgb(0.70, 0.95, 0.40), Color::srgb(0.30, 0.62, 0.16), 0.0)));
-                        row.spawn((
-                            Text::new("0 / 100"),
-                            TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_LABEL.into(), ..default() },
-                            TextColor(theme::TEXT_BODY),
-                            theme::shadow(),
-                            XpNeededText,
-                        ));
+                let grows = |share: f32| Node { flex_grow: share, flex_basis: Val::Px(0.0), margin: UiRect::horizontal(Val::Px(2.0)), ..default() };
+                let still = || Node { margin: UiRect::horizontal(Val::Px(2.0)), ..default() };
+                if phone {
+                    console.spawn(Node { column_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|row| {
+                        spawn_vital(row, &mut images, Vital::Life, grows(1.6));
+                        spawn_vital(row, &mut images, Vital::Breath, grows(1.0));
                     });
-                console
-                    .spawn((
-                        Name::new("hotbar-slots"),
-                        Node {
-                            display: Display::Flex,
-                            justify_content: JustifyContent::Center,
-                            padding: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
-                    ))
-                    .with_children(|row| {
-                        for i in 0..9 {
-                            row.spawn(slot_bundle(HotbarSlot(i), SLOT_SIZE))
-                                .with_children(|cell| {
-                                    spawn_texts(cell, &font, i);
-                                    spawn_cooldown(cell, &font, i);
-                                    cell.spawn((
-                                        crate::settings::KeyHint::named(&(i + 1).to_string()),
-                                        Text::new((i + 1).to_string()),
-                                        TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
-                                        TextColor(Color::srgba(1.0, 0.92, 0.75, 0.7)),
-                                        theme::shadow(),
-                                        Node { position_type: PositionType::Absolute, left: Val::Px(4.0), top: Val::Px(1.0), ..default() },
-                                        Pickable::IGNORE,
-                                    ));
-                                });
-                        }
+                    console.spawn(Node::default()).with_children(|row| item_slots(row, &font));
+                } else {
+                    let block = || Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() };
+                    console.spawn(Node::default()).with_children(|row| {
+                        row.spawn(block()).with_children(|b| {
+                            spawn_vital(b, &mut images, Vital::Life, still());
+                            b.spawn(Node::default()).with_children(|r| item_slots(r, &font));
+                        });
+                        row.spawn((
+                            Node { width: Val::Px(1.0), margin: UiRect::horizontal(Val::Px(theme::SPACE_3)), ..default() },
+                            BackgroundColor(theme::GOLD.with_alpha(0.4)),
+                            Pickable::IGNORE,
+                        ));
+                        row.spawn(block()).with_children(|b| {
+                            spawn_vital(b, &mut images, Vital::Breath, still());
+                            b.spawn(Node::default()).with_children(|r| {
+                                crate::skills_ui::spawn_skill_slots(r, &font);
+                                crate::status_hud::spawn_dodge(r, &glyphs);
+                            });
+                        });
                     });
+                }
+                spawn_xp(console);
             });
         });
+}
+
+fn item_slots(row: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+    for i in 0..9 {
+        row.spawn((slot_bundle(HotbarSlot(i), bar_slot()), BarCell)).with_children(|cell| {
+            spawn_texts(cell, font, i);
+            spawn_cooldown(cell, font, i);
+            key_plate(cell, &(i + 1).to_string());
+        });
+    }
+}
+
+pub(crate) fn key_plate(cell: &mut ChildSpawnerCommands, key: &str) {
+    if crate::touch::is_touch_device() {
+        return;
+    }
+    cell.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(-3.0),
+            top: Val::Px(-5.0),
+            min_width: Val::Px(15.0),
+            height: Val::Px(15.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(theme::SPACE_2)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.11, 0.08, 0.06)),
+        BorderColor::all(theme::GOLD.with_alpha(0.55)),
+        Pickable::IGNORE,
+    ))
+    .with_child((crate::settings::KeyHint::named(key), theme::text(key, 10.0, theme::TEXT_TITLE), Pickable::IGNORE));
+}
+
+fn spawn_xp(console: &mut ChildSpawnerCommands) {
+    console
+        .spawn((Name::new("hotbar-xp"), Node { height: Val::Px(16.0), align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), margin: UiRect::horizontal(Val::Px(2.0)), ..default() }))
+        .with_children(|row| {
+            row.spawn((
+                Node { height: Val::Px(16.0), padding: UiRect::horizontal(Val::Px(theme::SPACE_3)), align_items: AlignItems::Center, border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(8.0)), ..default() },
+                theme::vgrad(Color::srgb(0.36, 0.27, 0.12), Color::srgb(0.20, 0.14, 0.06)),
+                BorderColor::all(theme::GOLD.with_alpha(0.8)),
+            ))
+            .with_child((XpLevelText, theme::text("Nv 1", theme::FONT_LABEL, theme::GOLD_BRIGHT)));
+            row.spawn((Node { flex_grow: 1.0, ..theme::bar_track_node(8.0) }, theme::bar_track_paint()))
+                .with_child((XpBarFill, theme::bar_fill(Color::srgb(1.0, 0.84, 0.44), Color::srgb(0.76, 0.50, 0.16), 0.0)));
+            row.spawn((XpNeededText, theme::text("", theme::FONT_LABEL, theme::TEXT_BODY)));
+        });
+}
+
+pub(super) fn clear_for_panel(windows: Query<&Window>, panel: Res<CommandPanel>, mut parts: Query<&mut Node, With<UnderPanel>>) {
+    let Ok(w) = windows.single() else { return };
+    let tall = w.height() / crate::settings::ui_scale();
+    let want = if panel.open && crate::ui::panel::frame_bottom(tall) > tall - BAR_SPAN { Display::None } else { Display::Flex };
+    for mut n in &mut parts {
+        if n.display != want {
+            n.display = want;
+        }
+    }
+}
+
+pub(super) fn fit_bar(windows: Query<&Window>, mut cells: Query<&mut Node, With<BarCell>>) {
+    let Ok(w) = windows.single() else { return };
+    let size = Val::Px(fitted_slot(w.width() / crate::settings::ui_scale()));
+    for mut n in &mut cells {
+        if n.width != size {
+            n.width = size;
+            n.height = size;
+        }
+    }
 }
 
 #[derive(Component)]
 pub(super) struct XpLevelText;
 
 #[derive(Component)]
-pub(super) struct GearStatsText;
+pub(super) struct GearStatsText(pub usize);
 
-pub(super) fn update_gear_stats(player: Query<&ClientPlayer>, mut text: Query<&mut Text, With<GearStatsText>>) {
-    let (Ok(p), Ok(mut t)) = (player.single(), text.single_mut()) else { return };
-    let want = if p.gear_dmg + p.gear_def + p.gear_hp + p.gear_crit > 0 {
-        format!("Dano +{}  ·  Defesa +{}  ·  Vida +{}  ·  Crítico {}%", p.gear_dmg, p.gear_def, p.gear_hp, p.gear_crit)
-    } else {
-        "Sem bônus de equipamento".to_string()
-    };
-    if t.0 != want {
-        t.0 = want;
+pub(super) const GEAR_STATS: [&str; 4] = ["Dano extra", "Defesa", "Vida extra", "Crítico"];
+
+pub(super) fn update_gear_stats(player: Query<&ClientPlayer>, mut texts: Query<(&GearStatsText, &mut Text)>) {
+    let Ok(p) = player.single() else { return };
+    let want = [format!("+{}", p.gear_dmg), format!("+{}", p.gear_def), format!("+{}", p.gear_hp), format!("{}%", p.gear_crit)];
+    let line = || GEAR_STATS.iter().zip(&want).map(|(name, v)| format!("{name} {v}")).collect::<Vec<_>>().join(" · ");
+    for (stat, mut text) in &mut texts {
+        text.set_if_neq(Text(want.get(stat.0).cloned().unwrap_or_else(line)));
     }
 }
 
@@ -339,7 +364,19 @@ pub(super) fn update_hotbar_xp_bar(
         level_text.set_if_neq(Text(label));
     }
     if let Ok(mut needed_text) = texts.p1().single_mut() {
-        needed_text.set_if_neq(Text(format!("{into} / {needed}")));
+        needed_text.set_if_neq(Text(xp_line(into, needed)));
+    }
+}
+
+pub fn xp_line(into: u64, needed: u64) -> String {
+    if needed == 0 { "Nível máximo".to_string() } else { format!("{into} / {needed} XP") }
+}
+
+pub fn count_label(n: u64) -> String {
+    match n {
+        0..=9_999 => n.to_string(),
+        10_000..=999_999 => format!("{}k", n / 1_000),
+        _ => format!("{}M", n / 1_000_000),
     }
 }
 
@@ -393,5 +430,34 @@ pub(super) fn update_hotbar_cooldown(
         if which.0 == inventory.active {
             text.set_if_neq(Text(if left > 0 { format!("{left}s") } else { "".into() }));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bar_shrinks_to_leave_room_for_the_map() {
+        assert_eq!(fitted_slot(1280.0), DESK_SLOT);
+        assert_eq!(fitted_slot(1920.0), DESK_SLOT);
+        let small = fitted_slot(1024.0);
+        assert!(small < DESK_SLOT);
+        assert!(BAR_CELLS * (small + 4.0) + BAR_TRIM <= 1024.0 - 2.0 * MAP_SIDE);
+        assert_eq!(fitted_slot(500.0), DESK_SLOT_MIN);
+    }
+
+    #[test]
+    fn big_piles_stay_short() {
+        assert_eq!(count_label(7), "7");
+        assert_eq!(count_label(9_999), "9999");
+        assert_eq!(count_label(12_480), "12k");
+        assert_eq!(count_label(3_200_000), "3M");
+    }
+
+    #[test]
+    fn xp_text_handles_the_cap() {
+        assert_eq!(xp_line(10, 100), "10 / 100 XP");
+        assert_eq!(xp_line(0, 0), "Nível máximo");
     }
 }

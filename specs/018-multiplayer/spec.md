@@ -67,13 +67,13 @@ Members also share access to locked ground loot and may edit each other's house 
 
 ### Other shared play
 - World bosses reward every player who dealt enough damage ([025](../025-enemy-overhaul/spec.md)).
-- Players can sell recipe scrolls to each other ([011](../011-marketplace/spec.md)).
+- Players can sell recipe scrolls ([011](../011-marketplace/spec.md)) and gear ([048](../048-letters-and-gear-trade/spec.md)) to each other, and meet at region events ([047](../047-region-events/spec.md)).
 - Players can hurt each other only in regions of level 40 or more ([027](../027-player-combat/spec.md)).
 - There is no guild and no list of everyone online. Friends: [014](../014-player-identity/spec.md). Voice has server-side room records only: the client never joins a room and no audio is sent.
-- Test companions: `F9` adds 4 bots, `F10` removes all bots, up to 12 in the world.
+- Test companions (up to 12 bots) exist only in a server built with the `dev_tools` feature, never in the public one.
 
 ### Capacity and latency
-- The game sets no player limit. The `stress` tool simulates 10, 25, 50, 100, 200, 300 and 500 clients by default, but no result is recorded in the repository, so support for 100 players is unproven.
+- The game sets no player limit. The `stress` tool simulates 10, 25, 50, 100, 200, 300 and 500 clients by default, and on 2026-12-24 100 simulated players ran for 40 s on a local server (Mac) with no errors: 99% of moves answered within 25 ms, with one processor core about 92% busy, so 100 is close to the limit of that machine.
 - Ping is measured every 3 s and shown on screen: green up to 80 ms, yellow up to 160 ms, red above.
 
 ## Where it lives
@@ -100,7 +100,7 @@ Members also share access to locked ground loot and may edit each other's house 
 | Leave voice on disconnect | Never built |
 | Receive only players within 3 hexes | Changed: 14 tiles received and shown |
 | All state changes validated by the server | Partial: gameplay goes through server reducers and distance is limited, but the client is not told when a move was shortened |
-| 100 simultaneous players | Unproven: a stress tool exists, no recorded result |
+| 100 simultaneous players | Reached in a local test of 40 s; not measured with real players |
 | State sync under 200 ms | Unproven: ping is displayed, not enforced |
 | Reconnect after 1, 2, 4 ... 30 s | Built |
 | (not in original) | Added: parties, revive, text chat, friends, bots |

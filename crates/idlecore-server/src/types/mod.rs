@@ -5,6 +5,7 @@ mod player_tables;
 mod world_tables;
 mod economy_tables;
 mod social_tables;
+mod folk_tables;
 mod chat_tables;
 mod capital_tables;
 mod storage_tables;
@@ -15,6 +16,7 @@ pub use player_tables::*;
 pub use world_tables::*;
 pub use economy_tables::*;
 pub use social_tables::*;
+pub use folk_tables::*;
 pub use chat_tables::*;
 pub use capital_tables::*;
 pub use storage_tables::*;
@@ -31,7 +33,7 @@ pub fn now_ms(ctx: &ReducerContext) -> u64 {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(idle_gains_tick), public, accessor = scheduled_idle_gains)]
+#[spacetimedb::table(scheduled(idle_gains_tick), accessor = scheduled_idle_gains)]
 pub struct ScheduledIdleGains {
     #[primary_key]
     #[auto_inc]
@@ -41,7 +43,7 @@ pub struct ScheduledIdleGains {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(plant_growth_tick), public, accessor = scheduled_plant_growth)]
+#[spacetimedb::table(scheduled(plant_growth_tick), accessor = scheduled_plant_growth)]
 pub struct ScheduledPlantGrowth {
     #[primary_key]
     #[auto_inc]
@@ -51,7 +53,7 @@ pub struct ScheduledPlantGrowth {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(voice_cleanup_tick), public, accessor = scheduled_voice_cleanup)]
+#[spacetimedb::table(scheduled(voice_cleanup_tick), accessor = scheduled_voice_cleanup)]
 pub struct ScheduledVoiceCleanup {
     #[primary_key]
     #[auto_inc]
@@ -61,7 +63,7 @@ pub struct ScheduledVoiceCleanup {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(combat_cleanup_tick), public, accessor = scheduled_combat_cleanup)]
+#[spacetimedb::table(scheduled(combat_cleanup_tick), accessor = scheduled_combat_cleanup)]
 pub struct ScheduledCombatCleanup {
     #[primary_key]
     #[auto_inc]
@@ -71,7 +73,7 @@ pub struct ScheduledCombatCleanup {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(market_cleanup_tick), public, accessor = scheduled_market_cleanup)]
+#[spacetimedb::table(scheduled(market_cleanup_tick), accessor = scheduled_market_cleanup)]
 pub struct ScheduledMarketCleanup {
     #[primary_key]
     #[auto_inc]
@@ -81,7 +83,7 @@ pub struct ScheduledMarketCleanup {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(eco_maintenance_tick), public, accessor = scheduled_eco_maintenance)]
+#[spacetimedb::table(scheduled(eco_maintenance_tick), accessor = scheduled_eco_maintenance)]
 pub struct ScheduledEcoMaintenance {
     #[primary_key]
     #[auto_inc]
@@ -91,7 +93,7 @@ pub struct ScheduledEcoMaintenance {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(mob_tick), public, accessor = scheduled_mob_tick)]
+#[spacetimedb::table(scheduled(mob_tick), accessor = scheduled_mob_tick)]
 pub struct ScheduledMobTick {
     #[primary_key]
     #[auto_inc]
@@ -101,7 +103,7 @@ pub struct ScheduledMobTick {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(combat_tick), public, accessor = scheduled_combat_tick)]
+#[spacetimedb::table(scheduled(combat_tick), accessor = scheduled_combat_tick)]
 pub struct ScheduledCombatTick {
     #[primary_key]
     #[auto_inc]
@@ -111,7 +113,7 @@ pub struct ScheduledCombatTick {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(raid_tick), public, accessor = scheduled_raid_tick)]
+#[spacetimedb::table(scheduled(raid_tick), accessor = scheduled_raid_tick)]
 pub struct ScheduledRaidTick {
     #[primary_key]
     #[auto_inc]

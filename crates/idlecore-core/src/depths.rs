@@ -258,6 +258,17 @@ pub fn reward(floor: u32) -> Reward {
     }
 }
 
+pub fn prize(rank: usize, floor: u32) -> Option<Reward> {
+    let (stones, times) = match rank {
+        1 => (6, 40),
+        2 => (4, 25),
+        3 => (3, 18),
+        4..=TOP_ROWS => (1, 10),
+        _ => return None,
+    };
+    Some(Reward { grade: crate::upgrade::drop_grade(level_of(floor)), stones, gold: (8 + 3 * u64::from(floor)) * times, relics: u64::from(rank == 1) })
+}
+
 pub fn week_of(now: u64) -> u64 {
     (now / 86_400 + 3) / 7
 }
@@ -281,6 +292,14 @@ pub fn enter_refusal(dead: bool, fighting: bool, in_cave: bool, cleared: bool, a
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_weekly_board_pays_the_top_ten_best_first() {
+        let paid: Vec<u64> = (1..=TOP_ROWS).map(|r| prize(r, 20).unwrap().gold).collect();
+        assert!(paid.windows(2).all(|w| w[0] >= w[1]) && paid[0] > paid[1] && paid[2] > paid[3]);
+        assert!(prize(0, 20).is_none() && prize(TOP_ROWS + 1, 20).is_none());
+        assert!(prize(1, 40).unwrap().gold > prize(1, 10).unwrap().gold);
+    }
     use crate::housing as hs;
     use std::collections::HashSet;
 

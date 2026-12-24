@@ -1,4 +1,4 @@
-use idlecore_core::combat_event::{detail_is_crit, detail_mentions, CombatEventKind, CE_PLAYER_HIT};
+use idlecore_core::combat_event::{detail_is_crit, detail_mentions, CombatEventKind, CE_MOB_FELL, CE_PLAYER_HIT};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -12,6 +12,7 @@ use spacetimedb_sdk::__codegen::TableLike;
 
 use crate::inventory::{ChestNear, DragState, Inventory};
 use crate::net::gen::combat_event_table::CombatEventTableAccess;
+use crate::net::gen::mob_table::MobTableAccess;
 use crate::net::gen::player_table::PlayerTableAccess;
 use crate::net::gen::scenery_stump_table::SceneryStumpTableAccess;
 use crate::net::gen::world_object_table::WorldObjectTableAccess;
@@ -20,22 +21,30 @@ use crate::skins::{AttackAnim, PlayerSkins};
 use crate::ui::panel::CommandPanel;
 use crate::ui::theme::ThemedButton;
 
+mod ambience;
 mod cues;
 mod events;
 mod music;
 mod playback;
 mod systems;
+mod voices;
 pub use cues::*;
 pub use events::*;
 pub use music::*;
 pub use playback::*;
 pub use systems::*;
+pub use voices::*;
 
 pub const MUSIC_VOLUME: f32 = 0.32;
 pub const MUSIC_FADE_SECS: f32 = 2.5;
 pub const ZONE_SETTLE_SECS: f32 = 4.0;
 pub const SFX_DIR: &str = "audio/sfx";
 pub const SWING_GAP_SECS: f32 = 0.1;
+pub const VOICE_SECS: f32 = 0.35;
+pub const SAME_CUE_GAP_SECS: f32 = 0.045;
+pub const CRY_GAP_SECS: f32 = 0.22;
+pub const MIX_BUDGET: f32 = 1.1;
+pub const MIN_SHARE: f32 = 0.2;
 pub const INV_QUIET_SECS: f32 = 0.9;
 pub const FELL_WINDOW_SECS: f32 = 2.5;
 pub const WATCH_OBJECT_SECS: f32 = 3.0;
@@ -47,6 +56,8 @@ impl Plugin for GameAudioPlugin {
         app.add_plugins(AudioPlugin)
             .add_audio_channel::<SfxChannel>()
             .add_audio_channel::<MusicChannel>()
+            .add_audio_channel::<ambience::RainChannel>()
+            .add_audio_channel::<ambience::FallChannel>()
             .init_resource::<Sfx>()
             .init_resource::<AudioWatch>()
             .init_resource::<MusicState>()
@@ -65,6 +76,7 @@ impl Plugin for GameAudioPlugin {
                     hud_sfx,
                     play_scheduled,
                     zone_music,
+                    ambience::play_ambience,
                     silence_sfx,
                 )
                     .chain(),
@@ -100,13 +112,13 @@ macro_rules! cues {
 cues! {
     StepGrass => "step_grass", 5;
     StepDirt => "step_dirt", 6;
-    StepSand => "step_sand", 6;
+    StepSand => "step_sand", 5;
     StepSnow => "step_snow", 5;
-    StepStone => "step_stone", 6;
+    StepStone => "step_stone", 5;
     SwingBlade => "swing_blade", 5;
     SwingHeavy => "swing_heavy", 5;
     SwingLight => "swing_light", 5;
-    BowShot => "bow_shot", 1;
+    BowShot => "bow_shot", 3;
     Dash => "dash", 4;
     Dodge => "dodge", 3;
     Hit => "hit", 5;
@@ -115,15 +127,44 @@ cues! {
     Grunt => "grunt", 5;
     Death => "death", 3;
     Respawn => "respawn", 1;
-    MobPain => "mob_pain", 5;
-    MobDeath => "mob_death", 5;
-    MobWind => "mob_wind", 5;
+    HitWet => "hit_wet", 4;
+    HitBone => "hit_bone", 4;
+    HitShell => "hit_shell", 4;
+    SlimePain => "slime_pain", 4;
+    SlimeWind => "slime_wind", 3;
+    SlimeDeath => "slime_death", 3;
+    GoblinPain => "goblin_pain", 4;
+    GoblinWind => "goblin_wind", 4;
+    GoblinDeath => "goblin_death", 3;
+    BonePain => "bone_pain", 3;
+    BoneWind => "bone_wind", 3;
+    BoneDeath => "bone_death", 3;
+    VulturePain => "vulture_pain", 3;
+    VultureWind => "vulture_wind", 3;
+    VultureDeath => "vulture_death", 3;
+    RaiderPain => "raider_pain", 4;
+    RaiderWind => "raider_wind", 3;
+    RaiderDeath => "raider_death", 3;
+    BoarPain => "boar_pain", 3;
+    BoarWind => "boar_wind", 3;
+    BoarDeath => "boar_death", 3;
+    OrcPain => "orc_pain", 3;
+    OrcWind => "orc_wind", 3;
+    OrcDeath => "orc_death", 3;
+    ShroomPain => "shroom_pain", 3;
+    ShroomWind => "shroom_wind", 3;
+    ShroomDeath => "shroom_death", 3;
+    SnailPain => "snail_pain", 3;
+    SnailWind => "snail_wind", 3;
+    SnailDeath => "snail_death", 3;
+    EnemyShot => "enemy_shot", 3;
+    Blast => "blast", 3;
     BossRoar => "boss_roar", 3;
     Chop => "chop", 5;
     TreeFall => "tree_fall", 3;
     Mine => "mine", 5;
     RockBreak => "rock_break", 3;
-    Dig => "dig", 2;
+    Dig => "dig", 3;
     Plant => "plant", 5;
     Harvest => "harvest", 5;
     Forage => "forage", 3;
@@ -168,6 +209,8 @@ cues! {
     UpgradeFail => "upgrade_fail", 2;
     Exhausted => "exhausted", 2;
     PartyInvite => "party_invite", 2;
+    Splash => "splash", 2;
+    Stroke => "stroke", 3;
 }
 
 impl Cue {
@@ -178,6 +221,14 @@ impl Cue {
             Cue::StepGrass | Cue::StepDirt | Cue::StepSand | Cue::StepSnow | Cue::StepStone => 0.08,
             Cue::SwingBlade | Cue::SwingHeavy | Cue::SwingLight | Cue::Dash | Cue::Dodge | Cue::BowShot => 0.1,
             _ => 0.06,
+        }
+    }
+
+    pub fn gap(self) -> f32 {
+        if VOICES.iter().any(|v| v.wind() == self || v.pain() == self) {
+            CRY_GAP_SECS
+        } else {
+            SAME_CUE_GAP_SECS
         }
     }
 
@@ -197,7 +248,7 @@ mod tests {
     #[test]
     fn music_volume_follows_the_setting() {
         for t in [Track::Campos, Track::Floresta, Track::Neve, Track::Ermos] {
-            assert!((t.volume(1.0).0 - linear_to_db(MUSIC_VOLUME).0 - t.gain_db()).abs() < 1e-4);
+            assert!((t.volume(1.0).0 - linear_to_db(MUSIC_VOLUME).0 - TRACK_GAIN_DB).abs() < 1e-4);
             assert!(t.volume(0.5).0 < t.volume(1.0).0);
             assert_eq!(t.volume(0.0), Decibels::SILENCE);
         }
@@ -252,6 +303,7 @@ mod tests {
             include_str!("music.rs"),
             include_str!("playback.rs"),
             include_str!("systems.rs"),
+            include_str!("voices.rs"),
         ]
         .concat();
         let needle = ["kh", "ron/"].concat();
@@ -441,17 +493,61 @@ mod tests {
         assert_eq!(distance_gain(HEAR_RADIUS + 1), None);
     }
 
+    fn goblin() -> Option<Cry> {
+        Some(Cry::of("Spear Goblin", false, false))
+    }
+
+    fn heard(kind: &str, detail: &str, mine: bool, cry: Option<Cry>, felled: bool) -> Vec<Cue> {
+        event_layers(kind, detail, mine, 1.0, cry, felled).into_iter().map(|l| l.cue).collect()
+    }
+
     #[test]
-    fn my_hits_layer_impact_with_monster_pain() {
-        let l = event_layers("player_hit", "Sword|10|@me", true, 1.0);
-        assert_eq!(l[0].cue, Cue::Hit);
-        assert_eq!(l[1].cue, Cue::MobPain);
-        assert_eq!(event_layers("player_hit", "Sword!|20|@me", true, 1.0)[0].cue, Cue::Crit);
-        assert_eq!(event_layers("player_hit", "Sword|10|@x", false, 0.5).len(), 1);
-        assert_eq!(event_layers("player_hurt", "bite|3", true, 1.0)[1].cue, Cue::Grunt);
-        assert_eq!(event_layers("player_dodge", "", true, 1.0)[0].cue, Cue::Dodge);
-        assert_eq!(event_layers("mob_fell", "", false, 0.5)[0].cue, Cue::MobDeath);
-        assert!(event_layers("mob_tick", "", true, 1.0).is_empty());
+    fn my_hits_layer_impact_with_the_voice_of_the_enemy() {
+        assert_eq!(heard("player_hit", "Sword|10|@me", true, goblin(), false), [Cue::Hit, Cue::GoblinPain]);
+        assert_eq!(heard("player_hit", "Sword!|20|@me", true, goblin(), false), [Cue::Crit, Cue::GoblinPain]);
+        assert_eq!(heard("player_hit", "Sword|10|@x", false, goblin(), false), [Cue::Hit]);
+        assert_eq!(heard("player_hit", "Sword|10|@me", true, None, false), [Cue::Hit]);
+        assert_eq!(heard("player_hurt", "bite|3", true, goblin(), false), [Cue::Hurt, Cue::Grunt]);
+        assert_eq!(heard("player_dodge", "", true, None, false), [Cue::Dodge]);
+        assert_eq!(heard("splash", "roar", false, None, false), [Cue::BossRoar]);
+        assert!(heard("splash", "summon", false, None, false).is_empty());
+        assert!(heard("mob_tick", "", true, None, false).is_empty());
+    }
+
+    #[test]
+    fn enemy_voices_stay_under_the_impact_of_my_blows() {
+        let hit = event_layers("player_hit", "Sword!|10|@me", true, 1.0, goblin(), false);
+        assert!(hit[1].volume <= hit[0].volume * 0.5);
+        for (kind, mine) in [("mob_wind", true), ("mob_wind", false), ("mob_fell", true)] {
+            assert!(event_layers(kind, "Spear Goblin", mine, 1.0, goblin(), false)[0].volume < 0.45, "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_killing_blow_leaves_the_cry_to_the_death_sound() {
+        assert_eq!(heard("player_hit", "Sword|10|@me", true, goblin(), true), [Cue::Hit]);
+        assert_eq!(heard("mob_fell", "Spear Goblin", true, goblin(), true), [Cue::GoblinDeath]);
+        assert_eq!(heard("mob_fell", "Slime", true, Some(Cry::of("Slime", false, false)), true), [Cue::SlimeDeath]);
+    }
+
+    #[test]
+    fn the_body_struck_changes_the_impact() {
+        let hit = |kind: &str| heard("player_hit", "Sword|10|@me", true, Some(Cry::of(kind, false, false)), false)[0];
+        assert_eq!(hit("Slime"), Cue::HitWet);
+        assert_eq!(hit("Wolf"), Cue::HitBone);
+        assert_eq!(hit("Spike"), Cue::HitShell);
+        assert_eq!(hit("Hippo"), Cue::Hit);
+    }
+
+    #[test]
+    fn a_pack_winding_up_together_cries_once() {
+        let mut mix = Voices::default();
+        assert!(mix.admit(Cue::GoblinWind, 0.4, 1.0).is_some());
+        assert!(mix.admit(Cue::GoblinWind, 0.4, 1.15).is_none());
+        assert!(mix.admit(Cue::SlimeWind, 0.4, 1.15).is_some());
+        assert!(mix.admit(Cue::GoblinWind, 0.4, 1.3).is_some());
+        assert!(mix.admit(Cue::Hit, 0.4, 2.0).is_some());
+        assert!(mix.admit(Cue::Hit, 0.4, 2.1).is_some());
     }
 
     #[test]
@@ -460,6 +556,26 @@ mod tests {
         let run: Vec<_> = (0..8).filter(|f| is_footfall(*f, 8)).collect();
         assert_eq!(walk, vec![1, 4]);
         assert_eq!(run, vec![1, 5]);
+    }
+
+    #[test]
+    fn a_crowded_fight_never_goes_over_the_mix_budget() {
+        let mut mix = Voices::default();
+        for i in 0..600 {
+            let clock = i as f32 / 60.0;
+            for (cue, v) in [(Cue::Crit, 0.8), (Cue::Hit, 0.65), (Cue::Hurt, 0.65), (Cue::GoblinDeath, 0.55), (Cue::BossRoar, 0.7)] {
+                mix.admit(cue, v, clock);
+                assert!(mix.load(clock) <= MIX_BUDGET + 1e-4);
+            }
+        }
+    }
+
+    #[test]
+    fn a_lone_sound_keeps_its_volume_and_an_echo_is_dropped() {
+        let mut mix = Voices::default();
+        assert_eq!(mix.admit(Cue::Crit, 0.8, 1.0), Some(0.8));
+        assert_eq!(mix.admit(Cue::Crit, 0.8, 1.01), None);
+        assert_eq!(mix.admit(Cue::Crit, 0.8, 2.0), Some(0.8));
     }
 
     #[test]

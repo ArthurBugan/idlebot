@@ -9,6 +9,8 @@ use crate::net::gen::*;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
+use crate::inventory::ItemIcons;
+use crate::ui::kit;
 use crate::ui::theme::{self, ButtonKind};
 
 #[derive(Component)]
@@ -22,20 +24,7 @@ pub enum Click {
 }
 
 pub fn spawn_tab(mut commands: Commands) {
-    commands.spawn((
-        Name::new("world_tab"),
-        TabContent(Tab::World),
-        Node { flex_direction: FlexDirection::Column, display: Display::None, ..default() },
-        children![(Body, Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), min_width: Val::Px(620.0), ..default() })],
-    ));
-}
-
-pub fn rank_line(points: u32) -> String {
-    let name = co::RANKS[co::rank(points)].1;
-    match co::next_rank(points) {
-        Some((at, next)) => format!("{name} · {points} pontos de purificação · {next} em {at}"),
-        None => format!("{name} · {points} pontos de purificação"),
-    }
+    commands.spawn((Name::new("world_tab"), TabContent(Tab::World), kit::tab_root())).with_child((Body, kit::fill_column(theme::SPACE_3)));
 }
 
 pub fn floors(cave: Option<(u32, bool)>, level: u32, checkpoint: u32) -> Vec<(String, Go)> {
@@ -60,61 +49,139 @@ fn row() -> Node {
     Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, ..default() }
 }
 
+fn half(share: f32) -> Node {
+    Node { flex_shrink: 0.0, ..kit::pane_node(share) }
+}
+
+fn facts() -> Node {
+    Node { column_gap: Val::Px(theme::SPACE_3 - 2.0), flex_grow: 1.0, min_height: Val::Px(46.0), ..default() }
+}
+
 fn land(col: &mut ChildSpawnerCommands, t: &Themes, now: u64) {
-    col.spawn(theme::section_header("Corrupção"));
     let pct = co::percent(t.level);
-    col.spawn(theme::text(if t.level > 0 { format!("{} · {pct}%", co::mood(t.level)) } else { co::mood(0).to_string() }, theme::FONT_BODY, if t.level > 0 { theme::ARCANE } else { panel::GOOD }));
-    if t.level > 0 {
-        meter(col, pct as f32 / 100.0, Color::srgb(0.82, 0.45, 1.0), Color::srgb(0.42, 0.14, 0.62));
-        col.spawn(theme::text(format!("Aqui os monstros dão +{}% de ouro e XP, e há mais elites.", co::reward_pct(t.level) - 100), theme::FONT_LABEL, panel::BODY_TEXT));
-        col.spawn(theme::text("Derrote monstros, feche fendas e limpe locais para purificar. Aos 100% surge um chefe.", theme::FONT_LABEL, panel::MUTED_TEXT));
-    }
-    col.spawn(theme::text(rank_line(t.purity), theme::FONT_LABEL, panel::GOLD_TEXT));
-    if t.blessed_until > now {
-        col.spawn(theme::text(format!("Bênção: +{}% XP por mais {} min", co::BLESSING_XP_PCT, (t.blessed_until - now).div_ceil(60)), theme::FONT_LABEL, panel::GOOD));
-    }
+    let color = if t.level > 0 { theme::ARCANE } else { panel::GOOD };
+    col.spawn(kit::title("Corrupção daqui"));
+    col.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
+        r.spawn(theme::text(co::mood(t.level), theme::FONT_TITLE, color));
+        r.spawn(kit::pill(format!("{pct}%"), color));
+    });
+    meter(col, pct as f32 / 100.0, Color::srgb(0.82, 0.45, 1.0), Color::srgb(0.42, 0.14, 0.62));
+    let line = if t.level > 0 {
+        format!("Os monstros dão +{}% de ouro e XP, e há mais elites. Aos 100% surge um chefe.", co::reward_pct(t.level) - 100)
+    } else {
+        "Nada a purificar. Áreas roxas no mapa valem mais ouro e XP.".to_string()
+    };
+    col.spawn(theme::text(line, theme::FONT_LABEL, panel::BODY_TEXT));
+    col.spawn(facts()).with_children(|r| {
+        kit::fact(r, "Seu título", co::RANKS[co::rank(t.purity)].1, panel::GOLD_TEXT);
+        kit::fact(r, "Purificação", co::next_rank(t.purity).map_or(t.purity.to_string(), |(at, _)| format!("{} de {at}", t.purity)), panel::HEAD_TEXT);
+        if t.blessed_until > now {
+            kit::fact(r, "Bênção", format!("+{}% XP · {} min", co::BLESSING_XP_PCT, (t.blessed_until - now).div_ceil(60)), panel::GOOD);
+        } else {
+            kit::fact(r, "Bênção", "Nenhuma", panel::MUTED_TEXT);
+        }
+    });
+    let next = co::next_rank(t.purity).map_or("Você chegou ao título mais alto.".to_string(), |(_, name)| format!("Feche fendas e derrote monstros corrompidos para virar {name}."));
+    col.spawn(theme::text(next, theme::FONT_CAPTION, panel::MUTED_TEXT));
 }
 
 fn depths(col: &mut ChildSpawnerCommands, t: &Themes) {
-    col.spawn(theme::section_header("Profundezas"));
-    if let Some(d) = &t.dive {
-        let state = if d.cleared { "limpo".to_string() } else { format!("{} monstros", d.left) };
-        col.spawn(theme::text(format!("Andar {} · {state} · {} no grupo", d.floor, d.team), theme::FONT_BODY, panel::HEAD_TEXT));
+    col.spawn(kit::title("Profundezas"));
+    let ways = floors(t.cave, t.player_level, t.best.1);
+    let (state, line) = match &t.dive {
+        Some(d) => (format!("Andar {}", d.floor), if d.cleared { "Andar limpo: a escadaria no fundo leva ao próximo.".to_string() } else { format!("Faltam {} monstros · {} no grupo", d.left, d.team) }),
+        None if ways.is_empty() => ("Descida fechada".to_string(), "Entre em uma caverna e derrote os guardiões para abrir a descida.".to_string()),
+        None => ("Descida aberta".to_string(), "Escolha de onde começar. O grupo desce junto.".to_string()),
+    };
+    let floor = t.dive.as_ref().map_or(t.best.0 + 1, |d| d.floor);
+    let boss = floor.div_ceil(dp::BOSS_EVERY) * dp::BOSS_EVERY;
+    col.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
+        r.spawn(theme::text(state, theme::FONT_TITLE, if t.dive.is_some() || !ways.is_empty() { panel::GOOD } else { panel::HEAD_TEXT }));
+        r.spawn(kit::pill(match boss - floor {
+            0 => "Chefe neste andar".to_string(),
+            n => format!("Chefe em {n} andar{}", if n == 1 { "" } else { "es" }),
+        }, theme::GOLD_BRIGHT));
+    });
+    meter(col, (floor - 1) as f32 % dp::BOSS_EVERY as f32 / dp::BOSS_EVERY as f32, theme::GOLD_BRIGHT, theme::GOLD);
+    col.spawn(theme::text(line, theme::FONT_LABEL, panel::BODY_TEXT));
+    if t.dive.is_some() || !ways.is_empty() {
         col.spawn(row()).with_children(|r| {
-            button(r, "Sair das profundezas", ButtonKind::Secondary, true, Click::Go(Go::Leave));
-            r.spawn(theme::text("A escadaria no fundo leva ao próximo andar.", theme::FONT_CAPTION, panel::MUTED_TEXT));
-        });
-    } else {
-        let ways = floors(t.cave, t.player_level, t.best.1);
-        if ways.is_empty() {
-            col.spawn(theme::text("Entre em uma caverna e derrote os guardiões para abrir a descida.", theme::FONT_LABEL, panel::BODY_TEXT));
-        }
-        col.spawn(row()).with_children(|r| {
+            if t.dive.is_some() {
+                button(r, "Sair das profundezas", ButtonKind::Secondary, true, Click::Go(Go::Leave));
+                return;
+            }
             for (label, to) in ways {
                 button(r, &label, ButtonKind::Primary, true, Click::Go(to));
             }
         });
     }
-    if t.best.0 > 0 {
-        col.spawn(theme::text(format!("Seu recorde: andar {}", t.best.0), theme::FONT_LABEL, panel::GOLD_TEXT));
-    }
-    if !t.records.is_empty() {
-        let list: Vec<String> = t.records.iter().enumerate().map(|(i, (who, f))| format!("{}. {who} ({f})", i + 1)).collect();
-        col.spawn(theme::text(format!("Mais fundo esta semana: {}", list.join("  ")), theme::FONT_LABEL, panel::MUTED_TEXT));
+    col.spawn(facts()).with_children(|r| {
+        kit::fact(r, "Seu recorde", if t.best.0 > 0 { format!("Andar {}", t.best.0) } else { "Nenhum".to_string() }, panel::GOLD_TEXT);
+        kit::fact(r, "Próximo chefe", format!("Andar {boss}"), panel::HEAD_TEXT);
+        kit::fact(r, "Prêmio do chefe", format!("{} ouro", dp::reward(boss).gold), panel::HEAD_TEXT);
+    });
+    let list: Vec<String> = t.records.iter().take(3).enumerate().map(|(i, (who, f))| format!("{}. {who} ({f})", i + 1)).collect();
+    col.spawn(theme::text(if list.is_empty() { "Ninguém desceu esta semana. Seja quem abre a lista.".to_string() } else { format!("Mais fundo esta semana: {}", list.join("  ")) }, theme::FONT_CAPTION, panel::MUTED_TEXT));
+}
+
+fn works_guide(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>) {
+    col.spawn(kit::title("Obras das vilas"));
+    col.spawn(theme::text("Visite uma vila e doe materiais ou ouro. Cada obra tem três estágios e ajuda todos os jogadores.", theme::FONT_LABEL, panel::BODY_TEXT));
+    col.spawn(kit::pane_row()).with_children(|r| {
+        for w in wk::ALL {
+            r.spawn((Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), justify_content: JustifyContent::SpaceBetween, padding: UiRect::axes(Val::Px(theme::SPACE_4 - 2.0), Val::Px(theme::SPACE_3)), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
+                c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
+                    h.spawn(kit::well(34.0)).with_children(|b| kit::icon(b, icons, work_icon(w), 24.0, true));
+                    h.spawn((theme::text(w.name(), theme::FONT_HEADING, panel::HEAD_TEXT), Node { flex_shrink: 1.0, min_width: Val::Px(0.0), ..default() }));
+                });
+                for s in 1..=wk::MAX_STAGE {
+                    c.spawn((
+                        Node { flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, flex_grow: 1.0, padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_1)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)), ..default() },
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
+                    ))
+                    .with_children(|l| {
+                        l.spawn(theme::text(format!("Estágio {s}"), 10.0, panel::GOLD_TEXT));
+                        l.spawn(theme::text(short_perk(w, s), theme::FONT_CAPTION, panel::BODY_TEXT));
+                    });
+                }
+            });
+        }
+    });
+}
+
+pub fn short_perk(w: Work, s: u8) -> String {
+    match (w, s) {
+        (Work::Forge, 1) => "Fornalha".to_string(),
+        (Work::Forge, 2) => "Fornalha e bigorna".to_string(),
+        (Work::Forge, _) => format!("Aprimorar −{}% de ouro", wk::UPGRADE_CUT_PCT),
+        (Work::Market, s) => format!("Taxa de venda: {}%", wk::market_fee_pct(s)),
+        (Work::Greenhouse, s) => format!("Plantas {}% mais rápidas", wk::growth_cut_pct(s)),
+        (Work::Wall, s) => format!("Corrupção {}% mais lenta", wk::wall_slow_pct(s)),
+        (Work::Monument, s) => format!("+{}% XP por {} min", co::BLESSING_XP_PCT, wk::prayer_minutes(s)),
     }
 }
 
-fn village(col: &mut ChildSpawnerCommands, t: &Themes, have: &impl Fn(&str) -> u64, now: u64) {
+fn work_icon(w: Work) -> &'static str {
+    use idlecore_core::crafting as cr;
+    match w {
+        Work::Forge => cr::ANVIL,
+        Work::Market => cr::GOLD_INGOT,
+        Work::Greenhouse => "Wheat",
+        Work::Wall => cr::STONE,
+        Work::Monument => crate::food_art::ARCANE_ICON,
+    }
+}
+
+fn village(col: &mut ChildSpawnerCommands, t: &Themes, have: &impl Fn(&str) -> u64, now: u64, icons: Option<&ItemIcons>) {
     let Some(v) = t.village else {
-        col.spawn(theme::section_header("Obras da vila"));
-        col.spawn(theme::text("Visite uma vila para ajudar nas obras.", theme::FONT_LABEL, panel::BODY_TEXT));
+        works_guide(col, icons);
         return;
     };
-    col.spawn(theme::section_header(format!("Obras de {}", v.name)));
-    col.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(theme::SPACE_3), row_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|col| {
+    col.spawn(kit::title(format!("Obras de {}", v.name)));
+    col.spawn((panel::scroll_area(), Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, align_content: AlignContent::FlexStart, column_gap: Val::Px(theme::SPACE_3), row_gap: Val::Px(theme::SPACE_3), ..kit::fill_list() })).with_children(|col| {
         for w in wk::ALL {
             let (stage, given) = t.works.get(&wk::key(v.id, w)).cloned().unwrap_or_default();
-            col.spawn((Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_grow: 1.0, flex_basis: Val::Px(460.0), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
+            col.spawn((Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_grow: 1.0, flex_shrink: 1.0, flex_basis: Val::Px(440.0), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
                 c.spawn(theme::text(format!("{} · estágio {stage}/{}", w.name(), wk::MAX_STAGE), theme::FONT_BODY, panel::HEAD_TEXT));
                 c.spawn(theme::text(w.perk(stage), theme::FONT_LABEL, if stage > 0 { panel::GOOD } else { panel::MUTED_TEXT }));
                 if stage < wk::MAX_STAGE {
@@ -149,7 +216,7 @@ fn village(col: &mut ChildSpawnerCommands, t: &Themes, have: &impl Fn(&str) -> u
     }
 }
 
-pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, inv: Res<crate::inventory::Inventory>, body: Query<Entity, With<Body>>, mut shown: Local<Option<String>>) {
+pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, inv: Res<crate::inventory::Inventory>, icons: Option<Res<ItemIcons>>, body: Query<Entity, With<Body>>, mut shown: Local<Option<String>>) {
     if !p.is_open(Tab::World) {
         *shown = None;
         return;
@@ -159,16 +226,19 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, inv
     let stock: Vec<u64> = t.village.iter().flat_map(|v| wk::ALL.map(|w| (w, t.stage(v.id, w)))).flat_map(|(w, s)| w.needs(s).iter().map(|n| have(n.0))).collect();
     let mut works: Vec<_> = t.works.iter().collect();
     works.sort();
-    let key = format!("{:?}", (co::percent(t.level), t.purity, t.blessed_until.saturating_sub(now).div_ceil(60), &t.dive, t.cave, t.best, &t.records, t.village.map(|v| v.id), works, &t.donors, stock, (t.prayed_at, now / 60)));
+    let key = format!("{:?}", (co::percent(t.level), t.purity, t.blessed_until.saturating_sub(now).div_ceil(60), &t.dive, t.cave, t.best, &t.records, t.village.map(|v| v.id), works, &t.donors, stock, (t.prayed_at, now / 60, icons.is_some())));
     if shown.as_ref() == Some(&key) {
         return;
     }
     *shown = Some(key);
     let Ok(body) = body.single() else { return };
     commands.entity(body).despawn_children().with_children(|col| {
-        land(col, &t, now);
-        depths(col, &t);
-        village(col, &t, &have, now);
+        let icons = icons.as_deref();
+        col.spawn(Node { column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, min_height: Val::Px(if t.village.is_some() { 0.0 } else { 204.0 }), ..default() }).with_children(|top| {
+            top.spawn((half(1.0), kit::pane_paint())).with_children(|c| land(c, &t, now));
+            top.spawn((half(1.0), kit::pane_paint())).with_children(|c| depths(c, &t));
+        });
+        col.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| village(c, &t, &have, now, icons));
     });
 }
 
@@ -199,9 +269,12 @@ mod tests {
     }
 
     #[test]
-    fn ranks_name_the_next_step() {
-        assert!(rank_line(0).contains("Purificador em 100"));
-        assert!(rank_line(2_000).starts_with("Farol do Mundo") && !rank_line(2_000).contains(" em "));
+    fn every_stage_of_every_work_has_a_short_perk() {
+        for w in wk::ALL {
+            let lines: Vec<String> = (1..=wk::MAX_STAGE).map(|s| short_perk(w, s)).collect();
+            assert!(lines.iter().all(|l| !l.is_empty() && l.chars().count() <= 26), "{lines:?}");
+            assert!(lines.windows(2).all(|p| p[0] != p[1]));
+        }
     }
 
     #[test]

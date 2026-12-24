@@ -38,7 +38,8 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     };
     p.total_xp = p.total_xp.saturating_add(amount);
     let new_level = idlecore_core::progression::calculate_level(p.total_xp).min(idlecore_core::zones::LEVEL_CAP);
-    let leveled = new_level > p.level;
+    let old_level = p.level;
+    let leveled = new_level > old_level;
     if leveled {
         p.level = new_level;
         record(ctx, p, "level_up", 0, 0, 0);
@@ -51,6 +52,18 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     }
     record(ctx, p, action, 0, amount as i64, 0);
     ctx.db.player().address().update(p.clone());
+    if leveled {
+        crate::powers::celebrate(ctx, &p.address, old_level, new_level);
+        crate::loot::refresh_stats(ctx, &p.address);
+        if let Some(fresh) = find_player(ctx, &p.address) {
+            *p = fresh;
+        }
+        if crate::combat::is_alive(p, now_secs(ctx)) {
+            p.player_hp = crate::combat::max_hp_of(p);
+        }
+        let gold = (old_level + 1..=new_level).map(idlecore_core::talents::level_gold).sum();
+        add_gold(ctx, p, gold, "level_gift");
+    }
     leveled
 }
 

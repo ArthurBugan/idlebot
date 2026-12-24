@@ -8,7 +8,7 @@ use idlecore_core::villages::VILLAGES;
 
 use super::icons::Icon;
 use super::store;
-use crate::net::gen::{PlayerHomeTableAccess, PlayerTableAccess, RespawnPointTableAccess, SiteVisitTableAccess, WorldObjectTableAccess};
+use crate::net::gen::{PlayerHomeTableAccess, PlayerTableAccess, RegionEventTableAccess, RespawnPointTableAccess, SiteVisitTableAccess, WorldObjectTableAccess};
 use crate::net::plugin::Net;
 
 const REFRESH_SECS: f32 = 0.5;
@@ -29,6 +29,8 @@ pub struct Places {
     pub personal: Option<(f64, f64)>,
     pub chosen: Option<Mark>,
     pub open_map: bool,
+    pub talk: Option<(idlecore_core::folk::Folk, u8)>,
+    pub chats: usize,
     pub arrived: bool,
     pub me: (f64, f64),
     pub level: u32,
@@ -136,10 +138,17 @@ pub fn refresh_marks(time: Res<Time>, net: Res<Net>, mut places: ResMut<Places>)
         marks.push(plain(Icon::Camp, at, "Sua fogueira", "Você volta aqui quando cai".to_string()));
     }
     for v in conn.db.site_visit().iter().filter(|v| v.player == me) {
+        if v.kind == idlecore_core::falls::KIND {
+            marks.extend(idlecore_core::falls::in_area((v.cell_x, v.cell_y)).map(|f| plain(Icon::Fall, f.center(), f.name(), "Cachoeira".to_string())));
+            continue;
+        }
         let cell = (v.cell_x, v.cell_y);
         if let Some(s) = *places.sites.entry(cell).or_insert_with(|| lm::site_in(cell)) {
             marks.push(site_mark(&s, v.opened_at, v.cleared_at, now));
         }
+    }
+    for e in conn.db.region_event().iter() {
+        marks.push(plain(Icon::Lair, (e.x, e.y), &e.title, format!("Evento · nível {} · {}/{} · termina em {}", e.level, e.done, e.need, crate::boss_hud::fmt_left(e.ends_at.saturating_sub(now)))));
     }
     if places.marks != marks {
         places.marks = marks;

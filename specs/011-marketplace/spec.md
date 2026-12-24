@@ -11,7 +11,7 @@ There are two separate markets in the code. Only the first can be used by a play
 
 ### 1. Scroll market (what players use)
 
-**What can be sold:** recipe scrolls only (items `Scroll:<recipe id>`). Resources, food, weapons, armour and building blocks are refused. Scrolls drop from monsters, elites and bosses, come from ruin and lair chests and story chapters, or are written by a player who already knows the recipe, for 3 Fiber + 1 Stick (see [022](../022-crafting/spec.md)).
+**What can be sold:** recipe scrolls only (items `Scroll:<recipe id>`). Resources, food and building blocks are refused. Gear is sold in the same window, with its own rules ([048](../048-letters-and-gear-trade/spec.md)). Scrolls drop from monsters, elites and bosses, come from ruin and lair chests and story chapters, or are written by a player who already knows the recipe, for 3 Fiber + 1 Stick (see [022](../022-crafting/spec.md)).
 
 **Opening it:** the "Mercado" tab, with `K` (default key), from any place in the world once logged in, or with the interact key (`T`) at the "Quadro do mercado" in a village. The gamepad reaches it by cycling the panel tabs. The village board opens the same global market.
 
@@ -26,7 +26,7 @@ There are two separate markets in the code. Only the first can be used by a play
 - The buyer pays the full price in gold and receives the scroll at once. The listing is deleted.
 - You cannot buy your own listing or buy without enough gold. The buy button acts immediately, without a confirmation step.
 - The seller receives the price minus a 5% fee rounded up, even while offline: 100 gives 95, 21 gives 19, 1 gives 0. The fee goes to nobody, so it removes gold from the game.
-- The seller gets no message about the sale.
+- The seller receives a letter about the sale, and when an offer expires ([048](../048-letters-and-gear-trade/spec.md)).
 
 **Cancelling and expiry**
 - The seller can cancel at any time and gets the scroll back, at no cost.
@@ -80,7 +80,7 @@ Scroll market:
 - [x] Buying moves gold and scroll, and cancelling returns the scroll (code only, no test)
 - [x] The village board opens the market tab (confirmed in code; `boards_open_their_panels` skips that check when the village is far from the render origin, which is the test's default)
 - [ ] Search or filter in the window
-- [ ] Seller is told about a sale
+- [x] Seller is told about a sale (letter, checked on a local server)
 
 Template market:
 - [x] Server validates a publication (`publish_validation_rules`) and charges 50 gold (code only, no test)
@@ -96,7 +96,7 @@ Hoje ele existe só no servidor: não há tela e nenhum jogador tem como consegu
 
 **D2. O mercado deve vender mais do que pergaminhos?**
 Hoje só pergaminhos de receita podem ser vendidos. Opções: (a) liberar também materiais, em pilhas, e deixar equipamentos para depois (recomendado); (b) liberar tudo, inclusive armas e armaduras melhoradas; (c) manter só pergaminhos.
-**Resposta:** _(aguardando)_
+**Resposta:** equipamentos entraram; materiais continuam fora. _(2026-12-24)_
 
 **D3. Quem já sabe uma receita rara deve poder copiar o pergaminho sem limite?**
 Hoje quem conhece a receita escreve quantos pergaminhos quiser por 3 Fibras e 1 Graveto, inclusive os de equipamento de ouro, que só vêm de chefes, baús de ruínas e covis e capítulos da história, e têm preço sugerido de 600 de ouro. Isso tende a derrubar o preço dos raros. Opções: (a) cobrar materiais mais caros conforme o nível da receita (recomendado); (b) proibir a cópia dos pergaminhos de chefe; (c) deixar como está.
@@ -108,4 +108,4 @@ Hoje a tecla K abre o mercado em qualquer lugar, então o quadro da vila é só 
 
 **D5. O vendedor deve ser avisado quando vender?**
 Hoje o ouro entra na conta sem nenhuma mensagem, mesmo se ele estiver fora do jogo. Opções: (a) avisar na hora e mostrar um resumo das vendas ao entrar (recomendado); (b) avisar só quem está jogando; (c) não avisar.
-**Resposta:** _(aguardando)_
+**Resposta:** a), por carta. _(2026-12-24)_

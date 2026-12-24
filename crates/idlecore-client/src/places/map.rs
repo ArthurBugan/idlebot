@@ -6,7 +6,7 @@ use super::icons::{Icon, IconSet};
 use super::marks::{distance_text, Mark, Places};
 use super::travel;
 use crate::net::plugin::Net;
-use crate::plugins::camera::{globe_fit_zoom, CameraZoom, MapPan};
+use crate::plugins::camera::{globe_fit_zoom, return_to_hero, CameraZoom, MapPan, ZoomGlide};
 use crate::ui::theme::{self, ButtonKind};
 use crate::world_map::SHOW_BELOW_ZOOM;
 
@@ -44,6 +44,8 @@ pub enum MapButton {
     Close,
 }
 
+const BACK: &str = "Voltar ao personagem [M]";
+const MAP_HELP_TOUCH: &str = "Toque marca um lugar · arraste para mover · dois dedos aproximam";
 const MAP_HELP: &str = "Clique marca um lugar · botão direito arrasta · roda aproxima";
 
 pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::minimap::MinimapRoot>>) {
@@ -87,7 +89,7 @@ pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::m
                     TextLayout::new(Justify::Center, bevy::text::LineBreak::NoWrap),
                 ));
             }
-            p.spawn((Pickable::IGNORE, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), bottom: Val::Px(150.0), left: Val::Px(0.0), right: Val::Px(0.0), flex_direction: FlexDirection::Column, justify_content: JustifyContent::FlexEnd, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_3), ..default() }))
+            p.spawn((Pickable::IGNORE, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), bottom: Val::Px(if crate::touch::is_touch_device() { 12.0 } else { 24.0 }), left: Val::Px(0.0), right: Val::Px(0.0), flex_direction: FlexDirection::Column, justify_content: JustifyContent::FlexEnd, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_3), ..default() }))
                 .with_children(|c| {
                     c.spawn((
                         MapCard,
@@ -119,10 +121,12 @@ pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::m
                         });
                     });
                     c.spawn(Node { column_gap: Val::Px(theme::SPACE_4), align_items: AlignItems::Center, padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_2)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() })
-                        .insert((theme::vgrad(theme::HUD_PLATE_TOP, theme::HUD_PLATE_BOTTOM), Pickable::IGNORE))
+                        .insert((theme::vgrad(theme::HUD_PLATE_TOP.with_alpha(0.95), theme::HUD_PLATE_BOTTOM.with_alpha(0.95)), Pickable::IGNORE))
                         .with_children(|h| {
-                            h.spawn((crate::settings::HintText(MAP_HELP), theme::text(MAP_HELP, theme::FONT_LABEL, theme::TEXT_BODY)));
-                            h.spawn(button(MapButton::Back, "Voltar", ButtonKind::Secondary));
+                            let help = if crate::touch::is_touch_device() { MAP_HELP_TOUCH } else { MAP_HELP };
+                            h.spawn((crate::settings::HintText(help), theme::text(help, theme::FONT_LABEL, theme::TEXT_BODY)));
+                            h.spawn((Interaction::default(), MapButton::Back, theme::button_node(), theme::button_paint(ButtonKind::Primary, true)))
+                                .with_child((crate::settings::HintText(BACK), theme::button_label(BACK, ButtonKind::Primary, true)));
                         });
                 });
         });
@@ -223,6 +227,11 @@ fn leave(zoom: &mut CameraZoom, pan: &mut MapPan, places: &mut Places) {
     places.chosen = None;
 }
 
+fn go_back(zoom: &CameraZoom, pan: &mut MapPan, glide: &mut ZoomGlide, places: &mut Places) {
+    return_to_hero(zoom, pan, glide, places.back_zoom.unwrap_or(DEFAULT_ZOOM));
+    places.chosen = None;
+}
+
 fn enter(zoom: &mut CameraZoom, windows: &Query<&Window>, places: &mut Places) {
     if let Ok(w) = windows.single() {
         places.back_zoom = Some(zoom.scale);
@@ -265,6 +274,7 @@ pub fn map_buttons(
     mut minimap: ResMut<crate::minimap::MinimapState>,
     mut zoom: ResMut<CameraZoom>,
     mut pan: ResMut<MapPan>,
+    mut glide: ResMut<ZoomGlide>,
     mut places: ResMut<Places>,
 ) {
     for (i, b) in &clicks {
@@ -277,7 +287,7 @@ pub fn map_buttons(
                 minimap.expanded = false;
                 enter(&mut zoom, &windows, &mut places);
             }
-            MapButton::Back => leave(&mut zoom, &mut pan, &mut places),
+            MapButton::Back => go_back(&zoom, &mut pan, &mut glide, &mut places),
             MapButton::Close => places.chosen = None,
             MapButton::Mark => {
                 if let Some(m) = places.chosen.take() {
@@ -290,6 +300,9 @@ pub fn map_buttons(
         }
     }
     let typing = name_edit.is_some_and(|e| e.editing());
+    if zoom.scale < SHOW_BELOW_ZOOM && !typing && keys.just_pressed(KeyCode::KeyM) {
+        go_back(&zoom, &mut pan, &mut glide, &mut places);
+    }
     if zoom.scale < SHOW_BELOW_ZOOM && !typing && keys.just_pressed(KeyCode::Enter) && !travel::movement_held() {
         depart(&mut net, &places, crate::floating_origin::local_to_server(me.translation.truncate()));
     }

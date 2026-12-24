@@ -33,8 +33,9 @@ pub fn wall_slow(ctx: &ReducerContext, a: co::Area) -> u32 {
 }
 
 pub fn upgrade_cost(ctx: &ReducerContext, p: &Player, gold: u64) -> u64 {
-    let cheap = vl::here(p.position_x, p.position_y).is_some_and(|v| stage(ctx, v.id, Work::Forge) >= wk::MAX_STAGE);
-    if cheap { idlecore_core::constellation::cut(gold, wk::UPGRADE_CUT_PCT) } else { gold }
+    let forge = vl::here(p.position_x, p.position_y).is_some_and(|v| stage(ctx, v.id, Work::Forge) >= wk::MAX_STAGE);
+    let smith = idlecore_core::folk::within(p.position_x, p.position_y, idlecore_core::folk::Folk::Smith);
+    idlecore_core::folk::upgrade_price(gold, forge, smith)
 }
 
 pub fn has_station(ctx: &ReducerContext, p: &Player, station: Station) -> bool {

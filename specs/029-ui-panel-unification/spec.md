@@ -39,16 +39,60 @@ Two more pages use the same frame but have no chip in the tab row: `Tab::Shop` (
 
 ### The Construir tab
 
-It is a shortcut and looks like a button, with its own background and border. There is no build page inside the panel. Opening this tab, or pressing `B`, closes the panel and turns on the house builder: its own side window on the right (also layer 20), with the world still clickable. `B`, `Esc`, its "Fechar" button, or opening any other tab turns it off.
+It is a shortcut, drawn like the other chips. There is no build page inside the panel. Opening this tab, or pressing `B`, closes the panel and turns on the house builder: its own side window on the right (also layer 20), with the world still clickable. `B`, `Esc`, its "Fechar" button, or opening any other tab turns it off.
+
+### Action bar
+
+The bar at the bottom of the screen has two blocks, each under its own bar (`inventory/hotbar.rs`, `status_hud.rs`, `stamina_hud.rs`):
+
+| Block | On top | Below |
+| --- | --- | --- |
+| Items | life: red, purple while poisoned; lost life lingers in yellow; the heart beats at 30% or less | nine quick slots, `1`-`9` |
+| Abilities | stamina: green, amber when low, red with "Sem fôlego" when exhausted | `Q`, `E`, `R` and dodge, with cost and cooldown |
+
+- Level and XP run along the bottom. The active item name, the Descansado timer and the arrow count sit above the bar.
+- Slots are 52 px and shrink to as little as 38 px on narrow windows, leaving room for the minimap.
+- On phones life and stamina share one line and the abilities stay on the round touch buttons.
+- The bar hides while the panel window would cover it.
 
 ### Frame
 
-- Centred, 40 px from the top, at most 78% of the window height, layer 20 (`GlobalZIndex`).
-- As wide as the tab row or the active tab, whichever is larger. Tab content is stretched to the panel, minimum 452 px.
-- Top row: eleven chips (icon + key badge), the player's gold, `X`. The name shows only on the active chip and on the one under the mouse. The active chip has a brown background, gold border, bright text and a glowing gold underline; hover gives a faint gold border.
-- Opening animation: 0.12 s, growing from 94% to 100%. Switching tabs slides the content 6 px.
+- Centred, 40 px from the top, layer 20 (`GlobalZIndex`).
+- Always the same size: 1160 px wide (or the whole window, if narrower) and 660 px tall (never more than 86% of the window height). It does not change with the tab; content is at least 480 px tall, so on a small window the page scrolls. Longer content scrolls and returns to the top when the tab changes.
+- Top row: eleven chips, the player's gold, `X`. Every chip is 74 x 48 px, with the icon, the name under it and the key in the corner. Nothing changes size when a tab opens or the mouse passes. The active chip has a brown background, gold border, bright text and a glowing gold underline; hover gives a faint gold border.
+- Opening animation: 0.12 s, growing from 94% to 100%. Switching tabs has no movement.
 - Sounds: one for open, one for close, one for changing tab.
 - The frame has no shared hint line. Mochila, Receitas and Habilidades show their own help text.
+
+### Tab layouts
+
+Every tab fills the whole frame with framed panes (`ui/kit.rs`: `tab_root`, `pane_node`, `fill_list`, `fact`, `pill`, `empty_state`). Lists grow to use the free space instead of having a fixed height, and an empty list explains what to do instead of leaving a hole.
+
+| Tab | Layout |
+|---|---|
+| Mochila | left: animated hero between the six worn slots, four stats, mastery, upgrade box; right: bag, quick bar, and the nearby chest (or how to get one) |
+| Receitas | stations with known/total and "Aqui perto"; a grid of every recipe (known first, unknown as dark shapes with their level); details of the chosen one with materials, buttons, or how to discover it |
+| Mercado | left: offers and a price guide (unknown recipes grouped by level, never named); right: your scrolls, and how to get more when you have three or fewer |
+| Ofícios | stamina on top, then six cards with level, bar, bonus, how to train and what the next level gives |
+| Habilidades | the three slots on top, skills in two columns |
+| Diário | chapter goals and reward on the left, daily tasks on the right |
+| Coleção | pages and regions in a side list, two columns of entries |
+| Estrelas | level bar on top, one pane per branch, five marks per star |
+| Mundo | corruption and Depths side by side; village works below (away from a village, what each stage gives) |
+| Amigos | own card, friends, people near and group tips on the left; the open profile (yours by default) on the right |
+| Mercador | the vendor on top, goods in two columns |
+
+On the phone Receitas, Mercado and Coleção keep the panes side by side and each one scrolls alone; the other tabs scroll as one page.
+
+### Gear comparison
+
+- Pointing at a piece of gear that is not worn shows a second card beside its description (`inventory/compare.rs`): the piece worn in that slot and, under "Se você trocar", each stat that changes, green when better and red when worse. Damage and defense include the weapon base and the upgrade level; weapons also compare hits per second. An empty slot compares against nothing. On the phone the same list appears in the item details.
+
+### Bottom bar
+
+- One frame holds health, dodge, level, the 9 quick slots and, after a thin line, the 3 skill slots (Q, E, R), all 44 px. On the phone the frame has only the quick slots (48 px); skills are round buttons.
+- A skill slot shows its own symbol (`skill_art.rs`), the key, the stamina cost, and the seconds left while recharging. The symbol goes dim when the weapon in hand does not serve. An empty slot shows "+".
+- Pointing at a slot shows name, description and costs, or what is missing. Clicking opens Habilidades, where the same symbols are used.
 
 ### Scrolling
 
@@ -59,7 +103,7 @@ It is a shortcut and looks like a button, with its own background and border. Th
 | Chest list in Mochila | yes | yes | yes |
 | Mercado, Ofícios, Habilidades lists | yes | yes | yes |
 
-There is no visible scroll bar.
+A thin gold mark on the right edge shows the position whenever there is more to see (`scroll_cues`).
 
 ### The game while the panel is open
 
@@ -108,9 +152,9 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 | Piece | Path (under `crates/idlecore-client/src/`) |
 |---|---|
 | Panel state, frame, tabs, keys, scrolling | `ui/panel.rs`: `CommandPanel`, `Tab`, `TabContent`, `on_key`, `PanelPlugin`, `scroll_area` |
-| Look and shared widgets | `ui/theme.rs`, `ThemePlugin` |
+| Look and shared widgets | `ui/theme.rs`, `ThemePlugin`, `ui/kit.rs` |
 | Mochila | `inventory/panel.rs`, `inventory/equip.rs` (`sync_inventory_from_panel`), `inventory/chest.rs` |
-| Receitas | `net/forge.rs` |
+| Receitas | `net/forge.rs`, `net/forge/recipes.rs` |
 | Construir | `housing/build.rs`: `HouseBuild::follow`, `house_keys` |
 | Mercado, Ofícios, Habilidades | `market_ui.rs`, `professions_ui.rs`, `skills_ui.rs` |
 | Estrelas, Mundo | `themes/stars.rs`, `themes/world_tab.rs`, `themes/mod.rs` (`keys`, `interact`) |
@@ -136,9 +180,9 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 | 90 px from the top, 70% max height | 40 px, 78% |
 | No scrolling, content is clipped | Body and lists scroll by wheel, finger and stick |
 | Blue-grey palette in `ui/panel.rs` | Brown and gold palette in `ui/theme.rs` |
-| 64 x 22 px chips of equal width | 32 px high, width follows the content |
+| 64 x 22 px chips of equal width | 74 x 48 px, equal width |
 | Hint line under the tab row for every tab | Dropped; some tabs show their own help |
-| Tab icons from the atlas (optional) | Built with item icons; the name shows only on the active or pointed tab |
+| Tab icons from the atlas (optional) | Built with item icons; the name always shows under the icon |
 | Closing the Build tab keeps the build mode armed | `B` and `Esc` both turn the house builder off |
 | Structure-select window adopts the same colours | Removed with that system |
 | Attack and dodge keep their keys with the panel open | Dropped: an open window stops the hero |
@@ -172,7 +216,7 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 - b) Ícone e nome em todas.
 - c) Deixar só texto, como hoje.
 
-**Resposta:** a). Ícone em cada aba e nome só na ativa. _(2026-12-23)_
+**Resposta:** b). Ícone e nome em todas, com largura fixa. O nome que aparecia só na aba ativa fazia as abas crescerem e foi rejeitado. _(2026-12-24)_
 
 **D3. "Construir" deve continuar sendo uma aba?** Hoje ela não mostra nada: fecha a janela e abre o modo de construção na lateral. No controle, ela é pulada.
 - a) (recomendado) Manter como atalho, com aparência de botão, para não parecer uma aba comum.

@@ -90,7 +90,7 @@ pub(super) fn sync_td_entities(
             continue;
         }
         let Some(mob) = cfg::mob_kind(&row.kind) else { continue };
-        let Some(anims) = td_tex.anims.get(&row.kind) else { continue };
+        let Some(anims) = td_tex.anims.look(&row.kind, row.boss) else { continue };
         let body = anims.size_wu() * mob_body_scale(&row.kind, row.elite, row.boss);
         let bar_y = body * anims.top_above_feet() + 0.35;
         match tracker.last_hp.get(&row.mob_id) {
@@ -106,7 +106,11 @@ pub(super) fn sync_td_entities(
         let bar = (ratio < 0.995).then(|| (1.6 * ratio + 0.14, -(0.8 * (1.0 - ratio))));
         let target = Vec2::new(row.x, row.y);
         if let Some(ent) = alive.remove(&row.mob_id) {
-            let Ok((_, _, mut mv, mut xf)) = mobs.get_mut(ent) else { continue };
+            let Ok((_, anim, mut mv, mut xf)) = mobs.get_mut(ent) else { continue };
+            if anim.boss != row.boss {
+                commands.entity(ent).despawn();
+                continue;
+            }
             let gap = Vec2::new(xf.translation.x, xf.translation.y).distance(target);
             let speed = if mv.target == target { mv.speed } else { (gap / 0.26).max(0.5) };
             if mob_should_snap(mv.target.distance(target)) {
@@ -157,7 +161,7 @@ pub(super) fn sync_td_entities(
     for (mob_id, ent) in alive {
         let Ok((_, anim, _, xf)) = mobs.get(ent) else { continue };
         commands.entity(ent).despawn();
-        if let Some(anims) = td_tex.anims.get(&anim.kind) {
+        if let Some(anims) = td_tex.anims.look(&anim.kind, anim.boss) {
             let clip = anims.dead.clone();
             let total = clip.cols as f32 * MOB_DEATH_FRAME + 0.35;
             commands.spawn((

@@ -6,6 +6,10 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+dev_tools = []
+restore = []
+
 [dependencies]
 idlecore-core = { path = "../idlecore-core", default-features = false }
 spacetimedb = { workspace = true }

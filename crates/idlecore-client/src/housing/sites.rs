@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use idlecore_core::housing as hs;
@@ -9,23 +9,24 @@ use super::{slot_of, HouseMap, Reveal, Slot};
 use crate::net::gen::{MobTableAccess, SiteBossTableAccess, SiteStateTableAccess, SiteVisitTableAccess};
 use crate::net::plugin::{Net, NetEvent};
 
-pub const RELIC_COLUMN: [(&str, i32, [f32; 3]); 8] = [
-    ("FieldAmber", 0, [1.0, 0.62, 0.24]),
-    ("ForestEmerald", 6, [0.45, 1.0, 0.4]),
-    ("DesertGlass", 2, [1.0, 0.86, 0.4]),
-    ("TaigaQuartz", 9, [1.0, 0.72, 0.84]),
-    ("AncientIce", 3, [0.72, 0.86, 1.0]),
-    ("MountainAmethyst", 4, [0.78, 0.5, 1.0]),
-    ("JungleRuby", 5, [1.0, 0.36, 0.42]),
-    ("EternalSapphire", 7, [0.4, 0.7, 1.0]),
+pub const RELICS: [(&str, [f32; 3]); 8] = [
+    ("FieldAmber", [1.0, 0.62, 0.24]),
+    ("ForestEmerald", [0.45, 1.0, 0.4]),
+    ("DesertGlass", [1.0, 0.86, 0.4]),
+    ("TaigaQuartz", [1.0, 0.72, 0.84]),
+    ("AncientIce", [0.72, 0.86, 1.0]),
+    ("MountainAmethyst", [0.78, 0.5, 1.0]),
+    ("JungleRuby", [1.0, 0.36, 0.42]),
+    ("EternalSapphire", [0.4, 0.7, 1.0]),
 ];
 
+const NEWS_SECS: u64 = 45;
 const REFRESH_SECS: f32 = 0.3;
 const CAVE_AMBIENT: [f32; 3] = [0.2, 0.2, 0.32];
 const CAVE_FADE_PER_SEC: f32 = 2.2;
 
 pub fn relic_art(relic: &str) -> usize {
-    RELIC_COLUMN.iter().position(|r| r.0 == relic).unwrap_or(0)
+    RELICS.iter().position(|r| r.0 == relic).unwrap_or(0)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -36,6 +37,7 @@ pub struct Progress {
 
 #[derive(Resource, Default)]
 pub struct SiteLog {
+    falls: HashSet<(i32, i32)>,
     pub visits: HashMap<(i32, i32), Progress>,
     pub line: Option<String>,
     pub gloom: f32,
@@ -82,6 +84,10 @@ pub fn chest_near(me: Vec2) -> bool {
     })
 }
 
+pub fn is_news(at: u64, now: u64) -> bool {
+    now.saturating_sub(at) < NEWS_SECS
+}
+
 pub fn read_sites(time: Res<Time>, me: Res<crate::player::PlayerTransform>, mut net: ResMut<Net>, mut log: ResMut<SiteLog>) {
     log.wait -= time.delta_secs();
     if log.wait > 0.0 {
@@ -92,14 +98,14 @@ pub fn read_sites(time: Res<Time>, me: Res<crate::player::PlayerTransform>, mut 
     let now = crate::time_ext::now_unix_secs();
     let slot = slot_of(me.translation.truncate());
     let here = lm::site_at(slot.0, slot.1, 1);
-    let (visits, line) = {
+    let (visits, fresh, falls, line) = {
         let guard = net.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };
         let visits: HashMap<(i32, i32), Progress> = conn
             .db
             .site_visit()
             .iter()
-            .filter(|v| v.player == address)
+            .filter(|v| v.player == address && v.kind != idlecore_core::falls::KIND)
             .map(|v| ((v.cell_x, v.cell_y), Progress { found: true, opened_at: v.opened_at }))
             .collect();
         let line = here.and_then(|s| {
@@ -111,16 +117,27 @@ pub fn read_sites(time: Res<Time>, me: Res<crate::player::PlayerTransform>, mut 
             let cleared = conn.db.site_state().key().find(&s.key()).is_some_and(|t| t.cleared_until > now);
             Some(site_line(&s, visits.get(&s.cell).copied().unwrap_or_default(), guards, cleared, now))
         });
-        (visits, line)
+        let news: Vec<_> = conn.db.site_visit().iter().filter(|v| v.player == address && is_news(v.found_at, now)).collect();
+        let (falls, sites): (Vec<_>, Vec<_>) = news.iter().partition(|v| v.kind == idlecore_core::falls::KIND);
+        let fresh: HashSet<(i32, i32)> = sites.iter().map(|v| (v.cell_x, v.cell_y)).collect();
+        let falls: Vec<(i32, i32)> = falls.iter().map(|v| (v.cell_x, v.cell_y)).collect();
+        (visits, fresh, falls, line)
     };
+    for area in falls {
+        let told = log.falls.insert(area);
+        if let Some(f) = idlecore_core::falls::in_area(area).filter(|_| told) {
+            let xp = lm::discovery_xp(idlecore_core::zones::zone_level(f.q, f.r));
+            net.push(NetEvent::Notice(format!("Descoberta: {} (+{xp} XP)", f.name())));
+        }
+    }
     if log.primed.as_ref() == Some(&address) {
         for (cell, p) in &visits {
             let old = log.visits.get(cell).copied().unwrap_or_default();
             let Some(s) = (old != *p).then(|| lm::site_in(*cell)).flatten() else { continue };
-            if !old.found {
+            if !old.found && fresh.contains(cell) {
                 net.push(NetEvent::Notice(format!("Descoberta: {} (+{} XP)", s.title(), lm::discovery_xp(s.level))));
             }
-            if p.opened_at > old.opened_at {
+            if p.opened_at > old.opened_at && is_news(p.opened_at, now) {
                 net.push(NetEvent::Notice(format!("Baú aberto: {} {}", s.kind.relics(), s.region.relic_label)));
                 super::mark_changed();
             }
@@ -175,7 +192,7 @@ pub fn marker(s: &Site, p: Progress, now: u64) -> [u8; 4] {
 
 pub fn site_slot_tint(s: Slot) -> usize {
     if let Some((a, x, y)) = idlecore_core::depths::arena_at(s.0, s.1) {
-        return (a.layout + x + y).rem_euclid(RELIC_COLUMN.len() as i32) as usize;
+        return (a.layout + x + y).rem_euclid(RELICS.len() as i32) as usize;
     }
     lm::site_at(s.0, s.1, 0).map_or(0, |s| relic_art(s.region.relic))
 }
@@ -183,6 +200,13 @@ pub fn site_slot_tint(s: Slot) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_discovery_is_not_announced_again() {
+        assert!(is_news(1_000, 1_010));
+        assert!(!is_news(1_000, 1_000 + NEWS_SECS));
+        assert!(!is_news(0, 1_798_000_000));
+    }
 
     fn any(kind: SiteKind) -> Site {
         let s = idlecore_core::earth::spawn_tile();
@@ -192,10 +216,11 @@ mod tests {
 
     #[test]
     fn every_relic_has_its_own_crystal() {
-        let mut cols: Vec<i32> = lm::REGIONS.iter().map(|r| RELIC_COLUMN.iter().find(|c| c.0 == r.relic).unwrap().1).collect();
-        cols.sort();
-        cols.dedup();
-        assert_eq!(cols.len(), lm::REGIONS.len());
+        let mut seen = HashSet::new();
+        for r in &lm::REGIONS {
+            assert!(RELICS.iter().any(|c| c.0 == r.relic) && seen.insert(r.relic));
+            assert!(crate::art::find(&format!("crystal/{}", r.relic)).is_some(), "{}", r.relic);
+        }
     }
 
     #[test]

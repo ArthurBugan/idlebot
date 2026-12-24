@@ -7,14 +7,8 @@ use crate::net::plugin::Net;
 use crate::player::ClientPlayer;
 
 pub const RECONCILE_TOLERANCE: f32 = 6.0;
-pub const FADE_AFTER_SECS: f32 = 2.0;
-pub const FADE_SECS: f32 = 0.5;
-pub const BAR_W: f32 = 189.0;
-pub const BAR_H: f32 = 7.0;
-pub const BAR_BOTTOM: f32 = 116.0;
-pub const ROW_W: f32 = 468.0;
 pub const VIGOR_COLOR: Color = Color::srgb(0.78, 0.92, 0.3);
-const FILL_COLOR: [f32; 3] = [0.74, 0.9, 0.24];
+const FILL_COLOR: [f32; 3] = [0.44, 0.70, 0.20];
 const LOW_COLOR: [f32; 3] = [0.98, 0.72, 0.2];
 const EXHAUSTED_COLOR: [f32; 3] = [0.95, 0.22, 0.16];
 
@@ -122,14 +116,6 @@ impl StaminaPrediction {
     }
 }
 
-pub fn bar_alpha(full_for_secs: f32) -> f32 {
-    if full_for_secs <= FADE_AFTER_SECS {
-        1.0
-    } else {
-        (1.0 - (full_for_secs - FADE_AFTER_SECS) / FADE_SECS).clamp(0.0, 1.0)
-    }
-}
-
 pub fn bar_rgb(fraction: f32, exhausted: bool, t: f32) -> [f32; 3] {
     if exhausted {
         let pulse = 0.5 + 0.5 * (t * 9.0).sin();
@@ -158,89 +144,18 @@ pub fn vigor_row_title(level: u32) -> String {
 }
 
 #[derive(Component)]
-pub struct StaminaBarRoot;
+pub struct StaminaFill;
 
 #[derive(Component)]
-pub struct StaminaBarFill;
-
-#[derive(Component)]
-pub struct StaminaBarFrame;
+pub struct StaminaText;
 
 pub struct StaminaHudPlugin;
 
 impl Plugin for StaminaHudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<StaminaPrediction>()
-            .add_systems(Startup, spawn_stamina_bar)
-            .add_systems(Update, (dock_into_hud_slot, sync_stamina, update_stamina_bar).chain());
+            .add_systems(Update, (sync_stamina, update_stamina_bar).chain());
     }
-}
-
-fn dock_into_hud_slot(
-    mut commands: Commands,
-    slot: Query<Entity, With<crate::status_hud::StaminaSlot>>,
-    mut root: Query<(Entity, &mut Node, Option<&ChildOf>), With<StaminaBarRoot>>,
-) {
-    let Ok(slot) = slot.single() else { return };
-    let Ok((entity, mut node, parent)) = root.single_mut() else { return };
-    if parent.map(|p| p.parent()) == Some(slot) {
-        return;
-    }
-    *node = docked_node();
-    commands.entity(slot).add_child(entity);
-}
-
-pub fn docked_node() -> Node {
-    Node {
-        width: Val::Percent(100.0),
-        height: Val::Percent(100.0),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        ..default()
-    }
-}
-
-fn spawn_stamina_bar(mut commands: Commands) {
-    commands
-        .spawn((
-            Name::new("stamina-bar"),
-            StaminaBarRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(BAR_BOTTOM),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ))
-        .with_children(|row| {
-            row.spawn((Node { width: Val::Px(ROW_W), ..default() }, Pickable::IGNORE)).with_children(|lane| {
-                lane.spawn((
-                    StaminaBarFrame,
-                    Node {
-                        width: Val::Px(BAR_W),
-                        height: Val::Px(BAR_H),
-                        padding: UiRect::all(Val::Px(1.0)),
-                        border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
-                        overflow: Overflow::clip(),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.04, 0.05, 0.02, 0.78)),
-                    BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.85)),
-                    Pickable::IGNORE,
-                ))
-                .with_child((
-                    StaminaBarFill,
-                    Node { width: Val::Percent(100.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() },
-                    BackgroundColor(Color::srgb(FILL_COLOR[0], FILL_COLOR[1], FILL_COLOR[2])),
-                    Pickable::IGNORE,
-                ));
-            });
-        });
 }
 
 fn sync_stamina(
@@ -280,59 +195,33 @@ fn sync_stamina(
     *known_level = Some(level);
 }
 
-#[allow(clippy::type_complexity)]
+pub fn stamina_line(current: f32, max: f32, exhausted: bool) -> String {
+    if exhausted { "Sem fôlego".to_string() } else { format!("{} / {}", current.floor() as u32, max.round() as u32) }
+}
+
 fn update_stamina_bar(
     time: Res<Time>,
-    net: Res<Net>,
     pred: Res<StaminaPrediction>,
-    mut root: Query<&mut Visibility, With<StaminaBarRoot>>,
-    mut fill: Query<(&mut Node, &mut BackgroundColor), (With<StaminaBarFill>, Without<StaminaBarFrame>)>,
-    mut frame: Query<(&mut BackgroundColor, &mut BorderColor), (With<StaminaBarFrame>, Without<StaminaBarFill>)>,
-    mut full_for: Local<f32>,
+    mut fill: Query<(&mut Node, &mut BackgroundColor), With<StaminaFill>>,
+    mut text: Query<&mut Text, With<StaminaText>>,
 ) {
-    let Ok(mut vis) = root.single_mut() else { return };
-    if net.address.is_none() {
-        *vis = Visibility::Hidden;
-        return;
-    }
     let now_ms = crate::time_ext::now_unix_ms();
-    let fraction = pred.fraction(now_ms);
-    let exhausted = pred.exhausted(now_ms);
-    if fraction >= 0.999 && !exhausted {
-        *full_for += time.delta_secs();
-    } else {
-        *full_for = 0.0;
-    }
-    let alpha = bar_alpha(*full_for);
-    let want = if alpha <= 0.0 { Visibility::Hidden } else { Visibility::Inherited };
-    if *vis != want {
-        *vis = want;
-    }
+    let (fraction, exhausted) = (pred.fraction(now_ms), pred.exhausted(now_ms));
     let [r, g, b] = bar_rgb(fraction, exhausted, time.elapsed_secs());
-    if let Ok((mut node, mut bg)) = fill.single_mut() {
+    if let Ok((mut node, mut paint)) = fill.single_mut() {
         let width = Val::Percent(100.0 * fraction);
         if node.width != width {
             node.width = width;
         }
-        bg.0 = Color::srgba(r, g, b, alpha);
+        paint.set_if_neq(BackgroundColor(Color::srgb(r, g, b)));
     }
-    if let Ok((mut bg, mut border)) = frame.single_mut() {
-        bg.0 = Color::srgba(0.04, 0.05, 0.02, 0.78 * alpha);
-        let edge = if exhausted { Color::srgba(0.55, 0.08, 0.05, alpha) } else { Color::srgba(0.0, 0.0, 0.0, 0.85 * alpha) };
-        *border = BorderColor::all(edge);
+    if let Ok(mut text) = text.single_mut() {
+        text.set_if_neq(Text(stamina_line(pred.current(now_ms), pred.max(), exhausted)));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn docked_bar_fills_the_hud_slot() {
-        let n = super::docked_node();
-        assert_eq!(n.position_type, PositionType::Relative);
-        assert_eq!(n.width, Val::Percent(100.0));
-        assert_eq!(n.justify_content, JustifyContent::Center);
-    }
-
     use super::*;
 
     const T: u64 = 5_000_000;
@@ -424,12 +313,9 @@ mod tests {
     }
 
     #[test]
-    fn bar_fades_after_two_seconds_full() {
-        assert_eq!(bar_alpha(0.0), 1.0);
-        assert_eq!(bar_alpha(2.0), 1.0);
-        assert!((bar_alpha(2.25) - 0.5).abs() < 1e-6);
-        assert_eq!(bar_alpha(2.5), 0.0);
-        assert_eq!(bar_alpha(30.0), 0.0);
+    fn the_bar_says_how_much_breath_is_left() {
+        assert_eq!(stamina_line(99.9, 120.0, false), "99 / 120");
+        assert_eq!(stamina_line(4.0, 120.0, true), "Sem fôlego");
     }
 
     #[test]

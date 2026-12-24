@@ -115,7 +115,9 @@ pub fn event_player(kind: &str, detail: &str) -> Option<String> {
 
 pub fn ichor_for_mob(kind: &str) -> [f32; 3] {
     let k = kind.to_ascii_lowercase();
-    if k.contains("goblin") {
+    if k.contains("golden") {
+        [1.0, 0.82, 0.25]
+    } else if ["goblin", "wolf", "boar", "hippo", "crow", "pirate"].iter().any(|b| k.contains(b)) {
         [0.72, 0.08, 0.10]
     } else if k.contains("venom") {
         [0.62, 0.22, 0.85]

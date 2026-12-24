@@ -31,6 +31,9 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM boss_hit",
     "SELECT * FROM site_state",
     "SELECT * FROM scroll_listing",
+    "SELECT * FROM gear_listing",
+    "SELECT * FROM region_event",
+    "SELECT * FROM event_deed",
     "SELECT * FROM corruption",
     "SELECT * FROM village_work",
     "SELECT * FROM work_donor",
@@ -68,6 +71,10 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         hex("defense_structure"),
         hex("house_block"),
         hex("site_boss"),
+        hex("farm_animal"),
+        hex("maker"),
+        format!("SELECT pet.* FROM pet JOIN player ON pet.owner = player.address WHERE {}", near("player")),
+        format!("SELECT * FROM pet WHERE owner = '{addr}'"),
         hex("corruption_spot"),
         hex("hex_tile"),
         format!(
@@ -104,12 +111,15 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM site_visit WHERE player = '{addr}'"),
         format!("SELECT * FROM dig_log WHERE player = '{addr}'"),
         format!("SELECT * FROM quest_line WHERE player = '{addr}'"),
+        format!("SELECT * FROM letter WHERE player = '{addr}'"),
+        format!("SELECT * FROM tale_line WHERE player = '{addr}'"),
         format!("SELECT * FROM quest_daily WHERE player = '{addr}'"),
         format!("SELECT * FROM collection_tally WHERE player = '{addr}'"),
         format!("SELECT * FROM collection_perk WHERE player = '{addr}'"),
         format!("SELECT * FROM player_home WHERE player = '{addr}'"),
         format!("SELECT * FROM blessing WHERE player = '{addr}'"),
         format!("SELECT * FROM star_chart WHERE player = '{addr}'"),
+        format!("SELECT * FROM talent_pick WHERE player = '{addr}'"),
         format!("SELECT * FROM depth_best WHERE player = '{addr}'"),
         format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
         format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
@@ -117,6 +127,13 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         format!("SELECT * FROM profession_xp WHERE player = '{addr}'"),
         format!("SELECT * FROM player_stamina WHERE player = '{addr}'"),
         format!("SELECT * FROM skill_loadout WHERE player = '{addr}'"),
+        format!(
+            "SELECT * FROM hero_fire WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
+            cx - reach,
+            cx + reach,
+            cy - reach,
+            cy + reach
+        ),
         format!(
             "SELECT * FROM mob_hazard WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
             cx - reach,
@@ -273,9 +290,9 @@ mod tests {
             "player", "mob", "world_object", "ground_item", "player_item", "gear", "gear_upgrade", "recipe_known",
             "party_member", "party_invitation", "world_boss", "boss_hit", "scroll_listing", "respawn_point", "mob_blast", "mob_hazard", "weapon_mastery", "profession_xp", "player_stamina", "skill_loadout",
             "house_block", "site_boss", "site_state", "site_visit", "item_lock", "chest_item", "defense_structure",
-            "quest_line", "quest_daily", "collection_tally", "collection_perk",
+            "quest_line", "quest_daily", "tale_line", "letter", "gear_listing", "region_event", "event_deed", "collection_tally", "collection_perk",
             "player_home", "corruption", "corruption_spot", "village_work", "work_donor", "depth_run", "depth_diver", "depth_record", "depth_best",
-            "blessing", "star_chart", "dig_log",
+            "blessing", "star_chart", "talent_pick", "hero_fire", "dig_log",
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }

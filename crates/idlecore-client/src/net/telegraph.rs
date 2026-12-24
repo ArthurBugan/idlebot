@@ -38,6 +38,7 @@ struct TelegraphState {
     seen: HashMap<u64, (u64, u64)>,
     aimed: HashMap<u64, Telegraph>,
     thrown: HashMap<u64, u64>,
+    bombs: HashMap<u64, Vec2>,
 }
 
 #[derive(Component)]
@@ -274,6 +275,10 @@ fn shape_placement(shape: Shape, origin: Vec2, aim: Vec2, size: f32) -> (Vec2, f
     }
 }
 
+fn shot_gain(ear: Vec2, at: Vec2) -> Option<f32> {
+    crate::audio::distance_gain((ear.distance(at) / idlecore_core::grid::TILE_SIZE) as i32)
+}
+
 fn update_telegraphs(
     mut commands: Commands,
     mut state: ResMut<TelegraphState>,
@@ -290,14 +295,25 @@ fn update_telegraphs(
     if !loosed.is_empty() {
         let bodies: Vec<Vec2> = hero.iter().chain(&others).map(|t| t.translation.truncate()).collect();
         for t in loosed {
+            if let Some(gain) = hero.single().ok().and_then(|h| shot_gain(h.translation.truncate(), t.origin)) {
+                crate::audio::emit(crate::audio::Cue::EnemyShot, 0.45 * gain);
+            }
             spawn_arrow(&mut commands, t.origin, (t.aim - t.origin).to_angle(), t.size, &bodies);
         }
     }
     state.aimed = list.iter().filter(|t| t.missile == Missile::Arrow).map(|t| (t.mob_id, t.clone())).collect();
-    state.thrown.retain(|id, _| ids.contains(id));
+    let landed: Vec<u64> = state.thrown.keys().copied().filter(|id| !ids.contains(id)).collect();
+    for id in landed {
+        state.thrown.remove(&id);
+        let spot = state.bombs.remove(&id).filter(|_| states.get(&id) == Some(&AI_RECOVER));
+        if let Some(gain) = spot.and_then(|at| hero.single().ok().and_then(|h| shot_gain(h.translation.truncate(), at))) {
+            crate::audio::emit(crate::audio::Cue::Blast, 0.55 * gain);
+        }
+    }
     for t in list.iter().filter(|t| t.missile == Missile::Bomb) {
         let left = t.state_until_ms.saturating_sub(now);
         if left > 0 && left <= BOMB_FLIGHT_MS && state.thrown.insert(t.mob_id, t.state_until_ms) != Some(t.state_until_ms) {
+            state.bombs.insert(t.mob_id, t.aim);
             spawn_bomb(&mut commands, state.ball.clone(), t, left as f32 / 1000.0);
         }
     }
@@ -391,18 +407,17 @@ fn update_telegraphs(
     }
 }
 
+fn looses_arrows(swing: &Swing) -> bool {
+    matches!(swing.shape, Shape::Line | Shape::Cone) && swing.size >= ARROW_MIN_RANGE
+}
+
 fn spawn_swings(mut commands: Commands, mut state: ResMut<TelegraphState>, mut images: ResMut<Assets<Image>>) {
     let reqs: Vec<SwingReq> = match SWINGS.lock() {
         Ok(mut q) => q.drain(..).collect(),
         Err(_) => return,
     };
     for r in reqs {
-        let ranged = match r.swing.shape {
-            Shape::Line => r.swing.size >= 15.0,
-            Shape::Cone => r.swing.size >= 15.0,
-            _ => false,
-        };
-        if ranged {
+        if looses_arrows(&r.swing) {
             let angles: Vec<f32> = if r.swing.shape == Shape::Cone {
                 let half = r.swing.width.to_radians();
                 (0..5).map(|i| r.angle - half + half * 2.0 * i as f32 / 4.0).collect()
@@ -458,6 +473,7 @@ struct ArrowFx {
     left: f32,
 }
 
+const ARROW_MIN_RANGE: f32 = 15.0;
 const ARROW_SPEED: f32 = 70.0;
 const ARROW_LIFT: f32 = 2.2;
 
@@ -515,11 +531,6 @@ fn fly_arrows(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mu
         xf.translation += (a.vel * step).extend(0.0);
         a.left -= dt;
         if a.left <= 0.0 {
-            commands.spawn((
-                Sprite { color: Color::srgba(1.0, 0.95, 0.7, 0.8), custom_size: Some(Vec2::splat(0.8)), ..default() },
-                Transform::from_translation(xf.translation),
-                FadeFx { left: 0.15, total: 0.15, alpha: 0.8, grow: 1.5 },
-            ));
             commands.entity(e).despawn();
         }
     }
@@ -852,6 +863,29 @@ fn tick_indicators(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_bow_attacks_loose_arrows() {
+        use idlecore_core::action_combat::{weapon_swing, COMBO_LEN};
+        use idlecore_core::player_combat::WEA_KINDS;
+        for k in WEA_KINDS {
+            for step in 0..COMBO_LEN {
+                assert_eq!(looses_arrows(&weapon_swing(k.anim, step)), k.name == "Bow", "{} {step}", k.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_shot_shows_one_arrow_and_leaves_nothing_behind() {
+        let mut app = App::new();
+        app.init_resource::<Time>().add_systems(Update, fly_arrows);
+        spawn_arrow(&mut app.world_mut().commands(), Vec2::ZERO, 0.0, 24.0, &[]);
+        app.world_mut().flush();
+        assert_eq!(app.world_mut().query::<&ArrowFx>().iter(app.world()).count(), 1);
+        app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs(1));
+        app.update();
+        assert_eq!(app.world_mut().query::<&Transform>().iter(app.world()).count(), 0);
+    }
 
     #[test]
     fn a_thrown_bomb_rises_and_lands() {

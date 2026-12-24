@@ -102,7 +102,7 @@ fn ready_player(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Result
     Ok(p)
 }
 
-fn check_ground(ctx: &ReducerContext, me: &str, sx: i32, sy: i32, piece: &Piece) -> Result<(), String> {
+fn check_ground(ctx: &ReducerContext, me: &str, (sx, sy): (i32, i32), piece: &Piece) -> Result<(), String> {
     let (q, r) = slot_tile(sx, sy);
     let hex_id = tile_id_of(q, r);
     crate::world::ensure_hex(ctx, q, r);
@@ -219,16 +219,15 @@ pub fn adopt_chest(ctx: &ReducerContext, mut s: DefenseStructure) {
         return;
     }
     s.capital_id = 0;
-    let row = house_row(sx, sy, piece, s.owner.clone(), s.built_at);
+    let row = house_row(sx, sy, piece.layer(), piece.id.to_string(), s.owner.clone(), s.built_at);
     ctx.db.defense_structure().structure_id().update(s.clone());
     ctx.db.house_block().insert(row);
     crate::quests::know_piece(ctx, &s.owner, hs::CHEST);
 }
 
-fn house_row(sx: i32, sy: i32, piece: &Piece, owner: String, placed_at: u64) -> HouseBlock {
+fn house_row(sx: i32, sy: i32, layer: Layer, kind: String, owner: String, placed_at: u64) -> HouseBlock {
     let (hex_q, hex_r) = slot_tile(sx, sy);
-    let layer = piece.layer();
-    HouseBlock { key: hs::block_key(sx, sy, layer), slot_x: sx, slot_y: sy, layer: layer as u8, kind: piece.id.to_string(), owner, hex_q, hex_r, placed_at }
+    HouseBlock { key: hs::block_key(sx, sy, layer), slot_x: sx, slot_y: sy, layer: layer as u8, kind, owner, hex_q, hex_r, placed_at }
 }
 
 fn refund(ctx: &ReducerContext, address: &str, piece: &Piece) {
@@ -258,65 +257,127 @@ fn check_bystanders(ctx: &ReducerContext, me: &Player, sx: i32, sy: i32, piece: 
 
 pub fn place(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, kind: &str) -> Result<(), String> {
     let piece = hs::buildable(kind).ok_or("Peça desconhecida")?;
+    let look = hs::split(kind).1;
     let p = ready_player(ctx, address, sx, sy)?;
     let me = p.address.clone();
     let now = now_secs(ctx);
     let layer = piece.layer();
+    let cells: Vec<(i32, i32)> = piece.cells((sx, sy)).collect();
     let old = block_at(ctx, sx, sy, layer);
     if let Some(b) = &old {
         if !allowed(ctx, &b.owner, &me) {
             return Err("Essa construção é de outro jogador".to_string());
         }
-        if !hs::get(&b.kind).is_none_or(|o| piece.replaces(o)) {
+        if !hs::get(&b.kind).is_none_or(|o| piece.swaps(look, o, hs::split(&b.kind).1)) {
             return Err("Esse espaço já está ocupado".to_string());
         }
     }
-    check_ground(ctx, &me, sx, sy, piece)?;
-    check_bystanders(ctx, &p, sx, sy, piece)?;
+    for c in &cells {
+        if piece.big() && block_at(ctx, c.0, c.1, layer).is_some() {
+            return Err("Essa construção precisa de mais espaço livre".to_string());
+        }
+        check_ground(ctx, &me, *c, piece)?;
+        check_bystanders(ctx, &p, c.0, c.1, piece)?;
+    }
+    if piece.role == Role::Hang && !piece_at(ctx, sx, sy, Layer::Solid).is_some_and(Piece::holds_hang) {
+        return Err(NEEDS_WALL.to_string());
+    }
     if piece.role == Role::Roof && !hs::roof_supported(sx, sy, |x, y| solid_at(ctx, x, y).is_some_and(Piece::encloses)) {
         return Err("O telhado precisa de uma parede por perto".to_string());
     }
-    if old.is_none() && ctx.db.house_block().house_block_by_owner().filter(&me).count() >= hs::MAX_BLOCKS {
+    if old.is_none() && ctx.db.house_block().house_block_by_owner().filter(&me).count() + cells.len() > hs::MAX_BLOCKS {
         return Err(format!("Limite de {} blocos por jogador", hs::MAX_BLOCKS));
     }
-    claim_tree_spot(ctx, sx, sy, now)?;
+    for c in &cells {
+        claim_tree_spot(ctx, c.0, c.1, now)?;
+    }
     let owner = old.as_ref().map_or_else(|| me.clone(), |b| b.owner.clone());
     if let Some(b) = old {
-        ctx.db.house_block().key().delete(b.key);
-        if b.kind == hs::CHEST {
-            take_chest(ctx, sx, sy);
-        }
-        if let Some(o) = hs::get(&b.kind) {
-            refund(ctx, &me, o);
-        }
+        clear_block(ctx, &b, &me);
     }
     crate::storage::pay(ctx, &p, &idlecore_core::gather::needs(piece.cost, 1)).map_err(|_| "Faltam materiais para essa peça".to_string())?;
-    let (q, r) = slot_tile(sx, sy);
-    clear_deco_at(ctx, tile_id_of(q, r), sx, sy);
+    for c in &cells {
+        let (q, r) = slot_tile(c.0, c.1);
+        clear_deco_at(ctx, tile_id_of(q, r), c.0, c.1);
+        if *c != (sx, sy) {
+            ctx.db.house_block().insert(house_row(c.0, c.1, layer, hs::part_kind(c.0 - sx, c.1 - sy), owner.clone(), now));
+        }
+    }
     if piece.id == hs::CHEST {
         put_chest(ctx, &owner, sx, sy, now);
     }
-    ctx.db.house_block().insert(house_row(sx, sy, piece, owner, now));
+    crate::makers::install(ctx, piece.id, &owner, sx, sy);
+    ctx.db.house_block().insert(house_row(sx, sy, layer, hs::kind_of(piece.id, look), owner, now));
+    if layer == Layer::Solid && !piece.holds_hang() {
+        drop_hang(ctx, sx, sy);
+    }
     crate::quests::know_piece(ctx, &me, piece.id);
     Ok(())
 }
 
-pub fn remove(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, layer: u8) -> Result<(), String> {
-    let layer = Layer::from_u8(layer).ok_or("Camada inválida")?;
-    let p = ready_player(ctx, address, sx, sy)?;
-    let b = block_at(ctx, sx, sy, layer).ok_or("Não há nada para remover aqui")?;
-    if !allowed(ctx, &b.owner, &p.address) {
-        return Err("Essa construção é de outro jogador".to_string());
-    }
+const NEEDS_WALL: &str = "Isso se pendura em uma parede ou janela sua";
+
+fn clear_block(ctx: &ReducerContext, b: &HouseBlock, refund_to: &str) {
     ctx.db.house_block().key().delete(b.key);
     if b.kind == hs::CHEST {
-        take_chest(ctx, sx, sy);
+        take_chest(ctx, b.slot_x, b.slot_y);
     }
-    if let Some(piece) = hs::get(&b.kind) {
-        refund(ctx, &b.owner, piece);
+    crate::makers::uninstall(ctx, b.key, &b.owner);
+    let Some(piece) = hs::get(&b.kind) else { return };
+    refund(ctx, refund_to, piece);
+    if piece.big() {
+        for c in piece.cells((b.slot_x, b.slot_y)) {
+            ctx.db.house_block().key().delete(hs::block_key(c.0, c.1, piece.layer()));
+        }
     }
-    release_tree_spot(ctx, sx, sy, now_secs(ctx));
+}
+
+fn drop_hang(ctx: &ReducerContext, sx: i32, sy: i32) {
+    if let Some(h) = block_at(ctx, sx, sy, Layer::Hang) {
+        clear_block(ctx, &h, &h.owner);
+    }
+}
+
+fn whole_piece(ctx: &ReducerContext, b: HouseBlock) -> HouseBlock {
+    let (id, look) = hs::split(&b.kind);
+    if id != hs::PART {
+        return b;
+    }
+    let (x, y) = hs::part_anchor((b.slot_x, b.slot_y), look);
+    let covers = |a: &HouseBlock| hs::get(&a.kind).is_some_and(|p| p.big() && p.cells((x, y)).any(|c| c == (b.slot_x, b.slot_y)));
+    block_at(ctx, x, y, Layer::Solid).filter(covers).unwrap_or(b)
+}
+
+pub fn remove(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, layer: u8) -> Result<(), String> {
+    let layer = Layer::from_u8(layer).ok_or("Camada inválida")?;
+    ready_player(ctx, address, sx, sy)?;
+    let b = whole_piece(ctx, block_at(ctx, sx, sy, layer).ok_or("Não há nada para remover aqui")?);
+    let me = address.to_lowercase();
+    if !allowed(ctx, &b.owner, &me) {
+        return Err("Essa construção é de outro jogador".to_string());
+    }
+    clear_block(ctx, &b, &b.owner);
+    if layer == Layer::Solid {
+        drop_hang(ctx, b.slot_x, b.slot_y);
+    }
+    let cells: Vec<_> = hs::get(&b.kind).map_or_else(|| vec![(sx, sy)], |p| p.cells((b.slot_x, b.slot_y)).collect());
+    for c in cells {
+        release_tree_spot(ctx, c.0, c.1, now_secs(ctx));
+    }
     Ok(())
+}
+
+pub fn own_block(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Result<(Player, HouseBlock), String> {
+    let p = ready_player(ctx, address, sx, sy)?;
+    let b = block_at(ctx, sx, sy, Layer::Solid).ok_or("Não há nada aqui")?;
+    if b.owner != p.address {
+        return Err("Essa construção é de outro jogador".to_string());
+    }
+    Ok((p, b))
+}
+
+pub fn farm_buildings(ctx: &ReducerContext, owner: &str) -> Vec<(String, (i32, i32))> {
+    ctx.db.house_block().house_block_by_owner().filter(owner).filter(|b| idlecore_core::makers::about(hs::split(&b.kind).0).is_some()).map(|b| (b.kind, (b.slot_x, b.slot_y))).collect()
 }
 
 pub fn rest_in_bed(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Result<(), String> {
@@ -325,7 +386,7 @@ pub fn rest_in_bed(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Res
     if !crate::combat::is_alive(&p, now) {
         return Err("Morto".to_string());
     }
-    if solid_at(ctx, sx, sy).is_none_or(|b| b.id != hs::BED) {
+    if solid_at(ctx, sx, sy).is_none_or(|b| !b.is_bed()) {
         return Err("Não há cama aqui".to_string());
     }
     let bed = hs::slot_center_global(sx, sy);
@@ -372,7 +433,7 @@ pub fn wake_slot(bed: (i32, i32), cells: &[(i32, i32)], blocked: impl Fn(i32, i3
 
 pub fn home_spawn(ctx: &ReducerContext, address: &str) -> Option<(f64, f64)> {
     let h = ctx.db.player_home().player().find(address.to_string()).filter(|h| h.bound)?;
-    solid_at(ctx, h.slot_x, h.slot_y).filter(|b| b.id == hs::BED)?;
+    solid_at(ctx, h.slot_x, h.slot_y).filter(|b| b.is_bed())?;
     let room = room_at(ctx, h.slot_x, h.slot_y).filter(Room::is_home)?;
     let taken = |x, y| solid_at(ctx, x, y).is_some_and(Piece::blocks_player);
     let s = wake_slot((h.slot_x, h.slot_y), &room.cells, taken)?;
@@ -400,7 +461,7 @@ mod tests {
 
     #[test]
     fn a_house_row_matches_its_slot() {
-        let row = house_row(-5, 9, hs::get(hs::CHEST).unwrap(), "ana".into(), 7);
+        let row = house_row(-5, 9, Layer::Solid, hs::CHEST.into(), "ana".into(), 7);
         assert_eq!(row.key, hs::block_key(-5, 9, Layer::Solid));
         assert_eq!((row.hex_q, row.hex_r), slot_tile(-5, 9));
         assert_eq!((row.kind.as_str(), row.owner.as_str(), row.placed_at), (hs::CHEST, "ana", 7));

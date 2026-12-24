@@ -31,12 +31,14 @@ mod hotbar;
 mod panel;
 mod chest;
 mod tooltip;
+mod compare;
 mod equip;
 mod layout;
 mod near_chests;
 mod organize;
 mod mobile_bag;
 mod interact;
+mod drag;
 mod toast;
 pub use icons::*;
 pub use hotbar::*;
@@ -48,11 +50,34 @@ pub use layout::*;
 pub use near_chests::*;
 pub use organize::*;
 use interact::*;
+pub use drag::*;
 pub use toast::*;
 
 const SLOT_SIZE: f32 = 48.0;
-const HOTBAR_W: f32 = SLOT_SIZE * 9.0 + 4.0 * 9.0;
-const CELL_SIZE: f32 = 44.0;
+const DESK_SLOT: f32 = 52.0;
+const DESK_SLOT_MIN: f32 = 38.0;
+const BAR_CELLS: f32 = 13.0;
+const BAR_TRIM: f32 = 46.0;
+const MAP_SIDE: f32 = 200.0;
+
+pub(crate) fn bar_slot() -> f32 {
+    if crate::touch::is_touch_device() { SLOT_SIZE } else { DESK_SLOT }
+}
+
+pub(crate) fn fitted_slot(screen: f32) -> f32 {
+    ((screen - 2.0 * MAP_SIDE - BAR_TRIM) / BAR_CELLS - 4.0).floor().clamp(DESK_SLOT_MIN, DESK_SLOT)
+}
+
+#[derive(Component)]
+pub(crate) struct BarCell;
+
+#[derive(Component)]
+pub(crate) struct UnderPanel;
+
+const BAR_SPAN: f32 = 172.0;
+
+const CELL_SIZE: f32 = 56.0;
+const ICON_SHARE: f32 = 62.0;
 pub(crate) const HOTBAR_BASE: usize = 27;
 const TOTAL_SLOTS: usize = 36;
 
@@ -69,7 +94,8 @@ pub struct Inventory {
     pub active: usize,
     pub open: bool,
     pub picked: Option<usize>,
-    pub held: Option<String>,
+    pub landing: Option<(String, usize)>,
+    pub chosen: bool,
     pub counts: std::collections::HashMap<String, u64>,
     pub gear: std::collections::HashMap<String, GearInfo>,
     pub locked: std::collections::HashSet<String>,
@@ -130,7 +156,8 @@ impl Default for Inventory {
             active: 0,
             open: false,
             picked: None,
-            held: None,
+            landing: None,
+            chosen: false,
             counts: std::collections::HashMap::new(),
             gear: std::collections::HashMap::new(),
             locked: std::collections::HashSet::new(),
@@ -171,6 +198,9 @@ pub struct ChestNear(pub Option<u64>);
 struct ChestTabRoot;
 
 #[derive(Component)]
+struct ChestAway;
+
+#[derive(Component)]
 struct ChestRowList;
 
 #[derive(Component)]
@@ -196,27 +226,19 @@ struct ToastText;
 #[derive(Component)]
 struct ToastCard;
 
-#[derive(Resource, Default)]
-pub struct DragState {
-    pub item: Option<String>,
-    pub ghost: Option<Entity>,
-}
-
-#[derive(Component)]
-struct DragGhost;
-
 pub struct InventoryPlugin;
 
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Inventory>()
             .init_resource::<TooltipRoot>()
+            .init_resource::<crate::skill_art::SkillGlyphs>()
             .init_resource::<ChestNear>()
             .init_resource::<DragState>()
             .init_resource::<NearChests>()
             .init_resource::<LockMode>()
             .add_systems(Startup, spawn_hotbar)
-            .add_systems(Update, crate::status_hud::announce_rest)
+            .add_systems(Update, (crate::status_hud::announce_rest, clear_for_panel))
             .add_systems(
                 Update,
                 (
@@ -229,13 +251,12 @@ impl Plugin for InventoryPlugin {
                     chest_deposit_click,
                     handle_inventory_input,
                     sync_inventory_from_panel,
-                    auto_unequip_on_deselect,
-                    auto_equip_weapon_on_select,
+                    (auto_unequip_on_deselect, auto_equip_weapon_on_select).chain(),
                     update_toast,
                     cycle_weapon,
                     update_hotbar_xp_bar,
                     update_hotbar_cooldown,
-                    crate::status_hud::update_status,
+                    (crate::status_hud::update_life, crate::status_hud::update_chips, crate::status_hud::update_dodge),
                     crate::status_hud::hide_hud_until_login,
                 ),
             )
@@ -246,7 +267,7 @@ impl Plugin for InventoryPlugin {
                 .add_systems(Startup, mobile_bag::spawn_mobile_bag)
                 .add_systems(Update, (mobile_bag::mobile_picks, mobile_bag::mobile_acts, mobile_bag::mobile_details).chain());
         } else {
-            app.add_systems(Startup, spawn_inventory_panel).add_systems(Update, (update_slot_tooltip, handle_slot_clicks, update_drag_ghost));
+            app.add_systems(Startup, spawn_inventory_panel).add_systems(Update, fit_bar).add_systems(Update, (update_slot_tooltip, handle_slot_clicks, drag_items));
         }
     }
 }
@@ -304,7 +325,7 @@ mod layout_tests {
         assert_eq!(plus_badge(&piece(0, false, ac::SLOT_HELMET)), "");
         assert_eq!(plus_badge(&piece(7, false, ac::SLOT_HELMET)), "+7");
         let tip = gear_tooltip(&piece(3, true, ac::SLOT_HELMET));
-        assert!(tip.starts_with("Iron Helmet +3"));
+        assert!(tip.starts_with(&format!("{} +3", crate::net::forge::gear_label("Iron Helmet"))), "{tip}");
         assert!(tip.contains(&format!("Aprimoramento +3: +{} defesa", idlecore_core::upgrade::stat_bonus(10, 3))));
         assert!(upgrade_line(&piece(0, true, ac::SLOT_HELMET)).is_none());
     }

@@ -31,7 +31,7 @@ The game has two mounts: the **Horse** (land) and the **Boat** (water).
 - Mounting is refused when dead, in the Depths and with durability 0.
 
 ### Boat
-- It boards from the shore: the nearest water slot within 14 units. Away from water the server refuses.
+- It boards from the shore, or while swimming: the nearest water slot within 14 units. Away from water the server refuses.
 - On the boat the player crosses water, cannot fight, dodge or sprint.
 - Rowing onto land leaves the boat. `T` with the boat in hand also leaves it, onto the nearest free land slot within 14 units.
 - Logging out at sea keeps the player on the boat. Any teleport or death takes them off it.
@@ -56,7 +56,6 @@ Scooter, Motorcycle and Airplane left the game. The hourly job removes the ones 
 - Table `VehicleOwned` (`player_vehicle`) in `types/player_tables.rs`; the active mount is `player.vehicle`. `equipped` and `last_maintenance_day` have no use for the player
 - Client: `crates/idlecore-client/src/mounts.rs` (riding, canoe), `shop_ui.rs` (buying, care), `inventory/equip.rs` (quick bar), `plugins/player.rs` (movement), `skins/remote.rs` (other players)
 
-Not used by the game: `vehicle.rs`, `vehicle_visual.rs`, `vehicle_persistence.rs` and the vehicle functions of `actions.rs` in `idlecore-core`.
 
 ## Acceptance criteria
 
