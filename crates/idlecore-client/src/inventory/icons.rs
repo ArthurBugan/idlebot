@@ -157,7 +157,7 @@ fn base_damage(g: &GearInfo) -> u32 {
 
 pub(super) fn gear_facts(g: &GearInfo) -> Vec<String> {
     let mut lines = vec![
-        idlecore_core::upgrade::plus_name(&g.name, g.plus),
+        idlecore_core::upgrade::plus_name(&crate::net::forge::gear_label(&g.name), g.plus),
         format!(
             "{} · {} · nível {}",
             crate::net::loot::rarity_label(g.rarity),
@@ -191,6 +191,9 @@ pub(super) fn gear_facts(g: &GearInfo) -> Vec<String> {
     }
     if !bonus.is_empty() {
         lines.push(bonus.join(" · "));
+    }
+    if let Some((power, n)) = idlecore_core::powers::item_power(&g.name, g.rarity) {
+        lines.push(format!("Efeito único: {}", power.describe(n)));
     }
     if let Some(line) = upgrade_line(g) {
         lines.push(line);

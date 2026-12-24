@@ -100,7 +100,7 @@ pub const TABS: [(Tab, &str, &str); 11] = [
     (Tab::Skills, "Habilidades", "H"),
     (Tab::Journal, "Diário", "N"),
     (Tab::Collection, "Coleção", "L"),
-    (Tab::Stars, "Estrelas", "U"),
+    (Tab::Stars, "Talentos", "U"),
     (Tab::World, "Mundo", "X"),
     (Tab::Social, "Amigos", "V"),
 ];

@@ -45,7 +45,7 @@ pub const ACTIONS: &[ActionDef] = &[
     act("map", KeyCode::KeyM, "Mapa", PANELS),
     act("journal", KeyCode::KeyN, "Diário de missões", PANELS),
     act("collection", KeyCode::KeyL, "Coleção", PANELS),
-    act("stars", KeyCode::KeyU, "Constelação", PANELS),
+    act("stars", KeyCode::KeyU, "Talentos e constelação", PANELS),
     act("world", KeyCode::KeyX, "Mundo: corrupção, profundezas e vila", PANELS),
     act("social", KeyCode::KeyV, "Amigos", PANELS),
     act("options", OPTIONS_KEY, "Opções", PANELS),

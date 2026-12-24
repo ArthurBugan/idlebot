@@ -7,10 +7,13 @@ use idlecore_core::landmarks::{self as lm, Site};
 
 pub(crate) mod art;
 mod build;
+mod looks;
+pub mod workshop;
 pub mod sites;
 mod view;
 
-pub use build::{HouseBuild, PANEL_SPAN};
+pub use build::{HouseBuild, BUILD_HINT, PANEL_SPAN};
+pub use view::Villager;
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);
 
@@ -22,7 +25,7 @@ type Slot = (i32, i32);
 
 #[derive(Resource, Default)]
 pub struct HouseMap {
-    cells: HashMap<Slot, [Option<&'static Piece>; 3]>,
+    cells: HashMap<Slot, [Option<(&'static Piece, u8)>; 4]>,
     pub version: u64,
     pub sites: Vec<Site>,
     pub arena: Option<idlecore_core::depths::Arena>,
@@ -38,15 +41,23 @@ impl HouseMap {
     }
 
     pub fn get(&self, s: Slot, layer: Layer) -> Option<&'static Piece> {
-        self.cells.get(&s).and_then(|c| c[layer as usize])
+        self.cells.get(&s).and_then(|c| c[layer as usize]).map(|p| p.0)
+    }
+
+    pub fn look(&self, s: Slot, layer: Layer) -> u8 {
+        self.cells.get(&s).and_then(|c| c[layer as usize]).map_or(0, |p| p.1)
+    }
+
+    pub fn put_look(&mut self, s: Slot, piece: &'static Piece, look: u8) {
+        self.cells.entry(s).or_default()[piece.layer() as usize] = Some((piece, look));
     }
 
     pub fn put(&mut self, s: Slot, piece: &'static Piece) {
-        self.cells.entry(s).or_default()[piece.layer() as usize] = Some(piece);
+        self.put_look(s, piece, 0);
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (Slot, &'static Piece)> + '_ {
-        self.cells.iter().flat_map(|(s, c)| c.iter().flatten().map(|p| (*s, *p)))
+        self.cells.iter().flat_map(|(s, c)| c.iter().flatten().map(|p| (*s, p.0)))
     }
 
     pub fn encloses(&self, s: Slot) -> bool {
@@ -59,7 +70,7 @@ impl HouseMap {
 
     pub fn room(&self, s: Slot) -> Option<Room> {
         hs::survey(s, |x, y| {
-            let c = self.cells.get(&(x, y)).copied().unwrap_or_default();
+            let c = self.cells.get(&(x, y)).copied().unwrap_or_default().map(|p| p.map(|p| p.0));
             Cell { floor: c[Layer::Floor as usize], solid: c[Layer::Solid as usize], roof: c[Layer::Roof as usize].is_some() }
         })
     }
@@ -146,7 +157,7 @@ fn sync_blocks(net: Res<crate::net::plugin::Net>, me: Res<crate::player::PlayerT
     }
     for b in conn.db.house_block().iter() {
         if let Some(p) = hs::get(&b.kind) {
-            map.put((b.slot_x, b.slot_y), p);
+            map.put_look((b.slot_x, b.slot_y), p, hs::split(&b.kind).1);
         }
     }
 }
@@ -164,7 +175,7 @@ pub fn bed_near(net: &crate::net::plugin::Net, me: Vec2) -> Option<Slot> {
     conn.db
         .house_block()
         .iter()
-        .filter(|b| b.kind == hs::BED)
+        .filter(|b| hs::get(&b.kind).is_some_and(Piece::is_bed))
         .map(|b| {
             let (x, y) = hs::slot_center_global(b.slot_x, b.slot_y);
             ((x - here.0).hypot(y - here.1), (b.slot_x, b.slot_y))
@@ -183,6 +194,7 @@ impl Plugin for HousingPlugin {
             .init_resource::<art::HouseArt>()
             .init_resource::<HouseBuild>()
             .init_resource::<sites::SiteLog>()
+            .init_resource::<workshop::Workshop>()
             .init_resource::<view::HouseSprites>()
             .add_systems(Startup, (view::load_art, build::spawn_house_ui))
             .add_systems(
@@ -196,10 +208,12 @@ impl Plugin for HousingPlugin {
                     build::house_clicks,
                     build::house_cursor,
                     build::rebuild_house_ui,
+                    build::keep_pick_in_view,
                     build::update_house_status,
                     view::sync_sprites,
                     view::fade_roofs,
                     view::flicker_lamps,
+                    workshop::watch,
                 )
                     .chain(),
             );

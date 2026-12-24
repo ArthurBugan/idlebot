@@ -84,15 +84,15 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 
 ### Death and respawn
 
-- At 0 HP the screen darkens, shows "Você caiu." and counts down. The wait is
+- At 0 HP the screen darkens, tells what was lost and counts down. The wait is
   **10 s**, or **25 s** when a living, online party member is
   within 40 units.
 - During those 25 s a party member within 2.6 units can revive the player with
   35% of maximum HP and 5 s of protection.
 - Dying to another player costs the same as any other death, but what falls can be
   picked up at once by anyone, including the winner.
-- Death drops **half of every stack of materials and consumables** (rounded
-  down, so a single unit is never lost) on the ground. Only the player and their
+- Death drops part of every stack of materials and consumables on the ground:
+  nothing below level 10, 25% from 10 to 29 and 50% from 30 (rounded down). Only the player and their
   party can collect it for 120 s, then anyone can; it disappears after 600 s.
   Gear, gold and XP are not lost.
 - The player returns with full HP and 60 s of protection, at the first place

@@ -1,5 +1,5 @@
 #[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = bot, public)]
+#[spacetimedb::table(accessor = bot)]
 pub struct Bot {
     #[primary_key]
     pub address: String,
@@ -101,4 +101,50 @@ pub struct RespawnPoint {
     pub set_at: u64,
     #[default(0)]
     pub campfire_id: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = letter, public, index(accessor = letters_by_player, btree(columns = [player])))]
+pub struct Letter {
+    #[primary_key]
+    #[auto_inc]
+    pub letter_id: u64,
+    pub player: String,
+    pub text: String,
+    pub sent_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = region_event, public)]
+pub struct RegionEvent {
+    #[primary_key]
+    #[auto_inc]
+    pub event_id: u64,
+    pub kind: u8,
+    pub mob: String,
+    pub title: String,
+    pub level: u32,
+    pub x: f64,
+    pub y: f64,
+    pub need: u32,
+    pub done: u32,
+    pub ends_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = event_deed, public, index(accessor = deeds_by_event, btree(columns = [event_id])))]
+pub struct EventDeed {
+    #[primary_key]
+    pub key: String,
+    pub event_id: u64,
+    pub player: String,
+    pub deeds: u32,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = event_clock)]
+pub struct EventClock {
+    #[primary_key]
+    pub id: u8,
+    pub next_at: u64,
 }

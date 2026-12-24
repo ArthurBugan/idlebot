@@ -27,7 +27,7 @@ pub const VENDOR: &str = "village_vendor";
 pub const SHRINE: &str = "shrine";
 
 const fn piece(id: &'static str, label: &'static str, role: Role) -> Piece {
-    Piece { id, label, role, cost: &[], comfort: 0 }
+    crate::housing::piece(id, label, role, &[], 0)
 }
 
 pub const PIECES: &[Piece] = &[

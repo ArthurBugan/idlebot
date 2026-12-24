@@ -221,7 +221,6 @@ pub struct DecoHex {
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = object_removed,
-    public,
     index(accessor = removed_by_hex, btree(columns = [hex_id]))
 )]
 pub struct ObjectRemoved {

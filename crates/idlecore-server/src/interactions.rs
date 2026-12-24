@@ -175,7 +175,10 @@ pub fn plant_plot(
     plot.kind = Some(pt.to_string());
     plot.planted_at = now;
     plot.watered_at = None;
-    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, crop.growth_secs);
+    let built = crate::housing::farm_buildings(ctx, &p.address);
+    let glass = idlecore_core::makers::greenhouse_near((slot_x, slot_y), built.iter().map(|b| (b.0.as_str(), b.1)));
+    let growth = idlecore_core::constellation::cut(crop.growth_secs, if glass { idlecore_core::makers::GREENHOUSE_CUT_PCT } else { 0 });
+    plot.growth_time = crate::works::growth_secs(ctx, hex.hex_q, hex.hex_r, growth);
     plot.planted_by = Some(p.address.clone());
     plots.insert(key, plot.clone());
     commit_plot_map(ctx, hex, &plots, now);
@@ -208,9 +211,7 @@ pub fn water_plot(
     };
     let now = now_secs(ctx);
     if let Some(wa) = plot.watered_at {
-        if now < plot.mature_at(wa) {
-            return Outcome::err("This crop is already watered and growing");
-        }
+        return Outcome::err(if now < plot.mature_at(wa) { "Essa plantação já está regada" } else { "Já está pronta: colha antes de regar de novo" });
     }
     plot.watered_at = Some(now);
     plot.planted_at = plot.planted_at.max(1);

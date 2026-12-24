@@ -11,10 +11,11 @@ pub enum CombatEventKind {
     PlayerDodge,
     Pickup,
     Shove,
+    LastStand,
 }
 
 impl CombatEventKind {
-    pub const ALL: [CombatEventKind; 11] = [
+    pub const ALL: [CombatEventKind; 12] = [
         CombatEventKind::Shot,
         CombatEventKind::Melee,
         CombatEventKind::Bomb,
@@ -26,6 +27,7 @@ impl CombatEventKind {
         CombatEventKind::PlayerDodge,
         CombatEventKind::Pickup,
         CombatEventKind::Shove,
+        CombatEventKind::LastStand,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -41,6 +43,7 @@ impl CombatEventKind {
             CombatEventKind::PlayerDodge => "player_dodge",
             CombatEventKind::Pickup => "pickup",
             CombatEventKind::Shove => "shove",
+            CombatEventKind::LastStand => "last_stand",
         }
     }
 
@@ -60,6 +63,16 @@ pub const CE_MOB_WIND: &str = CombatEventKind::MobWind.as_str();
 pub const CE_PLAYER_DODGE: &str = CombatEventKind::PlayerDodge.as_str();
 pub const CE_PICKUP: &str = CombatEventKind::Pickup.as_str();
 pub const CE_SHOVE: &str = CombatEventKind::Shove.as_str();
+pub const CE_LAST_STAND: &str = CombatEventKind::LastStand.as_str();
+
+pub fn splash_detail(from: (f64, f64), dmg: u32, actor: &str) -> String {
+    format!("{:.2},{:.2}|{dmg}|@{actor}", from.0, from.1)
+}
+
+pub fn splash_from(detail: &str) -> Option<(f64, f64)> {
+    let (x, y) = detail.split('|').next()?.split_once(',')?;
+    Some((x.parse().ok()?, y.parse().ok()?))
+}
 
 pub fn strike_detail(source: &str, crit: bool, dmg: u32, actor: Option<&str>) -> String {
     let bang = if crit { "!" } else { "" };
@@ -241,5 +254,13 @@ mod tests {
         assert!(PlayerStatus::is_online("online"));
         assert!(!PlayerStatus::is_online("offline"));
         assert_eq!(PlayerStatus::parse("away"), None);
+    }
+
+    #[test]
+    fn a_splash_says_where_it_came_from() {
+        let d = splash_detail((12.5, -3.25), 40, "ana");
+        assert_eq!(splash_from(&d), Some((12.5, -3.25)));
+        assert_eq!((detail_damage(&d), detail_actor(&d)), (Some(40), Some("ana")));
+        assert_eq!(splash_from("Espada|4"), None);
     }
 }

@@ -89,8 +89,8 @@ pub(super) fn update(
     panel: Res<CommandPanel>,
     build: Res<crate::housing::HouseBuild>,
     windows: Query<&Window>,
-    mut root: Query<&mut Node, (With<Root>, Without<crate::boss_hud::BossBar>)>,
-    boss: Query<&Node, With<crate::boss_hud::BossBar>>,
+    mut root: Query<&mut Node, (With<Root>, Without<crate::boss_hud::BossBar>, Without<crate::event_hud::EventPlate>)>,
+    boss: Query<&Node, Or<(With<crate::boss_hud::BossBar>, With<crate::event_hud::EventPlate>)>>,
     list: Query<Entity, With<List>>,
     mut shown: Local<Option<(Vec<Tracked>, usize)>>,
 ) {

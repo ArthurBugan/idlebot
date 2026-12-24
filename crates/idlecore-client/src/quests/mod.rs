@@ -8,7 +8,7 @@ use idlecore_core::quests::{self as q, Reward, Task};
 use spacetimedb_sdk::Table;
 
 use crate::net::gen::{
-    CollectionPerkTableAccess, CollectionTallyTableAccess, ItemKnownTableAccess, PlayerTableAccess, QuestDailyTableAccess, QuestLineTableAccess,
+    CollectionPerkTableAccess, DepthBestTableAccess, TaleLineTableAccess, CollectionTallyTableAccess, ItemKnownTableAccess, PlayerTableAccess, QuestDailyTableAccess, QuestLineTableAccess,
     RecipeKnownTableAccess, SiteVisitTableAccess,
 };
 use crate::net::hud::{reducer_report, send_reducer};
@@ -17,6 +17,7 @@ use crate::ui::panel::{self, CommandPanel, Tab};
 
 mod book;
 mod journal;
+pub mod tale;
 mod tracker;
 
 pub const JOURNAL_KEY: KeyCode = KeyCode::KeyN;
@@ -61,6 +62,7 @@ pub struct Tracked {
 pub struct QuestLog {
     pub line: Option<Line>,
     pub daily: Option<Daily>,
+    pub tale: Option<tale::TaleState>,
     pub pins: Vec<Track>,
     pub hidden: bool,
     pub level: u32,
@@ -138,15 +140,17 @@ impl QuestLog {
         let mut day = (0..days).map(Track::Daily).filter(open);
         let auto = [main.next(), main.next(), day.next()].into_iter().flatten().chain(main).chain(day);
         let mut picked: Vec<Track> = self.pins.iter().copied().filter(open).collect();
+        let story = tale::tracked(self);
+        let room = q::TRACKED_MAX - usize::from(story.is_some());
         for t in auto {
-            if picked.len() >= q::TRACKED_MAX {
+            if picked.len() >= room {
                 break;
             }
             if !picked.contains(&t) {
                 picked.push(t);
             }
         }
-        picked.into_iter().filter_map(|t| self.show(t)).collect()
+        story.into_iter().chain(picked.into_iter().filter_map(|t| self.show(t))).collect()
     }
 }
 
@@ -226,7 +230,7 @@ impl Plugin for QuestsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<QuestLog>()
             .add_systems(Startup, (journal::spawn_tab, book::spawn_tab, tracker::spawn))
-            .add_systems(Update, (quest_keys, sync_log, sync_seen, welcome_after_tips).chain())
+            .add_systems(Update, (quest_keys, sync_log, sync_tale, tale::villager_marks, sync_seen, welcome_after_tips).chain())
             .add_systems(Update, (journal::clicks, journal::rebuild, book::clicks, book::rebuild, tracker::clicks, tracker::update).chain().after(sync_seen));
         book::register(app);
     }
@@ -247,6 +251,42 @@ fn quest_keys(
     if keys.just_pressed(COLLECTION_KEY) {
         panel::on_key(&mut panel, Tab::Collection);
     }
+}
+
+pub fn tale_news(old: Option<tale::TaleState>, new: tale::TaleState, level: u32) -> Option<String> {
+    let old = old?;
+    if old.step < new.step {
+        return idlecore_core::tales::tale(old.step).map(|t| format!("“{}”", t.thanks));
+    }
+    let done = new.stage(level) == Some(tale::Stage::Ready) && old.stage(level) == Some(tale::Stage::Busy);
+    done.then(|| tale::next_line(&new, level)).flatten()
+}
+
+fn sync_tale(time: Res<Time>, net: Res<Net>, inventory: Res<crate::inventory::Inventory>, mut log: ResMut<QuestLog>, mut wait: Local<f32>) {
+    *wait -= time.delta_secs();
+    if *wait > 0.0 || log.line.is_none() {
+        return;
+    }
+    *wait = SYNC_SECS;
+    let Some(me) = net.address.clone() else { return };
+    let mut now = {
+        let guard = net.conn.lock().unwrap();
+        let Some(conn) = guard.as_ref() else { return };
+        let row = conn.db.tale_line().player().find(&me);
+        let deepest = conn.db.depth_best().player().find(&me).map_or(0, |d| d.best);
+        let (step, accepted, count) = row.map_or((0, false, 0), |r| (r.step, r.accepted, r.count));
+        tale::TaleState { step, accepted, bag: idlecore_core::tales::Bag { count, deepest, item: 0 } }
+    };
+    if let Some(idlecore_core::tales::Errand::Bring(item, _)) = now.tale().map(|t| t.errand) {
+        now.bag.item = inventory.counts.get(item).copied().unwrap_or(0);
+    }
+    if log.tale == Some(now) {
+        return;
+    }
+    if let Some(m) = tale_news(log.tale, now, log.level) {
+        net.push(NetEvent::Notice(m));
+    }
+    log.tale = Some(now);
 }
 
 fn sync_log(time: Res<Time>, mut net: ResMut<Net>, mut log: ResMut<QuestLog>, mut wait: Local<f32>, mut asked: Local<f64>, mut owner: Local<Option<String>>) {

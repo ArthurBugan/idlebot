@@ -70,6 +70,12 @@ pub struct GroundDecoState {
     pub visuals: HashMap<u64, (Entity, (i32, i32))>,
 }
 
+const CRITTER_SHOWN_ONE_IN: u64 = 8;
+
+pub fn hidden_critter(kind: &str, id: u64) -> bool {
+    crate::beasts::wild(kind).is_some() || (["butterfly", "monarch", "bee"].contains(&kind) && !id.is_multiple_of(CRITTER_SHOWN_ONE_IN))
+}
+
 pub fn update_ground_deco(
     mut commands: Commands,
     net: Res<crate::net::plugin::Net>,
@@ -111,7 +117,7 @@ pub fn update_ground_deco(
 
     let mut seen: std::collections::HashSet<u64> = std::collections::HashSet::new();
     let mut pending: Vec<(f32, u64, f32, f32, String)> = Vec::new();
-    for row in conn.db.ground_deco().iter() {
+    for row in conn.db.ground_deco().iter().filter(|d| !hidden_critter(&d.kind, d.deco_id)) {
         let coord = idlecore_core::grid::TileCoord::from_id(row.hex_id);
         let (hx, hy) = idlecore_core::grid::WorldGrid::tile_center_local(coord.x, coord.y);
         let (wx, wy) = (hx + row.offset_x, hy + row.offset_y);
@@ -139,11 +145,6 @@ pub fn update_ground_deco(
         pending.truncate(DECO_SPAWNS_PER_PASS);
     }
     for (_, id, wx, wy, kind) in pending {
-        if let Some(look) = crate::beasts::wild(&kind) {
-            let e = crate::beasts::spawn_wild(&mut commands, &assets, look, id, Vec2::new(wx, wy));
-            state.visuals.insert(id, (e, ((wx * 16.0) as i32, (wy * 16.0) as i32)));
-            continue;
-        }
         let Some(a) = deco_art(&kind) else { continue };
         let Some(image) = atlas.items.get(a.key).cloned() else {
             *next_scan = now + 0.12;
@@ -196,5 +197,17 @@ pub fn animate_ground_deco(time: Res<Time>, mut q: Query<(&mut Sprite, &mut Deco
             anim.index = (anim.index + 1) % anim.frames.len();
             sprite.image = anim.frames[anim.index].clone();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_few_small_critters_are_drawn() {
+        let shown = (0..800).filter(|id| !hidden_critter("bee", *id)).count();
+        assert_eq!(shown, 100);
+        assert!((0..50).all(|id| hidden_critter("rabbit", id) && !hidden_critter("bush", id)));
     }
 }

@@ -28,6 +28,8 @@ mod skill_art;
 mod skills_ui;
 mod housing;
 mod boss_hud;
+mod event_hud;
+mod letters;
 mod mastery_hud;
 mod stamina_hud;
 mod ping;
@@ -107,6 +109,7 @@ fn main() {
         ))
         .insert_resource(CameraZoom::default())
         .insert_resource(plugins::world::StreamingWorldResource::default())
+        .init_resource::<status_hud::HudView>()
         .insert_resource(minimap::MinimapState::default())
         .insert_resource(minimap::ChunkLoadState::default())
         .insert_resource(world_floor::FloorTiles::default())
@@ -132,6 +135,7 @@ fn main() {
         .add_plugins(housing::HousingPlugin)
         .add_plugins(places::PlacesPlugin)
         .add_plugins(boss_hud::BossHudPlugin)
+        .add_plugins((event_hud::EventHudPlugin, letters::LettersPlugin))
         .add_plugins(mastery_hud::MasteryHudPlugin)
         .add_plugins(stamina_hud::StaminaHudPlugin)
         .add_plugins(ping::PingPlugin)

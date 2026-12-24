@@ -12,7 +12,7 @@ RPG de ação e exploração, online e em mundo compartilhado, com visual em pix
 - **Profundezas:** cavernas sem fim, mais difíceis a cada andar, com ranking da semana
 - **Constelação:** depois do nível 60, a experiência vira estrelas com bônus permanentes
 - **Vilas que crescem:** todos doam ouro e materiais para as obras de cada vila
-- **Casas:** construção bloco a bloco, com telhado, móveis e baús
+- **Casas:** construção bloco a bloco, com telhado, móveis e baús, cores à escolha, quintal e fazenda com máquinas
 - **Ofícios:** coleta, plantio, pesca, culinária e fabricação por descoberta
 - **Equipamento:** aprimoramento de +1 a +15
 - **Missões, coleção, grupos e mercado de receitas em ouro**

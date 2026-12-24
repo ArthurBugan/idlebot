@@ -11,7 +11,9 @@ use crate::folk_art::{self, Mood};
 use crate::market_ui::{button_with, label, price_pill, row_node};
 use crate::net::gen::buy_vehicle_reducer::buy_vehicle;
 use crate::net::gen::care_vehicle_reducer::care_vehicle;
+use crate::net::gen::accept_tale_reducer::accept_tale;
 use crate::net::gen::adopt_pet_reducer::adopt_pet;
+use crate::net::gen::finish_tale_reducer::finish_tale;
 use crate::net::gen::call_pet_reducer::call_pet;
 use crate::net::gen::folk_sell_reducer::folk_sell;
 use crate::net::gen::shop_buy_reducer::shop_buy;
@@ -22,6 +24,7 @@ use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::ui::theme;
 use crate::ui::kit;
+use crate::quests::tale::{errand_line, Stage, TaleState};
 
 const BULK: u32 = 5;
 
@@ -37,6 +40,8 @@ enum ShopBtn {
     Adopt(u8),
     CallPet(bool),
     Go(Tab),
+    TakeTale,
+    EndTale,
 }
 
 #[derive(Component)]
@@ -85,8 +90,8 @@ fn spawn_shop_tab(mut commands: Commands) {
                 r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
                     t.spawn((WhoName, theme::text("", theme::FONT_TITLE, panel::HEAD_TEXT)));
                     t.spawn((
-                        Node { padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2)), border_radius: BorderRadius::all(Val::Px(8.0)), ..default() },
-                        BackgroundColor(Color::srgb(1.0, 0.85, 0.64)),
+                        Node { padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2)), align_self: AlignSelf::Start, max_width: Val::Percent(100.0), border_radius: BorderRadius::new(Val::Px(2.0), Val::Px(10.0), Val::Px(10.0), Val::Px(10.0)), ..default() },
+                        BackgroundColor(Color::srgb(0.96, 0.87, 0.70)),
                     ))
                     .with_child((WhoLine, label(&panel::ui_font(), String::new(), theme::FONT_BODY, Color::srgb(0.22, 0.12, 0.10))));
                 });
@@ -156,7 +161,7 @@ fn read_purse(net: &Net, player: Option<&crate::player::ClientPlayer>) -> Purse 
 }
 
 fn offers(who: Folk, village: u8, now: u64, counts: &std::collections::HashMap<String, u64>) -> Vec<Offer> {
-    let known = idlecore_core::fishing::FISH.iter().map(|f| f.name).chain(cr::RECIPES.iter().map(|r| r.name)).chain(idlecore_core::livestock::BREEDS.iter().map(|b| b.product));
+    let known = idlecore_core::fishing::FISH.iter().map(|f| f.name).chain(cr::RECIPES.iter().map(|r| r.name)).chain(idlecore_core::livestock::BREEDS.iter().map(|b| b.product)).chain(idlecore_core::makers::MAKERS.iter().map(|m| m.output).filter(|o| [idlecore_core::makers::HONEY, idlecore_core::makers::CHEESE, idlecore_core::makers::BUTTER, idlecore_core::makers::JELLY, idlecore_core::makers::CLOTH].contains(o)));
     let wanted = who.wanted(village, now);
     let mut all: Vec<Offer> = known
         .filter_map(|item| Some(Offer { item, have: counts.get(item).copied().unwrap_or(0), pays: who.pays(item, village, now)?, wanted: wanted == Some(item) }))
@@ -173,13 +178,15 @@ fn mood_of(who: Folk, chats: usize, sold: bool) -> Mood {
 fn icon(icons: Option<&ItemIcons>, item: &str) -> impl Bundle {
     let image = icons.and_then(|i| i.by_item.get(item)).cloned();
     let vis = if image.is_some() { Visibility::Inherited } else { Visibility::Hidden };
-    (Node { width: Val::Px(30.0), height: Val::Px(30.0), flex_shrink: 0.0, ..default() }, ImageNode { image: image.unwrap_or_default(), ..default() }, vis)
+    (Node { width: Val::Px(26.0), height: Val::Px(26.0), flex_shrink: 0.0, ..default() }, ImageNode { image: image.unwrap_or_default(), ..default() }, vis)
 }
 
 fn row(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>, item: &str, name: String, line: String, ok: bool, price: Option<u64>, buttons: &[(String, ShopBtn, bool)]) {
     let font = panel::ui_font();
     col.spawn(row_node()).entry::<Node>().and_modify(|mut n| n.width = Val::Percent(49.6)).entity().with_children(|r| {
-        r.spawn(icon(icons, item));
+        r.spawn(kit::well(32.0)).with_children(|w| {
+            w.spawn(icon(icons, item));
+        });
         r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
             t.spawn(label(&font, name, theme::FONT_BODY, panel::HEAD_TEXT));
             t.spawn(label(&font, line, 11.0, if ok { panel::MUTED_TEXT } else { theme::BAD }));
@@ -199,7 +206,46 @@ fn heading(text: &'static str, first: bool) -> impl Bundle {
     theme::section_header_in(Node { width: Val::Percent(100.0), margin: UiRect::top(Val::Px(gap)), ..theme::section_header_node() }, text)
 }
 
-type Shown = (Purse, bool, (Folk, u8), usize, Vec<Offer>);
+type Shown = (Purse, bool, (Folk, u8), usize, Vec<Offer>, Option<TaleState>);
+
+fn story_card(col: &mut ChildSpawnerCommands, s: &TaleState, who: Folk, level: u32) {
+    let (Some(t), Some(stage)) = (s.tale(), s.stage(level)) else { return };
+    let (n, of) = t.number();
+    col.spawn((
+        Node { width: Val::Percent(100.0), margin: UiRect::bottom(Val::Px(theme::SPACE_3)), flex_shrink: 0.0, row_gap: Val::Px(theme::SPACE_2), ..theme::card_node() },
+        theme::vgrad(Color::srgba(0.32, 0.24, 0.10, 0.6), Color::srgba(0.18, 0.13, 0.06, 0.6)),
+        BorderColor::all(theme::GOLD.with_alpha(0.55)),
+    ))
+    .with_children(|c| {
+        c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
+            h.spawn((theme::text(t.title, theme::FONT_TITLE, theme::GOLD_BRIGHT), Node { flex_shrink: 1.0, ..default() }));
+            h.spawn(theme::text(format!("{} · parte {n} de {of}", t.place), theme::FONT_LABEL, theme::TEXT_MUTED));
+        });
+        if stage != Stage::TooEarly {
+            c.spawn(theme::text(t.ask, theme::FONT_BODY, theme::TEXT_BODY));
+        }
+        c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|r| {
+            r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_1), ..default() }).with_children(|l| {
+                let goal = match stage {
+                    Stage::TooEarly => format!("A história continua no nível {}", t.min_level()),
+                    _ if t.need() > 1 => format!("{} · {}/{}", errand_line(t), if s.accepted { t.have(&s.bag) } else { 0 }, t.need()),
+                    _ => errand_line(t),
+                };
+                l.spawn(theme::text(goal, theme::FONT_LABEL, if stage == Stage::Ready { theme::GOOD } else { theme::TEXT_TITLE }));
+                let extra = if t.finale() { " · equipamento raro ou melhor" } else { "" };
+                l.spawn(theme::text(format!("Recompensa: {}{extra}", crate::quests::reward_line(&t.reward())), theme::FONT_LABEL, theme::TEXT_GOLD));
+            });
+            let button = match stage {
+                Stage::Offer if who == t.giver => Some(("Aceitar", ShopBtn::TakeTale)),
+                Stage::Ready if who == t.ends_at() => Some(("Entregar", ShopBtn::EndTale)),
+                _ => None,
+            };
+            if let Some((text, act)) = button {
+                r.spawn(button_with(theme::button_node(), text, act, theme::ButtonKind::Primary, true));
+            }
+        });
+    });
+}
 
 #[allow(clippy::too_many_arguments)]
 fn rebuild_shop(
@@ -210,7 +256,7 @@ fn rebuild_shop(
     player: Query<&crate::player::ClientPlayer>,
     list: Query<Entity, With<ShopList>>,
     places: Res<crate::places::Places>,
-    inventory: Res<crate::inventory::Inventory>,
+    stock: (Res<crate::inventory::Inventory>, Res<crate::quests::QuestLog>),
     assets: Res<AssetServer>,
     mut face: Query<&mut ImageNode, With<Face>>,
     mut texts: ParamSet<(Query<&mut Text, With<WhoName>>, Query<&mut Text, With<WhoLine>>)>,
@@ -220,10 +266,11 @@ fn rebuild_shop(
         *shown = None;
         return;
     }
+    let (inventory, log) = stock;
     let purse = read_purse(&net, player.single().ok());
     let (who, village) = places.talk.unwrap_or((Folk::Merchant, 0));
     let offers = offers(who, village, crate::time_ext::now_unix_secs(), &inventory.counts);
-    let now = (purse, icons.is_some(), (who, village), places.chats, offers.clone());
+    let now = (purse, icons.is_some(), (who, village), places.chats, offers.clone(), log.tale);
     if shown.as_ref() == Some(&now) {
         return;
     }
@@ -243,6 +290,9 @@ fn rebuild_shop(
     let icons = icons.as_deref();
     commands.entity(list).despawn_children();
     commands.entity(list).with_children(|col| {
+        if let Some(s) = log.tale.filter(|s| s.part_of(who)) {
+            story_card(col, &s, who, purse.level);
+        }
         let mut first = true;
         let mut head = |col: &mut ChildSpawnerCommands, title: &'static str| {
             col.spawn(heading(title, first));
@@ -296,7 +346,26 @@ fn rebuild_shop(
                 row(col, icons, &crate::food_art::pet_icon(l.id), format!("{} · {}", l.name, l.label), line, true, price, &[button]);
             }
         }
+        if !matches!(who, Folk::Merchant | Folk::Farmer) {
+            head(col, "Quem mais mora aqui");
+            for f in fk::ALL.into_iter().filter(|f| *f != who) {
+                let (item, does) = trade_of(f);
+                row(col, icons, item, format!("{} · {}", f.name(village), f.title()), does.to_string(), true, None, &[]);
+            }
+        }
     });
+}
+
+pub fn trade_of(who: Folk) -> (&'static str, &'static str) {
+    match who {
+        Folk::Merchant => (cr::ROPE, "Montarias, flechas e decoração rara"),
+        Folk::Smith => (cr::IRON_INGOT, "Metais e aprimoramento de equipamento"),
+        Folk::Fisher => (cr::FISHING_ROD, "Varas e iscas, compra peixes"),
+        Folk::Cook => ("Bread", "Compra os pratos que você cozinha"),
+        Folk::Witch => (cr::POTION, "Poções e tônicos"),
+        Folk::Farmer => (idlecore_core::livestock::EGG, "Sementes, animais e companheiros"),
+        Folk::Mayor => (cr::GOLD_INGOT, "A história, missões e obras da vila"),
+    }
 }
 
 fn errands(who: Folk) -> &'static [(&'static str, &'static str, Tab)] {
@@ -329,6 +398,8 @@ fn shop_buttons(q: Query<(&Interaction, &ShopBtn), Changed<Interaction>>, mut ne
                 send_reducer(&mut net, |r| r.adopt_pet_then(id, name, reducer_report("folk", tx, 0)))
             }
             ShopBtn::CallPet(out) => send_reducer(&mut net, |r| r.call_pet_then(out, reducer_report("pet", tx, 0))),
+            ShopBtn::TakeTale => send_reducer(&mut net, |r| r.accept_tale_then(reducer_report("tale", tx, 0))),
+            ShopBtn::EndTale => send_reducer(&mut net, |r| r.finish_tale_then(reducer_report("tale", tx, 0))),
             ShopBtn::Go(tab) => panel.tab = tab,
         }
     }

@@ -24,7 +24,7 @@ Distances are in world units. A walking player moves at 10 units per second.
 
 ### Species
 
-20 kinds. Health and damage are the level 1 base values.
+27 kinds. Health and damage are the level 1 base values.
 
 | Kind (name shown in the bestiary) | HP | Damage | Speed | Family | Attack area |
 |---|---|---|---|---|---|
@@ -42,6 +42,13 @@ Distances are in world units. A walking player moves at 10 units per second.
 | Venom Bloom (Flor venenosa) | 90 | 8 | rooted | Turret | ring around itself, 6.5 |
 | Spike (Espinheiro) | 70 | 8 | rooted | Turret | line, 16 |
 | Giant Slime (Gosma gigante) | 200 | 12 | 4.5 | Brute | circle of 4.4 at the target |
+| Wolf (Lobo sombrio) | 48 | 7 | 8 | Stalker | short pounce, 7.5; hunts in packs |
+| Crow (Corvo agourento) | 28 | 5 | 8.2 | Stalker | dive onto the target |
+| Pirate (Pirata) | 75 | 9 | 7.2 | Stalker | cone |
+| Boar (Javali) | 85 | 9 | 6 | Charger | long charge, 14, then a long rest |
+| Hippo (Hipopótamo bravo) | 170 | 12 | 4.8 | Charger | wide charge, 11; not interrupted |
+| Goblin Shaman (Goblin xamã) | 55 | 6 | 5.8 | Healer | circle at the target; heals fighting allies within 14 by 4% per second (1% for bosses and elites) |
+| Golden Slime (Gosma dourada) | 60 | 1 | 8.3 | runs away | 2% chance per group; 15× the gold |
 | Big Slime (Slime Colossal), world boss only | 260 | 14 | 4.5 | Brute | its own attacks |
 
 - Health at level L = base × (1 + 0.2 × (L − 1)); damage = base ×
@@ -62,7 +69,7 @@ Distances are in world units. A walking player moves at 10 units per second.
   8% chance to be elite. From zone level 5 up there is
   also a 2% chance of a lone **Giant Slime**, 3 levels above the zone, and a 35%
   chance of a **ready-made pack** of 2 to 4 of the region, with fighters in front
-  and archers and bombers 5 units behind (two packs per region, `biome_packs`).
+  and archers and bombers 5 units behind (two to four packs per region, `biome_packs`).
 - Enemy level = zone level + 0 to 2, capped at 60. Zone levels by biome are
   `zones::band`.
 - Enemies with no online player within 200 units are removed. The world boss is
@@ -70,14 +77,14 @@ Distances are in world units. A walking player moves at 10 units per second.
 
 | Biome | Kinds (repeats are more common) |
 |---|---|
-| Fields | Slime ×2, Blue Slime, Pink Slime, Spear Goblin, Archer Goblin, Pink and Blue Sprout |
-| Forest | Myconid ×2, Myconid Blue, Slime, Venom Bloom, Spear Goblin, Pink Sprout |
-| Taiga | Myconid, Myconid Blue, Blue Sprout, Spike, Venom Bloom, Spear Goblin |
-| Rainforest | Myconid Pink, Purple and Red, Venom Bloom, Pink Slime, Purple and Pink Sprout |
-| Desert | Spike ×2, Bomb Goblin, Archer Goblin, Black Slime, Spear Goblin |
-| Mountain | Spike ×2, Pupple Slime, Blue Sprout, Archer Goblin, Spear Goblin |
-| Tundra and polar ice | Blue Sprout ×2, Pupple Slime, Blue Slime, Archer Goblin, Spike |
-| City ruins | Spear, Archer and Bomb Goblin, Black Slime, Spike |
+| Fields | Boar, Crow, Slime ×2, Blue Slime, Pink Slime, Spear Goblin, Archer Goblin, Pink and Blue Sprout |
+| Forest | Wolf, Boar, Goblin Shaman, Myconid ×2, Myconid Blue, Slime, Venom Bloom, Spear Goblin, Pink Sprout |
+| Taiga | Wolf ×2, Crow, Goblin Shaman, Myconid, Myconid Blue, Blue Sprout, Spike, Venom Bloom, Spear Goblin |
+| Rainforest | Hippo, Boar, Goblin Shaman, Myconid Pink, Purple and Red, Venom Bloom, Pink Slime, Purple and Pink Sprout |
+| Desert | Pirate ×2, Crow, Spike ×2, Bomb Goblin, Archer Goblin, Black Slime, Spear Goblin |
+| Mountain | Crow, Wolf, Goblin Shaman, Spike ×2, Pupple Slime, Blue Sprout, Archer Goblin, Spear Goblin |
+| Tundra and polar ice | Wolf, Crow, Blue Sprout ×2, Pupple Slime, Blue Slime, Archer Goblin, Spike |
+| City ruins | Pirate, Goblin Shaman, Spear, Archer and Bomb Goblin, Black Slime, Spike |
 
 ### Elites
 

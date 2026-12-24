@@ -6,22 +6,20 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+pub mod accept_tale_reducer;
 pub mod adopt_pet_reducer;
 pub mod auth_key_table;
 pub mod auth_key_type;
-pub mod backfill_hex_coords_reducer;
 pub mod befriend_reducer;
 pub mod blessing_table;
 pub mod blessing_type;
 pub mod boss_clock_type;
 pub mod boss_hit_table;
 pub mod boss_hit_type;
-pub mod bot_table;
 pub mod bot_type;
 pub mod buy_cosmetic_reducer;
 pub mod buy_vehicle_reducer;
 pub mod call_pet_reducer;
-pub mod capital_table;
 pub mod capital_type;
 pub mod care_vehicle_reducer;
 pub mod chat_line_type;
@@ -72,15 +70,18 @@ pub mod dig_log_table;
 pub mod dig_log_type;
 pub mod dig_reducer;
 pub mod donate_reducer;
-pub mod eco_transaction_table;
 pub mod eco_transaction_type;
 pub mod equip_cosmetic_reducer;
 pub mod equip_gear_reducer;
 pub mod equip_skill_reducer;
 pub mod equip_vehicle_reducer;
 pub mod equip_weapon_reducer;
+pub mod event_clock_type;
+pub mod event_deed_table;
+pub mod event_deed_type;
 pub mod farm_animal_table;
 pub mod farm_animal_type;
+pub mod finish_tale_reducer;
 pub mod fish_cast_reducer;
 pub mod fish_reel_reducer;
 pub mod fishing_cast_table;
@@ -90,6 +91,8 @@ pub mod friend_card_type;
 pub mod friend_tie_type;
 pub mod gather_deco_reducer;
 pub mod gather_object_reducer;
+pub mod gear_listing_table;
+pub mod gear_listing_type;
 pub mod gear_table;
 pub mod gear_type;
 pub mod gear_upgrade_table;
@@ -100,6 +103,8 @@ pub mod ground_item_table;
 pub mod ground_item_type;
 pub mod harvest_plot_reducer;
 pub mod heartbeat_reducer;
+pub mod hero_fire_table;
+pub mod hero_fire_type;
 pub mod hero_name_type;
 pub mod hex_tile_table;
 pub mod hex_tile_type;
@@ -111,14 +116,20 @@ pub mod item_known_table;
 pub mod item_known_type;
 pub mod item_lock_table;
 pub mod item_lock_type;
+pub mod letter_table;
+pub mod letter_type;
 pub mod light_star_reducer;
 pub mod login_reducer;
 pub mod login_steam_reducer;
 pub mod logout_reducer;
+pub mod maker_table;
+pub mod maker_type;
+pub mod market_buy_gear_reducer;
 pub mod market_buy_scroll_reducer;
+pub mod market_cancel_gear_reducer;
 pub mod market_cancel_scroll_reducer;
+pub mod market_list_gear_reducer;
 pub mod market_list_scroll_reducer;
-pub mod market_listing_table;
 pub mod market_listing_type;
 pub mod mob_blast_table;
 pub mod mob_blast_type;
@@ -136,7 +147,6 @@ pub mod my_friends_table;
 pub mod my_muted_table;
 pub mod my_name_table;
 pub mod name_card_type;
-pub mod object_removed_table;
 pub mod object_removed_type;
 pub mod open_site_chest_reducer;
 pub mod party_accept_reducer;
@@ -149,6 +159,7 @@ pub mod party_member_table;
 pub mod party_member_type;
 pub mod pet_table;
 pub mod pet_type;
+pub mod pick_talent_reducer;
 pub mod pick_up_station_reducer;
 pub mod ping_reducer;
 pub mod place_animal_reducer;
@@ -173,24 +184,25 @@ pub mod pray_reducer;
 pub mod presence_type;
 pub mod profession_xp_table;
 pub mod profession_xp_type;
-pub mod purifier_table;
 pub mod purifier_type;
 pub mod purify_reducer;
 pub mod quest_daily_table;
 pub mod quest_daily_type;
 pub mod quest_line_table;
 pub mod quest_line_type;
-pub mod raid_wave_table;
 pub mod raid_wave_type;
+pub mod read_letter_reducer;
 pub mod read_scroll_reducer;
 pub mod recipe_known_table;
 pub mod recipe_known_type;
 pub mod refresh_quests_reducer;
+pub mod region_event_table;
+pub mod region_event_type;
 pub mod remove_block_reducer;
-pub mod remove_bots_reducer;
 pub mod rename_hero_reducer;
 pub mod reroll_daily_reducer;
 pub mod reset_stars_reducer;
+pub mod reset_talents_reducer;
 pub mod respawn_point_table;
 pub mod respawn_point_type;
 pub mod rest_in_bed_reducer;
@@ -200,25 +212,15 @@ pub mod salvage_gear_reducer;
 pub mod say_reducer;
 pub mod scenery_stump_table;
 pub mod scenery_stump_type;
-pub mod scheduled_combat_cleanup_table;
 pub mod scheduled_combat_cleanup_type;
-pub mod scheduled_combat_tick_table;
 pub mod scheduled_combat_tick_type;
-pub mod scheduled_eco_maintenance_table;
 pub mod scheduled_eco_maintenance_type;
-pub mod scheduled_idle_gains_table;
 pub mod scheduled_idle_gains_type;
-pub mod scheduled_log_table;
 pub mod scheduled_log_type;
-pub mod scheduled_market_cleanup_table;
 pub mod scheduled_market_cleanup_type;
-pub mod scheduled_mob_tick_table;
 pub mod scheduled_mob_tick_type;
-pub mod scheduled_plant_growth_table;
 pub mod scheduled_plant_growth_type;
-pub mod scheduled_raid_tick_table;
 pub mod scheduled_raid_tick_type;
-pub mod scheduled_voice_cleanup_table;
 pub mod scheduled_voice_cleanup_type;
 pub mod scroll_listing_table;
 pub mod scroll_listing_type;
@@ -233,19 +235,21 @@ pub mod site_visit_table;
 pub mod site_visit_type;
 pub mod skill_loadout_table;
 pub mod skill_loadout_type;
-pub mod spawn_bots_reducer;
 pub mod star_chart_table;
 pub mod star_chart_type;
 pub mod steam_account_type;
 pub mod steam_session_type;
 pub mod take_animal_reducer;
+pub mod tale_line_table;
+pub mod tale_line_type;
+pub mod talent_pick_table;
+pub mod talent_pick_type;
 pub mod teleport_player_reducer;
 pub mod tend_animal_reducer;
-pub mod territory_table;
+pub mod tend_maker_reducer;
 pub mod territory_type;
 pub mod thirsty_hex_type;
 pub mod till_reducer;
-pub mod transaction_table;
 pub mod transaction_type;
 pub mod travel_to_shrine_reducer;
 pub mod unequip_gear_reducer;
@@ -272,22 +276,20 @@ pub mod world_object_table;
 pub mod world_object_type;
 pub mod write_scroll_reducer;
 
+pub use accept_tale_reducer::accept_tale;
 pub use adopt_pet_reducer::adopt_pet;
 pub use auth_key_table::*;
 pub use auth_key_type::AuthKey;
-pub use backfill_hex_coords_reducer::backfill_hex_coords;
 pub use befriend_reducer::befriend;
 pub use blessing_table::*;
 pub use blessing_type::Blessing;
 pub use boss_clock_type::BossClock;
 pub use boss_hit_table::*;
 pub use boss_hit_type::BossHit;
-pub use bot_table::*;
 pub use bot_type::Bot;
 pub use buy_cosmetic_reducer::buy_cosmetic;
 pub use buy_vehicle_reducer::buy_vehicle;
 pub use call_pet_reducer::call_pet;
-pub use capital_table::*;
 pub use capital_type::Capital;
 pub use care_vehicle_reducer::care_vehicle;
 pub use chat_line_type::ChatLine;
@@ -338,15 +340,18 @@ pub use dig_log_table::*;
 pub use dig_log_type::DigLog;
 pub use dig_reducer::dig;
 pub use donate_reducer::donate;
-pub use eco_transaction_table::*;
 pub use eco_transaction_type::EcoTransaction;
 pub use equip_cosmetic_reducer::equip_cosmetic;
 pub use equip_gear_reducer::equip_gear;
 pub use equip_skill_reducer::equip_skill;
 pub use equip_vehicle_reducer::equip_vehicle;
 pub use equip_weapon_reducer::equip_weapon;
+pub use event_clock_type::EventClock;
+pub use event_deed_table::*;
+pub use event_deed_type::EventDeed;
 pub use farm_animal_table::*;
 pub use farm_animal_type::FarmAnimal;
+pub use finish_tale_reducer::finish_tale;
 pub use fish_cast_reducer::fish_cast;
 pub use fish_reel_reducer::fish_reel;
 pub use fishing_cast_table::*;
@@ -356,6 +361,8 @@ pub use friend_card_type::FriendCard;
 pub use friend_tie_type::FriendTie;
 pub use gather_deco_reducer::gather_deco;
 pub use gather_object_reducer::gather_object;
+pub use gear_listing_table::*;
+pub use gear_listing_type::GearListing;
 pub use gear_table::*;
 pub use gear_type::Gear;
 pub use gear_upgrade_table::*;
@@ -366,6 +373,8 @@ pub use ground_item_table::*;
 pub use ground_item_type::GroundItem;
 pub use harvest_plot_reducer::harvest_plot;
 pub use heartbeat_reducer::heartbeat;
+pub use hero_fire_table::*;
+pub use hero_fire_type::HeroFire;
 pub use hero_name_type::HeroName;
 pub use hex_tile_table::*;
 pub use hex_tile_type::HexTile;
@@ -377,14 +386,20 @@ pub use item_known_table::*;
 pub use item_known_type::ItemKnown;
 pub use item_lock_table::*;
 pub use item_lock_type::ItemLock;
+pub use letter_table::*;
+pub use letter_type::Letter;
 pub use light_star_reducer::light_star;
 pub use login_reducer::login;
 pub use login_steam_reducer::login_steam;
 pub use logout_reducer::logout;
+pub use maker_table::*;
+pub use maker_type::Maker;
+pub use market_buy_gear_reducer::market_buy_gear;
 pub use market_buy_scroll_reducer::market_buy_scroll;
+pub use market_cancel_gear_reducer::market_cancel_gear;
 pub use market_cancel_scroll_reducer::market_cancel_scroll;
+pub use market_list_gear_reducer::market_list_gear;
 pub use market_list_scroll_reducer::market_list_scroll;
-pub use market_listing_table::*;
 pub use market_listing_type::MarketListing;
 pub use mob_blast_table::*;
 pub use mob_blast_type::MobBlast;
@@ -402,7 +417,6 @@ pub use my_friends_table::*;
 pub use my_muted_table::*;
 pub use my_name_table::*;
 pub use name_card_type::NameCard;
-pub use object_removed_table::*;
 pub use object_removed_type::ObjectRemoved;
 pub use open_site_chest_reducer::open_site_chest;
 pub use party_accept_reducer::party_accept;
@@ -415,6 +429,7 @@ pub use party_member_table::*;
 pub use party_member_type::PartyMember;
 pub use pet_table::*;
 pub use pet_type::Pet;
+pub use pick_talent_reducer::pick_talent;
 pub use pick_up_station_reducer::pick_up_station;
 pub use ping_reducer::ping;
 pub use place_animal_reducer::place_animal;
@@ -439,24 +454,25 @@ pub use pray_reducer::pray;
 pub use presence_type::Presence;
 pub use profession_xp_table::*;
 pub use profession_xp_type::ProfessionXp;
-pub use purifier_table::*;
 pub use purifier_type::Purifier;
 pub use purify_reducer::purify;
 pub use quest_daily_table::*;
 pub use quest_daily_type::QuestDaily;
 pub use quest_line_table::*;
 pub use quest_line_type::QuestLine;
-pub use raid_wave_table::*;
 pub use raid_wave_type::RaidWave;
+pub use read_letter_reducer::read_letter;
 pub use read_scroll_reducer::read_scroll;
 pub use recipe_known_table::*;
 pub use recipe_known_type::RecipeKnown;
 pub use refresh_quests_reducer::refresh_quests;
+pub use region_event_table::*;
+pub use region_event_type::RegionEvent;
 pub use remove_block_reducer::remove_block;
-pub use remove_bots_reducer::remove_bots;
 pub use rename_hero_reducer::rename_hero;
 pub use reroll_daily_reducer::reroll_daily;
 pub use reset_stars_reducer::reset_stars;
+pub use reset_talents_reducer::reset_talents;
 pub use respawn_point_table::*;
 pub use respawn_point_type::RespawnPoint;
 pub use rest_in_bed_reducer::rest_in_bed;
@@ -466,25 +482,15 @@ pub use salvage_gear_reducer::salvage_gear;
 pub use say_reducer::say;
 pub use scenery_stump_table::*;
 pub use scenery_stump_type::SceneryStump;
-pub use scheduled_combat_cleanup_table::*;
 pub use scheduled_combat_cleanup_type::ScheduledCombatCleanup;
-pub use scheduled_combat_tick_table::*;
 pub use scheduled_combat_tick_type::ScheduledCombatTick;
-pub use scheduled_eco_maintenance_table::*;
 pub use scheduled_eco_maintenance_type::ScheduledEcoMaintenance;
-pub use scheduled_idle_gains_table::*;
 pub use scheduled_idle_gains_type::ScheduledIdleGains;
-pub use scheduled_log_table::*;
 pub use scheduled_log_type::ScheduledLog;
-pub use scheduled_market_cleanup_table::*;
 pub use scheduled_market_cleanup_type::ScheduledMarketCleanup;
-pub use scheduled_mob_tick_table::*;
 pub use scheduled_mob_tick_type::ScheduledMobTick;
-pub use scheduled_plant_growth_table::*;
 pub use scheduled_plant_growth_type::ScheduledPlantGrowth;
-pub use scheduled_raid_tick_table::*;
 pub use scheduled_raid_tick_type::ScheduledRaidTick;
-pub use scheduled_voice_cleanup_table::*;
 pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
 pub use scroll_listing_table::*;
 pub use scroll_listing_type::ScrollListing;
@@ -499,19 +505,21 @@ pub use site_visit_table::*;
 pub use site_visit_type::SiteVisit;
 pub use skill_loadout_table::*;
 pub use skill_loadout_type::SkillLoadout;
-pub use spawn_bots_reducer::spawn_bots;
 pub use star_chart_table::*;
 pub use star_chart_type::StarChart;
 pub use steam_account_type::SteamAccount;
 pub use steam_session_type::SteamSession;
 pub use take_animal_reducer::take_animal;
+pub use tale_line_table::*;
+pub use tale_line_type::TaleLine;
+pub use talent_pick_table::*;
+pub use talent_pick_type::TalentPick;
 pub use teleport_player_reducer::teleport_player;
 pub use tend_animal_reducer::tend_animal;
-pub use territory_table::*;
+pub use tend_maker_reducer::tend_maker;
 pub use territory_type::Territory;
 pub use thirsty_hex_type::ThirstyHex;
 pub use till_reducer::till;
-pub use transaction_table::*;
 pub use transaction_type::Transaction;
 pub use travel_to_shrine_reducer::travel_to_shrine;
 pub use unequip_gear_reducer::unequip_gear;
@@ -546,11 +554,11 @@ pub use write_scroll_reducer::write_scroll;
 /// to indicate which reducer caused the event.
 
 pub enum Reducer {
+    AcceptTale,
     AdoptPet {
         look: u8,
         name: String,
     },
-    BackfillHexCoords,
     Befriend {
         name: String,
     },
@@ -639,6 +647,7 @@ pub enum Reducer {
     EquipWeapon {
         tier: u8,
     },
+    FinishTale,
     FishCast {
         x: f64,
         y: f64,
@@ -671,11 +680,21 @@ pub enum Reducer {
         name: String,
     },
     Logout,
+    MarketBuyGear {
+        gear_id: u64,
+    },
     MarketBuyScroll {
         listing_id: u64,
     },
+    MarketCancelGear {
+        gear_id: u64,
+    },
     MarketCancelScroll {
         listing_id: u64,
+    },
+    MarketListGear {
+        gear_id: u64,
+        price: u64,
     },
     MarketListScroll {
         item: String,
@@ -700,6 +719,10 @@ pub enum Reducer {
         target: String,
     },
     PartyLeave,
+    PickTalent {
+        tier: u8,
+        option: u8,
+    },
     PickUpStation {
         object_id: u64,
     },
@@ -746,6 +769,9 @@ pub enum Reducer {
     Purify {
         spot_id: u64,
     },
+    ReadLetter {
+        letter_id: u64,
+    },
     ReadScroll {
         item: String,
     },
@@ -755,7 +781,6 @@ pub enum Reducer {
         slot_y: i32,
         layer: u8,
     },
-    RemoveBots,
     RenameHero {
         name: String,
     },
@@ -763,6 +788,7 @@ pub enum Reducer {
         slot: u8,
     },
     ResetStars,
+    ResetTalents,
     RestInBed {
         slot_x: i32,
         slot_y: i32,
@@ -790,9 +816,6 @@ pub enum Reducer {
         player: String,
         on: bool,
     },
-    SpawnBots {
-        count: u32,
-    },
     TakeAnimal {
         animal_id: u64,
     },
@@ -802,6 +825,10 @@ pub enum Reducer {
     },
     TendAnimal {
         animal_id: u64,
+    },
+    TendMaker {
+        slot_x: i32,
+        slot_y: i32,
     },
     Till {
         hex_id: u64,
@@ -851,8 +878,8 @@ impl __sdk::InModule for Reducer {
 impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
+            Reducer::AcceptTale => "accept_tale",
             Reducer::AdoptPet { .. } => "adopt_pet",
-            Reducer::BackfillHexCoords => "backfill_hex_coords",
             Reducer::Befriend { .. } => "befriend",
             Reducer::BuyCosmetic { .. } => "buy_cosmetic",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
@@ -882,6 +909,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::EquipSkill { .. } => "equip_skill",
             Reducer::EquipVehicle { .. } => "equip_vehicle",
             Reducer::EquipWeapon { .. } => "equip_weapon",
+            Reducer::FinishTale => "finish_tale",
             Reducer::FishCast { .. } => "fish_cast",
             Reducer::FishReel => "fish_reel",
             Reducer::FolkSell { .. } => "folk_sell",
@@ -893,8 +921,11 @@ impl __sdk::Reducer for Reducer {
             Reducer::Login { .. } => "login",
             Reducer::LoginSteam { .. } => "login_steam",
             Reducer::Logout => "logout",
+            Reducer::MarketBuyGear { .. } => "market_buy_gear",
             Reducer::MarketBuyScroll { .. } => "market_buy_scroll",
+            Reducer::MarketCancelGear { .. } => "market_cancel_gear",
             Reducer::MarketCancelScroll { .. } => "market_cancel_scroll",
+            Reducer::MarketListGear { .. } => "market_list_gear",
             Reducer::MarketListScroll { .. } => "market_list_scroll",
             Reducer::MovePlayer { .. } => "move_player",
             Reducer::OpenSiteChest => "open_site_chest",
@@ -902,6 +933,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::PartyDecline { .. } => "party_decline",
             Reducer::PartyInvite { .. } => "party_invite",
             Reducer::PartyLeave => "party_leave",
+            Reducer::PickTalent { .. } => "pick_talent",
             Reducer::PickUpStation { .. } => "pick_up_station",
             Reducer::Ping => "ping",
             Reducer::PlaceAnimal { .. } => "place_animal",
@@ -914,13 +946,14 @@ impl __sdk::Reducer for Reducer {
             Reducer::PlayerStrike { .. } => "player_strike",
             Reducer::Pray => "pray",
             Reducer::Purify { .. } => "purify",
+            Reducer::ReadLetter { .. } => "read_letter",
             Reducer::ReadScroll { .. } => "read_scroll",
             Reducer::RefreshQuests => "refresh_quests",
             Reducer::RemoveBlock { .. } => "remove_block",
-            Reducer::RemoveBots => "remove_bots",
             Reducer::RenameHero { .. } => "rename_hero",
             Reducer::RerollDaily { .. } => "reroll_daily",
             Reducer::ResetStars => "reset_stars",
+            Reducer::ResetTalents => "reset_talents",
             Reducer::RestInBed { .. } => "rest_in_bed",
             Reducer::Resume => "resume",
             Reducer::ReviveAlly { .. } => "revive_ally",
@@ -929,10 +962,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::SetItemLock { .. } => "set_item_lock",
             Reducer::ShopBuy { .. } => "shop_buy",
             Reducer::Silence { .. } => "silence",
-            Reducer::SpawnBots { .. } => "spawn_bots",
             Reducer::TakeAnimal { .. } => "take_animal",
             Reducer::TeleportPlayer { .. } => "teleport_player",
             Reducer::TendAnimal { .. } => "tend_animal",
+            Reducer::TendMaker { .. } => "tend_maker",
             Reducer::Till { .. } => "till",
             Reducer::TravelToShrine { .. } => "travel_to_shrine",
             Reducer::UnequipGear { .. } => "unequip_gear",
@@ -950,14 +983,12 @@ impl __sdk::Reducer for Reducer {
     #[allow(clippy::clone_on_copy)]
     fn args_bsatn(&self) -> Result<Vec<u8>, __sats::bsatn::EncodeError> {
         match self {
+            Reducer::AcceptTale => __sats::bsatn::to_vec(&accept_tale_reducer::AcceptTaleArgs {}),
             Reducer::AdoptPet { look, name } => {
                 __sats::bsatn::to_vec(&adopt_pet_reducer::AdoptPetArgs {
                     look: look.clone(),
                     name: name.clone(),
                 })
-            }
-            Reducer::BackfillHexCoords => {
-                __sats::bsatn::to_vec(&backfill_hex_coords_reducer::BackfillHexCoordsArgs {})
             }
             Reducer::Befriend { name } => {
                 __sats::bsatn::to_vec(&befriend_reducer::BefriendArgs { name: name.clone() })
@@ -1091,6 +1122,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::EquipWeapon { tier } => {
                 __sats::bsatn::to_vec(&equip_weapon_reducer::EquipWeaponArgs { tier: tier.clone() })
             }
+            Reducer::FinishTale => __sats::bsatn::to_vec(&finish_tale_reducer::FinishTaleArgs {}),
             Reducer::FishCast { x, y } => __sats::bsatn::to_vec(&fish_cast_reducer::FishCastArgs {
                 x: x.clone(),
                 y: y.clone(),
@@ -1135,14 +1167,30 @@ impl __sdk::Reducer for Reducer {
                 })
             }
             Reducer::Logout => __sats::bsatn::to_vec(&logout_reducer::LogoutArgs {}),
+            Reducer::MarketBuyGear { gear_id } => {
+                __sats::bsatn::to_vec(&market_buy_gear_reducer::MarketBuyGearArgs {
+                    gear_id: gear_id.clone(),
+                })
+            }
             Reducer::MarketBuyScroll { listing_id } => {
                 __sats::bsatn::to_vec(&market_buy_scroll_reducer::MarketBuyScrollArgs {
                     listing_id: listing_id.clone(),
                 })
             }
+            Reducer::MarketCancelGear { gear_id } => {
+                __sats::bsatn::to_vec(&market_cancel_gear_reducer::MarketCancelGearArgs {
+                    gear_id: gear_id.clone(),
+                })
+            }
             Reducer::MarketCancelScroll { listing_id } => {
                 __sats::bsatn::to_vec(&market_cancel_scroll_reducer::MarketCancelScrollArgs {
                     listing_id: listing_id.clone(),
+                })
+            }
+            Reducer::MarketListGear { gear_id, price } => {
+                __sats::bsatn::to_vec(&market_list_gear_reducer::MarketListGearArgs {
+                    gear_id: gear_id.clone(),
+                    price: price.clone(),
                 })
             }
             Reducer::MarketListScroll { item, price } => {
@@ -1183,6 +1231,12 @@ impl __sdk::Reducer for Reducer {
                 })
             }
             Reducer::PartyLeave => __sats::bsatn::to_vec(&party_leave_reducer::PartyLeaveArgs {}),
+            Reducer::PickTalent { tier, option } => {
+                __sats::bsatn::to_vec(&pick_talent_reducer::PickTalentArgs {
+                    tier: tier.clone(),
+                    option: option.clone(),
+                })
+            }
             Reducer::PickUpStation { object_id } => {
                 __sats::bsatn::to_vec(&pick_up_station_reducer::PickUpStationArgs {
                     object_id: object_id.clone(),
@@ -1261,6 +1315,11 @@ impl __sdk::Reducer for Reducer {
             Reducer::Purify { spot_id } => __sats::bsatn::to_vec(&purify_reducer::PurifyArgs {
                 spot_id: spot_id.clone(),
             }),
+            Reducer::ReadLetter { letter_id } => {
+                __sats::bsatn::to_vec(&read_letter_reducer::ReadLetterArgs {
+                    letter_id: letter_id.clone(),
+                })
+            }
             Reducer::ReadScroll { item } => {
                 __sats::bsatn::to_vec(&read_scroll_reducer::ReadScrollArgs { item: item.clone() })
             }
@@ -1276,7 +1335,6 @@ impl __sdk::Reducer for Reducer {
                 slot_y: slot_y.clone(),
                 layer: layer.clone(),
             }),
-            Reducer::RemoveBots => __sats::bsatn::to_vec(&remove_bots_reducer::RemoveBotsArgs {}),
             Reducer::RenameHero { name } => {
                 __sats::bsatn::to_vec(&rename_hero_reducer::RenameHeroArgs { name: name.clone() })
             }
@@ -1284,6 +1342,9 @@ impl __sdk::Reducer for Reducer {
                 __sats::bsatn::to_vec(&reroll_daily_reducer::RerollDailyArgs { slot: slot.clone() })
             }
             Reducer::ResetStars => __sats::bsatn::to_vec(&reset_stars_reducer::ResetStarsArgs {}),
+            Reducer::ResetTalents => {
+                __sats::bsatn::to_vec(&reset_talents_reducer::ResetTalentsArgs {})
+            }
             Reducer::RestInBed { slot_x, slot_y } => {
                 __sats::bsatn::to_vec(&rest_in_bed_reducer::RestInBedArgs {
                     slot_x: slot_x.clone(),
@@ -1323,11 +1384,6 @@ impl __sdk::Reducer for Reducer {
                     on: on.clone(),
                 })
             }
-            Reducer::SpawnBots { count } => {
-                __sats::bsatn::to_vec(&spawn_bots_reducer::SpawnBotsArgs {
-                    count: count.clone(),
-                })
-            }
             Reducer::TakeAnimal { animal_id } => {
                 __sats::bsatn::to_vec(&take_animal_reducer::TakeAnimalArgs {
                     animal_id: animal_id.clone(),
@@ -1342,6 +1398,12 @@ impl __sdk::Reducer for Reducer {
             Reducer::TendAnimal { animal_id } => {
                 __sats::bsatn::to_vec(&tend_animal_reducer::TendAnimalArgs {
                     animal_id: animal_id.clone(),
+                })
+            }
+            Reducer::TendMaker { slot_x, slot_y } => {
+                __sats::bsatn::to_vec(&tend_maker_reducer::TendMakerArgs {
+                    slot_x: slot_x.clone(),
+                    slot_y: slot_y.clone(),
                 })
             }
             Reducer::Till {
@@ -1419,8 +1481,6 @@ pub struct DbUpdate {
     auth_key: __sdk::TableUpdate<AuthKey>,
     blessing: __sdk::TableUpdate<Blessing>,
     boss_hit: __sdk::TableUpdate<BossHit>,
-    bot: __sdk::TableUpdate<Bot>,
-    capital: __sdk::TableUpdate<Capital>,
     chest_item: __sdk::TableUpdate<ChestItem>,
     collection_perk: __sdk::TableUpdate<CollectionPerk>,
     collection_tally: __sdk::TableUpdate<CollectionTally>,
@@ -1433,19 +1493,22 @@ pub struct DbUpdate {
     depth_record: __sdk::TableUpdate<DepthRecord>,
     depth_run: __sdk::TableUpdate<DepthRun>,
     dig_log: __sdk::TableUpdate<DigLog>,
-    eco_transaction: __sdk::TableUpdate<EcoTransaction>,
+    event_deed: __sdk::TableUpdate<EventDeed>,
     farm_animal: __sdk::TableUpdate<FarmAnimal>,
     fishing_cast: __sdk::TableUpdate<FishingCast>,
     gear: __sdk::TableUpdate<Gear>,
+    gear_listing: __sdk::TableUpdate<GearListing>,
     gear_upgrade: __sdk::TableUpdate<GearUpgrade>,
     ground_deco: __sdk::TableUpdate<GroundDeco>,
     ground_item: __sdk::TableUpdate<GroundItem>,
+    hero_fire: __sdk::TableUpdate<HeroFire>,
     hex_tile: __sdk::TableUpdate<HexTile>,
     house_block: __sdk::TableUpdate<HouseBlock>,
     idle_gain: __sdk::TableUpdate<IdleGain>,
     item_known: __sdk::TableUpdate<ItemKnown>,
     item_lock: __sdk::TableUpdate<ItemLock>,
-    market_listing: __sdk::TableUpdate<MarketListing>,
+    letter: __sdk::TableUpdate<Letter>,
+    maker: __sdk::TableUpdate<Maker>,
     mob: __sdk::TableUpdate<Mob>,
     mob_blast: __sdk::TableUpdate<MobBlast>,
     mob_hazard: __sdk::TableUpdate<MobHazard>,
@@ -1453,7 +1516,6 @@ pub struct DbUpdate {
     my_friends: __sdk::TableUpdate<FriendCard>,
     my_muted: __sdk::TableUpdate<MutedCard>,
     my_name: __sdk::TableUpdate<NameCard>,
-    object_removed: __sdk::TableUpdate<ObjectRemoved>,
     party_invitation: __sdk::TableUpdate<PartyInvite>,
     party_member: __sdk::TableUpdate<PartyMember>,
     pet: __sdk::TableUpdate<Pet>,
@@ -1464,31 +1526,20 @@ pub struct DbUpdate {
     player_stamina: __sdk::TableUpdate<PlayerStamina>,
     player_vehicle: __sdk::TableUpdate<VehicleOwned>,
     profession_xp: __sdk::TableUpdate<ProfessionXp>,
-    purifier: __sdk::TableUpdate<Purifier>,
     quest_daily: __sdk::TableUpdate<QuestDaily>,
     quest_line: __sdk::TableUpdate<QuestLine>,
-    raid_wave: __sdk::TableUpdate<RaidWave>,
     recipe_known: __sdk::TableUpdate<RecipeKnown>,
+    region_event: __sdk::TableUpdate<RegionEvent>,
     respawn_point: __sdk::TableUpdate<RespawnPoint>,
     scenery_stump: __sdk::TableUpdate<SceneryStump>,
-    scheduled_combat_cleanup: __sdk::TableUpdate<ScheduledCombatCleanup>,
-    scheduled_combat_tick: __sdk::TableUpdate<ScheduledCombatTick>,
-    scheduled_eco_maintenance: __sdk::TableUpdate<ScheduledEcoMaintenance>,
-    scheduled_idle_gains: __sdk::TableUpdate<ScheduledIdleGains>,
-    scheduled_log: __sdk::TableUpdate<ScheduledLog>,
-    scheduled_market_cleanup: __sdk::TableUpdate<ScheduledMarketCleanup>,
-    scheduled_mob_tick: __sdk::TableUpdate<ScheduledMobTick>,
-    scheduled_plant_growth: __sdk::TableUpdate<ScheduledPlantGrowth>,
-    scheduled_raid_tick: __sdk::TableUpdate<ScheduledRaidTick>,
-    scheduled_voice_cleanup: __sdk::TableUpdate<ScheduledVoiceCleanup>,
     scroll_listing: __sdk::TableUpdate<ScrollListing>,
     site_boss: __sdk::TableUpdate<SiteBoss>,
     site_state: __sdk::TableUpdate<SiteState>,
     site_visit: __sdk::TableUpdate<SiteVisit>,
     skill_loadout: __sdk::TableUpdate<SkillLoadout>,
     star_chart: __sdk::TableUpdate<StarChart>,
-    territory: __sdk::TableUpdate<Territory>,
-    transaction: __sdk::TableUpdate<Transaction>,
+    tale_line: __sdk::TableUpdate<TaleLine>,
+    talent_pick: __sdk::TableUpdate<TalentPick>,
     village_work: __sdk::TableUpdate<VillageWork>,
     voice_channel: __sdk::TableUpdate<VoiceChannel>,
     weapon_mastery: __sdk::TableUpdate<WeaponMastery>,
@@ -1512,12 +1563,6 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "boss_hit" => db_update
                     .boss_hit
                     .append(boss_hit_table::parse_table_update(table_update)?),
-                "bot" => db_update
-                    .bot
-                    .append(bot_table::parse_table_update(table_update)?),
-                "capital" => db_update
-                    .capital
-                    .append(capital_table::parse_table_update(table_update)?),
                 "chest_item" => db_update
                     .chest_item
                     .append(chest_item_table::parse_table_update(table_update)?),
@@ -1554,9 +1599,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "dig_log" => db_update
                     .dig_log
                     .append(dig_log_table::parse_table_update(table_update)?),
-                "eco_transaction" => db_update
-                    .eco_transaction
-                    .append(eco_transaction_table::parse_table_update(table_update)?),
+                "event_deed" => db_update
+                    .event_deed
+                    .append(event_deed_table::parse_table_update(table_update)?),
                 "farm_animal" => db_update
                     .farm_animal
                     .append(farm_animal_table::parse_table_update(table_update)?),
@@ -1566,6 +1611,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "gear" => db_update
                     .gear
                     .append(gear_table::parse_table_update(table_update)?),
+                "gear_listing" => db_update
+                    .gear_listing
+                    .append(gear_listing_table::parse_table_update(table_update)?),
                 "gear_upgrade" => db_update
                     .gear_upgrade
                     .append(gear_upgrade_table::parse_table_update(table_update)?),
@@ -1575,6 +1623,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "ground_item" => db_update
                     .ground_item
                     .append(ground_item_table::parse_table_update(table_update)?),
+                "hero_fire" => db_update
+                    .hero_fire
+                    .append(hero_fire_table::parse_table_update(table_update)?),
                 "hex_tile" => db_update
                     .hex_tile
                     .append(hex_tile_table::parse_table_update(table_update)?),
@@ -1590,9 +1641,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "item_lock" => db_update
                     .item_lock
                     .append(item_lock_table::parse_table_update(table_update)?),
-                "market_listing" => db_update
-                    .market_listing
-                    .append(market_listing_table::parse_table_update(table_update)?),
+                "letter" => db_update
+                    .letter
+                    .append(letter_table::parse_table_update(table_update)?),
+                "maker" => db_update
+                    .maker
+                    .append(maker_table::parse_table_update(table_update)?),
                 "mob" => db_update
                     .mob
                     .append(mob_table::parse_table_update(table_update)?),
@@ -1614,9 +1668,6 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "my_name" => db_update
                     .my_name
                     .append(my_name_table::parse_table_update(table_update)?),
-                "object_removed" => db_update
-                    .object_removed
-                    .append(object_removed_table::parse_table_update(table_update)?),
                 "party_invitation" => db_update
                     .party_invitation
                     .append(party_invitation_table::parse_table_update(table_update)?),
@@ -1647,57 +1698,24 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(profession_xp_table::parse_table_update(table_update)?),
-                "purifier" => db_update
-                    .purifier
-                    .append(purifier_table::parse_table_update(table_update)?),
                 "quest_daily" => db_update
                     .quest_daily
                     .append(quest_daily_table::parse_table_update(table_update)?),
                 "quest_line" => db_update
                     .quest_line
                     .append(quest_line_table::parse_table_update(table_update)?),
-                "raid_wave" => db_update
-                    .raid_wave
-                    .append(raid_wave_table::parse_table_update(table_update)?),
                 "recipe_known" => db_update
                     .recipe_known
                     .append(recipe_known_table::parse_table_update(table_update)?),
+                "region_event" => db_update
+                    .region_event
+                    .append(region_event_table::parse_table_update(table_update)?),
                 "respawn_point" => db_update
                     .respawn_point
                     .append(respawn_point_table::parse_table_update(table_update)?),
                 "scenery_stump" => db_update
                     .scenery_stump
                     .append(scenery_stump_table::parse_table_update(table_update)?),
-                "scheduled_combat_cleanup" => db_update.scheduled_combat_cleanup.append(
-                    scheduled_combat_cleanup_table::parse_table_update(table_update)?,
-                ),
-                "scheduled_combat_tick" => db_update.scheduled_combat_tick.append(
-                    scheduled_combat_tick_table::parse_table_update(table_update)?,
-                ),
-                "scheduled_eco_maintenance" => db_update.scheduled_eco_maintenance.append(
-                    scheduled_eco_maintenance_table::parse_table_update(table_update)?,
-                ),
-                "scheduled_idle_gains" => db_update.scheduled_idle_gains.append(
-                    scheduled_idle_gains_table::parse_table_update(table_update)?,
-                ),
-                "scheduled_log" => db_update
-                    .scheduled_log
-                    .append(scheduled_log_table::parse_table_update(table_update)?),
-                "scheduled_market_cleanup" => db_update.scheduled_market_cleanup.append(
-                    scheduled_market_cleanup_table::parse_table_update(table_update)?,
-                ),
-                "scheduled_mob_tick" => db_update
-                    .scheduled_mob_tick
-                    .append(scheduled_mob_tick_table::parse_table_update(table_update)?),
-                "scheduled_plant_growth" => db_update.scheduled_plant_growth.append(
-                    scheduled_plant_growth_table::parse_table_update(table_update)?,
-                ),
-                "scheduled_raid_tick" => db_update
-                    .scheduled_raid_tick
-                    .append(scheduled_raid_tick_table::parse_table_update(table_update)?),
-                "scheduled_voice_cleanup" => db_update.scheduled_voice_cleanup.append(
-                    scheduled_voice_cleanup_table::parse_table_update(table_update)?,
-                ),
                 "scroll_listing" => db_update
                     .scroll_listing
                     .append(scroll_listing_table::parse_table_update(table_update)?),
@@ -1716,12 +1734,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "star_chart" => db_update
                     .star_chart
                     .append(star_chart_table::parse_table_update(table_update)?),
-                "territory" => db_update
-                    .territory
-                    .append(territory_table::parse_table_update(table_update)?),
-                "transaction" => db_update
-                    .transaction
-                    .append(transaction_table::parse_table_update(table_update)?),
+                "tale_line" => db_update
+                    .tale_line
+                    .append(tale_line_table::parse_table_update(table_update)?),
+                "talent_pick" => db_update
+                    .talent_pick
+                    .append(talent_pick_table::parse_table_update(table_update)?),
                 "village_work" => db_update
                     .village_work
                     .append(village_work_table::parse_table_update(table_update)?),
@@ -1775,12 +1793,6 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.boss_hit = cache
             .apply_diff_to_table::<BossHit>("boss_hit", &self.boss_hit)
             .with_updates_by_pk(|row| &row.key);
-        diff.bot = cache
-            .apply_diff_to_table::<Bot>("bot", &self.bot)
-            .with_updates_by_pk(|row| &row.address);
-        diff.capital = cache
-            .apply_diff_to_table::<Capital>("capital", &self.capital)
-            .with_updates_by_pk(|row| &row.capital_id);
         diff.chest_item = cache
             .apply_diff_to_table::<ChestItem>("chest_item", &self.chest_item)
             .with_updates_by_pk(|row| &row.key);
@@ -1817,9 +1829,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.dig_log = cache
             .apply_diff_to_table::<DigLog>("dig_log", &self.dig_log)
             .with_updates_by_pk(|row| &row.key);
-        diff.eco_transaction = cache
-            .apply_diff_to_table::<EcoTransaction>("eco_transaction", &self.eco_transaction)
-            .with_updates_by_pk(|row| &row.tx_id);
+        diff.event_deed = cache
+            .apply_diff_to_table::<EventDeed>("event_deed", &self.event_deed)
+            .with_updates_by_pk(|row| &row.key);
         diff.farm_animal = cache
             .apply_diff_to_table::<FarmAnimal>("farm_animal", &self.farm_animal)
             .with_updates_by_pk(|row| &row.animal_id);
@@ -1828,6 +1840,9 @@ impl __sdk::DbUpdate for DbUpdate {
             .with_updates_by_pk(|row| &row.address);
         diff.gear = cache
             .apply_diff_to_table::<Gear>("gear", &self.gear)
+            .with_updates_by_pk(|row| &row.gear_id);
+        diff.gear_listing = cache
+            .apply_diff_to_table::<GearListing>("gear_listing", &self.gear_listing)
             .with_updates_by_pk(|row| &row.gear_id);
         diff.gear_upgrade = cache
             .apply_diff_to_table::<GearUpgrade>("gear_upgrade", &self.gear_upgrade)
@@ -1838,6 +1853,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.ground_item = cache
             .apply_diff_to_table::<GroundItem>("ground_item", &self.ground_item)
             .with_updates_by_pk(|row| &row.drop_id);
+        diff.hero_fire = cache
+            .apply_diff_to_table::<HeroFire>("hero_fire", &self.hero_fire)
+            .with_updates_by_pk(|row| &row.fire_id);
         diff.hex_tile = cache
             .apply_diff_to_table::<HexTile>("hex_tile", &self.hex_tile)
             .with_updates_by_pk(|row| &row.hex_id);
@@ -1853,9 +1871,12 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.item_lock = cache
             .apply_diff_to_table::<ItemLock>("item_lock", &self.item_lock)
             .with_updates_by_pk(|row| &row.key);
-        diff.market_listing = cache
-            .apply_diff_to_table::<MarketListing>("market_listing", &self.market_listing)
-            .with_updates_by_pk(|row| &row.listing_id);
+        diff.letter = cache
+            .apply_diff_to_table::<Letter>("letter", &self.letter)
+            .with_updates_by_pk(|row| &row.letter_id);
+        diff.maker = cache
+            .apply_diff_to_table::<Maker>("maker", &self.maker)
+            .with_updates_by_pk(|row| &row.key);
         diff.mob = cache
             .apply_diff_to_table::<Mob>("mob", &self.mob)
             .with_updates_by_pk(|row| &row.mob_id);
@@ -1865,9 +1886,6 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.mob_hazard = cache
             .apply_diff_to_table::<MobHazard>("mob_hazard", &self.mob_hazard)
             .with_updates_by_pk(|row| &row.hazard_id);
-        diff.object_removed = cache
-            .apply_diff_to_table::<ObjectRemoved>("object_removed", &self.object_removed)
-            .with_updates_by_pk(|row| &row.key);
         diff.party_invitation = cache
             .apply_diff_to_table::<PartyInvite>("party_invitation", &self.party_invitation)
             .with_updates_by_pk(|row| &row.key);
@@ -1898,81 +1916,24 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.profession_xp = cache
             .apply_diff_to_table::<ProfessionXp>("profession_xp", &self.profession_xp)
             .with_updates_by_pk(|row| &row.key);
-        diff.purifier = cache
-            .apply_diff_to_table::<Purifier>("purifier", &self.purifier)
-            .with_updates_by_pk(|row| &row.key);
         diff.quest_daily = cache
             .apply_diff_to_table::<QuestDaily>("quest_daily", &self.quest_daily)
             .with_updates_by_pk(|row| &row.player);
         diff.quest_line = cache
             .apply_diff_to_table::<QuestLine>("quest_line", &self.quest_line)
             .with_updates_by_pk(|row| &row.player);
-        diff.raid_wave = cache
-            .apply_diff_to_table::<RaidWave>("raid_wave", &self.raid_wave)
-            .with_updates_by_pk(|row| &row.wave_id);
         diff.recipe_known = cache
             .apply_diff_to_table::<RecipeKnown>("recipe_known", &self.recipe_known)
             .with_updates_by_pk(|row| &row.key);
+        diff.region_event = cache
+            .apply_diff_to_table::<RegionEvent>("region_event", &self.region_event)
+            .with_updates_by_pk(|row| &row.event_id);
         diff.respawn_point = cache
             .apply_diff_to_table::<RespawnPoint>("respawn_point", &self.respawn_point)
             .with_updates_by_pk(|row| &row.player);
         diff.scenery_stump = cache
             .apply_diff_to_table::<SceneryStump>("scenery_stump", &self.scenery_stump)
             .with_updates_by_pk(|row| &row.key);
-        diff.scheduled_combat_cleanup = cache
-            .apply_diff_to_table::<ScheduledCombatCleanup>(
-                "scheduled_combat_cleanup",
-                &self.scheduled_combat_cleanup,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_combat_tick = cache
-            .apply_diff_to_table::<ScheduledCombatTick>(
-                "scheduled_combat_tick",
-                &self.scheduled_combat_tick,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_eco_maintenance = cache
-            .apply_diff_to_table::<ScheduledEcoMaintenance>(
-                "scheduled_eco_maintenance",
-                &self.scheduled_eco_maintenance,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_idle_gains = cache
-            .apply_diff_to_table::<ScheduledIdleGains>(
-                "scheduled_idle_gains",
-                &self.scheduled_idle_gains,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_log = cache
-            .apply_diff_to_table::<ScheduledLog>("scheduled_log", &self.scheduled_log)
-            .with_updates_by_pk(|row| &row.id);
-        diff.scheduled_market_cleanup = cache
-            .apply_diff_to_table::<ScheduledMarketCleanup>(
-                "scheduled_market_cleanup",
-                &self.scheduled_market_cleanup,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_mob_tick = cache
-            .apply_diff_to_table::<ScheduledMobTick>("scheduled_mob_tick", &self.scheduled_mob_tick)
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_plant_growth = cache
-            .apply_diff_to_table::<ScheduledPlantGrowth>(
-                "scheduled_plant_growth",
-                &self.scheduled_plant_growth,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_raid_tick = cache
-            .apply_diff_to_table::<ScheduledRaidTick>(
-                "scheduled_raid_tick",
-                &self.scheduled_raid_tick,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
-        diff.scheduled_voice_cleanup = cache
-            .apply_diff_to_table::<ScheduledVoiceCleanup>(
-                "scheduled_voice_cleanup",
-                &self.scheduled_voice_cleanup,
-            )
-            .with_updates_by_pk(|row| &row.scheduled_id);
         diff.scroll_listing = cache
             .apply_diff_to_table::<ScrollListing>("scroll_listing", &self.scroll_listing)
             .with_updates_by_pk(|row| &row.listing_id);
@@ -1991,12 +1952,12 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.star_chart = cache
             .apply_diff_to_table::<StarChart>("star_chart", &self.star_chart)
             .with_updates_by_pk(|row| &row.player);
-        diff.territory = cache
-            .apply_diff_to_table::<Territory>("territory", &self.territory)
-            .with_updates_by_pk(|row| &row.hex_id);
-        diff.transaction = cache
-            .apply_diff_to_table::<Transaction>("transaction", &self.transaction)
-            .with_updates_by_pk(|row| &row.tx_id);
+        diff.tale_line = cache
+            .apply_diff_to_table::<TaleLine>("tale_line", &self.tale_line)
+            .with_updates_by_pk(|row| &row.player);
+        diff.talent_pick = cache
+            .apply_diff_to_table::<TalentPick>("talent_pick", &self.talent_pick)
+            .with_updates_by_pk(|row| &row.player);
         diff.village_work = cache
             .apply_diff_to_table::<VillageWork>("village_work", &self.village_work)
             .with_updates_by_pk(|row| &row.key);
@@ -2035,12 +1996,6 @@ impl __sdk::DbUpdate for DbUpdate {
                 "boss_hit" => db_update
                     .boss_hit
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "bot" => db_update
-                    .bot
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "capital" => db_update
-                    .capital
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "chest_item" => db_update
                     .chest_item
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2077,8 +2032,8 @@ impl __sdk::DbUpdate for DbUpdate {
                 "dig_log" => db_update
                     .dig_log
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "eco_transaction" => db_update
-                    .eco_transaction
+                "event_deed" => db_update
+                    .event_deed
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "farm_animal" => db_update
                     .farm_animal
@@ -2089,6 +2044,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "gear" => db_update
                     .gear
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "gear_listing" => db_update
+                    .gear_listing
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "gear_upgrade" => db_update
                     .gear_upgrade
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2097,6 +2055,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "ground_item" => db_update
                     .ground_item
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "hero_fire" => db_update
+                    .hero_fire
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "hex_tile" => db_update
                     .hex_tile
@@ -2113,8 +2074,11 @@ impl __sdk::DbUpdate for DbUpdate {
                 "item_lock" => db_update
                     .item_lock
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "market_listing" => db_update
-                    .market_listing
+                "letter" => db_update
+                    .letter
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "maker" => db_update
+                    .maker
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "mob" => db_update
                     .mob
@@ -2136,9 +2100,6 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_name" => db_update
                     .my_name
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "object_removed" => db_update
-                    .object_removed
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "party_invitation" => db_update
                     .party_invitation
@@ -2170,56 +2131,23 @@ impl __sdk::DbUpdate for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "purifier" => db_update
-                    .purifier
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "quest_daily" => db_update
                     .quest_daily
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "quest_line" => db_update
                     .quest_line
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "raid_wave" => db_update
-                    .raid_wave
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "recipe_known" => db_update
                     .recipe_known
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "region_event" => db_update
+                    .region_event
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "respawn_point" => db_update
                     .respawn_point
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "scenery_stump" => db_update
                     .scenery_stump
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_combat_cleanup" => db_update
-                    .scheduled_combat_cleanup
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_combat_tick" => db_update
-                    .scheduled_combat_tick
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_eco_maintenance" => db_update
-                    .scheduled_eco_maintenance
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_idle_gains" => db_update
-                    .scheduled_idle_gains
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_log" => db_update
-                    .scheduled_log
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_market_cleanup" => db_update
-                    .scheduled_market_cleanup
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_mob_tick" => db_update
-                    .scheduled_mob_tick
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_plant_growth" => db_update
-                    .scheduled_plant_growth
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_raid_tick" => db_update
-                    .scheduled_raid_tick
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "scheduled_voice_cleanup" => db_update
-                    .scheduled_voice_cleanup
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "scroll_listing" => db_update
                     .scroll_listing
@@ -2239,11 +2167,11 @@ impl __sdk::DbUpdate for DbUpdate {
                 "star_chart" => db_update
                     .star_chart
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "territory" => db_update
-                    .territory
+                "tale_line" => db_update
+                    .tale_line
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "transaction" => db_update
-                    .transaction
+                "talent_pick" => db_update
+                    .talent_pick
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "village_work" => db_update
                     .village_work
@@ -2285,12 +2213,6 @@ impl __sdk::DbUpdate for DbUpdate {
                 "boss_hit" => db_update
                     .boss_hit
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "bot" => db_update
-                    .bot
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "capital" => db_update
-                    .capital
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "chest_item" => db_update
                     .chest_item
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2327,8 +2249,8 @@ impl __sdk::DbUpdate for DbUpdate {
                 "dig_log" => db_update
                     .dig_log
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "eco_transaction" => db_update
-                    .eco_transaction
+                "event_deed" => db_update
+                    .event_deed
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "farm_animal" => db_update
                     .farm_animal
@@ -2339,6 +2261,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "gear" => db_update
                     .gear
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "gear_listing" => db_update
+                    .gear_listing
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "gear_upgrade" => db_update
                     .gear_upgrade
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2347,6 +2272,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "ground_item" => db_update
                     .ground_item
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "hero_fire" => db_update
+                    .hero_fire
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "hex_tile" => db_update
                     .hex_tile
@@ -2363,8 +2291,11 @@ impl __sdk::DbUpdate for DbUpdate {
                 "item_lock" => db_update
                     .item_lock
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "market_listing" => db_update
-                    .market_listing
+                "letter" => db_update
+                    .letter
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "maker" => db_update
+                    .maker
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "mob" => db_update
                     .mob
@@ -2386,9 +2317,6 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_name" => db_update
                     .my_name
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "object_removed" => db_update
-                    .object_removed
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "party_invitation" => db_update
                     .party_invitation
@@ -2420,56 +2348,23 @@ impl __sdk::DbUpdate for DbUpdate {
                 "profession_xp" => db_update
                     .profession_xp
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "purifier" => db_update
-                    .purifier
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "quest_daily" => db_update
                     .quest_daily
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "quest_line" => db_update
                     .quest_line
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "raid_wave" => db_update
-                    .raid_wave
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "recipe_known" => db_update
                     .recipe_known
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "region_event" => db_update
+                    .region_event
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "respawn_point" => db_update
                     .respawn_point
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "scenery_stump" => db_update
                     .scenery_stump
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_combat_cleanup" => db_update
-                    .scheduled_combat_cleanup
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_combat_tick" => db_update
-                    .scheduled_combat_tick
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_eco_maintenance" => db_update
-                    .scheduled_eco_maintenance
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_idle_gains" => db_update
-                    .scheduled_idle_gains
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_log" => db_update
-                    .scheduled_log
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_market_cleanup" => db_update
-                    .scheduled_market_cleanup
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_mob_tick" => db_update
-                    .scheduled_mob_tick
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_plant_growth" => db_update
-                    .scheduled_plant_growth
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_raid_tick" => db_update
-                    .scheduled_raid_tick
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "scheduled_voice_cleanup" => db_update
-                    .scheduled_voice_cleanup
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "scroll_listing" => db_update
                     .scroll_listing
@@ -2489,11 +2384,11 @@ impl __sdk::DbUpdate for DbUpdate {
                 "star_chart" => db_update
                     .star_chart
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "territory" => db_update
-                    .territory
+                "tale_line" => db_update
+                    .tale_line
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "transaction" => db_update
-                    .transaction
+                "talent_pick" => db_update
+                    .talent_pick
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "village_work" => db_update
                     .village_work
@@ -2531,8 +2426,6 @@ pub struct AppliedDiff<'r> {
     auth_key: __sdk::TableAppliedDiff<'r, AuthKey>,
     blessing: __sdk::TableAppliedDiff<'r, Blessing>,
     boss_hit: __sdk::TableAppliedDiff<'r, BossHit>,
-    bot: __sdk::TableAppliedDiff<'r, Bot>,
-    capital: __sdk::TableAppliedDiff<'r, Capital>,
     chest_item: __sdk::TableAppliedDiff<'r, ChestItem>,
     collection_perk: __sdk::TableAppliedDiff<'r, CollectionPerk>,
     collection_tally: __sdk::TableAppliedDiff<'r, CollectionTally>,
@@ -2545,19 +2438,22 @@ pub struct AppliedDiff<'r> {
     depth_record: __sdk::TableAppliedDiff<'r, DepthRecord>,
     depth_run: __sdk::TableAppliedDiff<'r, DepthRun>,
     dig_log: __sdk::TableAppliedDiff<'r, DigLog>,
-    eco_transaction: __sdk::TableAppliedDiff<'r, EcoTransaction>,
+    event_deed: __sdk::TableAppliedDiff<'r, EventDeed>,
     farm_animal: __sdk::TableAppliedDiff<'r, FarmAnimal>,
     fishing_cast: __sdk::TableAppliedDiff<'r, FishingCast>,
     gear: __sdk::TableAppliedDiff<'r, Gear>,
+    gear_listing: __sdk::TableAppliedDiff<'r, GearListing>,
     gear_upgrade: __sdk::TableAppliedDiff<'r, GearUpgrade>,
     ground_deco: __sdk::TableAppliedDiff<'r, GroundDeco>,
     ground_item: __sdk::TableAppliedDiff<'r, GroundItem>,
+    hero_fire: __sdk::TableAppliedDiff<'r, HeroFire>,
     hex_tile: __sdk::TableAppliedDiff<'r, HexTile>,
     house_block: __sdk::TableAppliedDiff<'r, HouseBlock>,
     idle_gain: __sdk::TableAppliedDiff<'r, IdleGain>,
     item_known: __sdk::TableAppliedDiff<'r, ItemKnown>,
     item_lock: __sdk::TableAppliedDiff<'r, ItemLock>,
-    market_listing: __sdk::TableAppliedDiff<'r, MarketListing>,
+    letter: __sdk::TableAppliedDiff<'r, Letter>,
+    maker: __sdk::TableAppliedDiff<'r, Maker>,
     mob: __sdk::TableAppliedDiff<'r, Mob>,
     mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
     mob_hazard: __sdk::TableAppliedDiff<'r, MobHazard>,
@@ -2565,7 +2461,6 @@ pub struct AppliedDiff<'r> {
     my_friends: __sdk::TableAppliedDiff<'r, FriendCard>,
     my_muted: __sdk::TableAppliedDiff<'r, MutedCard>,
     my_name: __sdk::TableAppliedDiff<'r, NameCard>,
-    object_removed: __sdk::TableAppliedDiff<'r, ObjectRemoved>,
     party_invitation: __sdk::TableAppliedDiff<'r, PartyInvite>,
     party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
     pet: __sdk::TableAppliedDiff<'r, Pet>,
@@ -2576,31 +2471,20 @@ pub struct AppliedDiff<'r> {
     player_stamina: __sdk::TableAppliedDiff<'r, PlayerStamina>,
     player_vehicle: __sdk::TableAppliedDiff<'r, VehicleOwned>,
     profession_xp: __sdk::TableAppliedDiff<'r, ProfessionXp>,
-    purifier: __sdk::TableAppliedDiff<'r, Purifier>,
     quest_daily: __sdk::TableAppliedDiff<'r, QuestDaily>,
     quest_line: __sdk::TableAppliedDiff<'r, QuestLine>,
-    raid_wave: __sdk::TableAppliedDiff<'r, RaidWave>,
     recipe_known: __sdk::TableAppliedDiff<'r, RecipeKnown>,
+    region_event: __sdk::TableAppliedDiff<'r, RegionEvent>,
     respawn_point: __sdk::TableAppliedDiff<'r, RespawnPoint>,
     scenery_stump: __sdk::TableAppliedDiff<'r, SceneryStump>,
-    scheduled_combat_cleanup: __sdk::TableAppliedDiff<'r, ScheduledCombatCleanup>,
-    scheduled_combat_tick: __sdk::TableAppliedDiff<'r, ScheduledCombatTick>,
-    scheduled_eco_maintenance: __sdk::TableAppliedDiff<'r, ScheduledEcoMaintenance>,
-    scheduled_idle_gains: __sdk::TableAppliedDiff<'r, ScheduledIdleGains>,
-    scheduled_log: __sdk::TableAppliedDiff<'r, ScheduledLog>,
-    scheduled_market_cleanup: __sdk::TableAppliedDiff<'r, ScheduledMarketCleanup>,
-    scheduled_mob_tick: __sdk::TableAppliedDiff<'r, ScheduledMobTick>,
-    scheduled_plant_growth: __sdk::TableAppliedDiff<'r, ScheduledPlantGrowth>,
-    scheduled_raid_tick: __sdk::TableAppliedDiff<'r, ScheduledRaidTick>,
-    scheduled_voice_cleanup: __sdk::TableAppliedDiff<'r, ScheduledVoiceCleanup>,
     scroll_listing: __sdk::TableAppliedDiff<'r, ScrollListing>,
     site_boss: __sdk::TableAppliedDiff<'r, SiteBoss>,
     site_state: __sdk::TableAppliedDiff<'r, SiteState>,
     site_visit: __sdk::TableAppliedDiff<'r, SiteVisit>,
     skill_loadout: __sdk::TableAppliedDiff<'r, SkillLoadout>,
     star_chart: __sdk::TableAppliedDiff<'r, StarChart>,
-    territory: __sdk::TableAppliedDiff<'r, Territory>,
-    transaction: __sdk::TableAppliedDiff<'r, Transaction>,
+    tale_line: __sdk::TableAppliedDiff<'r, TaleLine>,
+    talent_pick: __sdk::TableAppliedDiff<'r, TalentPick>,
     village_work: __sdk::TableAppliedDiff<'r, VillageWork>,
     voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
     weapon_mastery: __sdk::TableAppliedDiff<'r, WeaponMastery>,
@@ -2623,8 +2507,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<AuthKey>("auth_key", &self.auth_key, event);
         callbacks.invoke_table_row_callbacks::<Blessing>("blessing", &self.blessing, event);
         callbacks.invoke_table_row_callbacks::<BossHit>("boss_hit", &self.boss_hit, event);
-        callbacks.invoke_table_row_callbacks::<Bot>("bot", &self.bot, event);
-        callbacks.invoke_table_row_callbacks::<Capital>("capital", &self.capital, event);
         callbacks.invoke_table_row_callbacks::<ChestItem>("chest_item", &self.chest_item, event);
         callbacks.invoke_table_row_callbacks::<CollectionPerk>(
             "collection_perk",
@@ -2661,11 +2543,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<DepthRun>("depth_run", &self.depth_run, event);
         callbacks.invoke_table_row_callbacks::<DigLog>("dig_log", &self.dig_log, event);
-        callbacks.invoke_table_row_callbacks::<EcoTransaction>(
-            "eco_transaction",
-            &self.eco_transaction,
-            event,
-        );
+        callbacks.invoke_table_row_callbacks::<EventDeed>("event_deed", &self.event_deed, event);
         callbacks.invoke_table_row_callbacks::<FarmAnimal>("farm_animal", &self.farm_animal, event);
         callbacks.invoke_table_row_callbacks::<FishingCast>(
             "fishing_cast",
@@ -2673,6 +2551,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<Gear>("gear", &self.gear, event);
+        callbacks.invoke_table_row_callbacks::<GearListing>(
+            "gear_listing",
+            &self.gear_listing,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<GearUpgrade>(
             "gear_upgrade",
             &self.gear_upgrade,
@@ -2680,16 +2563,14 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<GroundDeco>("ground_deco", &self.ground_deco, event);
         callbacks.invoke_table_row_callbacks::<GroundItem>("ground_item", &self.ground_item, event);
+        callbacks.invoke_table_row_callbacks::<HeroFire>("hero_fire", &self.hero_fire, event);
         callbacks.invoke_table_row_callbacks::<HexTile>("hex_tile", &self.hex_tile, event);
         callbacks.invoke_table_row_callbacks::<HouseBlock>("house_block", &self.house_block, event);
         callbacks.invoke_table_row_callbacks::<IdleGain>("idle_gain", &self.idle_gain, event);
         callbacks.invoke_table_row_callbacks::<ItemKnown>("item_known", &self.item_known, event);
         callbacks.invoke_table_row_callbacks::<ItemLock>("item_lock", &self.item_lock, event);
-        callbacks.invoke_table_row_callbacks::<MarketListing>(
-            "market_listing",
-            &self.market_listing,
-            event,
-        );
+        callbacks.invoke_table_row_callbacks::<Letter>("letter", &self.letter, event);
+        callbacks.invoke_table_row_callbacks::<Maker>("maker", &self.maker, event);
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
         callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
         callbacks.invoke_table_row_callbacks::<MobHazard>("mob_hazard", &self.mob_hazard, event);
@@ -2697,11 +2578,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<FriendCard>("my_friends", &self.my_friends, event);
         callbacks.invoke_table_row_callbacks::<MutedCard>("my_muted", &self.my_muted, event);
         callbacks.invoke_table_row_callbacks::<NameCard>("my_name", &self.my_name, event);
-        callbacks.invoke_table_row_callbacks::<ObjectRemoved>(
-            "object_removed",
-            &self.object_removed,
-            event,
-        );
         callbacks.invoke_table_row_callbacks::<PartyInvite>(
             "party_invitation",
             &self.party_invitation,
@@ -2736,13 +2612,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.profession_xp,
             event,
         );
-        callbacks.invoke_table_row_callbacks::<Purifier>("purifier", &self.purifier, event);
         callbacks.invoke_table_row_callbacks::<QuestDaily>("quest_daily", &self.quest_daily, event);
         callbacks.invoke_table_row_callbacks::<QuestLine>("quest_line", &self.quest_line, event);
-        callbacks.invoke_table_row_callbacks::<RaidWave>("raid_wave", &self.raid_wave, event);
         callbacks.invoke_table_row_callbacks::<RecipeKnown>(
             "recipe_known",
             &self.recipe_known,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<RegionEvent>(
+            "region_event",
+            &self.region_event,
             event,
         );
         callbacks.invoke_table_row_callbacks::<RespawnPoint>(
@@ -2753,56 +2632,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<SceneryStump>(
             "scenery_stump",
             &self.scenery_stump,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledCombatCleanup>(
-            "scheduled_combat_cleanup",
-            &self.scheduled_combat_cleanup,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledCombatTick>(
-            "scheduled_combat_tick",
-            &self.scheduled_combat_tick,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledEcoMaintenance>(
-            "scheduled_eco_maintenance",
-            &self.scheduled_eco_maintenance,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledIdleGains>(
-            "scheduled_idle_gains",
-            &self.scheduled_idle_gains,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledLog>(
-            "scheduled_log",
-            &self.scheduled_log,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledMarketCleanup>(
-            "scheduled_market_cleanup",
-            &self.scheduled_market_cleanup,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledMobTick>(
-            "scheduled_mob_tick",
-            &self.scheduled_mob_tick,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledPlantGrowth>(
-            "scheduled_plant_growth",
-            &self.scheduled_plant_growth,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledRaidTick>(
-            "scheduled_raid_tick",
-            &self.scheduled_raid_tick,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<ScheduledVoiceCleanup>(
-            "scheduled_voice_cleanup",
-            &self.scheduled_voice_cleanup,
             event,
         );
         callbacks.invoke_table_row_callbacks::<ScrollListing>(
@@ -2819,12 +2648,8 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<StarChart>("star_chart", &self.star_chart, event);
-        callbacks.invoke_table_row_callbacks::<Territory>("territory", &self.territory, event);
-        callbacks.invoke_table_row_callbacks::<Transaction>(
-            "transaction",
-            &self.transaction,
-            event,
-        );
+        callbacks.invoke_table_row_callbacks::<TaleLine>("tale_line", &self.tale_line, event);
+        callbacks.invoke_table_row_callbacks::<TalentPick>("talent_pick", &self.talent_pick, event);
         callbacks.invoke_table_row_callbacks::<VillageWork>(
             "village_work",
             &self.village_work,
@@ -3574,8 +3399,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         auth_key_table::register_table(client_cache);
         blessing_table::register_table(client_cache);
         boss_hit_table::register_table(client_cache);
-        bot_table::register_table(client_cache);
-        capital_table::register_table(client_cache);
         chest_item_table::register_table(client_cache);
         collection_perk_table::register_table(client_cache);
         collection_tally_table::register_table(client_cache);
@@ -3588,19 +3411,22 @@ impl __sdk::SpacetimeModule for RemoteModule {
         depth_record_table::register_table(client_cache);
         depth_run_table::register_table(client_cache);
         dig_log_table::register_table(client_cache);
-        eco_transaction_table::register_table(client_cache);
+        event_deed_table::register_table(client_cache);
         farm_animal_table::register_table(client_cache);
         fishing_cast_table::register_table(client_cache);
         gear_table::register_table(client_cache);
+        gear_listing_table::register_table(client_cache);
         gear_upgrade_table::register_table(client_cache);
         ground_deco_table::register_table(client_cache);
         ground_item_table::register_table(client_cache);
+        hero_fire_table::register_table(client_cache);
         hex_tile_table::register_table(client_cache);
         house_block_table::register_table(client_cache);
         idle_gain_table::register_table(client_cache);
         item_known_table::register_table(client_cache);
         item_lock_table::register_table(client_cache);
-        market_listing_table::register_table(client_cache);
+        letter_table::register_table(client_cache);
+        maker_table::register_table(client_cache);
         mob_table::register_table(client_cache);
         mob_blast_table::register_table(client_cache);
         mob_hazard_table::register_table(client_cache);
@@ -3608,7 +3434,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         my_friends_table::register_table(client_cache);
         my_muted_table::register_table(client_cache);
         my_name_table::register_table(client_cache);
-        object_removed_table::register_table(client_cache);
         party_invitation_table::register_table(client_cache);
         party_member_table::register_table(client_cache);
         pet_table::register_table(client_cache);
@@ -3619,31 +3444,20 @@ impl __sdk::SpacetimeModule for RemoteModule {
         player_stamina_table::register_table(client_cache);
         player_vehicle_table::register_table(client_cache);
         profession_xp_table::register_table(client_cache);
-        purifier_table::register_table(client_cache);
         quest_daily_table::register_table(client_cache);
         quest_line_table::register_table(client_cache);
-        raid_wave_table::register_table(client_cache);
         recipe_known_table::register_table(client_cache);
+        region_event_table::register_table(client_cache);
         respawn_point_table::register_table(client_cache);
         scenery_stump_table::register_table(client_cache);
-        scheduled_combat_cleanup_table::register_table(client_cache);
-        scheduled_combat_tick_table::register_table(client_cache);
-        scheduled_eco_maintenance_table::register_table(client_cache);
-        scheduled_idle_gains_table::register_table(client_cache);
-        scheduled_log_table::register_table(client_cache);
-        scheduled_market_cleanup_table::register_table(client_cache);
-        scheduled_mob_tick_table::register_table(client_cache);
-        scheduled_plant_growth_table::register_table(client_cache);
-        scheduled_raid_tick_table::register_table(client_cache);
-        scheduled_voice_cleanup_table::register_table(client_cache);
         scroll_listing_table::register_table(client_cache);
         site_boss_table::register_table(client_cache);
         site_state_table::register_table(client_cache);
         site_visit_table::register_table(client_cache);
         skill_loadout_table::register_table(client_cache);
         star_chart_table::register_table(client_cache);
-        territory_table::register_table(client_cache);
-        transaction_table::register_table(client_cache);
+        tale_line_table::register_table(client_cache);
+        talent_pick_table::register_table(client_cache);
         village_work_table::register_table(client_cache);
         voice_channel_table::register_table(client_cache);
         weapon_mastery_table::register_table(client_cache);
@@ -3655,8 +3469,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "auth_key",
         "blessing",
         "boss_hit",
-        "bot",
-        "capital",
         "chest_item",
         "collection_perk",
         "collection_tally",
@@ -3669,19 +3481,22 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "depth_record",
         "depth_run",
         "dig_log",
-        "eco_transaction",
+        "event_deed",
         "farm_animal",
         "fishing_cast",
         "gear",
+        "gear_listing",
         "gear_upgrade",
         "ground_deco",
         "ground_item",
+        "hero_fire",
         "hex_tile",
         "house_block",
         "idle_gain",
         "item_known",
         "item_lock",
-        "market_listing",
+        "letter",
+        "maker",
         "mob",
         "mob_blast",
         "mob_hazard",
@@ -3689,7 +3504,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "my_friends",
         "my_muted",
         "my_name",
-        "object_removed",
         "party_invitation",
         "party_member",
         "pet",
@@ -3700,31 +3514,20 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "player_stamina",
         "player_vehicle",
         "profession_xp",
-        "purifier",
         "quest_daily",
         "quest_line",
-        "raid_wave",
         "recipe_known",
+        "region_event",
         "respawn_point",
         "scenery_stump",
-        "scheduled_combat_cleanup",
-        "scheduled_combat_tick",
-        "scheduled_eco_maintenance",
-        "scheduled_idle_gains",
-        "scheduled_log",
-        "scheduled_market_cleanup",
-        "scheduled_mob_tick",
-        "scheduled_plant_growth",
-        "scheduled_raid_tick",
-        "scheduled_voice_cleanup",
         "scroll_listing",
         "site_boss",
         "site_state",
         "site_visit",
         "skill_loadout",
         "star_chart",
-        "territory",
-        "transaction",
+        "tale_line",
+        "talent_pick",
         "village_work",
         "voice_channel",
         "weapon_mastery",

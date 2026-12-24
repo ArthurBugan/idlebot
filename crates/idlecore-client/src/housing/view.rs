@@ -37,6 +37,9 @@ pub struct RoofTile(Slot);
 #[derive(Component)]
 pub struct LampFlame(f32, &'static str, u8);
 
+#[derive(Component)]
+pub struct Villager(pub Folk);
+
 pub fn load_art(assets: Res<AssetServer>, mut art: ResMut<HouseArt>) {
     art.load(&assets);
 }
@@ -49,9 +52,10 @@ fn neighbours(s: Slot, joined: impl Fn(Slot) -> bool) -> u8 {
         .sum()
 }
 
-pub fn art_key(map: &HouseMap, s: Slot, piece: &'static Piece, low: bool, open: bool) -> ArtKey {
+pub fn art_key(map: &HouseMap, s: Slot, piece: &'static Piece, look_at: u8, low: bool, open: bool) -> ArtKey {
     let solid = |n: Slot| map.get(n, Layer::Solid);
-    let mut k = ArtKey::plain(piece);
+    let look = |n: Slot, l: Layer| map.look(n, l);
+    let mut k = ArtKey::looked(piece, look_at);
     match piece.role {
         Role::Wall | Role::Window | Role::Door => {
             k.mask = neighbours(s, |n| map.encloses(n));
@@ -60,15 +64,27 @@ pub fn art_key(map: &HouseMap, s: Slot, piece: &'static Piece, low: bool, open: 
                 k.flags |= if open { art::OPEN } else { 0 };
                 k.mat = [(-1, 0), (1, 0), (0, 1), (0, -1)]
                     .into_iter()
-                    .filter_map(|d| solid((s.0 + d.0, s.1 + d.1)))
-                    .find(|p| p.encloses() && p.role != Role::Door)
-                    .map_or(Mat::Wood, |p| Mat::of(p.id));
+                    .map(|d| (s.0 + d.0, s.1 + d.1))
+                    .find_map(|n| solid(n).filter(|p| p.encloses() && p.role != Role::Door).map(|p| Mat::of(p.id, look(n, Layer::Solid))))
+                    .unwrap_or(Mat::Wood);
+            }
+            if piece.role == Role::Window {
+                k.mat = [-1, 1, -2, 2, -3, 3]
+                    .into_iter()
+                    .map(|d| (s.0 + d, s.1))
+                    .find_map(|n| solid(n).filter(|p| p.role == Role::Wall).map(|p| Mat::of(p.id, look(n, Layer::Solid))))
+                    .filter(|m| m.dresses_windows())
+                    .unwrap_or(k.mat);
             }
         }
-        Role::Fence => k.mask = neighbours(s, |n| solid(n).is_some_and(|p| p.role == Role::Fence || p.encloses())),
+        Role::Fence | Role::Gate => {
+            k.mask = neighbours(s, |n| solid(n).is_some_and(|p| matches!(p.role, Role::Fence | Role::Gate) || p.encloses()));
+            k.flags = if open && piece.role == Role::Gate { art::OPEN } else { 0 };
+        }
+        Role::Hang => {}
         Role::Floor => {
             if piece.comfort > 0 {
-                k.mask = neighbours(s, |n| map.get(n, Layer::Floor).is_some_and(|p| p.id == piece.id));
+                k.mask = neighbours(s, |n| map.get(n, Layer::Floor).is_some_and(|p| p.id == piece.id) && look(n, Layer::Floor) == look_at);
             } else if [vl::PATH, vl::PLAZA].contains(&piece.id) {
                 k.mask = neighbours(s, |n| map.get(n, Layer::Floor).is_some());
             }
@@ -113,8 +129,9 @@ pub fn place_sprite(piece: &Piece, s: Slot, depth_row: i32) -> Vec3 {
             let front = slot_center(s.0, depth_row).1 - SLOT_SIZE * 0.5;
             Vec3::new(cx, bottom + (WALL_PX - 4) as f32 * UNIT, prop_depth(front) + 0.3)
         }
-        Role::Fence => Vec3::new(cx, bottom, prop_depth(bottom + FENCE_BASE as f32 * UNIT)),
-        Role::Furniture => Vec3::new(cx, bottom + UNIT, prop_depth(bottom + UNIT)),
+        Role::Fence | Role::Gate => Vec3::new(cx, bottom, prop_depth(bottom + FENCE_BASE as f32 * UNIT)),
+        Role::Furniture => Vec3::new(cx + (piece.size.0 - 1) as f32 * 0.5 * SLOT_SIZE, bottom + UNIT, prop_depth(bottom + UNIT)),
+        Role::Hang => Vec3::new(cx, bottom, prop_depth(bottom) + 0.05),
         _ => Vec3::new(cx, bottom, prop_depth(bottom)),
     }
 }
@@ -126,6 +143,10 @@ fn light_of(piece: &Piece, frame: u8) -> Option<GameLight> {
         idlecore_core::works::FORGE_SPOT if frame > 0 => Some(GameLight::forge()),
         idlecore_core::works::MONUMENT_SPOT if frame > 0 => Some(GameLight::lamp(4.0)),
         hs::FIREPLACE => Some(GameLight { offset: Vec2::new(0.0, 1.5), ..GameLight::fire() }),
+        "lamp_tall" => Some(GameLight::lamp(3.5)),
+        "lamp_small" => Some(GameLight { radius: 7.0, ..GameLight::lamp(2.0) }),
+        "candles" => Some(GameLight { flicker: true, radius: 7.0, ..GameLight::lamp(1.5) }),
+        "street_lamp" => Some(GameLight { radius: 14.0, ..GameLight::lamp(8.0) }),
         hs::LAMP => Some(GameLight { flicker: true, ..GameLight::lamp(4.0) }),
         vl::LIGHT => Some(GameLight { radius: 16.0, ..GameLight::lamp(9.0) }),
         vl::FIRE => Some(GameLight { radius: 18.0, offset: Vec2::new(0.0, 1.5), ..GameLight::fire() }),
@@ -177,7 +198,7 @@ pub fn sync_sprites(
     }
     let open: HashSet<Slot> = map
         .iter()
-        .filter(|(s, p)| p.role == Role::Door && people.iter().any(|h| h.distance(Vec2::from(slot_center(s.0, s.1))) < DOOR_RANGE))
+        .filter(|(s, p)| matches!(p.role, Role::Door | Role::Gate) && people.iter().any(|h| h.distance(Vec2::from(slot_center(s.0, s.1))) < DOOR_RANGE))
         .map(|(s, _)| s)
         .collect();
     let now = (map.version, reveal.version, open);
@@ -189,9 +210,12 @@ pub fn sync_sprites(
     let mut alive: HashSet<(Slot, u8)> = HashSet::new();
     for (s, piece) in map.iter() {
         let key = (s, piece.layer() as u8);
+        if piece.id == hs::PART || piece.role == Role::Hang && !hang_shows(&map, &reveal, s) {
+            continue;
+        }
         alive.insert(key);
         let look = Look {
-            art: with_stage(art_key(&map, s, piece, reveal.lowers(s), now.2.contains(&s) || emptied.contains(&s)), &themes, s),
+            art: with_stage(art_key(&map, s, piece, map.look(s, piece.layer()), reveal.lowers(s), now.2.contains(&s) || emptied.contains(&s)), &themes, s),
             lit: piece.role == Role::Window && !reveal.lowers(s) || !map.roofed(s) || reveal.roofs.contains(&s),
             depth_row: if piece.role == Role::Roof { s.1 - run(&map, s, -1) } else { s.1 },
         };
@@ -199,13 +223,17 @@ pub fn sync_sprites(
         if old.is_some_and(|o| o.1 == look) {
             continue;
         }
-        let Some((image, size)) = art.get(look.art, &mut images) else { continue };
+        let Some((mut image, size)) = art.get(look.art, &mut images) else { continue };
+        let mut rect = None;
+        if let Some((sheet, part)) = art.floor_sheet(look.art, s, &mut images) {
+            (image, rect) = (sheet, Some(part));
+        }
         if let Some((e, _)) = old {
             commands.entity(e).despawn();
         }
         let mut e = commands.spawn((
             Name::new("house-block"),
-            Sprite { image, custom_size: Some(size * UNIT + if piece.role == Role::Furniture { 0.0 } else { SEAM }), ..default() },
+            Sprite { image, rect, custom_size: Some(size * UNIT + if piece.role == Role::Furniture { 0.0 } else { SEAM }), ..default() },
             Anchor::BOTTOM_CENTER,
             Transform::from_translation(place_sprite(piece, s, look.depth_row)),
         ));
@@ -214,6 +242,9 @@ pub fn sync_sprites(
         }
         if [hs::LAMP, vl::FIRE].contains(&piece.id) || Folk::of_spot(piece.id).is_some() {
             e.insert(LampFlame((s.0.rem_euclid(5)) as f32 * 0.21, piece.id, look.art.mask));
+            if let Some(f) = Folk::of_spot(piece.id) {
+                e.insert(Villager(f));
+            }
         }
         if let Some(light) = light_of(piece, look.art.frame).filter(|_| look.lit) {
             e.insert(light);
@@ -228,6 +259,14 @@ pub fn sync_sprites(
         keep
     });
     *seen = now;
+}
+
+pub fn hang_shows(map: &HouseMap, reveal: &Reveal, s: Slot) -> bool {
+    !reveal.lowers(s) && faces_front(map, s)
+}
+
+pub fn faces_front(map: &HouseMap, s: Slot) -> bool {
+    map.get(s, Layer::Solid).is_some_and(Piece::holds_hang) && !map.encloses((s.0, s.1 - 1))
 }
 
 pub fn roof_alpha(s: Slot, reveal: &Reveal, building_below: bool) -> f32 {
@@ -281,10 +320,44 @@ mod tests {
     fn doors_take_the_material_of_the_wall_beside_them() {
         let mut m = house(6, 5);
         m.put((1, 0), hs::get("wall_stone").unwrap());
-        let k = art_key(&m, (2, 0), hs::get("door_wood").unwrap(), false, true);
+        let k = art_key(&m, (2, 0), hs::get("door_wood").unwrap(), 0, false, true);
         assert_eq!(k.mat, Mat::Stone);
         assert_eq!(k.mask, art::E | art::W);
         assert_eq!(k.flags, art::OPEN);
+    }
+
+    #[test]
+    fn painted_walls_dress_their_doors_and_windows() {
+        let mut m = house(6, 5);
+        m.put_look((1, 0), hs::get("wall_paint").unwrap(), 4);
+        let door = art_key(&m, (2, 0), hs::get("door_wood").unwrap(), 3, false, false);
+        assert_eq!((door.mat, door.look), (Mat::Plain(4), 3));
+        let glass = hs::get("window_wood").unwrap();
+        assert_eq!(art_key(&m, (0, 0), glass, 0, false, false).mat, Mat::Plain(4));
+        assert_eq!(art_key(&m, (3, 4), glass, 0, false, false).mat, Mat::Wood);
+    }
+
+    #[test]
+    fn wall_art_only_shows_on_a_wall_seen_from_the_front() {
+        let m = house(6, 5);
+        let r = Reveal::default();
+        assert!(hang_shows(&m, &r, (3, 0)) && hang_shows(&m, &r, (3, 4)));
+        assert!(!hang_shows(&m, &r, (0, 2)) && !hang_shows(&m, &r, (2, 0)) && !hang_shows(&m, &r, (3, 2)));
+    }
+
+    #[test]
+    fn a_wide_piece_is_drawn_over_the_middle_of_its_slots() {
+        let one = place_sprite(hs::get("table").unwrap(), (0, 0), 0).x;
+        assert_eq!(place_sprite(hs::get("barn").unwrap(), (0, 0), 0).x, one + SLOT_SIZE);
+    }
+
+    #[test]
+    fn rugs_of_other_colours_do_not_join() {
+        let mut m = HouseMap::default();
+        let rug = hs::get("rug_soft").unwrap();
+        m.put_look((1, 0), rug, 2);
+        assert_eq!(art_key(&m, (0, 0), rug, 1, false, false).mask, 0);
+        assert_eq!(art_key(&m, (0, 0), rug, 2, false, false).mask, art::E);
     }
 
     #[test]
@@ -292,7 +365,7 @@ mod tests {
         let m = house(6, 5);
         let p = hs::get("roof_wood").unwrap();
         for x in 0..6 {
-            let ridges = (0..5).filter(|y| art_key(&m, (x, *y), p, false, false).flags & art::RIDGE != 0).count();
+            let ridges = (0..5).filter(|y| art_key(&m, (x, *y), p, 0, false, false).flags & art::RIDGE != 0).count();
             assert_eq!(ridges, 1);
         }
     }

@@ -130,7 +130,7 @@ pub(super) fn spawn_mobile_bag(mut commands: Commands) {
                     });
                 }
             });
-            bag.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|right| {
+            bag.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|right| {
                 right.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|row| {
                     for slot in ac::EQUIP_SLOTS {
                         row.spawn(slot_bundle(EquipSlot(slot), CELL)).with_children(|cell| spawn_texts(cell, &font, 0));

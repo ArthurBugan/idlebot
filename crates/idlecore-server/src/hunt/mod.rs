@@ -39,6 +39,7 @@ struct World<'a> {
     leads: HashMap<u64, (u64, (f64, f64))>,
     pack_size: HashMap<u64, usize>,
     helpers: HashMap<u64, usize>,
+    menders: Vec<(u64, (f64, f64))>,
     searches: usize,
 }
 
@@ -153,6 +154,7 @@ pub fn summon(ctx: &ReducerContext, owner: &Mob, kind: &str, at: (f64, f64), lev
 
 pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
     let now_s = now_ms / 1000;
+    crate::powers::tick(ctx, now_ms);
     let mobs: Vec<Mob> = ctx.db.mob().mob_by_capital().filter(0u64).filter(|m| crate::types::mob_is_active(m, now_s)).collect();
     if mobs.is_empty() && ctx.db.mob_brain().count() == 0 && ctx.db.mob_hazard().count() == 0 {
         return;
@@ -188,6 +190,7 @@ pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
         leads: HashMap::new(),
         pack_size: HashMap::new(),
         helpers: HashMap::new(),
+        menders: Vec::new(),
         searches: mp::SEARCHES_PER_TICK,
     };
     for b in brains.values().filter(|b| b.owner_mob != 0) {
@@ -209,6 +212,9 @@ impl World<'_> {
         for m in mobs {
             let at = here(m);
             self.herd.add(m.mob_id, at);
+            if ai::family(&m.kind) == Family::Healer && ai::mends(m.ai_state) {
+                self.menders.push((m.mob_id, at));
+            }
             if m.pack_id != 0 {
                 *self.pack_size.entry(m.pack_id).or_default() += 1;
                 let lead = self.leads.entry(m.pack_id).or_insert((m.mob_id, at));
@@ -263,6 +269,9 @@ impl World<'_> {
         } else {
             self.run_mob(&mut row, brain.clone(), kind)
         };
+        if (self.now_ms / ai::TICK_MS) % (ai::MEND_EVERY_MS / ai::TICK_MS) == 0 && ai::mends(row.ai_state) && self.menders.iter().any(|s| s.0 != m.mob_id && dist(s.1, here(&row)) <= ai::MEND_RADIUS) {
+            row.hp = ai::mended(row.hp, row.max_hp, roam::has_poise(&row) || lairs.contains_key(&m.mob_id));
+        }
         match after {
             Some(b) => save(ctx, brain.as_ref(), b),
             None if brain.is_some() => {

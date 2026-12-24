@@ -51,7 +51,7 @@ pub(crate) fn missile_of(kind: &str, shape: u8) -> Missile {
     use idlecore_core::{action_combat::Shape, mob_ai::Family};
     match (idlecore_core::mob_ai::family(kind), Shape::from_u8(shape)) {
         (Family::Archer, Shape::Line) => Missile::Arrow,
-        (Family::Bomber, Shape::Circle) => Missile::Bomb,
+        (Family::Bomber | Family::Healer, Shape::Circle) => Missile::Bomb,
         _ => Missile::None,
     }
 }

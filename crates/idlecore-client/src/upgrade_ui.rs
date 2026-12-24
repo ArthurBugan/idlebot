@@ -166,7 +166,7 @@ fn rebuild_box(
     let forge = idlecore_core::villages::here(x, y).is_some_and(|v| themes.stage(v.id, idlecore_core::works::Work::Forge) >= idlecore_core::works::MAX_STAGE);
     let cut = (forge, idlecore_core::folk::within(x, y, idlecore_core::folk::Folk::Smith));
     let p = worn.as_ref().map(|g| plan(g, &inv.counts, gold, cut));
-    let name = worn.as_ref().map(|g| up::plus_name(&g.name, g.plus)).unwrap_or_default();
+    let name = worn.as_ref().map(|g| up::plus_name(&crate::net::forge::gear_label(&g.name), g.plus)).unwrap_or_default();
     let sig = (sel.slot, worn.as_ref().map(|g| g.id), p.clone(), name.clone(), icons.is_some());
     if shown.as_ref() == Some(&sig) {
         return;

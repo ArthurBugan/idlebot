@@ -53,11 +53,16 @@ impl MobAnims {
 #[derive(Default, Clone)]
 pub struct MobAnimLib {
     pub by_kind: HashMap<String, MobAnims>,
+    pub bosses: HashMap<String, MobAnims>,
 }
 
 impl MobAnimLib {
     pub fn get(&self, kind: &str) -> Option<&MobAnims> {
         self.by_kind.get(kind).or_else(|| self.by_kind.get("Slime"))
+    }
+
+    pub fn look(&self, kind: &str, boss: bool) -> Option<&MobAnims> {
+        if boss { self.bosses.get(kind).or_else(|| self.get(kind)) } else { self.get(kind) }
     }
 }
 
@@ -122,6 +127,20 @@ fn specs() -> Vec<Spec> {
         body_top: 0.8,
         strike_col: 2,
         foot_px: 6,
+    };
+    let beast = |kinds: &'static [&'static str], dir: &'static str, body_top: f32| Spec {
+        kinds,
+        dir,
+        px: 32,
+        pw: 32,
+        idle: ("Idle", 4, 4),
+        walk: ("Walk", 4, 4),
+        attack: ("Attack", 4, 4),
+        hurt: ("Damage", 4, 4),
+        dead: ("Dead", 4, 4),
+        body_top,
+        strike_col: 2,
+        foot_px: 4,
     };
     vec![
         slime(&["Slime"], "Slimes/Green/Slime"),
@@ -195,6 +214,13 @@ fn specs() -> Vec<Spec> {
         sprout(&["Blue Sprout Slime"], "Sprout_Slime/Blue"),
         sprout(&["Pink Sprout Slime"], "Sprout_Slime/Pink"),
         sprout(&["Purple Sprout Slime"], "Sprout_Slime/Purple"),
+        slime(&["Golden Slime"], "Slimes/Golden/Slime"),
+        beast(&["Wolf"], "Wolf", 0.75),
+        beast(&["Boar"], "Boar", 0.7),
+        beast(&["Hippo"], "Hippo", 0.75),
+        Spec { foot_px: 3, ..beast(&["Crow"], "Crow", 0.6) },
+        Spec { walk: ("Walk", 6, 4), attack: ("Attack", 6, 4), body_top: 0.9, strike_col: 3, foot_px: 6, ..beast(&["Pirate"], "Pirate", 0.9) },
+        Spec { walk: ("Walk", 6, 4), attack: ("Idle", 4, 4), body_top: 0.85, foot_px: 6, ..beast(&["Goblin Shaman"], "Shaman", 0.85) },
         Spec {
             kinds: &["Spike"],
             dir: "Spike",
@@ -212,13 +238,36 @@ fn specs() -> Vec<Spec> {
     ]
 }
 
+const CROWNED: [(&str, &str); 8] = [
+    ("Pink Slime", "Bosses/King_Slime"),
+    ("Myconid", "Bosses/Mushroom_Elder"),
+    ("Bomb Goblin", "Bosses/Dune_Bomber"),
+    ("Spear Goblin", "Bosses/Taiga_Hunter"),
+    ("Blue Sprout Slime", "Bosses/Frost_Sprout"),
+    ("Pupple Slime", "Bosses/Mountain_Colossus"),
+    ("Myconid Red", "Bosses/Red_Matriarch"),
+    ("Archer Goblin", "Bosses/Eternal_Archer"),
+];
+const BOSS_PX: u32 = 48;
+const BOSS_LIFT: u32 = 4;
+
+fn boss_specs() -> Vec<Spec> {
+    specs()
+        .into_iter()
+        .filter_map(|s| {
+            let (_, dir) = CROWNED.iter().find(|c| s.kinds.contains(&c.0))?;
+            Some(Spec { dir, px: BOSS_PX, pw: BOSS_PX, body_top: 0.68, foot_px: s.foot_px + BOSS_LIFT, ..s })
+        })
+        .collect()
+}
+
 pub fn load_mob_anims(
     assets: &AssetServer,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) -> MobAnimLib {
     let mut lib = MobAnimLib::default();
     let mut cache: HashMap<(u32, u32, u32, u32), Handle<TextureAtlasLayout>> = HashMap::new();
-    for spec in specs() {
+    for (spec, boss) in specs().into_iter().map(|s| (s, false)).chain(boss_specs().into_iter().map(|s| (s, true))) {
         let mut clip = |s: Sheet| {
             let layout = cache
                 .entry((spec.pw, spec.px, s.1, s.2))
@@ -246,7 +295,7 @@ pub fn load_mob_anims(
             foot_px: spec.foot_px,
         };
         for k in spec.kinds {
-            lib.by_kind.insert(k.to_string(), anims.clone());
+            if boss { &mut lib.bosses } else { &mut lib.by_kind }.insert(k.to_string(), anims.clone());
         }
     }
     lib
@@ -277,7 +326,7 @@ mod tests {
     #[test]
     fn sheet_files_exist_with_the_declared_grid() {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/models/Enemy");
-        for s in specs() {
+        for s in specs().into_iter().chain(boss_specs()) {
             for (file, cols, rows) in [s.idle, s.walk, s.attack, s.hurt, s.dead] {
                 let path = format!("{root}/{}/{file}.png", s.dir);
                 assert!(crate::skins::exists_exact_case(&format!("models/Enemy/{}/{file}.png", s.dir)), "case {path}");
@@ -286,6 +335,17 @@ mod tests {
                 let h = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
                 assert_eq!((w, h), (cols * s.pw, rows * s.px), "{path}");
             }
+        }
+    }
+
+    #[test]
+    fn every_region_boss_has_its_own_look() {
+        let dressed = boss_specs();
+        assert_eq!(dressed.len(), idlecore_core::landmarks::REGIONS.len());
+        for r in &idlecore_core::landmarks::REGIONS {
+            let boss = dressed.iter().find(|s| s.kinds.contains(&r.boss)).unwrap_or_else(|| panic!("{}", r.boss_name));
+            let plain = specs().into_iter().find(|s| s.kinds.contains(&r.boss)).unwrap();
+            assert_ne!(boss.dir, plain.dir);
         }
     }
 

@@ -2,13 +2,17 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use idlecore_core::blueprints as bp;
+use idlecore_core::gear_market as gm;
 use idlecore_core::scroll_market as sm;
 use spacetimedb_sdk::Table;
 
 use crate::net::gen::market_buy_scroll_reducer::market_buy_scroll;
 use crate::net::gen::market_cancel_scroll_reducer::market_cancel_scroll;
 use crate::net::gen::market_list_scroll_reducer::market_list_scroll;
-use crate::net::gen::ScrollListingTableAccess;
+use crate::net::gen::market_buy_gear_reducer::market_buy_gear;
+use crate::net::gen::market_cancel_gear_reducer::market_cancel_gear;
+use crate::net::gen::market_list_gear_reducer::market_list_gear;
+use crate::net::gen::{GearListingTableAccess, GearTableAccess, GearUpgradeTableAccess, ItemLockTableAccess, ScrollListingTableAccess};
 use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::ui::{kit, theme};
@@ -28,10 +32,85 @@ enum MarketBtn {
     Cancel(u64),
     Price(String, bool),
     List(String),
+    BuyGear(u64),
+    CancelGear(u64),
+    GearPrice(u64, u64),
+    ListGear(u64, u64),
 }
 
 #[derive(Resource, Default)]
 struct AskPrices(HashMap<String, u64>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Piece {
+    pub id: u64,
+    pub base: String,
+    pub name: String,
+    pub rarity: u8,
+    pub level: u32,
+    pub stats: [u32; 4],
+    pub plus: u8,
+}
+
+#[derive(Clone, PartialEq)]
+struct GearOffer {
+    piece: Piece,
+    seller: String,
+    seller_name: String,
+    price: u64,
+}
+
+pub fn piece_name(p: &Piece) -> String {
+    idlecore_core::upgrade::plus_name(&crate::net::forge::gear_label(&p.name), p.plus)
+}
+
+pub fn piece_line(p: &Piece) -> String {
+    let mut parts = vec![format!("Nv {}", p.level)];
+    for (n, what) in p.stats.iter().zip(["dano", "defesa", "vida", "% crítico"]) {
+        match (*n, what) {
+            (0, _) => {}
+            (n, "% crítico") => parts.push(format!("+{n}% crítico")),
+            (n, what) => parts.push(format!("+{n} {what}")),
+        }
+    }
+    parts.join(" · ")
+}
+
+fn gear_key(id: u64) -> String {
+    format!("gear:{id}")
+}
+
+fn gear_goods(net: &Net, prices: &HashMap<String, u64>) -> (Vec<GearOffer>, Vec<(Piece, u64)>) {
+    let me = net.address.clone().unwrap_or_default();
+    let guard = net.conn.lock().unwrap();
+    let Some(conn) = guard.as_ref() else { return Default::default() };
+    let mut offers: Vec<GearOffer> = conn
+        .db
+        .gear_listing()
+        .iter()
+        .map(|l| GearOffer {
+            piece: Piece { id: l.gear_id, base: l.base, name: l.name, rarity: l.rarity, level: l.item_level, stats: [l.dmg, l.def, l.hp, l.crit_pct], plus: l.upgrade },
+            seller_name: crate::social::name_of(conn, &l.seller),
+            seller: l.seller,
+            price: l.price,
+        })
+        .collect();
+    offers.sort_by(|a, b| a.price.cmp(&b.price).then(a.piece.id.cmp(&b.piece.id)));
+    let locked = |id: u64| conn.db.item_lock().iter().any(|l| l.player == me && l.item == gear_key(id));
+    let mut mine: Vec<(Piece, u64)> = conn
+        .db
+        .gear()
+        .iter()
+        .filter(|g| g.owner == me && !g.equipped && !locked(g.gear_id))
+        .map(|g| {
+            let plus = conn.db.gear_upgrade().gear_id().find(&g.gear_id).map_or(0, |u| u.level);
+            let price = prices.get(&gear_key(g.gear_id)).copied().unwrap_or_else(|| gm::suggested_price(g.item_level, g.rarity, plus));
+            (Piece { id: g.gear_id, base: g.base, name: g.name, rarity: g.rarity, level: g.item_level, stats: [g.dmg, g.def, g.hp, g.crit_pct], plus }, price)
+        })
+        .collect();
+    mine.sort_by(|a, b| b.0.rarity.cmp(&a.0.rarity).then(b.0.level.cmp(&a.0.level)).then(a.0.id.cmp(&b.0.id)));
+    (offers, mine)
+}
 
 #[derive(Clone, PartialEq)]
 struct Offer {
@@ -196,6 +275,8 @@ pub(crate) fn row_node() -> impl Bundle {
     )
 }
 
+type Shown = (Vec<Offer>, Vec<(String, u64, u64)>, usize, bool, Vec<GearOffer>, Vec<(Piece, u64)>);
+
 #[allow(clippy::too_many_arguments)]
 fn rebuild_market(
     mut commands: Commands,
@@ -209,7 +290,7 @@ fn rebuild_market(
     (view, icons): (Res<crate::net::forge::CraftView>, Option<Res<crate::inventory::ItemIcons>>),
     time: Res<Time>,
     mut tick: Local<f32>,
-    mut shown: Local<Option<(Vec<Offer>, Vec<(String, u64, u64)>, usize, bool)>>,
+    mut shown: Local<Option<Shown>>,
 ) {
     if !panel_state.is_open(Tab::Market) {
         *shown = None;
@@ -229,7 +310,8 @@ fn rebuild_market(
         .map(|(i, n)| (i.clone(), *n, ask_price(&prices.0, i)))
         .collect();
     mine.sort();
-    let sig = (offers.clone(), mine.clone(), view.recipes.len(), icons.is_some());
+    let (gear_offers, my_gear) = gear_goods(&net, &prices.0);
+    let sig = (offers.clone(), mine.clone(), view.recipes.len(), icons.is_some(), gear_offers.clone(), my_gear.clone());
     if shown.as_ref() == Some(&sig) {
         return;
     }
@@ -246,12 +328,31 @@ fn rebuild_market(
             t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
         });
     };
+    let named = |r: &mut ChildSpawnerCommands, p: &Piece, line: String| {
+        r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
+            t.spawn(theme::text(piece_name(p), theme::FONT_BODY, crate::net::loot::rarity_color(p.rarity, 1.0)));
+            t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
+        });
+    };
+    let total = offers.len() + gear_offers.len();
     commands.entity(list).despawn_children().with_children(|col| {
-        col.spawn(kit::title(if offers.is_empty() { "À venda".to_string() } else { format!("À venda · {}", offers.len()) }));
-        if offers.is_empty() {
-            kit::empty_state(col, icons, idlecore_core::crafting::GOLD_INGOT, "Nenhum pergaminho à venda agora", "Anuncie os seus ao lado. Os preços abaixo ajudam a escolher o valor.");
+        col.spawn(kit::title(if total == 0 { "À venda".to_string() } else { format!("À venda · {total}") }));
+        if total == 0 {
+            kit::empty_state(col, icons, idlecore_core::crafting::GOLD_INGOT, "Nada à venda agora", "Anuncie pergaminhos e equipamentos ao lado. Os preços abaixo ajudam a escolher o valor.");
         } else {
             col.spawn((panel::scroll_area(), kit::scroll_list())).with_children(|col| {
+                for o in &gear_offers {
+                    col.spawn(row_node()).with_children(|r| {
+                        picture(r, &o.piece.base);
+                        named(r, &o.piece, format!("{} · por {}", piece_line(&o.piece), o.seller_name));
+                        r.spawn(price_pill(&font, o.price));
+                        if o.seller == me {
+                            r.spawn(button("Cancelar", MarketBtn::CancelGear(o.piece.id), theme::ButtonKind::Danger));
+                        } else {
+                            r.spawn(button("Comprar", MarketBtn::BuyGear(o.piece.id), theme::ButtonKind::Primary));
+                        }
+                    });
+                }
                 for o in &offers {
                     col.spawn(row_node()).with_children(|r| {
                         picture(r, &o.item);
@@ -278,6 +379,26 @@ fn rebuild_market(
         });
     });
     commands.entity(own).despawn_children().with_children(|col| {
+        if !my_gear.is_empty() {
+            col.spawn(kit::title(format!("Seus equipamentos · {}", my_gear.len())));
+            col.spawn((panel::scroll_area(), kit::scroll_list())).with_children(|col| {
+                for (p, price) in &my_gear {
+                    col.spawn((Node { flex_shrink: 0.0, row_gap: Val::Px(theme::SPACE_3 - 2.0), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
+                        c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|r| {
+                            picture(r, &p.base);
+                            named(r, p, piece_line(p));
+                        });
+                        c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_2 + 2.0), ..default() }).with_children(|r| {
+                            r.spawn(step_button("-", MarketBtn::GearPrice(p.id, gm::step(*price, false))));
+                            r.spawn(price_pill(&font, *price));
+                            r.spawn(step_button("+", MarketBtn::GearPrice(p.id, gm::step(*price, true))));
+                            r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, panel::MUTED_TEXT), Node { flex_grow: 1.0, ..default() }));
+                            r.spawn(button("Anunciar", MarketBtn::ListGear(p.id, *price), theme::ButtonKind::Primary));
+                        });
+                    });
+                }
+            });
+        }
         col.spawn(kit::title(if mine.is_empty() { "Seus pergaminhos".to_string() } else { format!("Seus pergaminhos · {}", mine.len()) }));
         if mine.is_empty() {
             col.spawn(theme::text("Você ainda não tem nenhum. Há quatro jeitos de conseguir:", theme::FONT_LABEL, panel::BODY_TEXT));
@@ -337,6 +458,12 @@ fn market_buttons(
                 let p = sm::step_price(ask_price(&prices.0, &item), up);
                 prices.0.insert(item, p);
             }
+            MarketBtn::BuyGear(id) => crate::net::hud::send_reducer(&mut net, |r| r.market_buy_gear_then(id, crate::net::hud::reducer_report("market_buy", tx.clone(), 0))),
+            MarketBtn::CancelGear(id) => crate::net::hud::send_reducer(&mut net, |r| r.market_cancel_gear_then(id, crate::net::hud::reducer_report("market_cancel", tx.clone(), 0))),
+            MarketBtn::GearPrice(id, price) => {
+                prices.0.insert(gear_key(id), price);
+            }
+            MarketBtn::ListGear(id, price) => crate::net::hud::send_reducer(&mut net, |r| r.market_list_gear_then(id, price, crate::net::hud::reducer_report("market_list", tx.clone(), 0))),
             MarketBtn::List(item) => {
                 let price = ask_price(&prices.0, &item);
                 crate::net::hud::send_reducer(&mut net, |r| r.market_list_scroll_then(item, price, crate::net::hud::reducer_report("market_list", tx.clone(), 0)));
@@ -348,6 +475,13 @@ fn market_buttons(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gear_for_sale_shows_its_portuguese_name_and_only_real_stats() {
+        let p = Piece { base: "Iron Sword".into(), name: "Iron Sword of the Fox".into(), level: 12, stats: [8, 0, 0, 3], plus: 2, ..default() };
+        assert!(piece_name(&p).contains("Espada de ferro da Raposa") && piece_name(&p).contains("+2"));
+        assert_eq!(piece_line(&p), "Nv 12 · +8 dano · +3% crítico");
+    }
 
     #[test]
     fn ask_price_defaults_to_suggestion_and_remembers_edits() {

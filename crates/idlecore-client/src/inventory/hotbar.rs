@@ -136,6 +136,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art:
         .spawn((
             Name::new("hotbar"),
             crate::status_hud::GameHud,
+            crate::status_hud::ActionBar,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(8.0),

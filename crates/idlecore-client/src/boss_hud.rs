@@ -113,6 +113,7 @@ fn announce_bosses(mut seen: Local<HashSet<u64>>, mut events: Local<Vec<String>>
 struct BossTrail;
 
 fn spawn_boss_bar(mut commands: Commands) {
+    let phone = crate::touch::is_touch_device();
     let font = panel::ui_font();
     commands
         .spawn((
@@ -123,8 +124,8 @@ fn spawn_boss_bar(mut commands: Commands) {
                 position_type: PositionType::Absolute,
                 top: Val::Px(64.0),
                 left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-240.0)),
-                width: Val::Px(480.0),
+                margin: UiRect::left(Val::Px(if phone { -218.0 } else { -240.0 })),
+                width: Val::Px(if phone { 436.0 } else { 480.0 }),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 row_gap: Val::Px(theme::SPACE_2 + 1.0),
@@ -204,6 +205,7 @@ fn update_boss_bar(
     mut trail: Query<&mut theme::TrailFill, With<BossTrail>>,
     mut title: Query<&mut Text, (With<BossTitle>, Without<BossInfo>)>,
     mut info: Query<&mut Text, (With<BossInfo>, Without<BossTitle>)>,
+    party: Query<(), (With<crate::party_hud::PartyFrame>, With<Children>)>,
 ) {
     *t += time.delta_secs();
     if *t < 0.1 {
@@ -217,6 +219,10 @@ fn update_boss_bar(
     let want = if near.is_some() && !panel_state.open { Display::Flex } else { Display::None };
     if node.display != want {
         node.display = want;
+    }
+    let top = Val::Px(crate::status_hud::plate_top(crate::touch::is_touch_device(), !party.is_empty()));
+    if node.top != top {
+        node.top = top;
     }
     let Some(b) = near else {
         *last_boss = None;

@@ -7,7 +7,7 @@ use crate::ui::panel::{CommandPanel, Tab};
 
 mod compass;
 pub mod icons;
-mod map;
+pub mod map;
 pub mod marks;
 mod store;
 pub mod travel;

@@ -76,6 +76,7 @@ pub fn act(mode: Mode, button: GamepadButton, chord: bool) -> Option<Act> {
         Mode::Build => match button {
             B::South => Click,
             B::West => AltClick,
+            B::North => Keys(&[K::KeyR]),
             B::East => Back,
             B::LeftTrigger | B::DPadLeft => Keys(&[K::KeyQ]),
             B::RightTrigger | B::DPadRight => Keys(&[K::KeyE]),
@@ -192,7 +193,7 @@ const PHRASES: [(&str, &str); 9] = [
     ("[Shift + direito]", "[{LT}+{X}]"),
     ("[Botão direito]", "[{X}]"),
     ("Dois cliques trocam · Botão direito equipa · [T] usa · Alt+clique trava", "[{A}] pega e solta · [{X}] equipa · [T] usa · botão Travar protege"),
-    ("Clique ou arraste para colocar. Botão direito remove e devolve o material. [Q] e [E] trocam a aba.", "Analógico direito mira. [{A}] coloca, [{X}] remove e devolve o material. [↑] e [↓] trocam a peça."),
+    (crate::housing::BUILD_HINT, "Analógico direito mira. [{A}] coloca, [{X}] remove e devolve o material. [↑] e [↓] trocam a peça, [{Y}] troca a cor."),
     ("Clique marca um lugar · botão direito arrasta · roda aproxima", "[{A}] marca · [{X}] viaja · analógico direito arrasta · [{LT}] e [{RT}] mudam o zoom"),
     ("Clique na Bancada", "Escolha a Bancada"),
     ("Fechar [B]", "Fechar [{B}]"),
@@ -287,6 +288,11 @@ mod tests {
         GamepadButton::DPadLeft,
         GamepadButton::DPadRight,
     ];
+
+    #[test]
+    fn the_top_button_changes_the_colour_while_building() {
+        assert!(matches!(act(Mode::Build, GamepadButton::North, false), Some(Act::Keys(k)) if k == [KeyCode::KeyR]));
+    }
 
     #[test]
     fn the_topmost_screen_decides_the_mode() {

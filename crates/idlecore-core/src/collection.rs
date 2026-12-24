@@ -216,6 +216,13 @@ pub fn mob_label(kind: &str) -> &str {
         "Pink Sprout Slime" => "Broto rosa",
         "Purple Sprout Slime" => "Broto roxo",
         "Spike" => "Espinheiro",
+        "Wolf" => "Lobo sombrio",
+        "Boar" => "Javali",
+        "Hippo" => "Hipopótamo bravo",
+        "Crow" => "Corvo agourento",
+        "Pirate" => "Pirata",
+        "Goblin Shaman" => "Goblin xamã",
+        "Golden Slime" => "Gosma dourada",
         k => k,
     }
 }

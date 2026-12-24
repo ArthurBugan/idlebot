@@ -1,7 +1,6 @@
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = capital,
-    public,
     index(accessor = capital_by_owner, btree(columns = [owner]))
 )]
 pub struct Capital {
@@ -25,7 +24,6 @@ pub struct Capital {
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = territory,
-    public,
     index(accessor = territory_by_owner, btree(columns = [owner]))
 )]
 pub struct Territory {
@@ -166,7 +164,6 @@ pub fn mob_is_active(m: &Mob, now: u64) -> bool {
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = raid_wave,
-    public,
     index(accessor = wave_by_capital, btree(columns = [capital_id]))
 )]
 pub struct RaidWave {

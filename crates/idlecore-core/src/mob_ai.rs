@@ -36,6 +36,26 @@ pub enum Family {
     Spore,
     Turret,
     Brute,
+    Stalker,
+    Charger,
+    Healer,
+    Runner,
+}
+
+pub const MEND_RADIUS: f64 = 14.0;
+pub const MEND_EVERY_MS: u64 = 1000;
+pub const MEND_PCT: u32 = 4;
+
+pub fn mends(state: u8) -> bool {
+    matches!(state, AI_CHASE | crate::action_combat::AI_WINDUP | crate::action_combat::AI_RECOVER)
+}
+
+pub fn mended(hp: u32, max_hp: u32, sturdy: bool) -> u32 {
+    if hp == 0 {
+        return 0;
+    }
+    let pct = if sturdy { 1 } else { MEND_PCT };
+    hp.saturating_add((max_hp * pct / 100).max(1)).min(max_hp.max(hp))
 }
 
 pub fn family(kind: &str) -> Family {
@@ -44,6 +64,10 @@ pub fn family(kind: &str) -> Family {
         "Archer Goblin" => Family::Archer,
         "Bomb Goblin" => Family::Bomber,
         "Venom Bloom" | "Spike" => Family::Turret,
+        "Wolf" | "Crow" | "Pirate" => Family::Stalker,
+        "Boar" | "Hippo" => Family::Charger,
+        "Goblin Shaman" => Family::Healer,
+        ac::GOLDEN_SLIME => Family::Runner,
         k if ac::is_colossal(k) => Family::Brute,
         k if k.starts_with("Myconid") => Family::Spore,
         k if k.ends_with("Sprout Slime") => Family::Ambusher,
@@ -61,18 +85,19 @@ impl Family {
     }
 
     pub fn runs_when_hurt(self) -> bool {
-        matches!(self, Family::Lancer | Family::Archer | Family::Bomber)
+        matches!(self, Family::Lancer | Family::Archer | Family::Bomber | Family::Healer)
     }
 
     pub fn ranged(self) -> bool {
-        matches!(self, Family::Archer | Family::Bomber | Family::Turret)
+        matches!(self, Family::Archer | Family::Bomber | Family::Turret | Family::Healer)
     }
 
     pub fn standoff(self, trigger: f64) -> f64 {
         match self {
             Family::Lancer => 7.0,
             Family::Archer => 13.0,
-            Family::Bomber => 11.5,
+            Family::Bomber | Family::Healer => 11.5,
+            Family::Charger => (trigger * 0.75).max(5.0),
             _ => (trigger * 0.7).max(2.6),
         }
     }
@@ -102,6 +127,7 @@ pub fn rest_ms(family: Family, wits: u8) -> u64 {
         Family::Ambusher => base + 1000,
         Family::Bomber => base + 750,
         Family::Turret => base / 2,
+        Family::Charger => base + 500,
         _ => base,
     }
 }
@@ -369,7 +395,36 @@ fn engage(v: &View, b: &Mind, foe: Foe) -> Act {
                 go(approach(stand), dash)
             }
         }
-        Family::Archer | Family::Bomber => {
+        Family::Stalker => {
+            if ready {
+                Act::Strike
+            } else if !foe.sees {
+                go(foe.at, dash)
+            } else if resting || !v.token {
+                go(orbit(stand + 4.5, 0.5), 0.9)
+            } else {
+                go(approach(stand), dash)
+            }
+        }
+        Family::Charger => {
+            if resting && foe.sees {
+                Act::Hold
+            } else if ready && d >= 3.5 {
+                Act::Strike
+            } else if !foe.sees {
+                go(foe.at, 1.0)
+            } else if d < 3.5 {
+                go(away(v.me, foe.at, 6.0), 1.1)
+            } else {
+                go(approach(stand), dash)
+            }
+        }
+        Family::Runner => {
+            let out = away(v.me, foe.at, 9.0);
+            let side = orbit(d + 4.0, 0.3);
+            go(((out.0 * 3.0 + side.0) / 4.0, (out.1 * 3.0 + side.1) / 4.0), 1.0)
+        }
+        Family::Archer | Family::Bomber | Family::Healer => {
             let near = stand * 0.7;
             if d < near && (resting || d < near * 0.6 || v.wits >= 2) {
                 let back = away(v.me, foe.at, 8.0);

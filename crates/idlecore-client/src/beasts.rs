@@ -2,13 +2,14 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use idlecore_core::makers::Shelter;
 use idlecore_core::livestock::{self as ls, Trough};
 use idlecore_core::scenery::slot_noise;
 use idlecore_core::slots::SLOT_SIZE;
 use spacetimedb_sdk::Table;
 
 use crate::floating_origin::{local_to_server, server_to_local};
-use crate::net::gen::{FarmAnimalTableAccess, GroundItemTableAccess, PetTableAccess, PlayerTableAccess};
+use crate::net::gen::{HouseBlockTableAccess, FarmAnimalTableAccess, GroundItemTableAccess, PetTableAccess, PlayerTableAccess};
 use crate::net::plugin::Net;
 use crate::player::PlayerTransform;
 use crate::world_floor::prop_depth;
@@ -19,6 +20,11 @@ const STROLL_SPEED: f32 = 2.2;
 const FLEE_SPEED: f32 = 13.0;
 const CALM_SPEED: f32 = 1.5;
 const FLEE_FAR: f32 = 18.0;
+const GONE_FAR: f32 = 34.0;
+const WILD_SHY: f32 = 11.0;
+const SIGHTING_ONE_IN: u32 = 900;
+const SIGHTING_SECS: u64 = 600;
+const BIRD_ONE_IN: u32 = 60;
 const FARM_ROAM: f32 = SLOT_SIZE * 1.6;
 const WILD_ROAM: f32 = SLOT_SIZE * 2.2;
 const LEAP_SECS: f64 = 11.0;
@@ -166,11 +172,21 @@ pub struct Beast {
     act: Act,
     since: f32,
     left: bool,
+    runs_off: bool,
+    scared: bool,
 }
 
 impl Beast {
     fn new(look: &'static Look, id: i32, home: (f64, f64), reach: f32) -> Self {
-        Self { look, id, home, reach, away: Vec2::ZERO, off: None, act: Act::Stand, since: 0.0, left: id % 2 == 0 }
+        Self { look, id, home, reach, away: Vec2::ZERO, off: None, act: Act::Stand, since: 0.0, left: id % 2 == 0, runs_off: false, scared: false }
+    }
+
+    fn passing(self) -> Self {
+        Self { runs_off: true, ..self }
+    }
+
+    fn nerve(&self) -> f32 {
+        if self.runs_off { self.look.shy.max(WILD_SHY) } else { self.look.shy }
     }
 
     fn show(&mut self, act: Act, dir: Vec2, dt: f32, sprite: &mut Sprite) {
@@ -199,7 +215,7 @@ fn body(image: Handle<Image>, look: &'static Look, at: Vec2) -> impl Bundle {
 
 pub fn spawn_wild(commands: &mut Commands, assets: &AssetServer, look: &'static Look, id: u64, at: Vec2) -> Entity {
     let home = local_to_server(at);
-    commands.spawn((body(assets.load(look.path), look, at), Beast::new(look, (id & 0xFFFF_FFF) as i32, home, WILD_ROAM))).id()
+    commands.spawn((body(assets.load(look.path), look, at), Beast::new(look, (id & 0xFFFF_FFF) as i32, home, WILD_ROAM).passing())).id()
 }
 
 fn night() -> bool {
@@ -211,17 +227,37 @@ fn keeps_ground(home: (f64, f64), at: Vec2) -> bool {
     idlecore_core::earth::is_land_global(home.0, home.1) == idlecore_core::earth::is_land_global(x, y)
 }
 
-fn roam(time: Res<Time>, me: Res<PlayerTransform>, mut beasts: Query<(&mut Beast, &mut Transform, &mut Sprite), Without<Follows>>) {
+pub fn escape(at: Vec2, me: Vec2, step: f32, free: impl Fn(Vec2) -> bool) -> Option<Vec2> {
+    let away = (at - me).normalize_or(Vec2::X);
+    [0.0f32, 0.7, -0.7, 1.4, -1.4].into_iter().map(|a| Vec2::from_angle(a).rotate(away) * step).find(|d| free(at + *d * 4.0))
+}
+
+pub fn fading(gap: f32) -> f32 {
+    ((GONE_FAR - gap) / (GONE_FAR - FLEE_FAR)).clamp(0.0, 1.0)
+}
+
+fn roam(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransform>, mut beasts: Query<(Entity, &mut Beast, &mut Transform, &mut Sprite), Without<Follows>>) {
     let (dt, now, night) = (time.delta_secs(), crate::time_ext::now_unix_ms() as f64 / 1_000.0, night());
     let me = me.translation.truncate();
-    for (mut b, mut t, mut sprite) in &mut beasts {
+    for (e, mut b, mut t, mut sprite) in &mut beasts {
         let (off, mut dir, mut act) = stroll(b.id, now, b.reach, night);
         let off = b.off.map_or(off, |o| o + (off - o).clamp_length_max(6.0 * dt));
         b.off = Some(off);
         let base = server_to_local(b.home.0, b.home.1) + off;
         let at = base + b.away;
         let gap = at - me;
-        if b.look.shy > 0.0 && gap.length() < if b.act == Act::Flee { FLEE_FAR } else { b.look.shy } {
+        b.scared |= b.runs_off && gap.length() < b.nerve();
+        if b.scared {
+            let path = escape(at, me, FLEE_SPEED * dt, |p| keeps_ground(b.home, p));
+            let fade = fading(gap.length());
+            let Some(push) = path.filter(|_| fade > 0.0) else {
+                commands.entity(e).try_despawn();
+                continue;
+            };
+            b.away += push;
+            sprite.color.set_alpha(fade);
+            (dir, act) = (push, Act::Flee);
+        } else if b.look.shy > 0.0 && gap.length() < if b.act == Act::Flee { FLEE_FAR } else { b.look.shy } {
             let push = gap.normalize_or(Vec2::X) * FLEE_SPEED * dt;
             if keeps_ground(b.home, at + push * 4.0) {
                 b.away += push;
@@ -247,6 +283,7 @@ struct Dolphin(i32);
 #[derive(Resource, Default)]
 struct Wildlife {
     shown: HashMap<(i32, i32), Entity>,
+    gone: (u64, HashSet<(i32, i32)>),
     wait: f32,
 }
 
@@ -258,35 +295,47 @@ pub enum Life {
     Land(&'static str),
 }
 
-pub fn life_at(q: i32, r: i32) -> Option<Life> {
+pub fn sighting(q: i32, r: i32, turn: u64) -> bool {
+    slot_noise(q, r, 0x51A7 ^ turn as u32).is_multiple_of(SIGHTING_ONE_IN)
+}
+
+pub fn life_at(q: i32, r: i32, turn: u64) -> Option<Life> {
     use idlecore_core::earth::{biome_at_tile, Biome};
     let roll = slot_noise(q, r, 0x5EA1);
     match biome_at_tile(q, r)? {
         Biome::Water => (roll % 34 == 0 && (-1..=1).all(|d| biome_at_tile(q + d, r) == Some(Biome::Water))).then_some(Life::Dolphin),
-        Biome::Lake => (roll % 9 == 0 && !idlecore_core::earth::is_land_tile(q, r)).then_some(Life::Duck),
-        _ if roll % 6 != 0 => None,
+        Biome::Lake => (roll % BIRD_ONE_IN == 0 && !idlecore_core::earth::is_land_tile(q, r)).then_some(Life::Duck),
         b if ![(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| biome_at_tile(q + d.0, r + d.1) == Some(Biome::Water)) => {
             let kinds = idlecore_core::world_deco::wildlife(b.terrain());
             let slot = |t: i32| t * idlecore_core::slots::SLOTS_PER_TILE + 2;
-            let free = !kinds.is_empty() && idlecore_core::earth::is_land_tile(q, r) && !idlecore_core::villages::no_building(slot(q), slot(r));
-            free.then(|| Life::Land(kinds[(roll / 6) as usize % kinds.len()]))
+            let free = !kinds.is_empty() && sighting(q, r, turn) && idlecore_core::earth::is_land_tile(q, r) && !idlecore_core::villages::no_building(slot(q), slot(r));
+            free.then(|| Life::Land(kinds[roll as usize % kinds.len()]))
         }
-        _ => Some(Life::Gull),
+        _ => (roll % BIRD_ONE_IN == 0).then_some(Life::Gull),
     }
 }
 
-fn fill_the_wild(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransform>, assets: Res<AssetServer>, zoom: Res<crate::plugins::camera::CameraZoom>, mut sea: ResMut<Wildlife>) {
+fn fill_the_wild(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransform>, assets: Res<AssetServer>, zoom: Res<crate::plugins::camera::CameraZoom>, mut sea: ResMut<Wildlife>, alive: Query<(), Or<(With<Beast>, With<Dolphin>)>>) {
     sea.wait -= time.delta_secs();
     if sea.wait > 0.0 {
         return;
     }
     sea.wait = 0.8;
+    let turn = crate::time_ext::now_unix_secs() / SIGHTING_SECS;
+    if sea.gone.0 != turn {
+        sea.gone = (turn, HashSet::new());
+    }
+    let fled: Vec<_> = sea.shown.iter().filter(|(_, e)| !alive.contains(**e)).map(|(t, _)| *t).collect();
+    for t in fled {
+        sea.shown.remove(&t);
+        sea.gone.1.insert(t);
+    }
     let mut seen = HashSet::new();
     if zoom.scale >= crate::world_floor::DECO_MIN_ZOOM {
         let (x, y) = local_to_server(me.translation.truncate());
         let (q, r) = idlecore_core::grid::global_to_tile(x, y);
         for t in (-SEA_REACH..=SEA_REACH).flat_map(|a| (-SEA_REACH..=SEA_REACH).map(move |b| (q + a, r + b))) {
-            let Some(life) = life_at(t.0, t.1) else { continue };
+            let Some(life) = life_at(t.0, t.1, turn).filter(|_| !sea.gone.1.contains(&t)) else { continue };
             seen.insert(t);
             if sea.shown.contains_key(&t) {
                 continue;
@@ -341,7 +390,7 @@ fn leap(mut dolphins: Query<(&Dolphin, &mut Sprite, &mut Visibility)>) {
 }
 
 #[derive(Component)]
-struct Bubble;
+pub struct Bubble;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {
@@ -350,9 +399,9 @@ pub enum Need {
     Ready(u8),
 }
 
-pub fn need(kind: &str, t: Trough, now: u64) -> Need {
+pub fn need(kind: &str, t: Trough, now: u64, home: Shelter) -> Need {
     let Some(b) = ls::breed(kind) else { return Need::Fine };
-    match b.ready(t, now) {
+    match b.ready(t, now, home) {
         0 if t.feed == 0 => Need::Hungry,
         0 => Need::Fine,
         n => Need::Ready(n),
@@ -388,11 +437,14 @@ fn tend_herd(
     herd.wait = 0.4;
     let Some(icons) = icons else { return };
     let now = crate::time_ext::now_unix_secs();
-    let rows: Vec<_> = {
+    let (rows, built): (Vec<crate::net::gen::FarmAnimal>, Vec<(String, String, (i32, i32))>) = {
         let guard = net.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };
-        conn.db.farm_animal().iter().collect()
+        let rows: Vec<_> = conn.db.farm_animal().iter().collect();
+        let built = if rows.is_empty() { Vec::new() } else { conn.db.house_block().iter().filter(|b| idlecore_core::makers::about(idlecore_core::housing::split(&b.kind).0).is_some()).map(|b| (b.owner, b.kind, (b.slot_x, b.slot_y))).collect() };
+        (rows, built)
     };
+    let shelter = |a: &crate::net::gen::FarmAnimal| Shelter::around((a.slot_x, a.slot_y), built.iter().filter(|b| b.0 == a.owner).map(|b| (b.1.as_str(), b.2)));
     let me = me.translation.truncate();
     let mine = net.address.clone();
     let spots: HashMap<u64, Vec2> = kept.iter().map(|(k, t)| (k.0, t.translation.truncate())).collect();
@@ -403,10 +455,10 @@ fn tend_herd(
         .filter(|(d, _)| *d <= TEND_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0));
     herd.near = closest.map(|c| c.1.animal_id);
-    herd.line = closest.map(|(_, a)| herd_line(&a.kind, Trough { feed: a.feed, since: a.since }, now));
+    herd.line = closest.map(|(_, a)| herd_line(&a.kind, Trough { feed: a.feed, since: a.since }, now, shelter(a)));
     for a in &rows {
         let Some(look) = farm(&a.kind) else { continue };
-        let state = need(&a.kind, Trough { feed: a.feed, since: a.since }, now);
+        let state = need(&a.kind, Trough { feed: a.feed, since: a.since }, now, shelter(a));
         let old = herd.shown.get(&a.animal_id).copied();
         if old.is_some_and(|o| o.1 == state) {
             continue;
@@ -438,13 +490,13 @@ fn tend_herd(
     });
 }
 
-pub fn herd_line(kind: &str, t: Trough, now: u64) -> String {
+pub fn herd_line(kind: &str, t: Trough, now: u64, home: Shelter) -> String {
     let Some(b) = ls::breed(kind) else { return String::new() };
     let product = crate::net::forge::item_label(b.product).to_lowercase();
-    match need(kind, t, now) {
+    match need(kind, t, now, home) {
         Need::Hungry => format!("{} com fome · [T] dá ração", b.label),
         Need::Ready(n) => format!("{} · [T] coleta {n} {product}", b.label),
-        Need::Fine => format!("{} · ração {}/{} · {product} em {} min", b.label, t.feed, ls::MAX_FEED, b.left_secs(t, now).unwrap_or(0).div_ceil(60)),
+        Need::Fine => format!("{} · ração {}/{} · {product} em {} min", b.label, t.feed, home.max_feed(), b.left_secs(t, now, home).unwrap_or(0).div_ceil(60)),
     }
 }
 
@@ -718,19 +770,47 @@ mod tests {
 
     #[test]
     fn animals_tell_what_they_need() {
-        assert_eq!(need("Chicken", Trough { feed: 0, since: 0 }, 9), Need::Hungry);
-        assert_eq!(need("Chicken", Trough { feed: 2, since: 0 }, 60), Need::Fine);
-        assert_eq!(need("Chicken", Trough { feed: 2, since: 0 }, 90_000), Need::Ready(2));
-        assert!(herd_line("Cow", Trough { feed: 1, since: 0 }, 60).contains("leite em 239 min"));
-        assert!(herd_line("Sheep", Trough { feed: 0, since: 0 }, 60).contains("ração"));
+        let housed = Shelter { barn: true, silo: true, ..default() };
+        assert!(herd_line("Cow", Trough { feed: 1, since: 0 }, 60, housed).contains("1/6 · leite em 179 min"));
+        assert_eq!(need("Chicken", Trough { feed: 0, since: 0 }, 9, Shelter::default()), Need::Hungry);
+        assert_eq!(need("Chicken", Trough { feed: 2, since: 0 }, 60, Shelter::default()), Need::Fine);
+        assert_eq!(need("Chicken", Trough { feed: 2, since: 0 }, 90_000, Shelter::default()), Need::Ready(2));
+        assert!(herd_line("Cow", Trough { feed: 1, since: 0 }, 60, Shelter::default()).contains("leite em 239 min"));
+        assert!(herd_line("Sheep", Trough { feed: 0, since: 0 }, 60, Shelter::default()).contains("ração"));
     }
 
     #[test]
     fn land_animals_live_outside_villages() {
         let v = idlecore_core::villages::VILLAGES[0].center_tile();
-        let near = |reach: i32| (-reach..=reach).flat_map(move |a| (-reach..=reach).map(move |b| (v.0 + a, v.1 + b))).filter(|t| matches!(life_at(t.0, t.1), Some(Life::Land(_)))).count();
-        assert_eq!(near(3), 0);
-        assert!(near(30) > 200, "{}", near(30));
+        let near = |reach: i32, turn: u64| (-reach..=reach).flat_map(move |a| (-reach..=reach).map(move |b| (v.0 + a, v.1 + b))).filter(|t| matches!(life_at(t.0, t.1, turn), Some(Life::Land(_)))).count();
+        assert!((0..200).all(|turn| near(3, turn) == 0));
+        assert!(near(60, 1) > 0);
+    }
+
+    #[test]
+    fn meeting_an_animal_is_rare_and_the_place_changes() {
+        let land = idlecore_core::earth::lonlat_to_tile(-98.0, 42.0);
+        let on_screen = |i: i32, turn: u64| {
+            (-SEA_REACH..=SEA_REACH).flat_map(|a| (-SEA_REACH..=SEA_REACH).map(move |b| (a, b))).filter(|t| matches!(life_at(land.0 + i * 13 + t.0, land.1 + t.1, turn), Some(Life::Land(_)))).count()
+        };
+        let total: usize = (0..200).map(|i| on_screen(i, 7)).sum();
+        assert!((8..=80).contains(&total), "{total} animals in 200 screens");
+        let spots = |turn: u64| (0..200).filter(|i| on_screen(*i, turn) > 0).collect::<Vec<_>>();
+        assert_ne!(spots(7), spots(8));
+    }
+
+    #[test]
+    fn a_scared_animal_runs_away_and_disappears() {
+        let me = Vec2::ZERO;
+        let mut at = Vec2::new(8.0, 0.0);
+        for _ in 0..60 {
+            at += escape(at, me, FLEE_SPEED * 0.05, |_| true).unwrap();
+        }
+        assert!(at.length() > GONE_FAR && fading(at.length()) == 0.0);
+        assert_eq!(fading(WILD_SHY), 1.0);
+        let wall = escape(Vec2::X, me, 1.0, |p| p.x < 4.0).unwrap();
+        assert!(wall.y.abs() > 0.0);
+        assert!(escape(Vec2::X, me, 1.0, |_| false).is_none());
     }
 
     #[test]
@@ -739,7 +819,7 @@ mod tests {
         assert!((100..=120).contains(&up), "{up}");
         assert_eq!(heart_pixels().len(), 400);
         let far = idlecore_core::earth::lonlat_to_tile(-40.0, 30.0);
-        let dolphins = (0..60).flat_map(|a| (0..60).map(move |b| (far.0 + a, far.1 + b))).filter(|t| life_at(t.0, t.1) == Some(Life::Dolphin)).count();
+        let dolphins = (0..60).flat_map(|a| (0..60).map(move |b| (far.0 + a, far.1 + b))).filter(|t| life_at(t.0, t.1, 0) == Some(Life::Dolphin)).count();
         assert!((60..160).contains(&dolphins), "{dolphins}");
     }
 }

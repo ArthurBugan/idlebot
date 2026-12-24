@@ -22,6 +22,74 @@ pub struct LoginNameField;
 #[derive(Component)]
 pub struct LoginNamePart;
 
+#[derive(Component)]
+struct Scene;
+
+#[derive(Component)]
+struct Logo;
+
+#[derive(Component)]
+struct LoginCard;
+
+const PLACEHOLDER: &str = "Digite seu nome";
+const SCENE: Vec2 = Vec2::new(640.0, 360.0);
+const SCENE_FRAMES: usize = 4;
+const SCENE_FPS: f32 = 6.0;
+const LOGO: Vec2 = Vec2::new(59.0, 15.0);
+const SHORT: f32 = 520.0;
+
+pub fn scene_frame(secs: f32) -> Rect {
+    let n = (secs.max(0.0) * SCENE_FPS) as usize % SCENE_FRAMES;
+    let top = Vec2::new(0.0, SCENE.y * n as f32);
+    Rect::from_corners(top, top + SCENE)
+}
+
+pub fn scene_size(window: Vec2) -> Vec2 {
+    let cover = (window.x / SCENE.x).max(window.y / SCENE.y);
+    SCENE * ((cover * 2.0).ceil() / 2.0).max(1.0)
+}
+
+pub fn name_line(typed: &str, secs: f32) -> (String, bool) {
+    let caret = if secs % 1.0 < 0.55 { "|" } else { "" };
+    if typed.is_empty() { (PLACEHOLDER.to_string(), false) } else { (format!("{typed}{caret}"), true) }
+}
+
+fn scene_motion(
+    time: Res<Time<Real>>,
+    net: Res<Net>,
+    windows: Query<&Window>,
+    mut scene: Query<(&mut Node, &mut ImageNode), (With<Scene>, Without<Logo>, Without<LoginCard>)>,
+    mut logo: Query<&mut Node, (With<Logo>, Without<LoginCard>)>,
+    mut card: Query<&mut Node, With<LoginCard>>,
+) {
+    if net.address.is_some() {
+        return;
+    }
+    let (Ok(w), Ok((mut node, mut image))) = (windows.single(), scene.single_mut()) else { return };
+    let view = Vec2::new(w.width(), w.height()) / crate::settings::ui_scale();
+    let size = scene_size(view);
+    let place = (Val::Px(size.x), Val::Px(size.y), Val::Px((view.x - size.x) / 2.0), Val::Px((view.y - size.y) / 2.0));
+    if (node.width, node.height, node.left, node.top) != place {
+        (node.width, node.height, node.left, node.top) = place;
+    }
+    let rect = Some(scene_frame(time.elapsed_secs()));
+    if image.rect != rect {
+        image.rect = rect;
+    }
+    let short = view.y < SHORT;
+    let logo_size = LOGO * if short { 4.0 } else { (view.x * 0.8 / LOGO.x).floor().clamp(4.0, 8.0) };
+    if let Ok(mut n) = logo.single_mut() {
+        let want = Node { width: Val::Px(logo_size.x), height: Val::Px(logo_size.y), margin: UiRect::bottom(Val::Px(if short { 10.0 } else { 34.0 })), flex_shrink: 0.0, ..default() };
+        n.set_if_neq(want);
+    }
+    if let Ok(mut n) = card.single_mut() {
+        let (width, pad, gap) = (Val::Px(380.0_f32.min(view.x - 24.0)), UiRect::axes(Val::Px(if short { 22.0 } else { 30.0 }), Val::Px(if short { 14.0 } else { 24.0 })), Val::Px(if short { 9.0 } else { 14.0 }));
+        if (n.width, n.padding, n.row_gap) != (width, pad, gap) {
+            (n.width, n.padding, n.row_gap) = (width, pad, gap);
+        }
+    }
+}
+
 #[derive(Resource, Default)]
 pub struct LoginPage {
     pub buffer: String,
@@ -57,6 +125,7 @@ pub fn status_text(mode: LoginMode, status: &NetStatus, pending: Option<&str>, n
             (Some(n), _, _) => n.to_string(),
             (_, Some(name), _) => format!("Entrando como {name}..."),
             (_, _, LoginMode::Steam) => "Sua conta Steam guarda o seu personagem".to_string(),
+            _ if crate::touch::is_touch_device() => "Conectado. Escreva seu nome e toque em Entrar".to_string(),
             _ => "Conectado. Digite um nome e aperte Enter".to_string(),
         },
         _ => "Conectando ao servidor...".to_string(),
@@ -81,6 +150,7 @@ impl Plugin for LoginPlugin {
                 login_page_input,
                 login_page_button,
                 login_page_sync,
+                scene_motion,
             ));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Startup, dev_autologin.after(load_saved_username));
@@ -119,27 +189,37 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.02, 0.015, 0.55)),
-            BackgroundGradient::from(RadialGradient::new(
-                UiPosition::CENTER,
-                RadialGradientShape::FarthestCorner,
-                vec![ColorStop::auto(Color::srgba(0.0, 0.0, 0.0, 0.0)), ColorStop::auto(Color::srgba(0.0, 0.0, 0.0, 0.75))],
-            )),
+            BackgroundColor(Color::srgb(0.07, 0.06, 0.12)),
             GlobalZIndex(40),
         ))
         .with_children(|parent| {
+            parent.spawn((
+                Scene,
+                Node { position_type: PositionType::Absolute, ..default() },
+                ImageNode { image: asset_server.load("models/UI/Login/Scene.png"), rect: Some(scene_frame(0.0)), ..default() },
+                Pickable::IGNORE,
+            ));
+            parent.spawn((
+                Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+                theme::vgrad(Color::srgba(0.03, 0.02, 0.06, 0.0), Color::srgba(0.03, 0.02, 0.04, 0.45)),
+                Pickable::IGNORE,
+            ));
+            parent.spawn((Logo, Node { flex_shrink: 0.0, ..default() }, ImageNode { image: asset_server.load("models/UI/Login/Logo.png"), ..default() }, Pickable::IGNORE));
             parent
                 .spawn((
+                    LoginCard,
                     Node {
-                        width: Val::Px(400.0),
+                        width: Val::Px(380.0),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(theme::SPACE_4),
-                        padding: UiRect::new(Val::Px(36.0), Val::Px(36.0), Val::Px(32.0), Val::Px(28.0)),
+                        padding: UiRect::axes(Val::Px(30.0), Val::Px(24.0)),
                         border: UiRect::all(Val::Px(1.0)),
                         border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
                         ..default()
@@ -148,13 +228,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ))
                 .with_children(|card| {
                     card.spawn(theme::inner_rim(4.0, panel::FRAME_RADIUS - 4.0));
-                    card.spawn((Text::new("IdleBot"), tf(44.0), TextColor(theme::GOLD_BRIGHT), TextShadow { color: Color::srgb(0.22, 0.10, 0.03), offset: Vec2::new(3.0, 3.0) }));
-                    card.spawn(Node { width: Val::Percent(100.0), align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), margin: UiRect::top(Val::Px(-6.0)), ..default() }).with_children(|o| {
-                        o.spawn((Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, theme::hgrad(theme::GOLD.with_alpha(0.0), theme::GOLD.with_alpha(0.8))));
-                        o.spawn((Node { width: Val::Px(7.0), height: Val::Px(7.0), ..default() }, BackgroundColor(theme::GOLD_BRIGHT), UiTransform::from_rotation(Rot2::degrees(45.0))));
-                        o.spawn((Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, theme::hgrad(theme::GOLD.with_alpha(0.8), theme::GOLD.with_alpha(0.0))));
-                    });
-                    card.spawn((Text::new("Explore, crie e sobreviva\nnum mundo compartilhado"), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
+                    card.spawn((Text::new("A Estrela Partida caiu. Junte os pedaços."), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
                     card.spawn((
                         LoginNamePart,
                         Text::new("Nome do aventureiro"),
@@ -178,7 +252,7 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                         BorderColor::all(theme::GOLD.with_alpha(0.7)),
                         theme::glow(theme::GOLD.with_alpha(0.18), 0.0, 8.0),
                     ))
-                    .with_child((Text::new("seu nome_"), tf(18.0), TextColor(panel::HEAD_TEXT), LoginNameText));
+                    .with_child((Text::new(PLACEHOLDER), tf(18.0), TextColor(panel::HEAD_TEXT), LoginNameText));
                     card.spawn((
                         Interaction::default(),
                         LoginButton,
@@ -237,7 +311,10 @@ fn login_page_button(
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn login_page_sync(
+    time: Res<Time<Real>>,
+    mut name_color: Query<&mut TextColor, With<LoginNameText>>,
     net: Res<Net>,
     page: Res<LoginPage>,
     mut root_q: Query<&mut Visibility, With<LoginPageRoot>>,
@@ -266,12 +343,11 @@ fn login_page_sync(
         }
     }
     if let Ok(mut t) = name_q.single_mut() {
-        let want = if page.buffer.is_empty() {
-            "seu nome_".to_string()
-        } else {
-            format!("{}_", page.buffer)
-        };
+        let (want, typed) = name_line(&page.buffer, time.elapsed_secs());
         t.set_if_neq(Text(want));
+        if let Ok(mut c) = name_color.single_mut() {
+            c.set_if_neq(TextColor(if typed { crate::ui::panel::HEAD_TEXT } else { crate::ui::theme::TEXT_MUTED }));
+        }
     }
     let status = status_text(mode, &net.status, net.pending_name.as_deref(), net.notice.as_deref());
     if let Ok(mut t) = status_q.single_mut() {
@@ -282,6 +358,28 @@ fn login_page_sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_scene_always_covers_the_window() {
+        for w in [Vec2::new(1280.0, 720.0), Vec2::new(844.0, 390.0), Vec2::new(390.0, 844.0), Vec2::new(2560.0, 1080.0)] {
+            let s = scene_size(w);
+            assert!(s.x >= w.x && s.y >= w.y && (s.x / SCENE.x * 2.0).fract() == 0.0, "{w} {s}");
+        }
+        assert_eq!(scene_size(Vec2::new(1280.0, 720.0)), SCENE * 2.0);
+    }
+
+    #[test]
+    fn the_fire_loops_through_every_frame() {
+        let tops: Vec<f32> = (0..=SCENE_FRAMES).map(|n| scene_frame((n as f32 + 0.5) / SCENE_FPS).min.y).collect();
+        assert_eq!(tops, [0.0, 360.0, 720.0, 1080.0, 0.0]);
+    }
+
+    #[test]
+    fn an_empty_name_shows_a_quiet_hint() {
+        assert_eq!(name_line("", 0.0), (PLACEHOLDER.to_string(), false));
+        assert_eq!(name_line("ana", 0.1), ("ana|".to_string(), true));
+        assert_eq!(name_line("ana", 0.8).0, "ana");
+    }
 
     #[test]
     fn login_page_defaults() {

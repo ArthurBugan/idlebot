@@ -50,7 +50,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Template market | | `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing` | [011](../011-marketplace/spec.md) |
 | Economy | `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `equip_vehicle` | `buy_cosmetic`, `equip_cosmetic` | [008](../008-teleport/spec.md), [001](../001-idle-gains/spec.md), [006](../006-vehicles/spec.md), [007](../007-cosmetics/spec.md) |
 | Voice | | `voice_join`, `voice_leave` | [018](../018-multiplayer/spec.md) |
-| Test and maintenance | `spawn_bots` (F9), `remove_bots` (F10) | `backfill_hex_coords` | [018](../018-multiplayer/spec.md) |
+| Test and maintenance | | `spawn_bots`, `remove_bots`, `backfill_hex_coords` (only with the `dev_tools` feature); `restore_*` (only with `restore`, [049](../049-backup/spec.md)) | [018](../018-multiplayer/spec.md) |
 
 - `teleport_player`, `claim_idle_gains`, `buy_vehicle`, `plant_tree` are reachable only through the debug panel (F1, or Z by default).
 - Nine more reducers are run by the scheduler, not by players ([015](../015-scheduler-security/spec.md)). `init`, `client_connected` and `client_disconnected` are run by SpacetimeDB.

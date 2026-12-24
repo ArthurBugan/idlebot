@@ -14,7 +14,7 @@ pub fn bonus(ctx: &ReducerContext, who: &str, node: usize) -> u32 {
 }
 
 pub fn harvest_mult(ctx: &ReducerContext, who: &str) -> u64 {
-    let pct = bonus(ctx, who, cs::PLENTY);
+    let pct = bonus(ctx, who, cs::PLENTY) + crate::powers::of(ctx, who).of(idlecore_core::powers::Power::DoubleGather);
     if pct > 0 && ctx.random::<u32>() % 100 < pct { 2 } else { 1 }
 }
 

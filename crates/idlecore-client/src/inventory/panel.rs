@@ -11,11 +11,13 @@ pub(super) fn spawn_chest_tab(parent: &mut ChildSpawnerCommands) {
         .with_children(|tab| {
             tab.spawn(kit::title("Baú"));
             tab.spawn(Node { column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|row| {
-                for (action, label) in [
-                    (ChestDepositBtn::Matching, "Guardar repetidos"),
-                    (ChestDepositBtn::Materials, "Guardar materiais"),
-                    (ChestDepositBtn::Active, "Guardar item ativo"),
+                let phone = crate::touch::is_touch_device();
+                for (action, label, short) in [
+                    (ChestDepositBtn::Matching, "Guardar repetidos", "Repetidos"),
+                    (ChestDepositBtn::Materials, "Guardar materiais", "Materiais"),
+                    (ChestDepositBtn::Active, "Guardar item ativo", "Item ativo"),
                 ] {
+                    let label = if phone { short } else { label };
                     let kind = if action == ChestDepositBtn::Active { theme::ButtonKind::Secondary } else { theme::ButtonKind::Primary };
                     row.spawn((
                         action,

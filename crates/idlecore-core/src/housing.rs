@@ -1,6 +1,5 @@
 use std::collections::{HashSet, VecDeque};
 
-use crate::crafting::{COAL, FIBER, LEATHER, METAL_PART, ROPE, SEED, STICK, STONE, WOOD};
 use crate::slots::SLOT_SIZE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -8,10 +7,11 @@ pub enum Layer {
     Floor = 0,
     Solid = 1,
     Roof = 2,
+    Hang = 3,
 }
 
 impl Layer {
-    pub const ALL: [Layer; 3] = [Layer::Floor, Layer::Solid, Layer::Roof];
+    pub const ALL: [Layer; 4] = [Layer::Floor, Layer::Solid, Layer::Roof, Layer::Hang];
 
     pub fn from_u8(v: u8) -> Option<Layer> {
         Self::ALL.into_iter().find(|l| *l as u8 == v)
@@ -25,8 +25,10 @@ pub enum Role {
     Window,
     Door,
     Fence,
+    Gate,
     Roof,
     Furniture,
+    Hang,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,17 +36,25 @@ pub enum Group {
     Structure,
     Cover,
     Furniture,
+    Room,
+    Decor,
+    Yard,
+    Farm,
     Rare,
 }
 
 impl Group {
-    pub const ALL: [Group; 4] = [Group::Structure, Group::Cover, Group::Furniture, Group::Rare];
+    pub const ALL: [Group; 8] = [Group::Structure, Group::Cover, Group::Furniture, Group::Room, Group::Decor, Group::Yard, Group::Farm, Group::Rare];
 
     pub fn label(self) -> &'static str {
         match self {
             Group::Structure => "Paredes",
             Group::Cover => "Pisos",
             Group::Furniture => "Móveis",
+            Group::Room => "Cômodos",
+            Group::Decor => "Enfeites",
+            Group::Yard => "Quintal",
+            Group::Farm => "Fazenda",
             Group::Rare => "Raros",
         }
     }
@@ -57,13 +67,36 @@ pub struct Piece {
     pub role: Role,
     pub cost: &'static [(&'static str, u32)],
     pub comfort: u32,
+    pub looks: &'static [&'static str],
+    pub shelf: Option<Group>,
+    pub size: (i32, i32),
 }
 
-const fn piece(id: &'static str, label: &'static str, role: Role, cost: &'static [(&'static str, u32)], comfort: u32) -> Piece {
-    Piece { id, label, role, cost, comfort }
+pub(crate) const fn piece(id: &'static str, label: &'static str, role: Role, cost: &'static [(&'static str, u32)], comfort: u32) -> Piece {
+    Piece { id, label, role, cost, comfort, looks: &[], shelf: None, size: (1, 1) }
 }
+
+impl Piece {
+    const fn on(self, shelf: Group) -> Piece {
+        Piece { shelf: Some(shelf), ..self }
+    }
+
+    const fn looks(self, looks: &'static [&'static str]) -> Piece {
+        Piece { looks, ..self }
+    }
+
+    const fn size(self, w: i32, d: i32) -> Piece {
+        Piece { size: (w, d), ..self }
+    }
+}
+
+pub const LOOK_MARK: char = '#';
+pub const PART: &str = "part";
+pub const PARTS_WIDE: i32 = 4;
+const PART_PIECE: Piece = piece(PART, "Parte de uma construção", Role::Furniture, &[], 0);
 
 pub const BED: &str = "bed";
+pub const BEDS: [&str; 2] = [BED, "bed_double"];
 pub const CHEST: &str = "StorageChest";
 pub const FIREPLACE: &str = "fireplace";
 pub const LAMP: &str = "lamp";
@@ -72,45 +105,8 @@ pub const CAVE_ROOF: &str = "cave_roof";
 pub const CRYSTAL: &str = "crystal";
 pub const OLD_CHEST: &str = "old_chest";
 
-pub const PIECES: &[Piece] = &[
-    piece("wall_wood", "Parede de madeira", Role::Wall, &[(WOOD, 2)], 0),
-    piece("wall_stone", "Parede de pedra", Role::Wall, &[(STONE, 2)], 0),
-    piece("wall_brick", "Parede de tijolo", Role::Wall, &[(STONE, 2), (COAL, 1)], 0),
-    piece("window_wood", "Janela de madeira", Role::Window, &[(WOOD, 2), (STONE, 1)], 0),
-    piece("window_stone", "Janela de pedra", Role::Window, &[(STONE, 3)], 0),
-    piece("door_wood", "Porta", Role::Door, &[(WOOD, 4)], 0),
-    piece("fence_wood", "Cerca", Role::Fence, &[(STICK, 2)], 0),
-    piece("floor_wood", "Piso de madeira", Role::Floor, &[(WOOD, 1)], 0),
-    piece("floor_stone", "Piso de pedra", Role::Floor, &[(STONE, 1)], 0),
-    piece("rug_red", "Tapete vermelho", Role::Floor, &[(FIBER, 3)], 2),
-    piece("rug_blue", "Tapete azul", Role::Floor, &[(FIBER, 3)], 2),
-    piece("roof_thatch", "Telhado de palha", Role::Roof, &[(FIBER, 2)], 0),
-    piece("roof_wood", "Telhado de madeira", Role::Roof, &[(WOOD, 1)], 0),
-    piece("roof_slate", "Telhado de ardósia", Role::Roof, &[(STONE, 1)], 0),
-    piece(BED, "Cama", Role::Furniture, &[(WOOD, 6), (FIBER, 8)], 6),
-    piece(CHEST, "Baú", Role::Furniture, &[(WOOD, 8), (METAL_PART, 2)], 1),
-    piece("table", "Mesa", Role::Furniture, &[(WOOD, 4)], 3),
-    piece(CHAIR, "Cadeira", Role::Furniture, &[(WOOD, 2)], 2),
-    piece("bookshelf", "Estante de livros", Role::Furniture, &[(WOOD, 6), (LEATHER, 2)], 5),
-    piece("wardrobe", "Guarda-roupa", Role::Furniture, &[(WOOD, 8), (ROPE, 1)], 4),
-    piece(FIREPLACE, "Lareira", Role::Furniture, &[(STONE, 12), (COAL, 2)], 7),
-    piece("plant", "Vaso de planta", Role::Furniture, &[(SEED, 2), (STONE, 1)], 3),
-    piece(LAMP, "Tocha de chão", Role::Furniture, &[(STICK, 2), (COAL, 1)], 3),
-    piece("clock", "Relógio de pêndulo", Role::Furniture, &[("FieldAmber", 3), (WOOD, 10)], 10),
-    piece("piano", "Piano", Role::Furniture, &[("ForestEmerald", 3), (WOOD, 14)], 10),
-    piece("mirror", "Espelho de corpo", Role::Furniture, &[("DesertGlass", 3), (WOOD, 6)], 10),
-    piece("sword_rack", "Suporte de espadas", Role::Furniture, &[("TaigaQuartz", 3), (WOOD, 8)], 10),
-    piece("winter_tree", "Árvore de inverno", Role::Furniture, &[("AncientIce", 3), (WOOD, 8)], 10),
-    piece("armor_stand", "Armadura de exposição", Role::Furniture, &[("MountainAmethyst", 3), (STONE, 10)], 10),
-    piece("winged_statue", "Estátua alada", Role::Furniture, &[("JungleRuby", 3), (STONE, 16)], 10),
-    piece("treasure_shelf", "Estante de tesouros", Role::Furniture, &[("EternalSapphire", 3), (WOOD, 12)], 10),
-    piece("armchair", "Poltrona", Role::Furniture, &[("armchair", 1)], 5),
-    piece("sofa", "Sofá", Role::Furniture, &[("sofa", 1)], 7),
-    piece("cat_tower", "Torre de gato", Role::Furniture, &[("cat_tower", 1)], 9),
-    piece("phone_booth", "Cabine telefônica", Role::Furniture, &[("phone_booth", 1)], 11),
-    piece("moai", "Cabeça de pedra", Role::Furniture, &[("moai", 1)], 13),
-    piece("fountain", "Fonte de água", Role::Furniture, &[("fountain", 1)], 16),
-];
+mod catalog;
+pub use catalog::PIECES;
 
 pub const SITE_PIECES: &[Piece] = &[
     piece("cave_wall", "Rocha", Role::Wall, &[], 0),
@@ -125,12 +121,36 @@ pub const SITE_PIECES: &[Piece] = &[
     piece(crate::depths::STAIRS, "Escadaria", Role::Furniture, &[], 0),
 ];
 
-pub fn get(id: &str) -> Option<&'static Piece> {
+pub fn split(kind: &str) -> (&str, u8) {
+    match kind.split_once(LOOK_MARK) {
+        Some((id, look)) => (id, look.parse().unwrap_or(0)),
+        None => (kind, 0),
+    }
+}
+
+pub fn kind_of(id: &str, look: u8) -> String {
+    if look == 0 { id.to_string() } else { format!("{id}{LOOK_MARK}{look}") }
+}
+
+pub fn get(kind: &str) -> Option<&'static Piece> {
+    let id = split(kind).0;
+    if id == PART {
+        return Some(&PART_PIECE);
+    }
     PIECES.iter().chain(SITE_PIECES).chain(crate::villages::PIECES).find(|p| p.id == id)
 }
 
-pub fn buildable(id: &str) -> Option<&'static Piece> {
-    PIECES.iter().find(|p| p.id == id)
+pub fn buildable(kind: &str) -> Option<&'static Piece> {
+    let (id, look) = split(kind);
+    PIECES.iter().find(|p| p.id == id && kind_of(id, look) == kind && usize::from(look) < p.looks.len().max(1))
+}
+
+pub fn part_kind(dx: i32, dy: i32) -> String {
+    kind_of(PART, (dx + dy * PARTS_WIDE) as u8)
+}
+
+pub fn part_anchor(slot: (i32, i32), look: u8) -> (i32, i32) {
+    (slot.0 - i32::from(look) % PARTS_WIDE, slot.1 - i32::from(look) / PARTS_WIDE)
 }
 
 impl Piece {
@@ -138,11 +158,36 @@ impl Piece {
         match self.role {
             Role::Floor => Layer::Floor,
             Role::Roof => Layer::Roof,
+            Role::Hang => Layer::Hang,
             _ => Layer::Solid,
         }
     }
 
+    pub fn cells(&self, at: (i32, i32)) -> impl Iterator<Item = (i32, i32)> + use<> {
+        let (w, d) = self.size;
+        (0..d).flat_map(move |dy| (0..w).map(move |dx| (at.0 + dx, at.1 + dy)))
+    }
+
+    pub fn big(&self) -> bool {
+        self.size != (1, 1)
+    }
+
+    pub fn is_bed(&self) -> bool {
+        BEDS.contains(&self.id)
+    }
+
+    pub fn holds_hang(&self) -> bool {
+        matches!(self.role, Role::Wall | Role::Window)
+    }
+
+    pub fn look_name(&self, look: u8) -> Option<&'static str> {
+        self.looks.get(usize::from(look)).copied()
+    }
+
     pub fn group(&self) -> Group {
+        if let Some(g) = self.shelf {
+            return g;
+        }
         match self.role {
             Role::Floor | Role::Roof => Group::Cover,
             Role::Furniture if self.cost.iter().any(|c| c.0 == self.id || crate::landmarks::relic_label(c.0).is_some()) => Group::Rare,
@@ -158,17 +203,26 @@ impl Piece {
     pub fn blocks_player(&self) -> bool {
         match self.role {
             Role::Wall | Role::Window | Role::Fence => true,
-            Role::Furniture => self.id != CHAIR,
-            Role::Door | Role::Floor | Role::Roof => false,
+            Role::Furniture => ![CHAIR, "stool", "bench", "lounge_chair"].contains(&self.id),
+            Role::Door | Role::Gate | Role::Floor | Role::Roof | Role::Hang => false,
         }
     }
 
     pub fn blocks_mob(&self) -> bool {
-        self.role == Role::Door || self.blocks_player()
+        matches!(self.role, Role::Door | Role::Gate) || self.blocks_player()
     }
 
     pub fn replaces(&self, old: &Piece) -> bool {
-        self.id != old.id && self.layer() == old.layer() && (self.role == Role::Furniture) == (old.role == Role::Furniture)
+        self.id != old.id && self.fits_over(old)
+    }
+
+    fn fits_over(&self, old: &Piece) -> bool {
+        let single = |p: &Piece| !p.big() && p.id != PART;
+        single(self) && single(old) && self.layer() == old.layer() && (self.role == Role::Furniture) == (old.role == Role::Furniture)
+    }
+
+    pub fn swaps(&self, look: u8, old: &Piece, old_look: u8) -> bool {
+        (self.id, look) != (old.id, old_look) && self.fits_over(old)
     }
 
     pub fn missing(&self, have: impl Fn(&str) -> u64) -> Vec<(&'static str, u64)> {
@@ -432,6 +486,7 @@ pub fn roof_supported(sx: i32, sy: i32, holds: impl Fn(i32, i32) -> bool) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crafting::{FIBER, WOOD};
     use std::collections::HashMap;
 
     type Plan = HashMap<(i32, i32), Cell>;
@@ -460,9 +515,50 @@ mod tests {
             assert!(!p.cost.is_empty() && p.cost.iter().all(|(_, n)| *n > 0), "{}", p.id);
             assert_eq!(get(p.id), Some(p));
         }
+        for p in PIECES {
+            assert!(p.looks.len() < 64 && p.looks.iter().collect::<HashSet<_>>().len() == p.looks.len(), "{}", p.id);
+            assert!(p.size.0 <= PARTS_WIDE && p.size.1 <= PARTS_WIDE && !p.id.contains(LOOK_MARK));
+            assert!(!p.big() || p.role == Role::Furniture);
+        }
         for g in Group::ALL {
             assert!(PIECES.iter().any(|p| p.group() == g));
         }
+    }
+
+    #[test]
+    fn a_kind_carries_its_look() {
+        assert_eq!(split("bed"), ("bed", 0));
+        assert_eq!(split("bed#7"), ("bed", 7));
+        assert_eq!((kind_of(BED, 0).as_str(), kind_of(BED, 3).as_str()), ("bed", "bed#3"));
+        assert_eq!(get("bed#3").unwrap().id, BED);
+        assert!(buildable("bed#3").is_some());
+        for bad in ["bed#0", "bed#99", "bed#x", "bed#03", "part#1", "StorageChest#1"] {
+            assert!(buildable(bad).is_none(), "{bad}");
+        }
+        let bed = get(BED).unwrap();
+        assert!(bed.swaps(2, bed, 0) && !bed.swaps(2, bed, 2));
+    }
+
+    #[test]
+    fn a_big_piece_covers_its_slots_and_parts_point_home() {
+        let barn = get("barn").unwrap();
+        let cells: Vec<_> = barn.cells((-5, 9)).collect();
+        assert_eq!(cells.len() as i32, barn.size.0 * barn.size.1);
+        for c in cells {
+            let part = part_kind(c.0 + 5, c.1 - 9);
+            assert_eq!(part_anchor(c, split(&part).1), (-5, 9));
+        }
+        let chair = get(CHAIR).unwrap();
+        assert!(!chair.replaces(barn) && !barn.replaces(chair) && !chair.replaces(get("part#1").unwrap()));
+        assert!(get("part#1").unwrap().blocks_player() && buildable(PART).is_none());
+    }
+
+    #[test]
+    fn a_gate_opens_for_people_and_not_for_monsters() {
+        let gate = get("gate").unwrap();
+        assert!(!gate.blocks_player() && gate.blocks_mob() && !gate.encloses());
+        assert_eq!(get("curtain").unwrap().layer(), Layer::Hang);
+        assert!(get("window_wood").unwrap().holds_hang() && !gate.holds_hang());
     }
 
     #[test]
@@ -536,7 +632,7 @@ mod tests {
         m.get_mut(&(2, 3)).unwrap().solid = get("chair");
         m.get_mut(&(3, 3)).unwrap().solid = get("chair");
         assert_eq!(look(&m, (2, 2)).unwrap().comfort, base + 2);
-        for (i, p) in PIECES.iter().filter(|p| p.role == Role::Furniture).enumerate() {
+        for (i, p) in PIECES.iter().filter(|p| p.role == Role::Furniture).take(20).enumerate() {
             m.get_mut(&(1 + i as i32 % 6, 3 + i as i32 / 6)).unwrap().solid = Some(p);
         }
         assert_eq!(look(&m, (2, 2)).unwrap().tier(), Some(Tier::Grand));

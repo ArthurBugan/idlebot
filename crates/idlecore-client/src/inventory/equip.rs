@@ -180,7 +180,7 @@ pub(super) fn update_equip_slots(
                 text.set_if_neq(Text(want));
             }
             if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
-                *vis = Visibility::Visible;
+                *vis = Visibility::Inherited;
                 match &icon {
                     Some(h) => {
                         if image.image.id() != h.id() {

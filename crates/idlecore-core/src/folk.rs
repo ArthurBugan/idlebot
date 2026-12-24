@@ -1,5 +1,6 @@
 use crate::crafting as cr;
 use crate::livestock as ls;
+use crate::makers as mk;
 use crate::shop::{self, Good};
 use crate::villages as vl;
 
@@ -39,7 +40,7 @@ const DISHES: [&str; 15] = [
     "Cake",
 ];
 
-const PRODUCE: [(&str, u64); 3] = [(ls::EGG, 14), (ls::MILK, 30), (ls::WOOL, 45)];
+const PRODUCE: [(&str, u64); 8] = [(ls::EGG, 14), (ls::MILK, 30), (ls::WOOL, 45), (mk::HONEY, 20), (mk::BUTTER, 42), (mk::CHEESE, 55), (mk::JELLY, 48), (mk::CLOTH, 70)];
 
 impl Folk {
     pub fn spot(self) -> &'static str {
@@ -68,6 +69,11 @@ impl Folk {
             Folk::Farmer => "Fazendeira",
             Folk::Mayor => "Prefeito",
         }
+    }
+
+    pub fn the(self) -> String {
+        let article = if matches!(self, Folk::Witch | Folk::Farmer) { "a" } else { "o" };
+        format!("{article} {}", self.title())
     }
 
     pub fn name(self, village: u8) -> &'static str {

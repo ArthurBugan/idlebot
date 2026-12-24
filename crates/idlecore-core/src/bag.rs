@@ -43,7 +43,7 @@ pub fn category(item: &str) -> Category {
         i if Station::of_item(i).is_some() => Category::Station,
         cr::ARROW | cr::BAIT => Category::Ammo,
         cr::TONIC => Category::Food,
-        crate::livestock::FEED | crate::livestock::WOOL => Category::Material,
+        crate::livestock::FEED | crate::livestock::WOOL | crate::makers::CLOTH => Category::Material,
         i if crate::livestock::breed(i).is_some() => Category::Station,
         cr::WATERING_CAN | cr::FISHING_ROD | cr::PICKAXE | cr::AXE | cr::SHOVEL | cr::HOE => Category::Tool,
         i if i == cr::SEED || crate::farming::crop_of_seed(i).is_some() => Category::Seed,

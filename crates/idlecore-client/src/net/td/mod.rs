@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use idlecore_core::mob_config as cfg;
 use idlecore_core::combat_event::{
-    CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PLAYER_HIT, CE_PLAYER_HURT,
+    CE_BOMB, CE_LAST_STAND, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_DODGE, CE_PLAYER_HIT, CE_PLAYER_HURT,
     CE_SHOT, CE_SPLASH,
 };
 use idlecore_core::grid::TileCoord;
@@ -153,7 +153,8 @@ fn fx_plan(kind: &str) -> Option<FxBirth> {
         CE_MELEE => Some(FxBirth::Impact([1.0, 0.85, 0.4])),
         CE_BOMB => Some(FxBirth::Bolt([1.0, 0.55, 0.1])),
         "spore" => Some(FxBirth::Bolt([0.75, 0.5, 0.95])),
-        CE_SPLASH => Some(FxBirth::Impact([1.0, 0.55, 0.1])),
+        CE_SPLASH => Some(FxBirth::Splash),
+        CE_LAST_STAND => Some(FxBirth::LastStand),
         CE_PLAYER_HIT => Some(FxBirth::PlayerHit),
         CE_PLAYER_HURT => Some(FxBirth::PlayerHurt),
         CE_MOB_FELL => Some(FxBirth::MobFall),
@@ -171,6 +172,8 @@ enum FxBirth {
     MobFall,
     MobWind,
     PlayerDodge,
+    Splash,
+    LastStand,
 }
 
 #[derive(Component)]
@@ -190,7 +193,12 @@ pub struct TdMobAnim {
 }
 
 pub(crate) fn mob_body_scale(kind: &str, elite: bool, boss: bool) -> f32 {
-    let base = if kind.ends_with("Sprout Slime") { 0.8 } else { 1.0 };
+    let base = match kind {
+        "Wolf" | "Boar" | "Hippo" => 1.25,
+        "Crow" => 1.4,
+        k if k.ends_with("Sprout Slime") => 0.8,
+        _ => 1.0,
+    };
     if kind == idlecore_core::action_combat::GIANT_SLIME {
         1.2
     } else if kind == "Big Slime" {
@@ -260,9 +268,8 @@ mod tests_fx {
         for kind in ["shot", "bomb", "spore"] {
             assert!(matches!(fx_plan(kind), Some(FxBirth::Bolt(_))));
         }
-        for kind in ["melee", "splash"] {
-            assert!(matches!(fx_plan(kind), Some(FxBirth::Impact(_))));
-        }
+        assert!(matches!(fx_plan("melee"), Some(FxBirth::Impact(_))));
+        assert!(matches!(fx_plan("splash"), Some(FxBirth::Splash)));
         assert!(matches!(fx_plan("player_hit"), Some(FxBirth::PlayerHit)));
         assert!(matches!(fx_plan("mob_fell"), Some(FxBirth::MobFall)));
         assert!(matches!(fx_plan("mob_wind"), Some(FxBirth::MobWind)));

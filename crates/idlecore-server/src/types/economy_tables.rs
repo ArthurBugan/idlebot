@@ -12,7 +12,6 @@ pub struct VoiceChannel {
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = market_listing,
-    public,
     index(accessor = listing_by_seller, btree(columns = [seller]))
 )]
 pub struct MarketListing {
@@ -45,7 +44,7 @@ pub struct IdleGain {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = transaction, public)]
+#[spacetimedb::table(accessor = transaction)]
 pub struct Transaction {
     #[primary_key]
     #[auto_inc]
@@ -60,7 +59,7 @@ pub struct Transaction {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = scheduled_log, public)]
+#[spacetimedb::table(accessor = scheduled_log)]
 pub struct ScheduledLog {
     #[primary_key]
     #[auto_inc]
@@ -73,7 +72,6 @@ pub struct ScheduledLog {
 #[derive(Clone, Debug)]
 #[spacetimedb::table(
     accessor = eco_transaction,
-    public,
     index(accessor = eco_tx_by_player, btree(columns = [player]))
 )]
 pub struct EcoTransaction {
@@ -102,4 +100,25 @@ pub struct ScrollListing {
     pub item: String,
     pub price: u64,
     pub listed_at: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(accessor = gear_listing, public, index(accessor = gear_listings_by_seller, btree(columns = [seller])))]
+pub struct GearListing {
+    #[primary_key]
+    pub gear_id: u64,
+    pub seller: String,
+    pub price: u64,
+    pub listed_at: u64,
+    pub base: String,
+    pub name: String,
+    pub slot: u8,
+    pub weapon_id: u8,
+    pub rarity: u8,
+    pub item_level: u32,
+    pub dmg: u32,
+    pub def: u32,
+    pub hp: u32,
+    pub crit_pct: u32,
+    pub upgrade: u8,
 }

@@ -1,7 +1,11 @@
 use super::*;
 
 #[derive(Component)]
-pub struct RemotePlayerMarker(pub String, pub Option<String>);
+pub struct RemotePlayerMarker(pub String, pub String);
+
+pub fn nameplate(name: &str, level: u32) -> String {
+    format!("{name} · Nv {}", level.max(1))
+}
 
 #[derive(Component, Clone)]
 pub(crate) struct MarkerMove {
@@ -197,7 +201,7 @@ pub(super) fn sync_remote_players(
         let mut found = false;
         for (entity, marker, transform, interp_slot, remote_skin) in markers.iter_mut() {
             if marker.0 == row.address {
-                if marker.1 != row.display_name {
+                if marker.1 != nameplate(row.display_name.as_deref().unwrap_or(&row.address), row.level) {
                     commands.entity(entity).despawn();
                     break;
                 }
@@ -255,10 +259,10 @@ pub(super) fn sync_remote_players(
         if found {
             continue;
         }
-        let name = row.display_name.clone().unwrap_or_else(|| row.address.clone());
+        let name = nameplate(row.display_name.as_deref().unwrap_or(&row.address), row.level);
         commands
             .spawn((
-                RemotePlayerMarker(row.address.clone(), row.display_name.clone()),
+                RemotePlayerMarker(row.address.clone(), name.clone()),
                 MarkerMove {
                     target: pos,
                     speed: 0.0,
@@ -278,7 +282,7 @@ pub(super) fn sync_remote_players(
                     Text2d::new(name),
                     TextFont { font_size: bevy::text::FontSize::Px(28.0), ..default() },
                     TextColor(Color::srgb(0.85, 0.95, 1.0)),
-                    Transform::from_xyz(0.0, crate::player::PLAYER_SIZE * 0.95, 1.0).with_scale(Vec3::splat(0.045)),
+                    Transform::from_xyz(0.0, crate::player::PLAYER_SIZE * 0.78, 1.0).with_scale(Vec3::splat(0.034)),
                 ));
             });
     }

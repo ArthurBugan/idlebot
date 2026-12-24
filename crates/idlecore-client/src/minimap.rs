@@ -18,6 +18,7 @@ pub const HEADER_TEXT_WIDTH: f32 = COMPACT_SIZE - 4.0 - 16.0 - 18.0;
 const EXPANDED_SIZE: f32 = 340.0;
 const MINIMAP_PADDING: f32 = 10.0;
 const PIXEL: f32 = 2.0;
+const EXPANDED_BOTTOM: f32 = 150.0;
 const ZOOMS: [f32; 4] = [1.5, 2.5, 4.0, 7.0];
 const DEFAULT_ZOOM: usize = 1;
 const OVERLAY_SECS: f32 = 0.15;
@@ -42,6 +43,14 @@ impl Default for MinimapState {
 impl MinimapState {
     pub fn mm_size(&self) -> f32 {
         if self.expanded { EXPANDED_SIZE } else { COMPACT_SIZE }
+    }
+
+    pub fn bottom(&self) -> f32 {
+        if self.expanded { EXPANDED_BOTTOM } else { MINIMAP_PADDING }
+    }
+
+    pub fn above(&self) -> f32 {
+        self.bottom() + self.mm_size() + 14.0
     }
 
     fn image_size(&self) -> u32 {
@@ -273,7 +282,7 @@ pub fn cursor_over_rect(w: &Window, c: Vec2, state: &MinimapState) -> bool {
     let size = state.mm_size();
     let ui = crate::settings::ui_scale();
     let c = c / ui;
-    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() / ui - MINIMAP_PADDING - size };
+    let top = if crate::touch::is_touch_device() { MINIMAP_PADDING } else { w.height() / ui - state.bottom() - size };
     c.x >= MINIMAP_PADDING && c.x < MINIMAP_PADDING + size && c.y >= top && c.y < top + size
 }
 
@@ -322,6 +331,9 @@ pub fn handle_input(
         if node.width != want {
             node.width = want;
             node.height = want;
+            if !crate::touch::is_touch_device() {
+                node.bottom = Val::Px(state.bottom());
+            }
         }
     }
 }

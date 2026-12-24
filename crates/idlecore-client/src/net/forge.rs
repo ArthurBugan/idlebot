@@ -5,8 +5,6 @@ use idlecore_core::crafting::{self as cr, Output, Station, RECIPES};
 use crate::inventory::{Inventory, NearChests};
 use crate::net::gen::craft_batch_reducer::craft_batch;
 use crate::net::gen::write_scroll_reducer::write_scroll;
-use crate::net::gen::remove_bots_reducer::remove_bots;
-use crate::net::gen::spawn_bots_reducer::spawn_bots;
 use crate::net::plugin::Net;
 use crate::professions_ui::{self as pu, ProfLevels};
 use crate::ui::theme;
@@ -32,7 +30,7 @@ impl Plugin for ForgePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CraftView>()
             .init_resource::<ProfLevels>()
-                        .add_systems(Update, (refresh_view, bot_keys));
+                        .add_systems(Update, refresh_view);
         recipes::register(app);
     }
 }
@@ -45,6 +43,7 @@ pub fn item_label(item: &str) -> &str {
         cr::PEBBLE => "Pedrinha",
         cr::ROPE => "Corda",
         cr::WOOD => "Madeira",
+        cr::LOG => "Tora",
         cr::STONE => "Pedra",
         cr::LEATHER => "Couro",
         cr::FEATHER => "Pena",
@@ -71,6 +70,11 @@ pub fn item_label(item: &str) -> &str {
         idlecore_core::livestock::EGG => "Ovo",
         idlecore_core::livestock::MILK => "Leite",
         idlecore_core::livestock::WOOL => "Lã",
+        idlecore_core::makers::HONEY => "Mel",
+        idlecore_core::makers::CHEESE => "Queijo",
+        idlecore_core::makers::BUTTER => "Manteiga",
+        idlecore_core::makers::JELLY => "Geleia",
+        idlecore_core::makers::CLOTH => "Tecido",
         "Chicken" => "Galinha",
         "Sheep" => "Ovelha",
         "Cow" => "Vaca",
@@ -95,6 +99,20 @@ pub fn display_label(item: &str) -> String {
         Some(b) => format!("Pergaminho: {}", b.label),
         None => item_label(item).to_string(),
     }
+}
+
+pub fn gear_label(name: &str) -> String {
+    let mark = idlecore_core::powers::mark_of(name);
+    let base = mark.map_or(name, |m| name.strip_suffix(m.suffix).unwrap_or(name).trim_end());
+    let base = match base {
+        "Charm" => "Amuleto",
+        "Wood Helmet" => "Elmo de madeira",
+        "Wood Chestplate" => "Peitoral de madeira",
+        "Wood Leggings" => "Calças de madeira",
+        "Wood Boots" => "Botas de madeira",
+        _ => RECIPES.iter().find(|r| r.name == base).map_or(base, |r| r.label),
+    };
+    mark.map_or_else(|| base.to_string(), |m| format!("{base} {}", m.label))
 }
 
 pub fn output_name(b: &Blueprint) -> &'static str {
@@ -228,18 +246,23 @@ fn craftable_times(b: &Blueprint, inv: &Inventory, near: &NearChests) -> u32 {
     idlecore_core::gather::max_times(b.recipe.inputs, have)
 }
 
-fn bot_keys(keys: Res<ButtonInput<KeyCode>>, mut net: ResMut<Net>) {
-    let tx = net.sender();
-    if keys.just_pressed(KeyCode::F9) {
-        super::hud::send_reducer(&mut net, |r| r.spawn_bots_then(4, super::hud::reducer_report("spawn_bots", tx.clone(), 0)));
-    } else if keys.just_pressed(KeyCode::F10) {
-        super::hud::send_reducer(&mut net, |r| r.remove_bots_then(super::hud::reducer_report("remove_bots", tx.clone(), 0)));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gear_speaks_portuguese() {
+        assert_eq!(gear_label("Iron Sword"), "Espada de ferro");
+        assert_eq!(gear_label("Iron Sword of the Fox"), "Espada de ferro da Raposa");
+        assert_eq!(gear_label("Charm of Dawn"), "Amuleto da Aurora");
+        assert_eq!(gear_label("Charm"), "Amuleto");
+        for w in idlecore_core::player_combat::weapons().iter().skip(1) {
+            assert_ne!(gear_label(&w.name), w.name);
+        }
+        for a in idlecore_core::player_combat::armors() {
+            assert_ne!(gear_label(&a.name), a.name);
+        }
+    }
 
     #[test]
     fn arcane_items_have_portuguese_labels() {

@@ -21,7 +21,11 @@ pub enum Click {
 }
 
 pub fn spawn_tab(mut commands: Commands) {
-    commands.spawn((Name::new("stars_tab"), TabContent(Tab::Stars), kit::tab_root())).with_child((Body, kit::fill_column(theme::SPACE_3)));
+    commands.spawn((Name::new("stars_tab"), TabContent(Tab::Stars), kit::tab_root())).with_children(|tab| {
+        super::talents::spawn_switch(tab);
+        tab.spawn((super::talents::Side(false), super::talents::Body, kit::fill_column(theme::SPACE_3)));
+        tab.spawn((super::talents::Side(true), Body, Node { display: Display::None, ..kit::fill_column(theme::SPACE_3) }));
+    });
 }
 
 pub fn button(parent: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, enabled: bool, click: impl Bundle) {

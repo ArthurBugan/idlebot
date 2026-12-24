@@ -29,3 +29,15 @@ pub fn claim_collection(ctx: &ReducerContext, set_id: String) -> Result<(), Stri
     let address = address_of(ctx).ok_or("Not logged in — connect first")?;
     crate::quests::claim_set(ctx, &address, &set_id)
 }
+
+#[reducer]
+pub fn accept_tale(ctx: &ReducerContext) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Not logged in — connect first")?;
+    crate::tales::accept(ctx, &address)
+}
+
+#[reducer]
+pub fn finish_tale(ctx: &ReducerContext) -> Result<(), String> {
+    let address = address_of(ctx).ok_or("Not logged in — connect first")?;
+    crate::tales::finish(ctx, &address)
+}

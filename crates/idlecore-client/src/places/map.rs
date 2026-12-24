@@ -45,6 +45,7 @@ pub enum MapButton {
 }
 
 const BACK: &str = "Voltar ao personagem [M]";
+const MAP_HELP_TOUCH: &str = "Toque marca um lugar · arraste para mover · dois dedos aproximam";
 const MAP_HELP: &str = "Clique marca um lugar · botão direito arrasta · roda aproxima";
 
 pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::minimap::MinimapRoot>>) {
@@ -88,7 +89,7 @@ pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::m
                     TextLayout::new(Justify::Center, bevy::text::LineBreak::NoWrap),
                 ));
             }
-            p.spawn((Pickable::IGNORE, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), bottom: Val::Px(172.0), left: Val::Px(0.0), right: Val::Px(0.0), flex_direction: FlexDirection::Column, justify_content: JustifyContent::FlexEnd, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_3), ..default() }))
+            p.spawn((Pickable::IGNORE, Node { position_type: PositionType::Absolute, top: Val::Px(0.0), bottom: Val::Px(if crate::touch::is_touch_device() { 12.0 } else { 24.0 }), left: Val::Px(0.0), right: Val::Px(0.0), flex_direction: FlexDirection::Column, justify_content: JustifyContent::FlexEnd, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_3), ..default() }))
                 .with_children(|c| {
                     c.spawn((
                         MapCard,
@@ -120,9 +121,10 @@ pub fn spawn_map_ui(mut commands: Commands, minimap: Query<Entity, With<crate::m
                         });
                     });
                     c.spawn(Node { column_gap: Val::Px(theme::SPACE_4), align_items: AlignItems::Center, padding: UiRect::axes(Val::Px(theme::SPACE_4), Val::Px(theme::SPACE_2)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() })
-                        .insert((theme::vgrad(theme::HUD_PLATE_TOP, theme::HUD_PLATE_BOTTOM), Pickable::IGNORE))
+                        .insert((theme::vgrad(theme::HUD_PLATE_TOP.with_alpha(0.95), theme::HUD_PLATE_BOTTOM.with_alpha(0.95)), Pickable::IGNORE))
                         .with_children(|h| {
-                            h.spawn((crate::settings::HintText(MAP_HELP), theme::text(MAP_HELP, theme::FONT_LABEL, theme::TEXT_BODY)));
+                            let help = if crate::touch::is_touch_device() { MAP_HELP_TOUCH } else { MAP_HELP };
+                            h.spawn((crate::settings::HintText(help), theme::text(help, theme::FONT_LABEL, theme::TEXT_BODY)));
                             h.spawn((Interaction::default(), MapButton::Back, theme::button_node(), theme::button_paint(ButtonKind::Primary, true)))
                                 .with_child((crate::settings::HintText(BACK), theme::button_label(BACK, ButtonKind::Primary, true)));
                         });

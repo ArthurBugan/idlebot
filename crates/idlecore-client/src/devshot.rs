@@ -56,6 +56,8 @@ impl Plugin for DevShotPlugin {
             .add_systems(PreUpdate, hold_cursor.after(bevy::input::InputSystems).before(bevy::ui::UiSystems::Focus))
             .init_resource::<Canvas>()
             .add_systems(Update, paint_offscreen)
+            .add_systems(Update, show_stars.run_if(|| std::env::var("IDLEBOT_SHOT_STARS").is_ok()))
+            .add_systems(Update, far_zoom.run_if(|| std::env::var("IDLEBOT_SHOT_ZOOM").is_ok()))
             .add_systems(Update, (take_shot.run_if(|| std::env::var("IDLEBOT_SHOT_TOUR").is_err()), tour));
     }
 }
@@ -218,6 +220,16 @@ fn tour(mut commands: Commands, time: Res<Time>, shot: Res<DevShot>, canvas: Res
     if !*taken && t - step as f32 * TOUR_STEP > TOUR_STEP * 0.75 {
         *taken = true;
         commands.spawn(canvas.capture()).observe(save_to_disk(shot.path.replace(".png", &format!("_{name}.png"))));
+    }
+}
+
+fn show_stars(mut choice: ResMut<crate::themes::talents::Choice>) {
+    choice.stars = true;
+}
+
+fn far_zoom(mut zoom: ResMut<crate::plugins::camera::CameraZoom>) {
+    if let Some(z) = std::env::var("IDLEBOT_SHOT_ZOOM").ok().and_then(|v| v.parse().ok()) {
+        zoom.scale = z;
     }
 }
 

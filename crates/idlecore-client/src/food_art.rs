@@ -7,7 +7,11 @@ pub struct Slice {
     pub rect: (u32, u32, u32, u32),
 }
 
-pub const FOODS: [(&str, &str); 18] = [
+pub const FOODS: [(&str, &str); 22] = [
+    ("Honey", "Honey.png"),
+    ("Cheese", "Cheese.png"),
+    ("Butter", "Butter.png"),
+    ("Jam", "Jam.png"),
     ("Fried Egg", "Fried_Egg.png"),
     ("Cake", "Cake.png"),
     ("Egg", "Chicken_Egg.png"),
@@ -28,7 +32,8 @@ pub const FOODS: [(&str, &str); 18] = [
     ("Tarte aux myrtilles", "Tarte_aux_myrtilles.png"),
 ];
 
-pub const GOODS: [(&str, &str, (u32, u32, u32, u32)); 7] = [
+pub const GOODS: [(&str, &str, (u32, u32, u32, u32)); 8] = [
+    ("Cloth", "models/Icons/RPG_icons/Extras/Cloth.png", (16, 32, 16, 16)),
     ("Wool", "models/Icons/Farm_Animals/Wool.png", (0, 0, 16, 16)),
     ("Bait", "models/Icons/Fish/Worm_bait.png", (0, 0, 16, 16)),
     ("Great Healing Potion", "models/Icons/RPG_icons/Extras/Potions.png", (32, 80, 16, 16)),

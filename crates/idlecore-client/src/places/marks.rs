@@ -8,7 +8,7 @@ use idlecore_core::villages::VILLAGES;
 
 use super::icons::Icon;
 use super::store;
-use crate::net::gen::{PlayerHomeTableAccess, PlayerTableAccess, RespawnPointTableAccess, SiteVisitTableAccess, WorldObjectTableAccess};
+use crate::net::gen::{PlayerHomeTableAccess, PlayerTableAccess, RegionEventTableAccess, RespawnPointTableAccess, SiteVisitTableAccess, WorldObjectTableAccess};
 use crate::net::plugin::Net;
 
 const REFRESH_SECS: f32 = 0.5;
@@ -146,6 +146,9 @@ pub fn refresh_marks(time: Res<Time>, net: Res<Net>, mut places: ResMut<Places>)
         if let Some(s) = *places.sites.entry(cell).or_insert_with(|| lm::site_in(cell)) {
             marks.push(site_mark(&s, v.opened_at, v.cleared_at, now));
         }
+    }
+    for e in conn.db.region_event().iter() {
+        marks.push(plain(Icon::Lair, (e.x, e.y), &e.title, format!("Evento · nível {} · {}/{} · termina em {}", e.level, e.done, e.need, crate::boss_hud::fmt_left(e.ends_at.saturating_sub(now)))));
     }
     if places.marks != marks {
         places.marks = marks;

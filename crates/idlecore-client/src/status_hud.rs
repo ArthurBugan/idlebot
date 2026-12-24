@@ -49,10 +49,84 @@ const BOLT_PAINT: [[u8; 3]; 4] = [[24, 30, 8], [206, 240, 84], [250, 255, 206], 
 #[derive(Component)]
 pub struct GameHud;
 
-pub fn hide_hud_until_login(net: Res<crate::net::plugin::Net>, mut q: Query<&mut Visibility, With<GameHud>>) {
-    let want = if net.address.is_some() { Visibility::Inherited } else { Visibility::Hidden };
-    for mut v in &mut q {
+#[derive(Component)]
+pub struct ActionBar;
+
+pub fn plate_top(phone: bool, party: bool) -> f32 {
+    if phone && !party { 8.0 } else { 64.0 }
+}
+
+pub fn tip_fits(phone: bool, plate: bool, party: bool) -> bool {
+    !phone || !(plate || party)
+}
+
+pub fn bar_shown(hud: bool, building: bool, phone: bool) -> bool {
+    hud && !(building && phone)
+}
+
+#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
+pub struct HudView {
+    pub playing: bool,
+    pub panel: bool,
+    pub covered: bool,
+}
+
+impl HudView {
+    pub fn hud(self) -> bool {
+        self.playing && !self.panel && !self.covered
+    }
+
+    pub fn talk(self) -> bool {
+        self.playing && !self.covered
+    }
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn hide_hud_until_login(
+    net: Res<crate::net::plugin::Net>,
+    panel: Res<panel::CommandPanel>,
+    menu: Res<crate::settings::SettingsMenu>,
+    zoom: Res<crate::plugins::camera::CameraZoom>,
+    me: Query<&ClientPlayer>,
+    mut view: ResMut<HudView>,
+    house: Res<crate::housing::HouseBuild>,
+    mut q: Query<(&mut Visibility, Has<ActionBar>), (With<GameHud>, Without<crate::places::map::MapRoot>)>,
+) {
+    let fallen = me.iter().any(|p| p.death_until_utc > crate::time_ext::now_unix_secs());
+    let now = HudView { playing: net.address.is_some(), panel: panel.open, covered: menu.open || fallen || zoom.scale < crate::world_map::SHOW_BELOW_ZOOM };
+    view.set_if_neq(now);
+    let bar = bar_shown(now.hud(), house.active, crate::touch::is_touch_device());
+    for (mut v, is_bar) in &mut q {
+        let shown = if is_bar { bar } else { now.hud() };
+        let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         v.set_if_neq(want);
+    }
+}
+
+#[cfg(test)]
+mod view_tests {
+    use super::*;
+
+    #[test]
+    fn notices_stay_readable_over_a_panel_but_nothing_covers_the_map() {
+        let play = HudView { playing: true, ..default() };
+        assert!(play.hud() && play.talk());
+        assert!(!HudView { panel: true, ..play }.hud() && HudView { panel: true, ..play }.talk());
+        assert!(!HudView { covered: true, ..play }.hud() && !HudView { covered: true, ..play }.talk());
+        assert!(!HudView::default().talk());
+    }
+
+    #[test]
+    fn on_a_phone_the_tip_gives_its_place_to_a_boss_or_the_party() {
+        assert!(tip_fits(false, true, true) && tip_fits(true, false, false));
+        assert!(!tip_fits(true, true, false) && !tip_fits(true, false, true));
+        assert_eq!((plate_top(false, false), plate_top(true, false), plate_top(true, true)), (64.0, 8.0, 64.0));
+    }
+
+    #[test]
+    fn the_action_bar_makes_room_for_building_on_a_phone() {
+        assert!(!bar_shown(true, true, true) && bar_shown(true, true, false) && bar_shown(true, false, true));
+        assert!(!bar_shown(false, false, false));
     }
 }
 

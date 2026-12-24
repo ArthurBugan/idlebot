@@ -105,7 +105,7 @@ pub fn sent_shots(label: &str) -> Vec<Shot> {
 pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
     if !ok {
         return match label {
-            "craft" | "equip" | "equip_weapon" | "unequip" | "upgrade_gear" | "combine_arcane" | "salvage" | "market_buy" | "folk" | "farm"
+            "craft" | "equip" | "equip_weapon" | "unequip" | "upgrade_gear" | "combine_arcane" | "salvage" | "market_buy" | "folk" | "tale" | "farm"
             | "lock" | "use" | "read_scroll" | "scroll" | "place_station" | "place_block" | "remove_block" | "chest_deposit" | "chest_withdraw" | "site_chest" | "equip_skill"
             | "party_invite" | "party_accept" => vec![now(Cue::UiError, 0.35)],
             _ => Vec::new(),
@@ -119,7 +119,7 @@ pub fn result_shots(label: &str, ok: bool) -> Vec<Shot> {
         "lock" | "combine_arcane" | "equip_skill" | "party_accept" | "party_invite" => vec![now(Cue::UiConfirm, 0.35)],
         "farm" => vec![now(Cue::Pickup, 0.5)],
         "pet" => vec![now(Cue::UiConfirm, 0.3)],
-        "market_buy" | "folk" | "site_chest" | "dig" => vec![now(Cue::Coins, 0.5)],
+        "market_buy" | "folk" | "tale" | "site_chest" | "dig" => vec![now(Cue::Coins, 0.5)],
         "skill" => vec![now(Cue::Skill, 0.55)],
         "use" => vec![now(Cue::Eat, 0.55)],
         _ => Vec::new(),

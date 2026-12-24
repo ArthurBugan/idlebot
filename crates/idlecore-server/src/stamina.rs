@@ -84,8 +84,12 @@ pub fn sprint_allowed(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
     live(ctx, &r).allows(Use::Sprint, now, st::level_for(r.vigor_xp), rested(ctx, addr))
 }
 
+pub fn dodge_cost(ctx: &ReducerContext, addr: &str) -> f32 {
+    st::cost_of(Use::Dodge, level_of(ctx, addr))
+}
+
 pub fn refund_dodge(ctx: &ReducerContext, addr: &str, now: u64) {
-    restore(ctx, addr, st::cost_of(Use::Dodge, level_of(ctx, addr)), now);
+    restore(ctx, addr, dodge_cost(ctx, addr), now);
 }
 
 pub fn drain_sprint(ctx: &ReducerContext, addr: &str, fighting: bool, now: u64) -> bool {

@@ -32,13 +32,13 @@ XP, levels and the player's own XP bar work. Missing: other players' levels in t
 
 ### What a level gives
 
-- **Health:** maximum health is `80 + 10 × level`, plus gear. A level-up does not refill health.
+- **Health:** maximum health is `80 + 10 × level`, plus gear. A level-up refills health.
 - **Gear:** an item can be equipped when its level is at most the character level + 2.
 - **Recipes:** some crafts require a character level, from 3 (leather) to 30 (gold). Details: spec 022.
 - **Skill:** "Grito de Guerra" requires level 10 and vigor 8. Every other skill depends only on mastery and vigor.
 - **Fights against stronger enemies:** from 3 levels above the character, enemies take less damage and deal more (specs 025 and 037).
 - **World:** level also affects how far away enemies notice the character (spec 025), the safe respawn area, the shrine travel price limit (spec 008), which daily quests appear and their size, and which recipes can be discovered.
-- There are no attribute points, no choices and no prize on level-up. Levels do not add damage directly.
+- **Prize and choice:** gold on every level, an item and a talent every 5 ([045](../045-talents-and-unique-gear/spec.md)). Levels do not add damage directly.
 
 ### Where character XP comes from
 
@@ -108,7 +108,7 @@ Fractions are rounded down. Shaking a tree and planting train the profession but
 - A character level-up plays a particle effect and a sound, and shows the text `LEVEL UP! Now level {n}` (in English) above the hotbar for 3.5 s, for that player only. That notice shows only the newest line of the message log, so another message arriving at the same moment can replace it.
 - The client starts every session assuming level 1, so the same text also appears when a character above level 1 enters the game.
 - Profession level-ups (`Forja subiu para nível 5!`) and newly unlocked skills use the same notice. Mastery and vigor level-ups use a separate on-screen notice.
-- Another player's level appears only in the party list. The marker over other players shows the name, not the level.
+- Another player's level appears in the party list and beside the name over the character.
 - The technical panel compares **lifetime** XP with the XP of the current step only, so its `XP x/y to Level n` line is wrong from level 2 on. The hotbar is correct.
 
 ## Where it lives
@@ -161,7 +161,7 @@ Hoje cada nível dá 10 de vida e permite usar itens melhores. Não há prêmio 
 - b) Dar pontos para o jogador distribuir, como força ou vida. Exige rever o equilíbrio do combate.
 - c) Deixar como está.
 
-**Resposta:** _(aguardando)_
+**Resposta:** ouro a cada nível, item e talento a cada 5 ([045](../045-talents-and-unique-gear/spec.md)). _(2026-12-24)_
 
 **D3. Coletar, plantar e fabricar devem dar mais XP em níveis altos?**
 Hoje o valor é fixo: uma colheita dá 10 XP no nível 1 e no nível 50. No nível 50, um inimigo do mesmo nível dá 312 XP, então só lutar faz subir.

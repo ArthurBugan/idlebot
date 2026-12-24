@@ -140,6 +140,7 @@ const SLAM: MobAttack = MobAttack {
 };
 
 pub const GIANT_SLIME: &str = "Giant Slime";
+pub const GOLDEN_SLIME: &str = "Golden Slime";
 
 pub fn is_colossal(kind: &str) -> bool {
     matches!(kind, "Big Slime" | GIANT_SLIME)
@@ -293,6 +294,44 @@ pub fn mob_profile(kind: &str) -> MobProfile {
             },
             ..base
         },
+        "Wolf" => MobProfile {
+            speed: 8.0,
+            aggro_radius: 25.0,
+            attack: MobAttack { shape: Shape::Line, size: 7.5, width: 2.0, windup_ms: 1000, recover_ms: 900, dmg_mult: 1.4, trigger_range: 6.5, lunge: true, at_target: false },
+            ..base
+        },
+        "Crow" => MobProfile {
+            speed: 8.2,
+            aggro_radius: 26.0,
+            attack: MobAttack { shape: Shape::Circle, size: 2.4, width: 0.0, windup_ms: 1000, recover_ms: 1200, dmg_mult: 1.3, trigger_range: 9.0, lunge: true, at_target: true },
+            ..base
+        },
+        "Pirate" => MobProfile {
+            speed: 7.2,
+            attack: MobAttack { shape: Shape::Cone, size: 5.4, width: 65.0, windup_ms: 1000, recover_ms: 850, dmg_mult: 1.6, trigger_range: 4.6, lunge: false, at_target: false },
+            ..base
+        },
+        "Boar" => MobProfile {
+            speed: 6.0,
+            attack: MobAttack { shape: Shape::Line, size: 14.0, width: 2.8, windup_ms: 1250, recover_ms: 1700, dmg_mult: 2.0, trigger_range: 12.0, lunge: true, at_target: false },
+            ..base
+        },
+        "Hippo" => MobProfile {
+            speed: 4.8,
+            aggro_radius: 16.0,
+            leash: 40.0,
+            interruptible: false,
+            attack: MobAttack { shape: Shape::Line, size: 11.0, width: 4.4, windup_ms: 1500, recover_ms: 1900, dmg_mult: 2.2, trigger_range: 9.0, lunge: true, at_target: false },
+            ..base
+        },
+        "Goblin Shaman" => MobProfile {
+            speed: 5.8,
+            aggro_radius: 26.0,
+            keep_away: 11.0,
+            attack: MobAttack { shape: Shape::Circle, size: 3.4, width: 0.0, windup_ms: 1400, recover_ms: 1400, dmg_mult: 1.3, trigger_range: 15.0, lunge: false, at_target: true },
+            ..base
+        },
+        GOLDEN_SLIME => MobProfile { speed: 8.3, aggro_radius: 20.0, leash: 90.0, ..base },
         _ => base,
     }
 }
@@ -333,33 +372,35 @@ pub const ROAM_SPAWN_MAX: f64 = 85.0;
 pub const ROAM_DESPAWN_RADIUS: f64 = 200.0;
 pub const ELITE_CHANCE_PCT: u64 = 8;
 pub const GIANT_CHANCE_PCT: u64 = 2;
+pub const GOLDEN_CHANCE_PCT: u64 = 2;
+pub const GOLDEN_GOLD_MULT: u64 = 15;
 pub const PACK_CHANCE_PCT: u64 = 35;
 
 pub fn biome_roster(biome: crate::earth::Biome) -> &'static [&'static str] {
     use crate::earth::Biome::*;
     match biome {
-        Forest => &["Myconid", "Myconid", "Myconid Blue", "Slime", "Venom Bloom", "Spear Goblin", "Pink Sprout Slime"],
-        Taiga => &["Myconid", "Myconid Blue", "Blue Sprout Slime", "Spike", "Venom Bloom", "Spear Goblin"],
-        Rainforest => &["Myconid Pink", "Myconid Red", "Venom Bloom", "Pink Slime", "Myconid Purple", "Purple Sprout Slime", "Pink Sprout Slime"],
-        Desert => &["Bomb Goblin", "Archer Goblin", "Black Slime", "Spike", "Spike", "Spear Goblin"],
-        Mountain => &["Spike", "Pupple Slime", "Blue Sprout Slime", "Archer Goblin", "Spear Goblin", "Spike"],
-        Tundra | PolarIce => &["Blue Sprout Slime", "Blue Sprout Slime", "Pupple Slime", "Blue Slime", "Archer Goblin", "Spike"],
-        City => &["Spear Goblin", "Archer Goblin", "Bomb Goblin", "Black Slime", "Spike"],
-        _ => &["Slime", "Slime", "Blue Slime", "Spear Goblin", "Archer Goblin", "Pink Slime", "Pink Sprout Slime", "Blue Sprout Slime"],
+        Forest => &["Myconid", "Myconid", "Myconid Blue", "Slime", "Venom Bloom", "Spear Goblin", "Pink Sprout Slime", "Wolf", "Boar", "Goblin Shaman"],
+        Taiga => &["Myconid", "Myconid Blue", "Blue Sprout Slime", "Spike", "Venom Bloom", "Spear Goblin", "Wolf", "Wolf", "Crow", "Goblin Shaman"],
+        Rainforest => &["Myconid Pink", "Myconid Red", "Venom Bloom", "Pink Slime", "Myconid Purple", "Purple Sprout Slime", "Pink Sprout Slime", "Hippo", "Boar", "Goblin Shaman"],
+        Desert => &["Bomb Goblin", "Archer Goblin", "Black Slime", "Spike", "Spike", "Spear Goblin", "Pirate", "Pirate", "Crow"],
+        Mountain => &["Spike", "Pupple Slime", "Blue Sprout Slime", "Archer Goblin", "Spear Goblin", "Spike", "Crow", "Wolf", "Goblin Shaman"],
+        Tundra | PolarIce => &["Blue Sprout Slime", "Blue Sprout Slime", "Pupple Slime", "Blue Slime", "Archer Goblin", "Spike", "Wolf", "Crow"],
+        City => &["Spear Goblin", "Archer Goblin", "Bomb Goblin", "Black Slime", "Spike", "Pirate", "Goblin Shaman"],
+        _ => &["Slime", "Slime", "Blue Slime", "Spear Goblin", "Archer Goblin", "Pink Slime", "Pink Sprout Slime", "Blue Sprout Slime", "Boar", "Crow"],
     }
 }
 
 pub fn biome_packs(biome: crate::earth::Biome) -> &'static [&'static [&'static str]] {
     use crate::earth::Biome::*;
     match biome {
-        Forest => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin"], &["Myconid", "Myconid", "Myconid Blue"]],
-        Taiga => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin", "Archer Goblin"], &["Myconid Blue", "Myconid Blue", "Myconid"]],
-        Rainforest => &[&["Myconid Red", "Myconid Pink", "Myconid Purple"], &["Pink Slime", "Purple Sprout Slime", "Pink Sprout Slime"]],
-        Desert => &[&["Spear Goblin", "Spear Goblin", "Bomb Goblin"], &["Black Slime", "Archer Goblin", "Archer Goblin"]],
-        Mountain => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin"], &["Pupple Slime", "Blue Sprout Slime", "Blue Sprout Slime"]],
-        Tundra | PolarIce => &[&["Pupple Slime", "Blue Slime", "Blue Slime", "Blue Sprout Slime"], &["Spear Goblin", "Archer Goblin", "Archer Goblin"]],
-        City => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin", "Bomb Goblin"], &["Black Slime", "Bomb Goblin"]],
-        _ => &[&["Spear Goblin", "Archer Goblin"], &["Pink Slime", "Slime", "Blue Slime"]],
+        Forest => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin"], &["Myconid", "Myconid", "Myconid Blue"], &["Wolf", "Wolf", "Wolf"], &["Spear Goblin", "Spear Goblin", "Goblin Shaman"]],
+        Taiga => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin", "Archer Goblin"], &["Myconid Blue", "Myconid Blue", "Myconid"], &["Wolf", "Wolf", "Wolf"], &["Spear Goblin", "Spear Goblin", "Goblin Shaman"]],
+        Rainforest => &[&["Myconid Red", "Myconid Pink", "Myconid Purple"], &["Pink Slime", "Purple Sprout Slime", "Pink Sprout Slime"], &["Boar", "Boar", "Goblin Shaman"], &["Hippo", "Hippo"]],
+        Desert => &[&["Spear Goblin", "Spear Goblin", "Bomb Goblin"], &["Black Slime", "Archer Goblin", "Archer Goblin"], &["Pirate", "Pirate", "Pirate"], &["Pirate", "Pirate", "Archer Goblin"]],
+        Mountain => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin"], &["Pupple Slime", "Blue Sprout Slime", "Blue Sprout Slime"], &["Spear Goblin", "Spear Goblin", "Goblin Shaman"], &["Crow", "Crow", "Crow"]],
+        Tundra | PolarIce => &[&["Pupple Slime", "Blue Slime", "Blue Slime", "Blue Sprout Slime"], &["Spear Goblin", "Archer Goblin", "Archer Goblin"], &["Wolf", "Wolf", "Wolf", "Wolf"]],
+        City => &[&["Spear Goblin", "Spear Goblin", "Archer Goblin", "Bomb Goblin"], &["Black Slime", "Bomb Goblin"], &["Pirate", "Pirate", "Pirate"], &["Spear Goblin", "Spear Goblin", "Goblin Shaman"]],
+        _ => &[&["Spear Goblin", "Archer Goblin"], &["Pink Slime", "Slime", "Blue Slime"], &["Boar", "Boar"]],
     }
 }
 
@@ -616,10 +657,6 @@ pub fn roll_rarity(r: &mut Roller, luck: u32) -> u8 {
     }
 }
 
-const SUFFIXES: [&str; 8] = [
-    "of Fury", "of the Bear", "of Embers", "of the Fox", "of Storms", "of Thorns", "of Dawn", "of the Deep",
-];
-
 pub fn roll_gear(r: &mut Roller, item_level: u32, luck: u32) -> GearRoll {
     let ilvl = item_level.max(1);
     let rarity = roll_rarity(r, luck);
@@ -677,7 +714,7 @@ pub fn stat_gear(r: &mut Roller, slot: u8, base: &str, ilvl: u32, rarity: u8) ->
         }
     }
     if rarity >= RARITY_EPIC {
-        g.name = format!("{base} {}", SUFFIXES[r.below(SUFFIXES.len() as u64) as usize]);
+        g.name = format!("{base} {}", crate::powers::MARKS[r.below(crate::powers::MARKS.len() as u64) as usize].suffix);
     }
     g
 }
@@ -802,6 +839,17 @@ mod tests {
                 assert_eq!(mob_profile(p[0]).keep_away, 0.0, "{p:?}");
             }
         }
+    }
+
+    #[test]
+    fn new_enemies_live_in_the_wild_and_the_golden_one_is_only_a_lucky_find() {
+        use crate::earth::Biome::*;
+        let wild: Vec<&str> = [Forest, Taiga, Rainforest, Desert, Tundra, Mountain, City, Grassland].into_iter().flat_map(|b| biome_roster(b).iter().copied()).collect();
+        for k in ["Wolf", "Boar", "Hippo", "Crow", "Pirate", "Goblin Shaman"] {
+            assert!(wild.contains(&k), "{k}");
+        }
+        assert!(!wild.contains(&GOLDEN_SLIME) && !wild.contains(&GIANT_SLIME));
+        assert!(GIANT_CHANCE_PCT + GOLDEN_CHANCE_PCT + PACK_CHANCE_PCT < 50);
     }
 
     #[test]

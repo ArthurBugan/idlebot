@@ -125,7 +125,7 @@ pub(super) fn update_drag_ghost(
                             }
                         }
                     }
-                    vis.set_if_neq(Visibility::Visible);
+                    vis.set_if_neq(Visibility::Inherited);
                 }
             }
         }
@@ -217,10 +217,10 @@ pub(super) fn update_slot_uis(
             for child in children.iter() {
                 if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
                     let want_visible = item.is_some() && icon.is_some();
-                    if *vis != (if want_visible { Visibility::Visible } else { Visibility::Hidden })
+                    if *vis != (if want_visible { Visibility::Inherited } else { Visibility::Hidden })
                     {
                         *vis = if want_visible {
-                            Visibility::Visible
+                            Visibility::Inherited
                         } else {
                             Visibility::Hidden
                         };

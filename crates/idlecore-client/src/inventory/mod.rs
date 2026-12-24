@@ -330,7 +330,7 @@ mod layout_tests {
         assert_eq!(plus_badge(&piece(0, false, ac::SLOT_HELMET)), "");
         assert_eq!(plus_badge(&piece(7, false, ac::SLOT_HELMET)), "+7");
         let tip = gear_tooltip(&piece(3, true, ac::SLOT_HELMET));
-        assert!(tip.starts_with("Iron Helmet +3"));
+        assert!(tip.starts_with(&format!("{} +3", crate::net::forge::gear_label("Iron Helmet"))), "{tip}");
         assert!(tip.contains(&format!("Aprimoramento +3: +{} defesa", idlecore_core::upgrade::stat_bonus(10, 3))));
         assert!(upgrade_line(&piece(0, true, ac::SLOT_HELMET)).is_none());
     }

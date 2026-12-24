@@ -98,7 +98,7 @@ pub(super) fn animate_mobs(
     let faces = roamer_faces();
     let wall = time.elapsed_secs();
     for (mut anim, mv, mut sprite, mut xf) in &mut mobs {
-        let Some(set) = td_tex.anims.get(&anim.kind) else { continue };
+        let Some(set) = td_tex.anims.look(&anim.kind, anim.boss) else { continue };
         let here = Vec2::new(xf.translation.x, xf.translation.y);
         let to_target = mv.target - here;
         if to_target.length() > 0.05 {
@@ -391,6 +391,32 @@ pub(super) fn process_combat_events(
                     .is_some_and(|m| idlecore_core::action_combat::is_colossal(&m.kind));
                 impact_sprite(commands, [0.95, 0.95, 0.95], wx, wy, if boss { 1.6 } else { 1.0 });
             }
+            FxBirth::Splash => {
+                let Some((mx, my)) = mob_anchor_pos(mobs_live, row.attacker_mob) else { continue };
+                let to = Vec2::new(mx, my + 1.6);
+                if own {
+                    fx.my_marks.insert(row.attacker_mob);
+                }
+                if let Some((x, y)) = idlecore_core::combat_event::splash_from(&row.detail) {
+                    let from = crate::floating_origin::server_to_local(x, y) + Vec2::Y * 1.6;
+                    let gap = to - from;
+                    if gap.length() > 1.0 {
+                        commands.spawn((
+                            TdImpact { t: 0.0, ttl: 0.22, size: 1.0 },
+                            Sprite { color: Color::srgba(1.0, 0.95, 0.6, 0.95), custom_size: Some(Vec2::new(gap.length(), 0.16)), ..default() },
+                            Transform::from_translation((from + gap / 2.0).extend(prop_depth(to.y) + 43.0)).with_rotation(Quat::from_rotation_z(gap.to_angle())),
+                        ));
+                    }
+                }
+                impact_sprite(commands, [1.0, 0.8, 0.35], to.x, to.y, 0.8);
+            }
+            FxBirth::LastStand => {
+                let mine = me.is_some_and(|m| m.eq_ignore_ascii_case(&row.detail));
+                if mine {
+                    shake.shake(SHAKE_STRONG);
+                    spawn_zelda_number(commands, zelda_font(fx), player_xf.translation.x, player_xf.translation.y, "Última chance!", Color::srgb(1.0, 0.62, 0.25), 0.0);
+                }
+            }
             FxBirth::PlayerDodge if !own => {}
             FxBirth::PlayerDodge => {
                 let perfect = detail_body(&row.detail).ends_with('!');
@@ -638,6 +664,7 @@ mod own_fight_tests {
     fn archers_shoot_and_bombers_throw() {
         use idlecore_core::action_combat::Shape;
         assert_eq!(missile_of("Archer Goblin", Shape::Line as u8), Missile::Arrow);
+        assert_eq!(missile_of("Goblin Shaman", Shape::Circle as u8), Missile::Bomb);
         assert_eq!(missile_of("Bomb Goblin", Shape::Circle as u8), Missile::Bomb);
         assert_eq!(missile_of("Spear Goblin", Shape::Line as u8), Missile::None);
     }

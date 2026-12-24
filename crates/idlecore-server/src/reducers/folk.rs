@@ -36,3 +36,8 @@ pub fn call_pet(ctx: &ReducerContext, out: bool) -> Result<(), String> {
 pub fn cuddle_pet(ctx: &ReducerContext) -> Result<(), String> {
     crate::pets::cuddle(ctx, &address_of(ctx).ok_or(OUT)?)
 }
+
+#[reducer]
+pub fn tend_maker(ctx: &ReducerContext, slot_x: i32, slot_y: i32) -> Result<(), String> {
+    crate::makers::tend(ctx, &address_of(ctx).ok_or(OUT)?, slot_x, slot_y)
+}

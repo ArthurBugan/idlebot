@@ -316,7 +316,7 @@ pub fn fire_skill(
     crate::skins::start_attack(skins, crate::skins::AttackAnim::of_weapon(w.anim));
     let mut sw = sk::swing(skill, class);
     sw.size *= 1.0 + state.sweep_pct as f32 / 100.0;
-    player.attack_cd_until_ms = now_ms + sw.recovery_ms;
+    player.attack_cd_until_ms = now_ms + crate::net::td::strike_recovery(&state.levels, player.weapon, sw.recovery_ms);
     player.move_lock_until_ms = now_ms + sw.commit_ms;
     if skill.guard_ms > 0 {
         player.dodge_until_ms = player.dodge_until_ms.max(now_ms + skill.guard_ms);

@@ -181,7 +181,8 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, blow: Blow, now_ms: u64) {
     let gap = if blow.rival.is_some() { 1.0 } else { idlecore_core::zones::incoming_gap_mult(blow.level, p.level) };
     let dmg = (blow.dmg as f32 * gap).round() as u32;
     let firm = crate::constellation::bonus(ctx, &p.address, idlecore_core::constellation::RESOLVE);
-    let dmg = idlecore_core::constellation::cut(u64::from(dmg), firm) as u32;
+    let powers = crate::powers::of(ctx, &p.address);
+    let dmg = idlecore_core::constellation::cut(u64::from(dmg), firm + powers.guard_pct(hp_of(p), crate::combat::max_hp_of(p))) as u32;
     let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
     emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, blow.mob_id, &idlecore_core::combat_event::strike_detail(blow.source, false, dmg, Some(&p.address)), now_s);
     if let Some(from) = blow.shove_from.filter(|_| !crate::vehicles::sailing(p)) {
@@ -197,6 +198,11 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, blow: Blow, now_ms: u64) {
         if fx::has(blow.affixes, fx::POISON) {
             s.poisoned_until = now_s + fx::POISON_SECS;
         }
+    } else if crate::powers::cheats_death(ctx, &p.address, &powers, now_ms) {
+        s.player_hp = (crate::combat::max_hp_of(p) / 10).max(1);
+        s.dodge_until_ms = now_ms + idlecore_core::powers::LAST_STAND_GUARD_MS;
+        s.hostile_until = now_s + combat::MOB_AGGRO_SECS;
+        emit_player_event(ctx, idlecore_core::combat_event::CE_LAST_STAND, p.hex_id, 0, blow.mob_id, &p.address, now_s);
     } else {
         s.player_hp = 0;
         s.poisoned_until = 0;
@@ -213,6 +219,7 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, blow: Blow, now_ms: u64) {
         }
     }
     ctx.db.player().address().update(s);
+    crate::powers::thorns(ctx, p, &powers, blow.mob_id, dmg, now_ms);
 }
 
 pub(crate) fn has_poise(m: &Mob) -> bool {
@@ -397,7 +404,12 @@ pub fn spawner_pass(ctx: &ReducerContext, now_s: u64) {
                 roamers.push(at);
                 break;
             }
-            if wild && roll < ac::GIANT_CHANCE_PCT + ac::PACK_CHANCE_PCT {
+            if wild && roll < ac::GIANT_CHANCE_PCT + ac::GOLDEN_CHANCE_PCT {
+                spawn_one(ctx, ac::GOLDEN_SLIME, at, level, false, 0, pack, now_s);
+                roamers.push(at);
+                break;
+            }
+            if wild && roll < ac::GIANT_CHANCE_PCT + ac::GOLDEN_CHANCE_PCT + ac::PACK_CHANCE_PCT {
                 let packs = ac::biome_packs(biome);
                 let squad = packs[rng.gen_range(0..packs.len())];
                 for (off, kind) in formation(at, me, squad).into_iter().zip(squad) {

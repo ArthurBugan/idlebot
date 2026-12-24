@@ -46,6 +46,7 @@ pub fn record(ctx: &ReducerContext, player: &str, ev: Event) {
     if let Some((entry, elite)) = tally_entry(&ev) {
         bump_tally(ctx, player, entry, elite);
     }
+    crate::tales::record(ctx, player, &ev);
     let me = player.to_string();
     if let Some(mut line) = ctx.db.quest_line().player().find(&me) {
         if let Some(counts) = q::advance_chapter(line.chapter, &line.counts, &ev) {
@@ -132,7 +133,7 @@ pub fn unpaid(d: &QuestDaily) -> Vec<usize> {
     (0..d.tasks.len()).filter(|i| !d.claimed.get(*i).copied().unwrap_or(false) && q::daily_done(&d.tasks, &d.counts, d.level, *i)).collect()
 }
 
-fn pay(ctx: &ReducerContext, player: &str, r: &Reward, action: &str) -> Result<(), String> {
+pub(crate) fn pay(ctx: &ReducerContext, player: &str, r: &Reward, action: &str) -> Result<(), String> {
     let mut p = find_player(ctx, player).ok_or("Jogador não encontrado")?;
     add_gold(ctx, &mut p, r.gold, action);
     if r.xp > 0 {

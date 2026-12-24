@@ -138,7 +138,7 @@ pub fn hint(text: &str) -> Option<String> {
 
 fn touch_words(text: &str) -> String {
     const WORDS: &[(&str, &str)] = &[
-        ("Clique ou arraste para colocar. Botão direito remove e devolve o material. [Q] e [E] trocam a aba.", "Toque para colocar. Segure o dedo para remover e receber o material de volta."),
+        (crate::housing::BUILD_HINT, "Toque para colocar. Segure o dedo para remover e receber o material de volta."),
         ("Clique num", "Toque num"),
         ("Clique em", "Toque em"),
         ("Fechar [B]", "Fechar"),
@@ -262,15 +262,24 @@ fn spawn_touch_controls(mut commands: Commands) {
 #[derive(Component)]
 struct TurnNotice;
 
-fn spawn_turn_notice(mut commands: Commands) {
+fn spawn_turn_notice(mut commands: Commands, assets: Res<AssetServer>) {
     commands
         .spawn((
             TurnNotice,
-            Node { position_type: PositionType::Absolute, left: Val::ZERO, right: Val::ZERO, top: Val::ZERO, bottom: Val::ZERO, justify_content: JustifyContent::Center, align_items: AlignItems::Center, display: Display::None, ..default() },
-            BackgroundColor(Color::srgb(0.06, 0.045, 0.035)),
+            Node { position_type: PositionType::Absolute, left: Val::ZERO, right: Val::ZERO, top: Val::ZERO, bottom: Val::ZERO, flex_direction: FlexDirection::Column, row_gap: Val::Px(34.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, display: Display::None, ..default() },
+            theme::vgrad(Color::srgb(0.10, 0.08, 0.20), Color::srgb(0.42, 0.20, 0.32)),
             GlobalZIndex(20_000),
         ))
-        .with_child((Text::new("Vire o celular de lado para jogar"), TextFont { font: crate::ui::panel::ui_font().into(), font_size: 30.0.into(), ..default() }, TextColor(theme::TEXT_TITLE), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary), Node { max_width: Val::Percent(80.0), ..default() }));
+        .with_children(|c| {
+            c.spawn((Node { width: Val::Px(472.0), height: Val::Px(120.0), ..default() }, ImageNode { image: assets.load("models/UI/Login/Logo.png"), ..default() }));
+            c.spawn((
+                Node { width: Val::Px(210.0), height: Val::Px(120.0), border: UiRect::all(Val::Px(6.0)), border_radius: BorderRadius::all(Val::Px(20.0)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
+                BackgroundColor(Color::srgb(0.07, 0.05, 0.10)),
+                BorderColor::all(theme::GOLD_BRIGHT),
+            ))
+            .with_child((Text::new("↻"), TextFont { font: crate::ui::panel::ui_font().into(), font_size: 60.0.into(), ..default() }, TextColor(theme::GOLD_BRIGHT)));
+            c.spawn((Text::new("Vire o celular de lado\npara jogar"), TextFont { font: crate::ui::panel::ui_font().into(), font_size: 34.0.into(), ..default() }, TextColor(theme::TEXT_TITLE), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary), Node { max_width: Val::Percent(80.0), ..default() }));
+        });
 }
 
 fn turn_notice(windows: Query<&Window>, mut notice: Query<&mut Node, With<TurnNotice>>) {
@@ -488,6 +497,7 @@ fn touch_visibility(
     panel: Res<CommandPanel>,
     menu: Res<crate::settings::SettingsMenu>,
     house: Res<crate::housing::HouseBuild>,
+    view: Res<crate::status_hud::HudView>,
     mut root: Query<&mut Node, (With<TouchRoot>, Without<FightButton>)>,
     mut fight: Query<&mut Node, (With<FightButton>, Without<TouchRoot>)>,
 ) {
@@ -498,7 +508,7 @@ fn touch_visibility(
             node.display = visible;
         }
     }
-    let fighting = show(!house.active);
+    let fighting = show(!house.active && !view.covered);
     for mut node in &mut fight {
         if node.display != fighting {
             node.display = fighting;

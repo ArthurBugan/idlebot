@@ -2,6 +2,7 @@ use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::housing as hs;
 use idlecore_core::livestock::{self as ls, Breed, Trough};
+use idlecore_core::makers::Shelter;
 
 use crate::economy::find_player;
 use crate::objects::{add_item, count_item, remove_item};
@@ -13,6 +14,11 @@ fn herd<'a>(ctx: &'a ReducerContext, who: &'a str) -> impl Iterator<Item = FarmA
 
 fn trough(a: &FarmAnimal) -> Trough {
     Trough { feed: a.feed, since: a.since }
+}
+
+fn shelter(ctx: &ReducerContext, owner: &str, at: (i32, i32)) -> Shelter {
+    let built = crate::housing::farm_buildings(ctx, owner);
+    Shelter::around(at, built.iter().map(|b| (b.0.as_str(), b.1)))
 }
 
 fn ready_player(ctx: &ReducerContext, who: &str, sx: i32, sy: i32) -> Result<Player, String> {
@@ -36,8 +42,9 @@ pub fn place(ctx: &ReducerContext, who: &str, item: &str, sx: i32, sy: i32) -> R
     if count_item(ctx, &p.address, b.item) == 0 {
         return Err(format!("Você não tem: {}", b.label));
     }
-    if herd(ctx, &p.address).count() >= ls::MAX_ANIMALS {
-        return Err(format!("Você já cria {} animais", ls::MAX_ANIMALS));
+    let room = shelter(ctx, &p.address, (sx, sy)).max_animals();
+    if herd(ctx, &p.address).count() >= room {
+        return Err(format!("Você já cria {room} animais. Galinheiro, celeiro e estábulo por perto abrem mais espaço"));
     }
     let home = ctx.db.house_block().house_block_by_owner().filter(&p.address).any(|h| hs::slot_gap((h.slot_x, h.slot_y), (sx, sy)) <= ls::HOME_SLOTS);
     if !home {
@@ -66,10 +73,11 @@ fn mine(ctx: &ReducerContext, who: &str, id: u64) -> Result<(Player, FarmAnimal,
 pub fn tend(ctx: &ReducerContext, who: &str, id: u64) -> Result<(), String> {
     let (p, mut a, b) = mine(ctx, who, id)?;
     let now = now_secs(ctx);
-    let (t, made) = b.collect(trough(&a), now);
-    let (t, given) = b.serve(t, count_item(ctx, &p.address, ls::FEED), now);
+    let home = shelter(ctx, &a.owner, (a.slot_x, a.slot_y));
+    let (t, made) = b.collect(trough(&a), now, home);
+    let (t, given) = b.serve(t, count_item(ctx, &p.address, ls::FEED), now, home);
     if made == 0 && given == 0 {
-        return Err(match b.left_secs(t, now) {
+        return Err(match b.left_secs(t, now, home) {
             None => format!("{} está com fome: traga ração", b.label),
             Some(s) => format!("{} bem alimentada · próximo produto em {} min", b.label, s.div_ceil(60)),
         });
@@ -87,7 +95,7 @@ pub fn tend(ctx: &ReducerContext, who: &str, id: u64) -> Result<(), String> {
 
 pub fn take_back(ctx: &ReducerContext, who: &str, id: u64) -> Result<(), String> {
     let (p, a, b) = mine(ctx, who, id)?;
-    let made = b.ready(trough(&a), now_secs(ctx));
+    let made = b.ready(trough(&a), now_secs(ctx), shelter(ctx, &a.owner, (a.slot_x, a.slot_y)));
     if made > 0 {
         add_item(ctx, &p.address, b.product, u64::from(made));
     }
