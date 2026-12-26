@@ -337,7 +337,7 @@ pub fn respawn_village(died: (i32, i32), safe_spot: (i32, i32)) -> Option<&'stat
     if let Some(v) = VILLAGES.iter().find(|v| v.tile_gap(safe_spot.0, safe_spot.1) == 0) {
         return Some(v);
     }
-    let walk = (died.0 - safe_spot.0).abs().max((died.1 - safe_spot.1).abs());
+    let walk = crate::grid::chebyshev(died, safe_spot);
     VILLAGES.iter().find(|v| {
         let gap = v.tile_gap(died.0, died.1);
         gap <= RESPAWN_TILES && gap < walk

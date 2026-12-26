@@ -21,11 +21,7 @@ pub fn harvest_mult(ctx: &ReducerContext, who: &str) -> u64 {
 
 fn save(ctx: &ReducerContext, who: &str, nodes: Vec<u8>) {
     let row = StarChart { player: who.to_string(), nodes };
-    if ctx.db.star_chart().player().find(who.to_string()).is_some() {
-        ctx.db.star_chart().player().update(row);
-    } else {
-        ctx.db.star_chart().insert(row);
-    }
+    upsert!(ctx, star_chart.player, row);
     crate::loot::refresh_stats(ctx, who);
 }
 

@@ -33,7 +33,7 @@ fn free_spot(ctx: &ReducerContext, v: &Village, me: &str) -> (f64, f64) {
 pub fn first_spot(ctx: &ReducerContext, me: &str) -> (f64, f64) {
     let crowds = vl::crowds(neighbours(ctx, me).iter().map(|p| (p.hex_q, p.hex_r)));
     let v = &vl::VILLAGES[vl::choose_start(&crowds)];
-    tracing::info!("VILLAGE-START {me} at {} {crowds:?}", v.name);
+    spacetimedb::log::info!("VILLAGE-START {me} at {} {crowds:?}", v.name);
     free_spot(ctx, v, me)
 }
 

@@ -80,8 +80,6 @@
         $("no-webgpu").style.display = "flex";
         throw new Error("WebGPU unavailable");
       }
-      // Bevy's `main` is registered as the wasm start function, so importing
-      // and awaiting `init()` boots the game and creates its canvas.
       const download = async () => {
         const res = await fetch("./idlecore_client_bg.wasm");
         if (!res.ok || !res.body) throw new Error("wasm " + res.status);

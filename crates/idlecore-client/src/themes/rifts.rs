@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use idlecore_core::corruption as co;
 
 use super::Themes;
@@ -37,11 +36,13 @@ pub fn rift_pixel(x: i32, y: i32) -> [u8; 4] {
 
 pub fn paint(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let data = (0..SIZE).flat_map(|y| (0..SIZE).flat_map(move |x| rift_pixel(x, y))).collect();
-    let size = Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 };
-    commands.insert_resource(RiftArt(images.add(Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default()))));
+    commands.insert_resource(RiftArt(images.add(pixel_image(SIZE as u32, SIZE as u32, data))));
 }
 
 pub fn sync(mut commands: Commands, t: Res<Themes>, art: Res<RiftArt>, mut shown: Local<HashMap<u64, Entity>>) {
+    if !t.is_changed() {
+        return;
+    }
     shown.retain(|id, e| {
         let keep = t.rifts.iter().any(|r| r.id == *id);
         if !keep {
@@ -75,6 +76,9 @@ pub fn pulse(time: Res<Time>, mut rifts: Query<(&RiftSprite, &mut Transform)>) {
 }
 
 pub fn plate(t: Res<Themes>, mut plates: Query<(&mut Text, &mut Visibility), With<CorruptionPlate>>) {
+    if !t.is_changed() {
+        return;
+    }
     let Ok((mut text, mut vis)) = plates.single_mut() else { return };
     vis.set_if_neq(if t.level > 0 { Visibility::Inherited } else { Visibility::Hidden });
     if t.level > 0 {

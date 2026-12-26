@@ -61,6 +61,7 @@ pub enum NetEvent {
     StaleToken,
     AuthMode(Option<String>),
     Version(Option<idlecore_core::protocol::Offer>),
+    #[cfg(not(target_arch = "wasm32"))]
     SteamAnswer(Result<String, String>),
     Entered(String),
     SessionOver,
@@ -209,6 +210,7 @@ impl Net {
                 }
                 NetEvent::AuthMode(url) => self.mode_arrived(url),
                 NetEvent::Version(offer) => self.version(offer),
+                #[cfg(not(target_arch = "wasm32"))]
                 NetEvent::SteamAnswer(answer) => self.steam_answer(answer),
                 NetEvent::SessionOver => {
                     if self.address.take().is_some() {
@@ -267,7 +269,6 @@ impl Net {
     pub fn sign_out(&mut self) {
         let tx = self.tx.clone();
         let sent = self.conn.lock().unwrap().as_ref().is_some_and(|conn| {
-            use super::gen::logout_reducer::logout;
             conn.reducers.logout_then(move |_ctx, _res| {
                 let _ = tx.send(NetEvent::SignedOut);
             }).is_ok()
@@ -479,13 +480,6 @@ impl Plugin for NetPlugin {
                 ),
             );
     }
-}
-
-#[derive(serde::Deserialize)]
-struct HexPlant {
-    plant_type: String,
-    planted_at: u64,
-    growth_time: u64,
 }
 
 #[derive(serde::Deserialize, Clone)]

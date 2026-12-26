@@ -22,11 +22,7 @@ pub fn session_address(ctx: &ReducerContext, identity: &str) -> Option<String> {
 
 fn open_session(ctx: &ReducerContext, identity: &str, steam_id: u64, now: u64) {
     let row = SteamSession { identity: identity.to_string(), steam_id, until: now + tk::SESSION_SECS };
-    if ctx.db.steam_session().identity().find(identity.to_string()).is_some() {
-        ctx.db.steam_session().identity().update(row);
-    } else {
-        ctx.db.steam_session().insert(row);
-    }
+    upsert!(ctx, steam_session.identity, row);
     let old: Vec<String> = ctx.db.steam_session().iter().filter(|s| s.until <= now).map(|s| s.identity).collect();
     for i in old {
         ctx.db.steam_session().identity().delete(i);

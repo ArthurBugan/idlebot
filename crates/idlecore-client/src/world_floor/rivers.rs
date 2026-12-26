@@ -1,4 +1,4 @@
-use super::shore::pixel_image;
+use crate::assets::pixel_image;
 use super::*;
 use idlecore_core::bridges::{self, Bridge};
 use idlecore_core::falls::{self, Fall};
@@ -160,7 +160,7 @@ pub fn draw_rivers(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransf
                     let foot = at.y - WorldGenConfig::TILE_SIZE * 0.5;
                     let parts = [(deck, foot, DECK_Z), (rail, foot - 3.0 * UNIT, prop_depth(foot))].map(|(p, y, z)| {
                         let size = Vec2::new(p.w as f32, p.h as f32) * UNIT;
-                        let image = images.add(pixel_image(p.w, p.h, p.data));
+                        let image = images.add(pixel_image(p.w as u32, p.h as u32, p.data));
                         commands.spawn((Name::new("bridge"), Sprite { image, custom_size: Some(size), ..default() }, bevy::sprite::Anchor::BOTTOM_CENTER, Transform::from_xyz(at.x, y, z))).id()
                     });
                     rivers.bridges.insert(area, parts.to_vec());
@@ -177,7 +177,7 @@ pub fn draw_rivers(mut commands: Commands, time: Res<Time>, me: Res<PlayerTransf
                     let Some(px) = images.get(&art[1 + usize::from(warm)]).and_then(Px::read) else { continue };
                     let strip = fall_strip(&px, slot_hash(f.q, f.r, 3) % 2 == 0, f.wide as usize);
                     let w = strip.w / FALL_FRAMES;
-                    let image = images.add(pixel_image(strip.w, strip.h, strip.data));
+                    let image = images.add(pixel_image(strip.w as u32, strip.h as u32, strip.data));
                     let sprite = Sprite { image, rect: Some(Rect::new(0.0, 0.0, w as f32, FALL_CELL as f32)), custom_size: Some(Vec2::new(w as f32, FALL_CELL as f32) * UNIT), ..default() };
                     let e = commands.spawn((Name::new("waterfall"), Falling(w), sprite, Transform::from_xyz(at.x, at.y, FALL_Z))).id();
                     rivers.falls.insert(area, e);
@@ -218,7 +218,7 @@ mod river_tests {
 
     fn art(path: &str) -> Px {
         let bytes = std::fs::read(format!("{}/assets/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let img = Image::from_buffer(&bytes, bevy::image::ImageType::Extension("png"), bevy::image::CompressedImageFormats::NONE, true, bevy::image::ImageSampler::nearest(), RenderAssetUsages::default()).unwrap();
+        let img = Image::from_buffer(&bytes, bevy::image::ImageType::Extension("png"), bevy::image::CompressedImageFormats::NONE, true, bevy::image::ImageSampler::nearest(), bevy::asset::RenderAssetUsages::default()).unwrap();
         Px::read(&img).unwrap()
     }
 

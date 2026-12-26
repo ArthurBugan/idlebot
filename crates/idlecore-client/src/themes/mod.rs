@@ -38,7 +38,7 @@ pub struct Dive {
     pub team: usize,
 }
 
-#[derive(Resource, Default)]
+#[derive(Resource, Default, Clone, PartialEq)]
 pub struct Themes {
     pub areas: HashMap<Area, u32>,
     pub level: u32,
@@ -62,7 +62,6 @@ pub struct Themes {
     pub player_level: u32,
     pub line: Option<String>,
     pub tint_version: u64,
-    wait: f32,
 }
 
 impl Themes {
@@ -123,16 +122,24 @@ fn near(a: (f64, f64), b: (f64, f64)) -> f64 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
 
-fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>) {
-    t.wait -= time.delta_secs();
-    if t.wait > 0.0 {
+fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>, mut wait: Local<f32>) {
+    *wait -= time.delta_secs();
+    if *wait > 0.0 {
         return;
     }
-    t.wait = REFRESH_SECS;
+    *wait = REFRESH_SECS;
     let Some(address) = net.address.clone() else { return };
     let guard = net.conn.lock().unwrap();
     let Some(conn) = guard.as_ref() else { return };
     let Some(me) = conn.db.player().address().find(&address) else { return };
+    let before = t.clone();
+    refresh_themes(t.bypass_change_detection(), conn, address, me);
+    if *t != before {
+        t.set_changed();
+    }
+}
+
+fn refresh_themes(t: &mut Themes, conn: &crate::net::gen::DbConnection, address: String, me: crate::net::gen::Player) {
     let here = (me.position_x, me.position_y);
     let areas: HashMap<Area, u32> = conn.db.corruption().iter().filter(|c| c.level > 0).map(|c| ((c.area_q, c.area_r), c.level)).collect();
     let shades = |m: &HashMap<Area, u32>| m.iter().map(|(a, l)| co::key(*a).wrapping_mul(u64::from(l / 500 + 1))).fold(0u64, u64::wrapping_add);
@@ -153,11 +160,11 @@ fn read_themes(time: Res<Time>, net: Res<Net>, mut t: ResMut<Themes>) {
         .collect();
     t.purity = me.eco_points;
     t.gold = me.gold;
-    t.total_xp = idlecore_core::progression::on_curve(me.total_xp, me.xp_curve);
+    t.total_xp = me.total_xp;
     t.player_level = me.level;
     (t.blessed_until, t.prayed_at) = conn.db.blessing().player().find(&address).map_or((0, 0), |b| (b.until, b.prayed_at));
     t.chart = conn.db.star_chart().player().find(&address).map(|c| c.nodes).unwrap_or_default();
-    t.picks = conn.db.talent_pick().player().find(&address).map(|c| idlecore_core::talents::on_board(&c.picks, c.board).0).unwrap_or_default();
+    t.picks = conn.db.talent_pick().player().find(&address).map(|c| c.picks.clone()).unwrap_or_default();
     let mut powers = idlecore_core::powers::Powers::default();
     idlecore_core::talents::grant(&t.picks, &mut powers);
     for (power, n) in conn.db.gear().iter().filter(|g| g.equipped && g.owner == address).filter_map(|g| idlecore_core::powers::item_power(&g.name, g.rarity)) {

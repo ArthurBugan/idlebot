@@ -70,9 +70,7 @@ pub fn resale(paid: u64) -> u64 {
     paid / 2
 }
 
-pub fn tile_gap(a: Plot, b: Plot) -> i32 {
-    (a.0 - b.0).abs().max((a.1 - b.1).abs())
-}
+pub use crate::grid::chebyshev as tile_gap;
 
 pub fn near_spawn(plot: Plot, spawn: Plot) -> bool {
     tile_gap(plot, spawn) <= SPAWN_CLEARING

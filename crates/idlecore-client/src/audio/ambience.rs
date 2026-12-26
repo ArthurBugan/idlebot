@@ -59,7 +59,6 @@ impl Loop {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn play_ambience(
     time: Res<Time>,
     settings: Res<crate::settings::Settings>,

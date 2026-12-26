@@ -1,23 +1,6 @@
 use super::*;
 
 #[derive(Resource, Default)]
-pub struct FloorPlantState {
-    pub visuals: HashMap<u64, Entity>,
-    pub stage: HashMap<u64, bool>,
-    pub raw: HashMap<u64, String>,
-    pub parsed: HashMap<u64, ParsedPlant>,
-}
-
-#[derive(Clone)]
-pub struct ParsedPlant {
-    pub(super) kind_name: String,
-    pub(super) mature_at: u64,
-}
-
-#[derive(Component)]
-pub struct HexPlantVisual;
-
-#[derive(Resource, Default)]
 pub struct PlotFloorState {
     pub visuals: HashMap<(i32, i32), Entity>,
     pub crops: HashMap<(i32, i32), Entity>,
@@ -189,7 +172,7 @@ pub(super) fn parse_slot_key(key: &str) -> Option<(i32, i32)> {
     Some((sx, sy))
 }
 
-pub(super) fn fnv_hash(s: &str) -> u64 {
+pub fn fnv_hash(s: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() {
         h ^= b as u64;
@@ -256,224 +239,10 @@ pub(super) fn spawn_slot_plot(
     Some((root, crop_entity))
 }
 
-pub fn plant_type_color(plant_type: &str, mature: bool) -> Option<Color> {
-    let (young, mature_c) = match plant_type {
-        "Wheat" => ((0.35, 0.85, 0.4), (0.85, 0.9, 0.45)),
-        "Corn" => ((0.3, 0.8, 0.25), (0.9, 0.85, 0.35)),
-        "Sunflower" => ((0.55, 0.85, 0.25), (1.0, 0.85, 0.2)),
-        "Tree" => ((0.15, 0.6, 0.2), (0.1, 0.5, 0.18)),
-        "RareHerb" => ((0.45, 0.3, 0.9), (0.65, 0.5, 1.0)),
-        _ => return None,
-    };
-    let (r, g, b) = if mature { mature_c } else { young };
-    Some(Color::srgb(r, g, b))
-}
-
-pub(super) fn plant_sprite(kind_name: &str, mature: bool) -> Sprite {
-    let color = plant_type_color(kind_name, mature).unwrap_or(Color::srgb(0.4, 0.85, 0.3));
-    let tall = matches!(kind_name, "Tree" | "Corn" | "RareHerb");
-    Sprite {
-        color,
-        custom_size: Some(Vec2::splat(if tall { 2.8 } else { 2.0 })),
-        ..default()
-    }
-}
-
-pub fn update_plant_visuals(
-    mut commands: Commands,
-    net: Res<crate::net::plugin::Net>,
-    player_transform: Res<crate::player::PlayerTransform>,
-    _streaming_world: Res<StreamingWorldResource>,
-    time: Res<Time>,
-    mut next_scan: Local<f64>,
-    mut last_px: Local<f32>,
-    mut last_py: Local<f32>,
-    mut state: ResMut<FloorPlantState>,
-) {
-    let px = player_transform.translation.x;
-    let py = player_transform.translation.y;
-    let moved = ((px - *last_px).powi(2) + (py - *last_py).powi(2)).sqrt();
-    let interval = if moved > 2.0 { 0.15 } else { 1.0 };
-    if time.elapsed_secs_f64() < *next_scan {
-        return;
-    }
-    *next_scan = time.elapsed_secs_f64() + interval;
-    *last_px = px;
-    *last_py = py;
-    let conn_guard = net.conn.lock().unwrap();
-    let Some(conn) = conn_guard.as_ref() else { return };
-
-    let (hq, hr) = world_pos_to_tile(px, py, WorldGenConfig::TILE_SIZE);
-    let max_dist = 8.0f32;
-
-    let mut seen: std::collections::HashSet<u64> = std::collections::HashSet::new();
-    let mut plant_pending: Vec<(f32, u64)> = Vec::new();
-    let now = now_unix_secs();
-    for row in crate::net::gen::HexTileTableAccess::hex_tile(&conn.db).iter() {
-        let dq = (row.hex_q - hq).abs() as f32;
-        let dr = (row.hex_r - hr).abs() as f32;
-        let ds = ((row.hex_q + row.hex_r) - (hq + hr)).abs() as f32;
-        if dq.max(dr).max(ds) > max_dist {
-            continue;
-        }
-        seen.insert(row.hex_id);
-
-        let raw_changed = state.raw.get(&row.hex_id).map(String::as_str) != row.plant.as_deref();
-        if raw_changed {
-            let parsed = row.plant.as_deref().and_then(|json| {
-                serde_json::from_str::<serde_json::Value>(json).ok().map(|v| {
-                    let planted_at = v.get("planted_at").and_then(|x| x.as_u64()).unwrap_or(0);
-                    let growth = v.get("growth_time").and_then(|x| x.as_u64()).unwrap_or(3600);
-                    let kind_name = v.get("plant_type").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    ParsedPlant { kind_name, mature_at: planted_at + growth }
-                })
-            });
-            match parsed {
-                Some(p) => {
-                    state.raw.insert(row.hex_id, row.plant.clone().unwrap_or_default());
-                    state.parsed.insert(row.hex_id, p);
-                }
-                None => {
-                    state.raw.remove(&row.hex_id);
-                    state.parsed.remove(&row.hex_id);
-                }
-            }
-        }
-        let mature = state
-            .parsed
-            .get(&row.hex_id)
-            .map(|p| now >= p.mature_at)
-            .unwrap_or(false);
-
-        let cached = state.stage.get(&row.hex_id).cloned();
-        if cached == Some(mature) {
-            continue;
-        }
-
-        plant_pending.push((0.0f32, row.hex_id));
-    }
-
-    if plant_pending.len() > SPRITE_SPAWNS_PER_PASS {
-        plant_pending.truncate(SPRITE_SPAWNS_PER_PASS);
-    }
-    for (_, hex_id) in plant_pending {
-        let Some(row) = crate::net::gen::HexTileTableAccess::hex_tile(&conn.db)
-            .hex_id()
-            .find(&hex_id)
-        else {
-            continue;
-        };
-        let kind: Option<Sprite> = state
-            .parsed
-            .get(&hex_id)
-            .map(|p| plant_sprite(&p.kind_name, now >= p.mature_at));
-        let mature = state
-            .parsed
-            .get(&hex_id)
-            .map(|p| now >= p.mature_at)
-            .unwrap_or(false);
-
-        let (wx, wy) = idlecore_core::grid::WorldGrid::tile_center_local(row.hex_q, row.hex_r);
-        let existing = state.visuals.get(&row.hex_id).copied();
-        match kind {
-            Some(sprite) => {
-                if let Some(entity) = existing {
-                    commands.entity(entity).despawn();
-                }
-                let root = commands.spawn((
-                    Name::new(format!("hex-visual-{}", row.hex_id)),
-                    HexPlantVisual,
-                    Sprite {
-                        color: sprite.color,
-                        custom_size: sprite.custom_size,
-                        ..default()
-                    },
-                    Transform::from_xyz(wx, wy, prop_depth(wy) + 1.0)
-                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
-                    Visibility::Visible,
-                ));
-                state.visuals.insert(row.hex_id, root.id());
-                state.stage.insert(row.hex_id, mature);
-            }
-            None => {
-                if let Some(entity) = existing {
-                    commands.entity(entity).despawn();
-                    state.visuals.remove(&row.hex_id);
-                    state.stage.remove(&row.hex_id);
-                }
-            }
-        }
-    }
-
-    let stale: Vec<u64> = state
-        .visuals
-        .keys()
-        .filter(|k| !seen.contains(k))
-        .copied()
-        .collect();
-    let stale_parsed: Vec<u64> = state
-        .parsed
-        .keys()
-        .filter(|k| !seen.contains(k))
-        .copied()
-        .collect();
-    for hex_id in stale {
-        if let Some(entity) = state.visuals.remove(&hex_id) {
-            commands.entity(entity).despawn();
-        }
-        state.stage.remove(&hex_id);
-        state.raw.remove(&hex_id);
-        state.parsed.remove(&hex_id);
-    }
-    for hex_id in stale_parsed {
-        state.raw.remove(&hex_id);
-        state.parsed.remove(&hex_id);
-    }
-}
 #[cfg(test)]
 mod tests_plants {
     use super::*;
     use crate::plugins::player::aura_config;
-
-    const PLANT_TYPES: [&str; 5] = ["Wheat", "Corn", "Sunflower", "Tree", "RareHerb"];
-
-    #[test]
-    fn every_plant_type_has_young_and_mature_color() {
-        for plant_type in PLANT_TYPES {
-            let young = plant_type_color(plant_type, false).expect("young color");
-            let mature = plant_type_color(plant_type, true).expect("mature color");
-            assert_ne!(young, mature, "{plant_type} mature should differ from young");
-        }
-    }
-
-    #[test]
-    fn plant_type_colors_are_distinct() {
-        let mut colors: Vec<(u16, u16, u16, u16)> = PLANT_TYPES
-            .iter()
-            .map(|t| {
-                let c = plant_type_color(t, true).unwrap().to_srgba().to_f32_array();
-                (
-                    (c[0] * 255.0) as u16,
-                    (c[1] * 255.0) as u16,
-                    (c[2] * 255.0) as u16,
-                    (c[3] * 255.0) as u16,
-                )
-            })
-            .collect();
-        colors.sort();
-        colors.dedup();
-        assert_eq!(
-            colors.len(),
-            PLANT_TYPES.len(),
-            "mature colors must differ per type"
-        );
-    }
-
-    #[test]
-    fn unknown_plant_type_falls_back() {
-        assert!(plant_type_color("Mushroom", false).is_none());
-        assert!(!PLANT_TYPES.iter().any(|t| *t == "Mushroom"));
-    }
 
     #[test]
     fn eco_aura_gates_by_rank() {

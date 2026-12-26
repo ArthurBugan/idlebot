@@ -1,7 +1,7 @@
 use idlecore_core::ledger as lg;
 use spacetimedb::{ReducerContext, Table};
 
-use crate::types::{gain_log, now_secs, transaction, GainLog};
+use crate::types::{gain_log, now_secs, GainLog};
 
 pub fn note(ctx: &ReducerContext, player: &str, what: &str, why: &str, change: i64, left: u64) {
     if change == 0 || player.starts_with('@') || !crate::quests::takes_part(player) {
@@ -30,11 +30,3 @@ pub fn prune(ctx: &ReducerContext) {
     }
 }
 
-pub fn prune_transactions(ctx: &ReducerContext) -> usize {
-    let now = now_secs(ctx);
-    let old: Vec<u64> = ctx.db.transaction().iter().filter(|t| lg::too_old(t.timestamp, now)).map(|t| t.tx_id).take(lg::PRUNE_ROWS).collect();
-    for id in &old {
-        ctx.db.transaction().tx_id().delete(id);
-    }
-    old.len()
-}

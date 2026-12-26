@@ -118,7 +118,14 @@ pub(super) fn sync_inventory(
     let conn_guard = net.conn.lock().unwrap();
     let Some(conn) = conn_guard.as_ref() else { return };
     let Some(mine) = net.address.clone() else { return };
+    let before = inv.clone();
+    refresh_bag(inv.bypass_change_detection(), conn, mine, &mut layout);
+    if *inv != before {
+        inv.set_changed();
+    }
+}
 
+fn refresh_bag(inv: &mut Inventory, conn: &crate::net::gen::DbConnection, mine: String, layout: &mut LayoutMemory) {
     inv.counts.clear();
     for row in conn.db.player_item().iter() {
         if row.player == mine && row.count > 0 {
@@ -182,8 +189,6 @@ pub(super) fn sync_inventory(
         layout.last_saved = encode_layout(&inv.slots);
         layout.restored_for = Some(mine.clone());
     }
-    let mut slots = std::mem::replace(&mut inv.slots, std::array::from_fn(|_| None));
-    inv.slots = slots;
     inv.land();
     let mut slots = std::mem::replace(&mut inv.slots, std::array::from_fn(|_| None));
     settle_slots(&mut slots, &counts, &inv.gear);

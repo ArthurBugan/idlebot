@@ -1,12 +1,12 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use bevy::text::TextLayoutInfo;
 use spacetimedb_sdk::Table;
 
 use crate::net::gen::live_duel_table::LiveDuelTableAccess;
 use crate::net::gen::live_goal_table::LiveGoalTableAccess;
 use crate::net::gen::live_rally_table::LiveRallyTableAccess;
 use crate::net::gen::live_viewer_table::LiveViewerTableAccess;
+use crate::social::{fit_plates, INK};
 use crate::ui::theme;
 
 pub const GOAL_HEIGHT: f32 = 30.0;
@@ -15,7 +15,6 @@ pub const ROW_GAP: f32 = 4.0;
 pub const EDGE_GAP: f32 = 6.0;
 pub const FILL_RATE: f32 = 3.5;
 pub const WINNER_SHOWN_MS: u64 = 5000;
-const INK: f32 = 0.034;
 const OVER_ALL: f32 = 45.0;
 const READ_SECS: f64 = 0.25;
 const TRACK: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
@@ -154,7 +153,7 @@ struct RallyMarkText;
 pub fn register(app: &mut App) {
     app.init_resource::<ShowState>()
         .add_systems(Startup, spawn_show)
-        .add_systems(Update, (read_show, place_show, draw_goal, draw_chips, mark_rallies, shape_marks).chain());
+        .add_systems(Update, (read_show, place_show, draw_goal, draw_chips, mark_rallies, fit_plates::<RallyMarkText, RallyMark>).chain());
 }
 
 fn chip(tag: impl Component, ink: Color, edge: Color) -> impl Bundle {
@@ -261,7 +260,6 @@ fn place_show(windows: Query<&Window, Changed<Window>>, mut column: Query<&mut N
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_goal(
     time: Res<Time>,
     mut state: ResMut<ShowState>,
@@ -314,7 +312,6 @@ fn draw_goal(
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_chips(
     time: Res<Time>,
     state: Res<ShowState>,
@@ -337,18 +334,12 @@ fn draw_chips(
         }
     };
     for (mut n, mut bg, kids) in &mut rally {
-        let d = if rally_text.is_some() { Display::Flex } else { Display::None };
-        if n.display != d {
-            n.display = d;
-        }
+        theme::show(&mut n, rally_text.is_some());
         bg.0 = Color::srgba(0.45 * glow, 0.05, 0.05, 0.9);
         set(kids, &rally_text);
     }
     for (mut n, kids) in &mut duel {
-        let d = if duel_text.is_some() { Display::Flex } else { Display::None };
-        if n.display != d {
-            n.display = d;
-        }
+        theme::show(&mut n, duel_text.is_some());
         set(kids, &duel_text);
     }
 }
@@ -384,17 +375,6 @@ fn mark_rallies(
                 Anchor::BOTTOM_CENTER,
                 Transform::from_xyz(0.0, 0.3, 0.1).with_scale(Vec3::splat(INK)),
             ));
-    }
-}
-
-fn shape_marks(texts: Query<(&TextLayoutInfo, &ChildOf), With<RallyMarkText>>, mut plates: Query<&mut Sprite, With<RallyMark>>) {
-    for (info, parent) in &texts {
-        let want = Some(info.size * INK + Vec2::new(0.9, 0.6));
-        if let Ok(mut s) = plates.get_mut(parent.parent()) {
-            if info.size.x > 0.0 && s.custom_size != want {
-                s.custom_size = want;
-            }
-        }
     }
 }
 

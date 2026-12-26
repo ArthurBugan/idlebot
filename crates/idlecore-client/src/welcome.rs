@@ -9,7 +9,7 @@ use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
 use crate::plugins::camera::WheelBlocker;
 use crate::ui::theme::{self, ButtonKind};
-use crate::ui::{kit, panel};
+use crate::ui::kit;
 
 const CARD_W: f32 = 420.0;
 const CALM_SECS: f32 = 1.0;
@@ -109,7 +109,6 @@ fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut welcome: R
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn watch(
     time: Res<Time>,
     net: Res<Net>,
@@ -185,7 +184,7 @@ fn draw(mut commands: Commands, welcome: Res<Welcome>, icons: Option<Res<crate::
                     row_gap: Val::Px(theme::SPACE_4),
                     padding: UiRect::all(Val::Px(theme::SPACE_5 + 4.0)),
                     border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
+                    border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                     ..default()
                 },
                 theme::surface(),

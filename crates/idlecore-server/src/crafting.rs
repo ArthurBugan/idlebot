@@ -4,7 +4,8 @@ use idlecore_core::action_combat as ac;
 use idlecore_core::crafting::{self as cr, Output, Station};
 use crate::economy::{add_xp, find_player};
 use crate::objects::{add_item, count_item, remove_item};
-use crate::types::{bot, gear, ground_deco, item_known, player, recipe_known, scenery_stump, world_object, ItemKnown, Player, RecipeKnown, SceneryStump};
+use crate::types::{bot, gear, ground_deco, item_known, player, recipe_known, respawn_point, scenery_stump, world_object, ItemKnown, Player, RecipeKnown, RespawnPoint, SceneryStump};
+use idlecore_core::scenery as sc;
 use idlecore_core::blueprints as bp;
 use idlecore_core::materials as mt;
 use idlecore_core::player_combat::WeaponAnim;
@@ -52,7 +53,7 @@ pub fn inspire(ctx: &ReducerContext, address: &str, gained: &str) {
     );
     if let Some(b) = found {
         learn_blueprint(ctx, address, b.id);
-        tracing::info!("INSPIRED {address} {}", b.id);
+        spacetimedb::log::info!("INSPIRED {address} {}", b.id);
     }
 }
 
@@ -170,19 +171,13 @@ pub fn place_station(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i
 }
 
 pub fn bind_campfire(ctx: &ReducerContext, address: &str, object_id: u64) {
-    use crate::types::{respawn_point, world_object, RespawnPoint};
     let Some(obj) = ctx.db.world_object().object_id().find(object_id) else { return };
     let (q, r) = crate::types::hex_coords_of(obj.hex_id);
     let row = RespawnPoint { player: address.to_string(), hex_q: q, hex_r: r, set_at: crate::types::now_secs(ctx), campfire_id: object_id };
-    if ctx.db.respawn_point().player().find(&row.player).is_some() {
-        ctx.db.respawn_point().player().update(row);
-    } else {
-        ctx.db.respawn_point().insert(row);
-    }
+    upsert!(ctx, respawn_point.player, row);
 }
 
 pub fn bound_campfire(ctx: &ReducerContext, address: &str) -> Option<u64> {
-    use crate::types::{respawn_point, world_object};
     let id = ctx.db.respawn_point().player().find(&address.to_string())?.campfire_id;
     (id != 0 && ctx.db.world_object().object_id().find(id).is_some_and(|o| o.kind == "Campfire")).then_some(id)
 }
@@ -221,7 +216,6 @@ pub fn gather_deco(ctx: &ReducerContext, address: &str, deco_id: u64) -> Result<
 }
 
 pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i32) -> Result<String, String> {
-    use idlecore_core::scenery as sc;
     let address = address.to_lowercase();
     let mut p = find_player(ctx, &address).ok_or(nt::NO_PLAYER)?;
     let now = crate::types::now_secs(ctx);
@@ -244,20 +238,12 @@ pub fn chop_scenery(ctx: &ReducerContext, address: &str, slot_x: i32, slot_y: i3
     row.hits = row.hits.saturating_add(mt::chop_power(axe));
     if row.hits < sc::CHOP_HITS {
         row.regrow_at = 0;
-        if ctx.db.scenery_stump().key().find(key).is_some() {
-            ctx.db.scenery_stump().key().update(row);
-        } else {
-            ctx.db.scenery_stump().insert(row);
-        }
+        upsert!(ctx, scenery_stump.key, row);
         return Ok("chop".to_string());
     }
     row.hits = 0;
     row.regrow_at = now + sc::REGROW_SECS;
-    if ctx.db.scenery_stump().key().find(key).is_some() {
-        ctx.db.scenery_stump().key().update(row);
-    } else {
-        ctx.db.scenery_stump().insert(row);
-    }
+    upsert!(ctx, scenery_stump.key, row);
     let extra = crate::professions::perk(ctx, &address, idlecore_core::professions::Prof::Woodcutting);
     let plenty = crate::constellation::harvest_mult(ctx, &address);
     for (i, (item, n)) in sc::CHOP_YIELD.iter().enumerate() {

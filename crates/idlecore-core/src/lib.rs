@@ -18,6 +18,7 @@ pub mod party;
 pub mod world_boss;
 pub mod scroll_market;
 pub mod mastery;
+pub mod xp_curve;
 pub mod materials;
 pub mod stamina;
 pub mod skills;
@@ -84,27 +85,6 @@ pub mod live_brain;
 pub mod live_mind;
 pub mod notices;
 pub mod protocol;
-#[cfg(feature = "bevy")]
-pub mod assets;
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Color {
-    pub r: f32,
-    pub g: f32,
-    pub b: f32,
-    pub a: f32,
-}
-
-impl Color {
-    pub fn srgb(r: f32, g: f32, b: f32) -> Self {
-        Self { r, g, b, a: 1.0 }
-    }
-
-    #[cfg(feature = "bevy")]
-    pub fn to_bevy(&self) -> bevy::color::Color {
-        bevy::color::Color::srgb(self.r, self.g, self.b)
-    }
-}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Vehicle {

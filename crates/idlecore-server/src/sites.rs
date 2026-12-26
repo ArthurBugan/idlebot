@@ -10,7 +10,7 @@ use idlecore_core::landmarks::{self as lm, Site, SiteKind};
 
 use crate::economy::{add_gold, add_xp, find_player};
 use crate::objects::add_item;
-use crate::types::{ground_deco, mob, now_secs, site_boss, site_state, site_visit, tile_id_of, world_object, Mob, Player, SiteBoss, SiteState, SiteVisit};
+use crate::types::{ground_deco, mob, now_secs, site_boss, site_state, site_visit, tile_id_of, world_object, Mob, Player, SiteState, SiteVisit};
 
 pub fn visit_key(site: &Site, player: &str) -> String {
     format!("{}|{player}", site.key())
@@ -46,8 +46,7 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
     if near.is_empty() {
         return;
     }
-    let alive: HashSet<u64> = ctx.db.mob().iter().map(|m| m.pack_id).collect();
-    for s in near.values().filter(|s| !alive.contains(&s.pack())) {
+    for s in near.values().filter(|s| ctx.db.mob().mob_by_pack().filter(s.pack()).next().is_none()) {
         clear_ground(ctx, s);
         spawn_guards(ctx, s, now);
     }
@@ -143,20 +142,7 @@ fn spawn_guards(ctx: &ReducerContext, s: &Site, now: u64) {
         return;
     }
     let Some(at) = spots.next() else { return };
-    let affixes = idlecore_core::affixes::roll(s.level.max(20), |n| rng.gen_range(0..n)) & !idlecore_core::affixes::SUMMONER;
-    let Some(mut m) = crate::roam::spawn_one(ctx, s.region.boss, at, s.boss_level(), true, affixes, s.pack(), now) else { return };
-    m.max_hp = m.max_hp.saturating_mul(lm::BOSS_HP_MULT);
-    m.hp = m.max_hp;
-    ctx.db.site_boss().insert(SiteBoss {
-        mob_id: m.mob_id,
-        name: s.region.boss_name.to_string(),
-        level: m.mob_level,
-        x: at.0,
-        y: at.1,
-        hex_q: m.hex_q,
-        hex_r: m.hex_r,
-    });
-    ctx.db.mob().mob_id().update(m);
+    crate::corruption::spawn_boss(ctx, &s.region, at, s.boss_level(), s.pack(), now);
 }
 
 pub fn forget_boss(ctx: &ReducerContext, mob_id: u64) {
@@ -167,17 +153,13 @@ pub fn forget_boss(ctx: &ReducerContext, mob_id: u64) {
 
 pub fn on_guard_down(ctx: &ReducerContext, m: &Mob, killer: &str, now: u64) {
     let Some(s) = lm::site_of_pack(m.pack_id) else { return };
-    if ctx.db.mob().iter().any(|o| o.pack_id == m.pack_id && o.mob_id != m.mob_id) {
+    if ctx.db.mob().mob_by_pack().filter(m.pack_id).any(|o| o.mob_id != m.mob_id) {
         return;
     }
     crate::shrines::mark_cleared(ctx, &s, now);
     crate::corruption::deed(ctx, (m.hex_q, m.hex_r), killer, idlecore_core::corruption::Deed::Site, now);
     let row = SiteState { key: s.key(), cleared_until: now + lm::GUARD_RETURN_SECS };
-    if ctx.db.site_state().key().find(row.key).is_some() {
-        ctx.db.site_state().key().update(row);
-    } else {
-        ctx.db.site_state().insert(row);
-    }
+    upsert!(ctx, site_state.key, row);
 }
 
 pub fn open_chest(ctx: &ReducerContext, address: &str) -> Result<(), String> {

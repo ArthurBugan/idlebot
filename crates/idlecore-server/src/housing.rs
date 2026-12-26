@@ -47,21 +47,13 @@ fn stops_mob(ctx: &ReducerContext, sx: i32, sy: i32) -> bool {
     idlecore_core::villages::safe_slot(sx, sy) || solid_at(ctx, sx, sy).is_some_and(Piece::blocks_mob)
 }
 
-fn step(ctx: &ReducerContext, from: (f64, f64), to: (f64, f64), blocked: fn(&ReducerContext, i32, i32) -> bool) -> (f64, f64) {
-    let end = hs::step_around(from, to, |x, y| blocked(ctx, x, y));
+pub fn bot_step(ctx: &ReducerContext, from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
+    let end = hs::step_around(from, to, |x, y| solid_at(ctx, x, y).is_some_and(Piece::blocks_mob));
     if end == to || idlecore_core::earth::is_land_global(end.0, end.1) {
         end
     } else {
         from
     }
-}
-
-pub fn bot_step(ctx: &ReducerContext, from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
-    step(ctx, from, to, |ctx, x, y| solid_at(ctx, x, y).is_some_and(Piece::blocks_mob))
-}
-
-pub fn mob_step(ctx: &ReducerContext, from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
-    step(ctx, from, to, stops_mob)
 }
 
 pub fn mob_throw(ctx: &ReducerContext, from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
@@ -183,7 +175,6 @@ fn put_chest(ctx: &ReducerContext, owner: &str, sx: i32, sy: i32, now: u64) {
     let (offset_x, offset_y) = slot_offset_in_tile(sx, sy);
     ctx.db.defense_structure().insert(DefenseStructure {
         structure_id: 0,
-        capital_id: 0,
         owner: owner.to_string(),
         hex_id: tile_id_of(q, r),
         slot: 0,
@@ -208,32 +199,6 @@ fn take_chest(ctx: &ReducerContext, sx: i32, sy: i32) {
     }
 }
 
-fn chest_fits(sx: i32, sy: i32, taken: bool) -> bool {
-    !taken && !idlecore_core::villages::no_building(sx, sy) && !idlecore_core::landmarks::covers(sx, sy)
-}
-
-pub fn adopt_chest(ctx: &ReducerContext, mut s: DefenseStructure) {
-    let (sx, sy) = (s.slot_x, s.slot_y);
-    let Some(piece) = hs::buildable(hs::CHEST) else { return };
-    let there = block_at(ctx, sx, sy, Layer::Solid);
-    if there.as_ref().is_some_and(|b| b.kind == hs::CHEST) {
-        return;
-    }
-    let (q, r) = slot_tile(sx, sy);
-    if !chest_fits(sx, sy, there.is_some()) || tile_id_of(q, r) != s.hex_id {
-        crate::buildings::refund_chest(ctx, s.structure_id, &s.owner);
-        refund(ctx, &s.owner, piece);
-        ctx.db.defense_structure().structure_id().delete(s.structure_id);
-        return;
-    }
-    s.capital_id = 0;
-    let row = house_row(sx, sy, piece.layer(), piece.id.to_string(), s.owner.clone(), s.built_at);
-    ctx.db.defense_structure().structure_id().update(s.clone());
-    ctx.db.house_block().insert(row);
-    crate::land::grant(ctx, (q, r));
-    crate::quests::know_piece(ctx, &s.owner, hs::CHEST);
-}
-
 fn house_row(sx: i32, sy: i32, layer: Layer, kind: String, owner: String, placed_at: u64) -> HouseBlock {
     let (hex_q, hex_r) = slot_tile(sx, sy);
     HouseBlock { key: hs::block_key(sx, sy, layer), slot_x: sx, slot_y: sy, layer: layer as u8, kind, owner, hex_q, hex_r, placed_at }
@@ -253,7 +218,6 @@ pub fn place(ctx: &ReducerContext, address: &str, sx: i32, sy: i32, kind: &str) 
     let now = now_secs(ctx);
     let layer = piece.layer();
     let cells: Vec<(i32, i32)> = piece.cells((sx, sy)).collect();
-    crate::land::settle(ctx);
     for c in &cells {
         let (q, r) = slot_tile(c.0, c.1);
         crate::world::ensure_hex(ctx, q, r);
@@ -385,11 +349,7 @@ pub fn rest_in_bed(ctx: &ReducerContext, address: &str, sx: i32, sy: i32) -> Res
     p.rested_until = p.rested_until.max(now + tier.rest_secs());
     p.player_hp = crate::combat::max_hp_of(&p);
     let row = PlayerHome { player: p.address.clone(), slot_x: sx, slot_y: sy, tier: tier as u8, rested_until: p.rested_until, bound: true };
-    if ctx.db.player_home().player().find(&row.player).is_some() {
-        ctx.db.player_home().player().update(row);
-    } else {
-        ctx.db.player_home().insert(row);
-    }
+    upsert!(ctx, player_home.player, row);
     crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Rested { tier: tier as u8 });
     ctx.db.player().address().update(p);
     Ok(())
@@ -428,14 +388,6 @@ pub fn home_spawn(ctx: &ReducerContext, address: &str) -> Option<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn old_chests_stay_only_where_a_chest_may_stand() {
-        assert!(chest_fits(900_000, 0, false));
-        assert!(!chest_fits(900_000, 0, true));
-        let v = &idlecore_core::villages::VILLAGES[0];
-        assert!(!chest_fits(v.origin.0, v.origin.1, false));
-    }
 
     #[test]
     fn a_house_row_matches_its_slot() {

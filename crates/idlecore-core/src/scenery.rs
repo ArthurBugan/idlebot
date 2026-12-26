@@ -71,7 +71,7 @@ pub fn built_over(regrow_at: u64, now: u64) -> bool {
 }
 
 pub fn stump_key(sx: i32, sy: i32) -> u64 {
-    ((sx as u32 as u64) << 32) | sy as u32 as u64
+    crate::grid::TileCoord::new(sx, sy).to_id()
 }
 
 pub fn slot_of_stump(key: u64) -> (i32, i32) {

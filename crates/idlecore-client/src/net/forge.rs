@@ -194,7 +194,7 @@ fn output_line(b: &Blueprint) -> String {
 
 fn refresh_view(
     time: Res<Time>,
-    mut net: ResMut<Net>,
+    net: ResMut<Net>,
     panel: Res<CommandPanel>,
     mut view: ResMut<CraftView>,
     mut since: Local<Option<f64>>,
@@ -305,11 +305,8 @@ mod tests {
     }
 
     #[test]
-    fn every_ingredient_has_a_label() {
-        for r in RECIPES {
-            for (i, _) in r.inputs {
-                assert_ne!(item_label(i), "", "{i}");
-            }
-        }
+    fn every_ingredient_has_a_translated_label() {
+        let missing: Vec<&str> = RECIPES.iter().flat_map(|r| r.inputs.iter().map(|(i, _)| *i)).filter(|i| item_label(i) == *i).collect();
+        assert!(missing.is_empty(), "{missing:?}");
     }
 }

@@ -90,8 +90,7 @@ struct HintCard;
 #[derive(Component)]
 struct HintStep;
 
-fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = crate::ui::panel::ui_font();
+fn spawn_hint(mut commands: Commands) {
     commands
         .spawn((
             Name::new("onboarding-hint"),
@@ -139,14 +138,14 @@ fn spawn_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
                     HintStep,
                     TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
                     Text::new(""),
-                    TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_LABEL.into(), ..default() },
+                    theme::font(theme::FONT_LABEL),
                     TextColor(Color::srgb(1.0, 0.96, 0.86)),
                     theme::shadow(),
                 ));
                 card.spawn((
                     HintText,
                     Text::new(""),
-                    TextFont { font: FontSource::Handle(font), font_size: 14.0.into(), ..default() },
+                    theme::font(14.0),
                     TextColor(theme::TEXT_TITLE),
                     theme::shadow(),
                 ));
@@ -176,13 +175,9 @@ fn update_hint(
     match STEPS.get(state.progress) {
         Some(step) => {
             let step = crate::settings::hint(step);
-            if text.0 != step {
-                text.0 = step;
-            }
+            text.set_if_neq(Text(step));
             let label = format!("Dica {}/{}", state.progress + 1, STEPS.len());
-            if step_text.0 != label {
-                step_text.0 = label;
-            }
+            step_text.set_if_neq(Text(label));
             vis.set_if_neq(Visibility::Inherited);
         }
         None => {

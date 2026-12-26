@@ -2,11 +2,10 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use bevy::ecs::system::SystemParam;
-use bevy::input::gamepad::Gamepad;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseMotion};
 use bevy::prelude::*;
-use bevy::ui::{CalculatedClip, UiGlobalTransform, UiSystems};
+use bevy::ui::UiSystems;
 use bevy::window::{CursorOptions, PrimaryWindow};
 
 mod bindings;
@@ -172,7 +171,6 @@ fn turn_tab(now: Tab, step: i32) -> Tab {
     TABS[(at + step).rem_euclid(TABS.len() as i32) as usize]
 }
 
-#[allow(clippy::too_many_arguments)]
 fn read_pad(
     time: Res<Time>,
     pads: Query<(&Gamepad, Option<&Name>)>,
@@ -268,7 +266,6 @@ fn put(window: &mut Mut<Window>, at: Vec2) {
     window.bypass_change_detection().set_cursor_position(Some(at));
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn aim_world(
     time: Res<Time>,
     mut pad: ResMut<Pad>,
@@ -337,7 +334,6 @@ fn above(parents: &Query<&ChildOf>, e: Entity, test: impl FnMut(&Entity) -> bool
     parents.iter_ancestors(e).find(test)
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn walk_menus(
     time: Res<Time>,
     mut pad: ResMut<Pad>,

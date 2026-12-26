@@ -19,11 +19,9 @@ pub fn same_as_computed(t: &HexTile) -> bool {
             && t.terrain == f.terrain
             && t.elevation.to_bits() == f.elevation.to_bits()
             && t.eco_rating == f.eco_rating
-            && !t.is_polluted
             && t.plant.is_none()
             && t.planted_by.is_none()
             && t.plots.is_none()
-            && t.cleaned_at.is_none()
             && t.last_interaction == 0
     })
 }
@@ -180,11 +178,7 @@ pub fn step(ctx: &ReducerContext) {
     if next == 0 {
         mark.laps = mark.laps.wrapping_add(1);
     }
-    if ctx.db.tidy_mark().id().find(0).is_some() {
-        ctx.db.tidy_mark().id().update(mark);
-    } else {
-        ctx.db.tidy_mark().insert(mark);
-    }
+    upsert!(ctx, tidy_mark.id, mark);
 }
 
 #[cfg(test)]
@@ -380,13 +374,11 @@ mod tests {
         let v = idlecore_core::villages::VILLAGES[1].center_tile();
         let base = crate::world::fresh_tile(v.0, v.1).unwrap();
         assert!(same_as_computed(&base));
-        let changes: [fn(&mut HexTile); 10] = [
+        let changes: [fn(&mut HexTile); 8] = [
             |t| t.plots = Some("{}".into()),
             |t| t.plant = Some("{}".into()),
             |t| t.planted_by = Some("ana".into()),
-            |t| t.cleaned_at = Some(1),
             |t| t.last_interaction = 1,
-            |t| t.is_polluted = true,
             |t| t.eco_rating += 1,
             |t| t.elevation += 0.01,
             |t| t.terrain = "Water".into(),

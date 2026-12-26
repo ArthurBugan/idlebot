@@ -27,16 +27,7 @@ pub fn add_gold(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str)
     ctx.db.player().address().update(p.clone());
 }
 
-impl Player {
-    pub fn on_curve(mut self) -> Self {
-        self.total_xp = idlecore_core::progression::on_curve(self.total_xp, self.xp_curve);
-        self.xp_curve = self.xp_curve.max(idlecore_core::progression::CURVE);
-        self
-    }
-}
-
 pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -> bool {
-    *p = p.clone().on_curve();
     if let Some(prof) = idlecore_core::professions::Prof::of_action(action) {
         crate::professions::gain(ctx, &p.address, prof, amount * idlecore_core::professions::XP_PER_ACTION_XP);
     }
@@ -51,7 +42,7 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     let leveled = new_level > old_level;
     if leveled {
         p.level = new_level;
-        tracing::info!(
+        spacetimedb::log::info!(
             "LEVEL_UP player={} new_level={} total_xp={}",
             p.address,
             new_level,
@@ -92,5 +83,5 @@ fn record(ctx: &ReducerContext, p: &Player, action: &str, gold: i64, xp: i64, ec
 }
 
 pub fn find_player(ctx: &ReducerContext, address: &str) -> Option<Player> {
-    ctx.db.player().address().find(address.to_string()).map(Player::on_curve)
+    ctx.db.player().address().find(address.to_string())
 }

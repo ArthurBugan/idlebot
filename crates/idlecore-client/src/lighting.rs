@@ -7,7 +7,6 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipeline, Material2dPlugin};
-use bevy::transform::TransformSystems;
 use idlecore_core::daylight::{self as dl, LightProbe};
 
 pub const MAX_LIGHTS: usize = 48;
@@ -88,7 +87,7 @@ impl GameLight {
     }
 }
 
-#[derive(Clone, Copy, Debug, ShaderType)]
+#[derive(Clone, Copy, Debug, PartialEq, ShaderType)]
 pub struct LightMapUniform {
     ambient: Vec4,
     view: Vec4,
@@ -344,8 +343,14 @@ fn write_light_map(
     if !on {
         return;
     }
-    xf.translation = Vec3::new(center.x, center.y, OVERLAY_Z);
-    haze_xf.translation = Vec3::new(center.x, center.y, OVERLAY_Z - 1.0);
+    let spot = Vec3::new(center.x, center.y, OVERLAY_Z);
+    if xf.translation != spot {
+        xf.translation = spot;
+    }
+    let haze_spot = spot - Vec3::Z;
+    if haze_xf.translation != haze_spot {
+        haze_xf.translation = haze_spot;
+    }
     let mut data = LightMapUniform {
         ambient: Vec4::new(ambient[0], ambient[1], ambient[2], 1.0),
         view: Vec4::new(center.x, center.y, half.x, half.y),
@@ -357,21 +362,20 @@ fn write_light_map(
         data.lights[i] = *l;
         data.colors[i] = *c;
     }
-    if let Some(mut mat) = materials.get_mut(&handle.0) {
-        mat.data = data;
+    if materials.get(&handle.0).is_some_and(|m| m.data != data) {
+        if let Some(mut mat) = materials.get_mut(&handle.0) {
+            mat.data = data;
+        }
     }
-    if hazy {
+    if hazy && hazes.get(&haze_handle.0).is_some_and(|m| m.data != data) {
         if let Some(mut mat) = hazes.get_mut(&haze_handle.0) {
             mat.data = data;
         }
     }
 }
 
-fn set_visible(vis: &mut Visibility, on: bool) {
-    let want = if on { Visibility::Visible } else { Visibility::Hidden };
-    if *vis != want {
-        *vis = want;
-    }
+fn set_visible(vis: &mut Mut<Visibility>, on: bool) {
+    vis.set_if_neq(if on { Visibility::Visible } else { Visibility::Hidden });
 }
 
 #[cfg(test)]

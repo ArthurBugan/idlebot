@@ -40,7 +40,6 @@ pub struct Node {
     pub rival: Option<usize>,
 }
 
-#[allow(clippy::too_many_arguments)]
 const fn node(branch: Branch, name: &'static str, what: &'static str, unit: &'static str, per_rank: u32, needs: &'static [(usize, u8)], rival: Option<usize>) -> Node {
     Node { branch, name, what, unit, per_rank, ranks: 5, needs, rival }
 }

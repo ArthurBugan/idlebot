@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::text::FontSource;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const FALLBACK_FILES: [&str; 7] = [
     "NotoSans-SemiBold.ttf",
     "NotoSansSymbols-SemiBold.ttf",

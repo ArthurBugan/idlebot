@@ -60,15 +60,6 @@ impl TileCoord {
         Self { x, y }
     }
 
-    pub fn center(&self, tile_size: f32) -> [f32; 3] {
-        let (x, y) = self.to_pixel(tile_size);
-        [x, y, 0.0]
-    }
-
-    pub fn to_pixel(&self, tile_size: f32) -> (f32, f32) {
-        WorldGrid::tile_center(self.x, self.y, tile_size)
-    }
-
     pub fn to_id(&self) -> u64 {
         ((self.x as u32 as u64) << 32) | (self.y as u32 as u64)
     }
@@ -93,55 +84,14 @@ impl TileCoord {
         ];
         dirs.map(|(dx, dy)| (self.x + dx, self.y + dy))
     }
+}
 
-    pub fn neighbor(&self, direction: i32) -> Self {
-        let dirs = [
-            (1, 0),
-            (1, 1),
-            (0, 1),
-            (-1, 1),
-            (-1, 0),
-            (-1, -1),
-            (0, -1),
-            (1, -1),
-        ];
-        let (dx, dy) = dirs[direction as usize];
-        Self::new(self.x + dx, self.y + dy)
-    }
-
-    pub fn distance(&self, other: &TileCoord) -> i32 {
-        (self.x - other.x).abs().max((self.y - other.y).abs())
-    }
+pub fn chebyshev(a: (i32, i32), b: (i32, i32)) -> i32 {
+    (a.0 - b.0).abs().max((a.1 - b.1).abs())
 }
 
 pub fn tile_distance(x1: i32, y1: i32, x2: i32, y2: i32) -> i32 {
-    (x1 - x2).abs().max((y1 - y2).abs())
-}
-
-pub fn hex_line(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<(i32, i32)> {
-    let total = tile_distance(x0, y0, x1, y1);
-    if total == 0 {
-        return vec![(x0, y0)];
-    }
-    let half = i64::from(total) / 2;
-    let round = |n: i64| {
-        if n >= 0 {
-            (n + half) / total as i64
-        } else {
-            -((-n + half) / total as i64)
-        }
-    };
-    let mut out = Vec::with_capacity(total as usize + 1);
-    for t in 0..=i64::from(total) {
-        let node = (
-            x0 + round(t * i64::from(x1 - x0)) as i32,
-            y0 + round(t * i64::from(y1 - y0)) as i32,
-        );
-        if out.last() != Some(&node) {
-            out.push(node);
-        }
-    }
-    out
+    chebyshev((x1, y1), (x2, y2))
 }
 
 pub fn world_pos_to_tile(world_x: f32, world_z: f32, tile_size: f32) -> (i32, i32) {
@@ -172,31 +122,7 @@ impl WorldGrid {
     }
 
     pub fn distance(x1: i32, y1: i32, x2: i32, y2: i32) -> i32 {
-        (x1 - x2).unsigned_abs().max((y1 - y2).unsigned_abs()) as i32
-    }
-
-    pub fn tiles_in_square(center_x: i32, center_y: i32, radius: i32) -> Vec<TileCoord> {
-        let mut result = Vec::new();
-        for x in -radius..=radius {
-            for y in -radius..=radius {
-                result.push(TileCoord::new(center_x + x, center_y + y));
-            }
-        }
-        result
-    }
-}
-
-impl core::ops::Add for TileCoord {
-    type Output = Self;
-    fn add(self, rhs: Self) -> Self {
-        Self::new(self.x + rhs.x, self.y + rhs.y)
-    }
-}
-
-impl core::ops::Sub for TileCoord {
-    type Output = Self;
-    fn sub(self, rhs: Self) -> Self {
-        Self::new(self.x - rhs.x, self.y - rhs.y)
+        tile_distance(x1, y1, x2, y2)
     }
 }
 
@@ -205,15 +131,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tile_center_local_uses_world_tile_size() {
-        assert_eq!(WorldGrid::tile_center_local(3, -2), WorldGrid::tile_center(3, -2, TILE_SIZE));
-        assert_eq!(TILE_SIZE, crate::world_gen::WorldGenConfig::TILE_SIZE);
-    }
-
-    #[test]
     fn tile_center_is_lattice() {
-        let t = TileCoord::new(3, -2);
-        let (x, y) = t.to_pixel(20.0);
+        let (x, y) = WorldGrid::tile_center(3, -2, 20.0);
         assert_eq!(x, 70.0);
         assert_eq!(y, -30.0);
     }
@@ -260,51 +179,11 @@ mod tests {
         let neighbors = t.neighbors();
         assert_eq!(neighbors.len(), 8);
         for (x, y) in &neighbors {
-            assert_eq!(t.distance(&TileCoord::new(*x, *y)), 1);
+            assert_eq!(tile_distance(t.x, t.y, *x, *y), 1);
         }
         assert_eq!(tile_distance(0, 0, 3, 3), 3);
         assert_eq!(tile_distance(0, 0, -2, 5), 5);
         assert_eq!(tile_distance(2, -1, 2, -1), 0);
-    }
-
-    #[test]
-    fn tiles_in_square_is_square_and_inclusive() {
-        let tiles = WorldGrid::tiles_in_square(10, -4, 2);
-        assert_eq!(tiles.len(), 25);
-        assert!(tiles.contains(&TileCoord::new(12, -6)));
-        assert!(tiles.contains(&TileCoord::new(8, -2)));
-        assert!(!tiles.contains(&TileCoord::new(13, -4)));
-    }
-
-    #[test]
-    fn hex_line_is_a_king_path() {
-        for &(x0, y0, x1, y1) in &[(0, 0, 6, 2), (1, -1, -5, 4), (0, 0, 8, 8), (-3, 2, 4, -7)] {
-            let line = hex_line(x0, y0, x1, y1);
-            assert_eq!(*line.first().unwrap(), (x0, y0));
-            assert_eq!(*line.last().unwrap(), (x1, y1));
-            assert_eq!(line.len() as i32, tile_distance(x0, y0, x1, y1) + 1);
-            for w in line.windows(2) {
-                assert_eq!(
-                    tile_distance(w[0].0, w[0].1, w[1].0, w[1].1),
-                    1,
-                    "segment not one step"
-                );
-            }
-            assert_eq!(line, hex_line(x0, y0, x1, y1));
-        }
-    }
-
-    #[test]
-    fn hex_line_same_node_is_single() {
-        assert_eq!(hex_line(2, 3, 2, 3), vec![(2, 3)]);
-    }
-
-    #[test]
-    fn hex_line_reentry_advances_toward_the_goal() {
-        let line = hex_line(0, 0, 6, 0);
-        let mid = line[3];
-        assert_eq!(mid, (3, 0));
-        assert_eq!(line[line.len() - 2], (5, 0));
     }
 
     #[test]

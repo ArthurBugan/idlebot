@@ -42,7 +42,6 @@ pub fn remove_item(ctx: &ReducerContext, address: &str, item: &str, count: u64) 
     true
 }
 
-#[allow(dead_code)]
 pub fn count_item(ctx: &ReducerContext, address: &str, item: &str) -> u64 {
     ctx.db
         .player_item()

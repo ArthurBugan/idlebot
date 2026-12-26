@@ -18,11 +18,7 @@ pub fn grant(ctx: &ReducerContext, who: &str, powers: &mut Powers) {
 pub fn start(ctx: &ReducerContext, who: &str, food: &str, powers: &Powers) {
     let Some(m) = ml::meal(food) else { return };
     let row = PlayerMeal { player: who.to_string(), food: food.to_string(), until: now_secs(ctx) + m.secs(powers.of(Power::LongMeal)) };
-    if ctx.db.player_meal().player().find(&row.player).is_some() {
-        ctx.db.player_meal().player().update(row);
-    } else {
-        ctx.db.player_meal().insert(row);
-    }
+    upsert!(ctx, player_meal.player, row);
     crate::loot::refresh_stats(ctx, who);
 }
 

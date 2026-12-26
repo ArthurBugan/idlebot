@@ -32,7 +32,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 ### Replies
 - **Notices:** a refusal can be a short code, `#code|value|value`. The codes, their Portuguese texts and the reader are in `idlecore-core/src/notices.rs`; the client translates every reply in one place (`told`). Plain text passes unchanged. Session, account, Steam and administrator replies use codes; the other files still send text.
 - A reducer reply is only "ok" or an error text. The client writes it to the log in the debug panel and shows errors, and some notices, as a 3.5 s toast. A few server texts are translated to Portuguese; the rest appear as the server wrote them, in Portuguese or English. Messages ending in "cooldown" are hidden.
-- These reducers have no error reply. When the server refuses the action, the client still receives "ok": `logout`, `move_player`, `buy_cosmetic`, `equip_cosmetic`, `voice_join`, `voice_leave`. `ping` and `heartbeat` have nothing to report.
+- These reducers have no error reply. When the server refuses the action, the client still receives "ok": `logout`, `move_player`. `ping` and `heartbeat` have nothing to report.
 
 ### Reducers a client can call
 
@@ -44,7 +44,7 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Combat | `player_strike`, `player_dash`, `use_skill`, `equip_skill`, `equip_weapon` | | [037](../037-combat-rebuild/spec.md) |
 | Gear | `equip_gear`, `unequip_gear`, `salvage_gear`, `upgrade_gear`, `combine_arcane` | | [033](../033-weapons-armor-matrix/spec.md) |
 | Farming | `till`, `plant_plot`, `water_plot`, `harvest_plot`, `plant_tree`, `plant_grass` | | [004](../004-interactions/spec.md) |
-| Gathering and crafting | `gather_object`, `gather_deco`, `chop_scenery`, `dig`, `fish_cast`, `fish_reel`, `use_item`, `toss_item`, `place_station`, `pick_up_station`, `craft_batch`, `write_scroll`, `read_scroll` | `craft_recipe` | [022](../022-crafting/spec.md) |
+| Gathering and crafting | `gather_object`, `gather_deco`, `chop_scenery`, `dig`, `fish_cast`, `fish_reel`, `use_item`, `toss_item`, `place_station`, `pick_up_station`, `craft_batch`, `write_scroll`, `read_scroll` | | [022](../022-crafting/spec.md) |
 | Storage | `chest_deposit`, `chest_withdraw`, `chest_quick_stack`, `chest_store_materials`, `set_item_lock` | | chests: [043](../043-housing/spec.md) |
 | Living world | `folk_sell`, `place_animal`, `tend_animal`, `take_animal`, `tend_maker`, `adopt_pet`, `call_pet`, `cuddle_pet` | | [044](../044-living-world/spec.md) |
 | Housing and land | `place_block`, `remove_block`, `rest_in_bed`, `buy_land`, `sell_land` | | [043](../043-housing/spec.md) |
@@ -55,10 +55,10 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 | Party | `party_invite`, `party_accept`, `party_decline`, `party_leave`, `revive_ally` | | [018](../018-multiplayer/spec.md) |
 | Chat, friends and letters | `say`, `befriend`, `unfriend`, `silence`, `read_letter` | | [018](../018-multiplayer/spec.md), [014](../014-player-identity/spec.md), [048](../048-letters-and-gear-trade/spec.md) |
 | Market | `market_list_scroll`, `market_buy_scroll`, `market_cancel_scroll`, `market_list_gear`, `market_buy_gear`, `market_cancel_gear` | | [011](../011-marketplace/spec.md), [048](../048-letters-and-gear-trade/spec.md) |
-| Economy and mounts | `shop_buy`, `claim_idle_gains`, `buy_vehicle`, `care_vehicle`, `equip_vehicle` | `buy_cosmetic`, `equip_cosmetic` | [010](../010-economy/spec.md), [001](../001-idle-gains/spec.md), [006](../006-vehicles/spec.md), [007](../007-cosmetics/spec.md) |
+| Economy and mounts | `shop_buy`, `claim_idle_gains`, `buy_vehicle`, `care_vehicle`, `equip_vehicle` | | [010](../010-economy/spec.md), [001](../001-idle-gains/spec.md), [006](../006-vehicles/spec.md), [007](../007-cosmetics/spec.md) |
 | Voice | | `voice_join`, `voice_leave` | [018](../018-multiplayer/spec.md) |
-| Live | | `live_start`, `live_stop`, `live_open`, `live_close`, `live_join`, `live_say`, `live_cheer` (called by the live bridge, only from an allowed connection) | [050](../050-tiktok-live/spec.md) |
-| Test and maintenance | | `spawn_bots`, `remove_bots`, `backfill_hex_coords`, `run_job` (only with the `dev_tools` feature, and only for an administrator); `restore_*` (only with `restore`, [049](../049-backup/spec.md)) | [018](../018-multiplayer/spec.md) |
+| Live | | `live_open`, `live_close`, `live_join`, `live_say`, `live_cheer` (called by the live bridge, only from an allowed connection) | [050](../050-tiktok-live/spec.md) |
+| Test and maintenance | | `spawn_bots`, `remove_bots`, `run_job` (only with the `dev_tools` feature, and only for an administrator); `restore_*` (only with `restore`, [049](../049-backup/spec.md)) | [018](../018-multiplayer/spec.md) |
 
 - `plant_tree` is reached only through the debug panel (F1, or Z by default). `claim_idle_gains` is called from the welcome-back screen.
 - Eight more reducers are run by the scheduler, not by players ([015](../015-scheduler-security/spec.md)). `init`, `client_connected` and `client_disconnected` are run by SpacetimeDB.
@@ -67,16 +67,16 @@ The client reconnects by itself. Accounts: [014](../014-player-identity/spec.md)
 
 | Scope | Rows |
 |---|---|
-| Always, whole table | `combat_event`, `chest_item`, `voice_channel`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing`, `gear_listing`, `region_event`, `event_deed`, `corruption`, `village_work`, `work_donor`, `depth_run`, `depth_diver`, `depth_record`, `server_info` |
+| Always, whole table | `combat_event`, `chest_item`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing`, `gear_listing`, `region_event`, `event_deed`, `corruption`, `village_work`, `work_donor`, `depth_run`, `depth_diver`, `depth_record`, `server_info` |
 | Always, views of the caller's own data | `my_chat`, `my_friends`, `my_muted`, `my_name`, `my_explored`, `my_jobs` |
 | Always | the player's own `player` row; party members' `player` rows |
 | Area: 14 tiles on each axis | `player`, `mob`, `world_object`, `ground_deco`, `defense_structure`, `house_block`, `land_plot`, `maker`, `farm_animal`, `corruption_spot`, `site_boss`, `hex_tile`, `scenery_stump`, `fishing_cast`, `ground_item`, `mob_hazard`, `mob_blast`, `hero_fire`, `travel_glow`; equipped `gear`, `gear_upgrade` and the `pet` of players in the area |
-| Only this player's rows | `player_item`, `item_lock`, `gear`, `gear_upgrade`, `item_known`, `recipe_known`, `player_vehicle`, `player_cosmetic`, `site_visit`, `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`, `player_home`, `idle_gain`, `respawn_point`, `weapon_mastery`, `profession_xp`, `player_stamina`, `skill_loadout`, `talent_pick`, `star_chart`, `tale_line`, `blessing`, `depth_best`, `dig_log`, `letter`, `pet`, `player_meal`, `village_log`, `land_plot` |
+| Only this player's rows | `player_item`, `item_lock`, `gear`, `gear_upgrade`, `item_known`, `recipe_known`, `player_vehicle`, `site_visit`, `quest_line`, `quest_daily`, `collection_tally`, `collection_perk`, `player_home`, `idle_gain`, `respawn_point`, `weapon_mastery`, `profession_xp`, `player_stamina`, `skill_loadout`, `talent_pick`, `star_chart`, `tale_line`, `blessing`, `depth_best`, `dig_log`, `letter`, `pet`, `player_meal`, `village_log`, `land_plot` |
 | Live mode only | the twelve public live tables of [050](../050-tiktok-live/spec.md) and the `player` rows of live characters at any distance |
 
 - The area is requested again after the player moves more than 5 tiles from its centre. The old subscription is dropped only once the new one is loaded, so the world does not blink.
 - The selection is made by the client's queries; the server module has no row filters. Chat, friendships, silenced players, the date of the last name change and the explored map are in private tables, read through the `my_...` views.
-- `market_listing` is not subscribed. Table definitions: [019](../019-database-schema/spec.md).
+- Table definitions: [019](../019-database-schema/spec.md).
 
 ### Events
 - There is no event channel. Short-lived effects use the `combat_event` table. Kinds written today: `shot`, `melee`, `bomb`, `splash`, `player_hit`, `player_hurt`, `player_dodge`, `mob_fell`, `mob_wind`, `pickup`, `shove` and `last_stand`. A cleanup every 30 s removes rows older than 30 s.

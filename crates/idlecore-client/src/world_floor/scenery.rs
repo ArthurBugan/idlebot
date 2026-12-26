@@ -18,7 +18,7 @@ pub struct FallingTree {
 #[derive(Component)]
 pub struct LogPop(pub(super) f32);
 
-pub(super) const HIT_FRAME_SECS: [f32; 4] = [0.0, 0.07, 0.11, 0.11];
+pub(crate) const HIT_FRAME_SECS: [f32; 4] = [0.0, 0.07, 0.11, 0.11];
 
 pub fn sync_scenery_stumps(
     mut commands: Commands,

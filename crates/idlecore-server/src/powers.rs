@@ -11,33 +11,11 @@ use crate::economy::{find_player, spend_gold};
 use crate::types::{gear, hero_fire, mob, player, skill_loadout, talent_pick, HeroFire, Mob, Player, TalentPick};
 
 fn row(ctx: &ReducerContext, who: &str) -> TalentPick {
-    let Some(old) = ctx.db.talent_pick().player().find(who.to_string()) else {
-        return TalentPick { player: who.to_string(), picks: Vec::new(), saved_ms: 0, charged: false, board: tl::BOARD };
-    };
-    if old.board >= tl::BOARD {
-        return old;
-    }
-    let (picks, back) = tl::on_board(&old.picks, old.board);
-    let now = ctx.db.talent_pick().player().update(TalentPick { picks, board: tl::BOARD, ..old });
-    if back > 0 {
-        crate::letters::send(ctx, who, tl::moved_letter(back));
-    }
-    now
-}
-
-pub fn settle(ctx: &ReducerContext, who: &str) {
-    if ctx.db.talent_pick().player().find(who.to_string()).is_some_and(|r| r.board < tl::BOARD) {
-        row(ctx, who);
-        crate::loot::refresh_stats(ctx, who);
-    }
+    ctx.db.talent_pick().player().find(who.to_string()).unwrap_or_else(|| TalentPick { player: who.to_string(), picks: Vec::new(), saved_ms: 0, charged: false })
 }
 
 fn save(ctx: &ReducerContext, r: TalentPick) {
-    if ctx.db.talent_pick().player().find(&r.player).is_some() {
-        ctx.db.talent_pick().player().update(r);
-    } else {
-        ctx.db.talent_pick().insert(r);
-    }
+    upsert!(ctx, talent_pick.player, r);
 }
 
 pub fn of(ctx: &ReducerContext, who: &str) -> Powers {
@@ -98,7 +76,7 @@ pub struct Landed {
 fn splash(ctx: &ReducerContext, who: &str, from: (f64, f64), id: u64, dmg: u32, now_ms: u64) {
     let Some(mut m) = ctx.db.mob().mob_id().find(id) else { return };
     let detail = idlecore_core::combat_event::splash_detail(from, dmg, who);
-    crate::combat::emit_player_event(ctx, CE_SPLASH, m.hex_id, 0, m.mob_id, &detail, now_ms / 1000);
+    crate::combat::emit_player_event(ctx, CE_SPLASH, m.hex_id, m.mob_id, &detail, now_ms / 1000);
     crate::hunt::provoke(ctx, &mut m, who, now_ms);
     crate::combat::kill_or_wound(ctx, &m, dmg, Some(who));
 }
@@ -261,7 +239,7 @@ pub fn gift(ctx: &ReducerContext, who: &str, level: u32) {
     let g = crate::loot::grant_roll(ctx, who, gear);
     let hex = find_player(ctx, who).map_or(0, |p| p.hex_id);
     let detail = idlecore_core::combat_event::pickup_detail(&g.name, g.rarity, 1, who, false);
-    crate::combat::emit_player_event(ctx, crate::types::CE_PICKUP, hex, 0, 0, &detail, crate::types::now_secs(ctx));
+    crate::combat::emit_player_event(ctx, crate::types::CE_PICKUP, hex, 0, &detail, crate::types::now_secs(ctx));
 }
 
 #[cfg(test)]

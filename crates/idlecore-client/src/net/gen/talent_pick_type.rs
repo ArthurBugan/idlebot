@@ -11,7 +11,6 @@ pub struct TalentPick {
     pub picks: Vec<u8>,
     pub saved_ms: u64,
     pub charged: bool,
-    pub board: u8,
 }
 
 impl __sdk::InModule for TalentPick {
@@ -26,7 +25,6 @@ pub struct TalentPickCols {
     pub picks: __sdk::__query_builder::Col<TalentPick, Vec<u8>>,
     pub saved_ms: __sdk::__query_builder::Col<TalentPick, u64>,
     pub charged: __sdk::__query_builder::Col<TalentPick, bool>,
-    pub board: __sdk::__query_builder::Col<TalentPick, u8>,
 }
 
 impl __sdk::__query_builder::HasCols for TalentPick {
@@ -37,7 +35,6 @@ impl __sdk::__query_builder::HasCols for TalentPick {
             picks: __sdk::__query_builder::Col::new(table_name, "picks"),
             saved_ms: __sdk::__query_builder::Col::new(table_name, "saved_ms"),
             charged: __sdk::__query_builder::Col::new(table_name, "charged"),
-            board: __sdk::__query_builder::Col::new(table_name, "board"),
         }
     }
 }

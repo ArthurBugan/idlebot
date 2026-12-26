@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use bevy::text::{TextBounds, TextLayoutInfo};
+use bevy::text::TextBounds;
 
-use super::{Field, Line, Social, TextEntry, Voice};
+use super::{fit_plates, Field, Line, Social, TextEntry, Voice, INK};
 use crate::net::plugin::{Net, RemotePlayerMarker};
 use crate::ui::{panel, theme};
 
@@ -10,7 +10,6 @@ const FRESH_SECS: f64 = 14.0;
 const TALL: usize = 9;
 const SHORT: usize = 5;
 const PHONE: usize = 2;
-const INK: f32 = 0.034;
 const BUBBLE_WIDTH: f32 = 440.0;
 const OVER_ALL: f32 = 40.0;
 
@@ -29,7 +28,7 @@ struct BubbleText;
 struct ChatClick;
 
 pub fn register(app: &mut App) {
-    app.add_systems(Startup, spawn).add_systems(Update, (place, rebuild, channel_click, bubbles, shape_bubbles).chain().after(super::submit));
+    app.add_systems(Startup, spawn).add_systems(Update, (place, rebuild, channel_click, bubbles, fit_plates::<BubbleText, Bubble>).chain().after(super::submit));
 }
 
 fn spawn(mut commands: Commands) {
@@ -80,7 +79,7 @@ fn color(voice: Voice) -> Color {
         Voice::Near => theme::TEXT_GOLD,
         Voice::Party => Color::srgb(0.55, 0.80, 1.0),
         Voice::News => theme::GOLD_BRIGHT,
-        Voice::Note => panel::MUTED_TEXT,
+        Voice::Note => theme::TEXT_MUTED,
     }
 }
 
@@ -88,7 +87,6 @@ fn channel_name(party: bool) -> &'static str {
     if party { "Grupo" } else { "Perto" }
 }
 
-#[allow(clippy::type_complexity)]
 fn rebuild(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -126,7 +124,7 @@ fn rebuild(
                 Voice::News => format!("[{}] ", l.name),
                 Voice::Note => String::new(),
             };
-            let body = if l.voice == Voice::Note { panel::BODY_TEXT } else { panel::HEAD_TEXT };
+            let body = if l.voice == Voice::Note { theme::TEXT_BODY } else { theme::TEXT_TITLE };
             col.spawn((
                 Node { padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)), align_self: AlignSelf::Start, max_width: Val::Percent(100.0), ..default() },
                 BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.62)),
@@ -149,14 +147,14 @@ fn rebuild(
             r.spawn((
                 Text::new(format!("{draft}_")),
                 theme::font(14.0),
-                TextColor(panel::HEAD_TEXT),
+                TextColor(theme::TEXT_TITLE),
                 TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
                 Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() },
             ));
         });
         if !crate::touch::is_touch_device() {
             let hint = if *grouped { "Enter envia · Tab troca o canal · Esc cancela" } else { "Enter envia · Esc cancela" };
-            col.spawn((theme::text(hint, 11.0, panel::BODY_TEXT), Node { align_self: AlignSelf::Start, padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)), ..default() }, BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.8)), Pickable::IGNORE));
+            col.spawn((theme::text(hint, 11.0, theme::TEXT_BODY), Node { align_self: AlignSelf::Start, padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_SM)), ..default() }, BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.8)), Pickable::IGNORE));
         }
     });
 }
@@ -167,7 +165,6 @@ fn channel_click(q: Query<&Interaction, (With<ChatClick>, Changed<Interaction>)>
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn bubbles(
     mut commands: Commands,
     social: Res<Social>,
@@ -206,23 +203,12 @@ fn bubbles(
                 BubbleText,
                 Text2d::new(text.clone()),
                 TextFont { font: panel::ui_font().into(), font_size: 28.0.into(), ..default() },
-                TextColor(panel::HEAD_TEXT),
+                TextColor(theme::TEXT_TITLE),
                 TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
                 TextBounds::new_horizontal(BUBBLE_WIDTH),
                 Anchor::BOTTOM_CENTER,
                 Transform::from_xyz(0.0, 0.3, 0.1).with_scale(Vec3::splat(INK)),
             ));
-    }
-}
-
-fn shape_bubbles(texts: Query<(&TextLayoutInfo, &ChildOf), With<BubbleText>>, mut plates: Query<&mut Sprite, With<Bubble>>) {
-    for (info, parent) in &texts {
-        let want = Some(info.size * INK + Vec2::new(0.9, 0.6));
-        if let Ok(mut s) = plates.get_mut(parent.parent()) {
-            if info.size.x > 0.0 && s.custom_size != want {
-                s.custom_size = want;
-            }
-        }
     }
 }
 

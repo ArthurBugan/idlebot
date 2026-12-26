@@ -60,15 +60,9 @@ pub struct ViewExtent {
     pub half_diagonal: f32,
 }
 
-#[derive(Resource, Debug, Clone, Copy)]
+#[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct CameraShake {
     pub trauma: f32,
-}
-
-impl Default for CameraShake {
-    fn default() -> Self {
-        Self { trauma: 0.0 }
-    }
 }
 
 impl CameraShake {

@@ -118,7 +118,6 @@ pub(super) fn sync_remote_players(
         let Some(conn) = conn_guard.as_ref() else {
             return;
         };
-        use crate::net::gen::FishingCastTableAccess;
         (conn.db.player().iter().collect(), conn.db.fishing_cast().iter().map(|c| c.address).collect())
     };
     let tx = net.sender();
@@ -133,29 +132,22 @@ pub(super) fn sync_remote_players(
                         + idlecore_core::actions::ACTION_COOLDOWN_SECS;
                 }
                 p.gold = row.gold;
-                p.xp = idlecore_core::progression::on_curve(row.total_xp, row.xp_curve);
+                p.xp = row.total_xp;
                 p.level = row.level;
                 p.eco_points = row.eco_points as u64;
                 p.hp = row.player_hp;
                 p.weapon = row.weapon;
-                p.weapons_owned = row.weapons_owned;
-                p.attack_cd_until_utc = row.attack_cd_until;
-                p.dash_cd_until_utc = row.dash_cd_until;
-                p.dash_until_utc = row.dash_until;
                 p.hostile_until_utc = row.hostile_until;
                 p.death_until_utc = row.death_until;
-                p.grace_until_utc = row.grace_until;
                 p.rested_until_utc = row.rested_until;
                 p.poisoned_until_utc = row.poisoned_until;
                 p.move_lock_until_ms = row.move_lock_until_ms;
-                p.dodge_until_ms = row.dodge_until_ms;
                 p.empowered_until_ms = row.empowered_until_ms;
                 p.attack_cd_until_ms = p.attack_cd_until_ms.max(row.attack_cd_until_ms);
                 if row.combo_until_ms >= p.combo_until_ms {
                     p.combo_step = row.combo_step;
                     p.combo_until_ms = row.combo_until_ms;
                 }
-                p.special_cd_until_ms = p.special_cd_until_ms.max(row.special_cd_until_ms);
                 p.dodge_cd_until_ms = p.dodge_cd_until_ms.max(row.dodge_cd_until_ms);
                 p.gear_dmg = row.gear_dmg;
                 p.gear_def = row.gear_def;
@@ -360,11 +352,6 @@ mod tests {
         assert!(live_name_scale(0.0) <= 0.07);
         assert_eq!(nameplate("Ana", 0), "Ana · Nv 1");
     }
-}
-
-#[cfg(test)]
-mod glide_tests {
-    use super::*;
 
     #[test]
     fn the_glide_learns_the_update_rhythm_and_never_rushes_ahead() {

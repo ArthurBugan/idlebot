@@ -47,7 +47,6 @@ pub fn heading(me: (f64, f64), goal: (f64, f64)) -> Option<Vec2> {
     (d > ARRIVED).then(|| Vec2::new((dx / d) as f32, (dy / d) as f32))
 }
 
-#[allow(clippy::type_complexity)]
 pub fn update_compass(
     net: Res<Net>,
     zoom: Res<CameraZoom>,
@@ -69,10 +68,7 @@ pub fn update_compass(
         net.push(NetEvent::Notice("Você chegou ao seu marcador".to_string()));
     }
     let shown = dir.filter(|_| zoom.scale >= crate::world_map::SHOW_BELOW_ZOOM);
-    let want = if shown.is_some() { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, shown.is_some());
     let (Some(dir), Some(goal)) = (shown, goal) else { return };
     let at = edge_point(dir, Vec2::new(window.width(), window.height()) / crate::settings::ui_scale());
     node.left = Val::Px(at.x - HALF);
@@ -82,9 +78,7 @@ pub fn update_compass(
     }
     if let Ok(mut t) = text.single_mut() {
         let line = distance_text(here, goal);
-        if t.0 != line {
-            t.0 = line;
-        }
+        t.set_if_neq(Text(line));
     }
 }
 

@@ -18,11 +18,7 @@ pub fn loud_upgrade(level: u8) -> bool {
 }
 
 pub fn pace(window: u64, count: u32, now: u64) -> Option<(u64, u32)> {
-    if now >= window + WINDOW_SECS {
-        Some((now, 1))
-    } else {
-        (count < PER_WINDOW).then_some((window, count + 1))
-    }
+    crate::social::windowed(window, count, now, WINDOW_SECS, PER_WINDOW)
 }
 
 pub fn rested(last: u64, gap: u64, now: u64) -> bool {

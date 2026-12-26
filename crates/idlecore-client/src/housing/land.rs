@@ -55,7 +55,6 @@ fn lines(map: &HouseMap, plot: Plot, verdict: Result<u64, Refusal>, named: impl 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn land_cursor(
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,

@@ -134,7 +134,6 @@ fn spawn(mut commands: Commands) {
         });
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update(
     net: Res<Net>,
     time: Res<Time>,
@@ -156,10 +155,7 @@ fn update(
     let Ok(mut node) = plate.single_mut() else { return };
     let hidden = panel.open || boss.iter().any(|b| b.display != Display::None);
     let near = if hidden { None } else { nearest(events(&net), places.me) };
-    let want = if near.is_some() { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, near.is_some());
     let top = Val::Px(crate::status_hud::plate_top(crate::touch::is_touch_device(), !party.is_empty()));
     if node.top != top {
         node.top = top;

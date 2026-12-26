@@ -25,7 +25,6 @@ use cli::*;
 const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM combat_event",
     "SELECT * FROM chest_item",
-    "SELECT * FROM voice_channel",
     "SELECT * FROM party_member",
     "SELECT * FROM party_invitation",
     "SELECT * FROM world_boss",
@@ -187,7 +186,6 @@ fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
         ("item_known", "player"),
         ("recipe_known", "player"),
         ("player_vehicle", "player"),
-        ("player_cosmetic", "player"),
         ("idle_gain", "player"),
         ("respawn_point", "player"),
         ("weapon_mastery", "player"),

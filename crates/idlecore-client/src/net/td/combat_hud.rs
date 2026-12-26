@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::theme;
 
 #[derive(Component)]
 pub struct TdVeilRoot;
@@ -14,8 +15,7 @@ pub struct TdVeilBar;
 
 const BAND_H: f32 = 232.0;
 
-pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = crate::ui::panel::ui_font().into();
+pub(super) fn spawn_td_wellness(mut commands: Commands) {
 
     commands
         .spawn((
@@ -41,7 +41,6 @@ pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetS
             GlobalZIndex(50),
         ))
         .with_children(|parent| {
-            use crate::ui::theme;
             let red = Color::srgb(1.0, 0.5, 0.45);
             parent.spawn((
                 Node { position_type: PositionType::Absolute, left: Val::ZERO, right: Val::ZERO, top: Val::Percent(50.0), height: Val::Px(BAND_H), margin: UiRect::top(Val::Px(-BAND_H / 2.0)), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, justify_content: JustifyContent::Center, row_gap: Val::Px(theme::SPACE_3), border: UiRect::vertical(Val::Px(1.0)), ..default() },
@@ -51,7 +50,7 @@ pub(super) fn spawn_td_wellness(mut commands: Commands, asset_server: Res<AssetS
             .with_children(|col| {
                 col.spawn((
                     Text::new("Você caiu"),
-                    TextFont { font: font.clone(), font_size: 46.0.into(), ..default() },
+                    theme::font(46.0),
                     TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 0.95), offset: Vec2::new(3.0, 4.0) },
                     TextColor(Color::srgb(1.0, 0.80, 0.74)),
                 ));
@@ -107,10 +106,7 @@ pub(super) fn update_combat_hud(
     let known = net.as_ref().is_some_and(|n| n.address.is_some());
     let dead = known && still_down(p.hp, p.death_until_utc, now);
     if let Ok(mut node) = veil.single_mut() {
-        let want = if dead { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, dead);
     }
     if dead {
         if let Ok(mut text) = veil_text.single_mut() {
@@ -128,7 +124,6 @@ pub(super) fn update_combat_hud(
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub(super) fn td_combat_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -348,9 +343,11 @@ pub(super) fn unix_ms() -> u64 {
 }
 
 #[cfg(test)]
-mod strike_tests {
+mod tests {
     use super::*;
     use idlecore_core::player_combat::WeaponAnim;
+    use super::strike_recovery;
+    use idlecore_core::{mastery as ms, skills::Levels};
 
     #[test]
     fn the_fallen_notice_stays_until_the_server_answers() {
@@ -370,12 +367,6 @@ mod strike_tests {
         assert!(swing_volume(WeaponAnim::Axe, false) > swing_volume(WeaponAnim::Sword, false));
         assert!(swing_volume(WeaponAnim::Sword, true) > swing_volume(WeaponAnim::Sword, false));
     }
-}
-
-#[cfg(test)]
-mod recovery_tests {
-    use super::strike_recovery;
-    use idlecore_core::{mastery as ms, skills::Levels};
 
     #[test]
     fn a_trained_weapon_swings_as_fast_as_the_server_allows() {
@@ -385,11 +376,6 @@ mod recovery_tests {
         assert_eq!(strike_recovery(&levels, 1, 500), ms::recovery_ms(ms::SPEED_LEVEL, 500));
         assert!(strike_recovery(&levels, 1, 500) < 500);
     }
-}
-
-#[cfg(test)]
-mod veil_tests {
-    use super::*;
 
     #[test]
     fn falling_tells_exactly_what_was_lost() {

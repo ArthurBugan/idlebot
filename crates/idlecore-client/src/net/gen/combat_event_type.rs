@@ -8,8 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct CombatEvent {
     pub event_id: u64,
-    pub capital_id: u64,
-    pub wave_id: u64,
     pub tick_at: u64,
     pub kind: String,
     pub attacker_mob: u64,
@@ -28,8 +26,6 @@ impl __sdk::InModule for CombatEvent {
 /// Provides typed access to columns for query building.
 pub struct CombatEventCols {
     pub event_id: __sdk::__query_builder::Col<CombatEvent, u64>,
-    pub capital_id: __sdk::__query_builder::Col<CombatEvent, u64>,
-    pub wave_id: __sdk::__query_builder::Col<CombatEvent, u64>,
     pub tick_at: __sdk::__query_builder::Col<CombatEvent, u64>,
     pub kind: __sdk::__query_builder::Col<CombatEvent, String>,
     pub attacker_mob: __sdk::__query_builder::Col<CombatEvent, u64>,
@@ -44,8 +40,6 @@ impl __sdk::__query_builder::HasCols for CombatEvent {
     fn cols(table_name: &'static str) -> Self::Cols {
         CombatEventCols {
             event_id: __sdk::__query_builder::Col::new(table_name, "event_id"),
-            capital_id: __sdk::__query_builder::Col::new(table_name, "capital_id"),
-            wave_id: __sdk::__query_builder::Col::new(table_name, "wave_id"),
             tick_at: __sdk::__query_builder::Col::new(table_name, "tick_at"),
             kind: __sdk::__query_builder::Col::new(table_name, "kind"),
             attacker_mob: __sdk::__query_builder::Col::new(table_name, "attacker_mob"),

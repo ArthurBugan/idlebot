@@ -13,7 +13,6 @@ pub struct VehicleOwned {
     pub purchased_at: u64,
     pub equipped: bool,
     pub durability: u32,
-    pub last_maintenance_day: u32,
     pub ready_at_ms: u64,
 }
 
@@ -31,7 +30,6 @@ pub struct VehicleOwnedCols {
     pub purchased_at: __sdk::__query_builder::Col<VehicleOwned, u64>,
     pub equipped: __sdk::__query_builder::Col<VehicleOwned, bool>,
     pub durability: __sdk::__query_builder::Col<VehicleOwned, u32>,
-    pub last_maintenance_day: __sdk::__query_builder::Col<VehicleOwned, u32>,
     pub ready_at_ms: __sdk::__query_builder::Col<VehicleOwned, u64>,
 }
 
@@ -45,10 +43,6 @@ impl __sdk::__query_builder::HasCols for VehicleOwned {
             purchased_at: __sdk::__query_builder::Col::new(table_name, "purchased_at"),
             equipped: __sdk::__query_builder::Col::new(table_name, "equipped"),
             durability: __sdk::__query_builder::Col::new(table_name, "durability"),
-            last_maintenance_day: __sdk::__query_builder::Col::new(
-                table_name,
-                "last_maintenance_day",
-            ),
             ready_at_ms: __sdk::__query_builder::Col::new(table_name, "ready_at_ms"),
         }
     }

@@ -305,7 +305,7 @@ fn spawn_banner(mut commands: Commands) {
         });
 }
 
-fn read_events(time: Res<Time>, net: Res<crate::net::plugin::Net>, bodies: Query<&RemotePlayerMarker>, mut cheers: ResMut<Cheers>, mut next: Local<f64>) {
+fn read_events(time: Res<Time>, net: Res<crate::net::plugin::Net>, bodies: Query<&RemotePlayerMarker>, mut watched: ResMut<Cheers>, mut next: Local<f64>) {
     let now = time.elapsed_secs_f64();
     if now < *next {
         return;
@@ -313,6 +313,7 @@ fn read_events(time: Res<Time>, net: Res<crate::net::plugin::Net>, bodies: Query
     *next = now + 0.5;
     let guard = net.conn.lock().unwrap();
     let Some(conn) = guard.as_ref() else { return };
+    let cheers = watched.bypass_change_detection();
     let mut events: Vec<_> = conn.db.live_event().iter().filter(|e| e.event_id > cheers.seen).collect();
     events.sort_by_key(|e| e.event_id);
     if let Some(last) = events.last() {
@@ -340,17 +341,18 @@ fn read_events(time: Res<Time>, net: Res<crate::net::plugin::Net>, bodies: Query
     let auras: HashMap<String, u8> = conn.db.live_aura().iter().filter(|a| a.until > now_s).map(|a| (a.address, a.kind)).collect();
     if cheers.auras != auras {
         cheers.auras = auras;
+        watched.set_changed();
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn show_banner(
     time: Res<Time>,
-    mut cheers: ResMut<Cheers>,
+    mut watched: ResMut<Cheers>,
     mut boxes: Query<(&mut Visibility, &mut BorderColor), With<BannerBox>>,
     mut title: Query<(&mut Text, &mut TextColor), (With<BannerTitle>, Without<BannerLine>)>,
     mut line: Query<&mut Text, (With<BannerLine>, Without<BannerTitle>)>,
 ) {
+    let cheers = watched.bypass_change_detection();
     let dt = time.delta_secs();
     let expired = cheers.showing.as_mut().is_none_or(|(_, left)| {
         *left -= dt;
@@ -397,12 +399,13 @@ fn wear_auras(
     cheers: Res<Cheers>,
     art: Option<Res<AuraArt>>,
     bodies: Query<(Entity, &RemotePlayerMarker, Option<&Children>)>,
+    arrived: Query<(), Changed<RemotePlayerMarker>>,
     glows: Query<(Entity, &AuraGlow)>,
 ) {
-    if !cheers.is_changed() {
+    let Some(art) = art else { return };
+    if !cheers.is_changed() && !art.is_added() && arrived.is_empty() {
         return;
     }
-    let Some(art) = art else { return };
     for (body, marker, children) in &bodies {
         let worn: Vec<(Entity, u8)> = children.map(|c| c.iter().filter_map(|e| glows.get(e).ok().map(|(g, a)| (g, a.0))).collect()).unwrap_or_default();
         let want = cheers.auras.get(&marker.0).copied();
@@ -437,6 +440,53 @@ fn pulse_auras(time: Res<Time>, mut glows: Query<(&AuraGlow, &mut Transform)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn showing_banners_does_not_mark_the_cheers_changed() {
+        #[derive(Resource, Default)]
+        struct Seen(Vec<bool>);
+        let mut w = World::new();
+        w.insert_resource(Time::<()>::default());
+        w.init_resource::<Cheers>();
+        w.init_resource::<Seen>();
+        enqueue(&mut w.resource_mut::<Cheers>().queue, banner_of(lv::CHEER_LIKE, "Ana", 1));
+        let mut s = Schedule::default();
+        s.add_systems((show_banner, |c: Res<Cheers>, mut seen: ResMut<Seen>| seen.0.push(c.is_changed())).chain());
+        for _ in 0..3 {
+            s.run(&mut w);
+        }
+        assert_eq!(w.resource::<Seen>().0, [true, false, false]);
+        assert!(w.resource::<Cheers>().showing.is_some());
+    }
+
+    #[test]
+    fn auras_reach_late_arrivals_but_are_not_rebuilt_every_frame() {
+        let mut w = World::new();
+        let mut cheers = Cheers::default();
+        cheers.auras = HashMap::from([("ana".to_string(), lv::CHEER_GIFT), ("bia".to_string(), lv::CHEER_LIKE)]);
+        w.insert_resource(cheers);
+        w.insert_resource(AuraArt(Handle::default()));
+        let mut s = Schedule::default();
+        s.add_systems(wear_auras);
+        let glows_on = |w: &mut World, who: &str| {
+            let mut q = w.query::<(&AuraGlow, &ChildOf)>();
+            let mut bodies = w.query::<&RemotePlayerMarker>();
+            q.iter(w).filter(|(_, c)| bodies.get(w, c.parent()).is_ok_and(|m| m.0 == who)).count()
+        };
+        w.spawn(RemotePlayerMarker("ana".into(), String::new()));
+        s.run(&mut w);
+        assert_eq!(glows_on(&mut w, "ana"), 1);
+        w.spawn(RemotePlayerMarker("bia".into(), String::new()));
+        s.run(&mut w);
+        assert_eq!(glows_on(&mut w, "bia"), 1, "a body that arrives later still gets its aura");
+        let glow = w.query_filtered::<Entity, With<AuraGlow>>().iter(&w).next().unwrap();
+        w.despawn(glow);
+        s.run(&mut w);
+        assert_eq!(glows_on(&mut w, "ana") + glows_on(&mut w, "bia"), 1, "nothing changed, so nothing is rebuilt");
+        w.resource_mut::<Cheers>().set_changed();
+        s.run(&mut w);
+        assert_eq!(glows_on(&mut w, "ana") + glows_on(&mut w, "bia"), 2);
+    }
 
     #[test]
     fn every_kind_of_event_has_its_own_banner() {

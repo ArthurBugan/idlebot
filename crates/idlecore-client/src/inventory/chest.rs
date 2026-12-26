@@ -55,16 +55,10 @@ pub(super) fn update_chest_tab(
     *throttle = 0.0;
     let open = chest.0.is_some();
     if let Ok(mut node) = tabs.single_mut() {
-        let want = if open { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, open);
     }
     if let Ok(mut node) = away.single_mut() {
-        let want = if open { Display::None } else { Display::Flex };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, !open);
     }
     for e in &existing {
         commands.entity(e).despawn();

@@ -1,14 +1,10 @@
 use idlecore_core::notices as nt;
-use std::collections::BTreeMap;
-
 use spacetimedb::{ReducerContext, Table};
 
 use idlecore_core::land::{self as ld, Hold, Plot, Refusal, Soil};
 
 use crate::economy::{add_gold, find_player, spend_gold};
-use crate::types::{house_block, land_plot, land_setup, now_secs, tile_id_of, HouseBlock, LandPlot, LandSetup, Player};
-
-const SETUP: u8 = 1;
+use crate::types::{house_block, land_plot, now_secs, tile_id_of, HouseBlock, LandPlot, Player};
 
 fn plot_at(ctx: &ReducerContext, plot: Plot) -> Option<LandPlot> {
     ctx.db.land_plot().hex_id().find(tile_id_of(plot.0, plot.1))
@@ -67,7 +63,6 @@ fn give(ctx: &ReducerContext, plot: Plot, owner: &str, paid: u64) {
 }
 
 pub fn buy(ctx: &ReducerContext, address: &str, want: &[Plot], most: u64) -> Result<(), String> {
-    settle(ctx);
     if want.len() > ld::MAX_BUY {
         return Err(Refusal::Batch.text());
     }
@@ -82,12 +77,11 @@ pub fn buy(ctx: &ReducerContext, address: &str, want: &[Plot], most: u64) -> Res
     for (i, plot) in want.iter().enumerate() {
         give(ctx, *plot, &me, ld::price(owned.len() + i));
     }
-    tracing::info!("LAND-BUY {me} {} pieces for {cost}", want.len());
+    spacetimedb::log::info!("LAND-BUY {me} {} pieces for {cost}", want.len());
     Ok(())
 }
 
 pub fn sell(ctx: &ReducerContext, address: &str, plot: Plot) -> Result<(), String> {
-    settle(ctx);
     let mut p = awake(ctx, address)?;
     let me = p.address.clone();
     ld::sale(&plots_of(ctx, &me), plot, blocks_on(ctx, plot).next().is_some()).map_err(Refusal::text)?;
@@ -97,7 +91,7 @@ pub fn sell(ctx: &ReducerContext, address: &str, plot: Plot) -> Result<(), Strin
     if back > 0 {
         add_gold(ctx, &mut p, back, "land_sale");
     }
-    tracing::info!("LAND-SELL {me} at {plot:?} for {back}");
+    spacetimedb::log::info!("LAND-SELL {me} at {plot:?} for {back}");
     Ok(())
 }
 
@@ -109,24 +103,6 @@ pub fn grant(ctx: &ReducerContext, plot: Plot) -> bool {
     let Some(owner) = ld::heir(blocks.iter().map(|b| (b.owner.as_str(), b.placed_at))) else { return false };
     give(ctx, plot, owner, 0);
     true
-}
-
-pub fn settle(ctx: &ReducerContext) {
-    if ctx.db.land_setup().id().find(SETUP).is_some() {
-        return;
-    }
-    let mut built: BTreeMap<Plot, Vec<(String, u64)>> = BTreeMap::new();
-    for b in ctx.db.house_block().iter() {
-        built.entry((b.hex_q, b.hex_r)).or_default().push((b.owner, b.placed_at));
-    }
-    let mut granted = 0;
-    for (plot, blocks) in built {
-        let Some(owner) = ld::heir(blocks.iter().map(|b| (b.0.as_str(), b.1))).filter(|_| plot_at(ctx, plot).is_none()) else { continue };
-        give(ctx, plot, owner, 0);
-        granted += 1;
-    }
-    ctx.db.land_setup().insert(LandSetup { id: SETUP, done_at: now_secs(ctx), granted });
-    tracing::info!("LAND-SETUP {granted} pieces given to the houses that stand on them");
 }
 
 pub fn release_all(ctx: &ReducerContext, address: &str) {

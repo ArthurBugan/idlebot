@@ -6,6 +6,7 @@ use idlecore_core::gear_market as gm;
 use idlecore_core::scroll_market as sm;
 use spacetimedb_sdk::Table;
 
+use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::gen::market_buy_scroll_reducer::market_buy_scroll;
 use crate::net::gen::market_cancel_scroll_reducer::market_cancel_scroll;
 use crate::net::gen::market_list_scroll_reducer::market_list_scroll;
@@ -160,7 +161,7 @@ fn spawn_market_tab(mut commands: Commands) {
             });
             row.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| {
                 c.spawn((MineList, kit::fill_column(theme::SPACE_3 - 2.0)));
-                c.spawn((MarketFee, theme::text("", theme::FONT_LABEL, panel::GOLD_TEXT)));
+                c.spawn((MarketFee, theme::text("", theme::FONT_LABEL, theme::TEXT_GOLD)));
             });
         });
     });
@@ -222,10 +223,6 @@ fn offers(net: &Net) -> Vec<Offer> {
     out
 }
 
-pub(crate) fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
-}
-
 pub(crate) fn button_with<B: Component>(node: Node, text: &str, btn: B, kind: theme::ButtonKind, on: bool) -> impl Bundle {
     (
         Interaction::default(),
@@ -244,7 +241,7 @@ fn step_button(text: &str, btn: MarketBtn) -> impl Bundle {
     button_with(Node { width: Val::Px(24.0), padding: UiRect::ZERO, ..theme::button_node() }, text, btn, theme::ButtonKind::Secondary, true)
 }
 
-pub(crate) fn price_pill(font: &Handle<Font>, price: u64) -> impl Bundle {
+pub(crate) fn price_pill(price: u64) -> impl Bundle {
     (
         Node {
             min_width: Val::Px(58.0),
@@ -258,7 +255,7 @@ pub(crate) fn price_pill(font: &Handle<Font>, price: u64) -> impl Bundle {
         },
         theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.5), Color::srgba(0.12, 0.09, 0.05, 0.5)),
         BorderColor::all(theme::GOLD.with_alpha(0.35)),
-        children![(label(font, format!("{price} ouro"), theme::FONT_BODY, panel::GOLD_TEXT), theme::shadow())],
+        children![(theme::label(format!("{price} ouro"), theme::FONT_BODY, theme::TEXT_GOLD), theme::shadow())],
     )
 }
 
@@ -290,7 +287,6 @@ fn walk_notice(col: &mut ChildSpawnerCommands) {
     });
 }
 
-#[allow(clippy::too_many_arguments)]
 fn rebuild_market(
     mut commands: Commands,
     panel_state: Res<CommandPanel>,
@@ -331,21 +327,20 @@ fn rebuild_market(
     }
     *shown = Some(sig);
     let (Ok(list), Ok(own)) = (list.single(), own.single()) else { return };
-    let font = panel::ui_font();
     let icons = icons.as_deref();
     let picture = |r: &mut ChildSpawnerCommands, item: &str| {
         r.spawn(kit::well(34.0)).with_children(|w| kit::icon(w, icons, item, 24.0, true));
     };
     let words = |r: &mut ChildSpawnerCommands, head: String, line: String| {
         r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
-            t.spawn(theme::text(head, theme::FONT_BODY, panel::HEAD_TEXT));
-            t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
+            t.spawn(theme::text(head, theme::FONT_BODY, theme::TEXT_TITLE));
+            t.spawn(theme::text(line, theme::FONT_CAPTION, theme::TEXT_MUTED));
         });
     };
     let named = |r: &mut ChildSpawnerCommands, p: &Piece, line: String| {
         r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
             t.spawn(theme::text(piece_name(p), theme::FONT_BODY, crate::net::loot::rarity_color(p.rarity, 1.0)));
-            t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
+            t.spawn(theme::text(line, theme::FONT_CAPTION, theme::TEXT_MUTED));
         });
     };
     let total = offers.len() + gear_offers.len();
@@ -362,7 +357,7 @@ fn rebuild_market(
                     col.spawn(row_node()).with_children(|r| {
                         picture(r, &o.piece.base);
                         named(r, &o.piece, format!("{} · por {}", piece_line(&o.piece), o.seller_name));
-                        r.spawn(price_pill(&font, o.price));
+                        r.spawn(price_pill(o.price));
                         if o.seller == me {
                             r.spawn(button("Cancelar", MarketBtn::CancelGear(o.piece.id), theme::ButtonKind::Danger, here));
                         } else {
@@ -374,7 +369,7 @@ fn rebuild_market(
                     col.spawn(row_node()).with_children(|r| {
                         picture(r, &o.item);
                         words(r, crate::net::forge::display_label(&o.item), format!("{} · por {}", scroll_subtitle(&o.item), o.seller_name));
-                        r.spawn(price_pill(&font, o.price));
+                        r.spawn(price_pill(o.price));
                         if o.seller == me {
                             r.spawn(button("Cancelar", MarketBtn::Cancel(o.id), theme::ButtonKind::Danger, here));
                         } else {
@@ -390,7 +385,7 @@ fn rebuild_market(
                 col.spawn(row_node()).with_children(|r| {
                     r.spawn(kit::well(34.0)).with_children(|w| kit::icon(w, icons, g.art, 24.0, g.known));
                     words(r, g.name, g.line);
-                    r.spawn(price_pill(&font, g.price));
+                    r.spawn(price_pill(g.price));
                 });
             }
         });
@@ -407,9 +402,9 @@ fn rebuild_market(
                         });
                         c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_2 + 2.0), ..default() }).with_children(|r| {
                             r.spawn(step_button("-", MarketBtn::GearPrice(p.id, gm::step(*price, false))));
-                            r.spawn(price_pill(&font, *price));
+                            r.spawn(price_pill(*price));
                             r.spawn(step_button("+", MarketBtn::GearPrice(p.id, gm::step(*price, true))));
-                            r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, panel::MUTED_TEXT), Node { flex_grow: 1.0, ..default() }));
+                            r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, theme::TEXT_MUTED), Node { flex_grow: 1.0, ..default() }));
                             r.spawn(button("Anunciar", MarketBtn::ListGear(p.id, *price), theme::ButtonKind::Primary, here));
                         });
                     });
@@ -418,7 +413,7 @@ fn rebuild_market(
         }
         col.spawn(kit::title(if mine.is_empty() { "Seus pergaminhos".to_string() } else { format!("Seus pergaminhos · {}", mine.len()) }));
         if mine.is_empty() {
-            col.spawn(theme::text("Você ainda não tem nenhum. Há quatro jeitos de conseguir:", theme::FONT_LABEL, panel::BODY_TEXT));
+            col.spawn(theme::text("Você ainda não tem nenhum. Há quatro jeitos de conseguir:", theme::FONT_LABEL, theme::TEXT_BODY));
         }
         let ways = [
                 ("Bone", "Derrote monstros".to_string(), format!("{}% de chance em cada um da região certa.", bp::MOB_SCROLL_PCT)),
@@ -435,9 +430,9 @@ fn rebuild_market(
                     });
                     c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_2 + 2.0), ..default() }).with_children(|r| {
                         r.spawn(step_button("-", MarketBtn::Price(item.clone(), false)));
-                        r.spawn(price_pill(&font, *price));
+                        r.spawn(price_pill(*price));
                         r.spawn(step_button("+", MarketBtn::Price(item.clone(), true)));
-                        r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, panel::MUTED_TEXT), Node { flex_grow: 1.0, ..default() }));
+                        r.spawn((theme::text(format!("Você recebe {}", sm::seller_gets(*price, themes.market_fee_pct())), theme::FONT_CAPTION, theme::TEXT_MUTED), Node { flex_grow: 1.0, ..default() }));
                         r.spawn(button("Anunciar", MarketBtn::List(item.clone()), theme::ButtonKind::Primary, here));
                     });
                 });
@@ -457,7 +452,6 @@ fn rebuild_market(
     });
 }
 
-#[allow(clippy::type_complexity)]
 fn market_buttons(
     q: Query<(&Interaction, &MarketBtn, &theme::ThemedButton), Changed<Interaction>>,
     mut net: ResMut<Net>,
@@ -474,21 +468,21 @@ fn market_buttons(
         }
         let tx = net.sender();
         match btn.clone() {
-            MarketBtn::Buy(id) => crate::net::hud::send_reducer(&mut net, |r| r.market_buy_scroll_then(id, crate::net::hud::reducer_report("market_buy", tx.clone(), 0))),
-            MarketBtn::Cancel(id) => crate::net::hud::send_reducer(&mut net, |r| r.market_cancel_scroll_then(id, crate::net::hud::reducer_report("market_cancel", tx.clone(), 0))),
+            MarketBtn::Buy(id) => send_reducer(&mut net, |r| r.market_buy_scroll_then(id, reducer_report("market_buy", tx.clone(), 0))),
+            MarketBtn::Cancel(id) => send_reducer(&mut net, |r| r.market_cancel_scroll_then(id, reducer_report("market_cancel", tx.clone(), 0))),
             MarketBtn::Price(item, up) => {
                 let p = sm::step_price(ask_price(&prices.0, &item), up);
                 prices.0.insert(item, p);
             }
-            MarketBtn::BuyGear(id) => crate::net::hud::send_reducer(&mut net, |r| r.market_buy_gear_then(id, crate::net::hud::reducer_report("market_buy", tx.clone(), 0))),
-            MarketBtn::CancelGear(id) => crate::net::hud::send_reducer(&mut net, |r| r.market_cancel_gear_then(id, crate::net::hud::reducer_report("market_cancel", tx.clone(), 0))),
+            MarketBtn::BuyGear(id) => send_reducer(&mut net, |r| r.market_buy_gear_then(id, reducer_report("market_buy", tx.clone(), 0))),
+            MarketBtn::CancelGear(id) => send_reducer(&mut net, |r| r.market_cancel_gear_then(id, reducer_report("market_cancel", tx.clone(), 0))),
             MarketBtn::GearPrice(id, price) => {
                 prices.0.insert(gear_key(id), price);
             }
-            MarketBtn::ListGear(id, price) => crate::net::hud::send_reducer(&mut net, |r| r.market_list_gear_then(id, price, crate::net::hud::reducer_report("market_list", tx.clone(), 0))),
+            MarketBtn::ListGear(id, price) => send_reducer(&mut net, |r| r.market_list_gear_then(id, price, reducer_report("market_list", tx.clone(), 0))),
             MarketBtn::List(item) => {
                 let price = ask_price(&prices.0, &item);
-                crate::net::hud::send_reducer(&mut net, |r| r.market_list_scroll_then(item, price, crate::net::hud::reducer_report("market_list", tx.clone(), 0)));
+                send_reducer(&mut net, |r| r.market_list_scroll_then(item, price, reducer_report("market_list", tx.clone(), 0)));
             }
         }
     }

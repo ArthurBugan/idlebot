@@ -5,6 +5,7 @@ use idlecore_core::skills::{self as sk, Block, Kind, Levels, Loadout, Skill, Slo
 use idlecore_core::stamina as st;
 use spacetimedb_sdk::Table;
 
+use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::gen::{SkillLoadoutTableAccess, WeaponMasteryTableAccess};
 use crate::net::plugin::{Net, NetEvent};
 use crate::player::ClientPlayer;
@@ -18,14 +19,12 @@ pub const LOCAL_GRACE_MS: u64 = 1500;
 pub const COST_TEXT: Color = Color::srgb(0.70, 0.92, 0.52);
 pub const TAB_KEY: &str = "H";
 pub const INTERACT_KEY: KeyCode = KeyCode::KeyT;
-pub const INTERACT_LABEL: &str = "T";
 pub const REQ_UNMET: Color = Color::srgb(1.0, 0.42, 0.36);
 
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct SkillState {
     pub loadout: Loadout,
     pub levels: Levels,
-    pub known: bool,
     pub primed: bool,
     pub local: [(u64, u64); 3],
     pub rhythm_pct: u32,
@@ -34,7 +33,7 @@ pub struct SkillState {
 
 impl Default for SkillState {
     fn default() -> Self {
-        SkillState { loadout: Loadout::starter(), levels: Levels::default(), known: false, primed: false, local: [(0, 0); 3], rhythm_pct: 0, sweep_pct: 0 }
+        SkillState { loadout: Loadout::starter(), levels: Levels::default(), primed: false, local: [(0, 0); 3], rhythm_pct: 0, sweep_pct: 0 }
     }
 }
 
@@ -252,9 +251,6 @@ fn sync_skills(
         if state.loadout != l {
             state.loadout = l;
         }
-        if !state.known {
-            state.known = true;
-        }
         let since = *first_seen.get_or_insert(now);
         if !state.primed && now - since > PRIME_AFTER_SECS {
             state.primed = true;
@@ -270,7 +266,6 @@ fn sync_skills(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn fire_skill(
     slot: Slot,
     angle: f32,
@@ -318,15 +313,9 @@ pub fn fire_skill(
     sw.size *= 1.0 + state.sweep_pct as f32 / 100.0;
     player.attack_cd_until_ms = now_ms + crate::net::td::strike_recovery(&state.levels, player.weapon, sw.recovery_ms);
     player.move_lock_until_ms = now_ms + sw.commit_ms;
-    if skill.guard_ms > 0 {
-        player.dodge_until_ms = player.dodge_until_ms.max(now_ms + skill.guard_ms);
-    }
     if skill.dash {
         player.dash_burst_secs = now_ms as f64 / 1000.0 + idlecore_core::player_combat::DASH_DURATION_SECS as f64;
         player.dash_dir = Vec2::from_angle(angle);
-    }
-    if skill.weapon_special {
-        player.special_cd_until_ms = now_ms + idlecore_core::constellation::cut(skill.cooldown_ms, state.rhythm_pct);
     }
     player.combo_step = 0;
     player.combo_until_ms = 0;
@@ -341,7 +330,7 @@ pub fn fire_skill(
     let tx = net.sender();
     let (dx, dy) = (angle.cos(), angle.sin());
     use crate::net::gen::use_skill;
-    crate::net::hud::send_reducer(net, |r| r.use_skill_then(slot as u8, dx, dy, crate::net::hud::reducer_report("skill", tx, 0)));
+    send_reducer(net, |r| r.use_skill_then(slot as u8, dx, dy, reducer_report("skill", tx, 0)));
 }
 
 fn equip_clicks(
@@ -359,24 +348,19 @@ fn equip_clicks(
         let tx = net.sender();
         let (slot, id) = (b.slot as u8, b.id.to_string());
         use crate::net::gen::equip_skill;
-        crate::net::hud::send_reducer(&mut net, |r| r.equip_skill_then(slot, id, crate::net::hud::reducer_report("equip_skill", tx, 0)));
+        send_reducer(&mut net, |r| r.equip_skill_then(slot, id, reducer_report("equip_skill", tx, 0)));
     }
-}
-
-fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
 }
 
 const SLOT_HELP: &str = "[Q] e [E] aceitam habilidades normais; [R] aceita uma especial. Cada habilidade exige a arma indicada.";
 
 fn spawn_skills_tab(mut commands: Commands) {
-    let font = panel::ui_font();
     commands.spawn((Name::new("skills_tab"), TabContent(Tab::Skills), kit::tab_root())).with_children(|c| {
         c.spawn((SkillSummary, Node { column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }));
         c.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|c| {
             c.spawn((SkillList, panel::scroll_area(), Node { row_gap: Val::Px(theme::SPACE_3 - 2.0), ..kit::fill_list() }));
         });
-        c.spawn((crate::settings::HintText(SLOT_HELP), label(&font, SLOT_HELP, theme::FONT_LABEL, panel::MUTED_TEXT), theme::shadow(), Node { align_self: AlignSelf::Center, flex_shrink: 0.0, ..default() }));
+        c.spawn((crate::settings::HintText(SLOT_HELP), theme::label(SLOT_HELP, theme::FONT_LABEL, theme::TEXT_MUTED), theme::shadow(), Node { align_self: AlignSelf::Center, flex_shrink: 0.0, ..default() }));
     });
 }
 
@@ -407,11 +391,10 @@ fn rebuild_skills_tab(
     }
     let (Ok(summary), Ok(list)) = (summary.single(), list.single()) else { return };
     *shown = Some(key);
-    let font = panel::ui_font();
     commands.entity(summary).despawn_children();
     commands.entity(summary).with_children(|row| {
         for slot in SLOTS {
-            spawn_summary_slot(row, &font, slot, state.loadout.skill(slot), held, state.loadout.skill(slot).map(|s| glyphs.get(s)));
+            spawn_summary_slot(row, slot, state.loadout.skill(slot), held, state.loadout.skill(slot).map(|s| glyphs.get(s)));
         }
     });
     commands.entity(list).despawn_children();
@@ -421,7 +404,7 @@ fn rebuild_skills_tab(
             for pair in skills.chunks(2) {
                 col.spawn(Node { column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }).with_children(|row| {
                     for skill in pair {
-                        spawn_skill_card(row, &font, skill, &state, glyphs.get(skill));
+                        spawn_skill_card(row, skill, &state, glyphs.get(skill));
                     }
                     if pair.len() == 1 {
                         row.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() });
@@ -432,12 +415,12 @@ fn rebuild_skills_tab(
     });
 }
 
-fn spawn_summary_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: Slot, skill: Option<&'static Skill>, held: u8, glyph: Option<Handle<Image>>) {
+fn spawn_summary_slot(row: &mut ChildSpawnerCommands, slot: Slot, skill: Option<&'static Skill>, held: u8, glyph: Option<Handle<Image>>) {
     let tint = accent(slot.kind());
     let (name, sub, sub_color) = match skill {
         Some(s) if !sk::usable_with(s, held) => (s.name.to_string(), sk::requires_text(s), REQ_UNMET),
-        Some(s) => (s.name.to_string(), sk::weapon_label(s).to_string(), panel::MUTED_TEXT),
-        None => ("Vazio".to_string(), format!("Escolha abaixo · {}", sk::kind_label(slot.kind())), panel::MUTED_TEXT),
+        Some(s) => (s.name.to_string(), sk::weapon_label(s).to_string(), theme::TEXT_MUTED),
+        None => ("Vazio".to_string(), format!("Escolha abaixo · {}", sk::kind_label(slot.kind())), theme::TEXT_MUTED),
     };
     row.spawn((
         Node {
@@ -454,16 +437,16 @@ fn spawn_summary_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot:
         BorderColor::all(tint.with_alpha(if skill.is_some() { 0.8 } else { 0.3 })),
     ))
     .with_children(|b| {
-        b.spawn(key_square(font, slot, 24.0));
+        b.spawn(key_square(slot, 24.0));
         spawn_page_face(b, 34.0, glyph);
         b.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(1.0), ..default() }).with_children(|t| {
-            t.spawn((label(font, name, theme::FONT_BODY, if skill.is_some() { panel::HEAD_TEXT } else { panel::MUTED_TEXT }), theme::shadow()));
-            t.spawn(label(font, sub, theme::FONT_CAPTION, sub_color));
+            t.spawn((theme::label(name, theme::FONT_BODY, if skill.is_some() { theme::TEXT_TITLE } else { theme::TEXT_MUTED }), theme::shadow()));
+            t.spawn(theme::label(sub, theme::FONT_CAPTION, sub_color));
         });
     });
 }
 
-fn key_square(font: &Handle<Font>, slot: Slot, size: f32) -> impl Bundle {
+fn key_square(slot: Slot, size: f32) -> impl Bundle {
     let tint = accent(slot.kind());
     (
         Node {
@@ -480,11 +463,11 @@ fn key_square(font: &Handle<Font>, slot: Slot, size: f32) -> impl Bundle {
         theme::vgrad(Color::srgba(0.24, 0.18, 0.13, 0.95), Color::srgba(0.08, 0.06, 0.045, 0.95)),
         BorderColor { top: tint.with_alpha(0.8), left: tint.with_alpha(0.55), right: tint.with_alpha(0.55), bottom: Color::srgba(0.0, 0.0, 0.0, 0.85) },
         Pickable::IGNORE,
-        children![(crate::settings::KeyHint::named(slot.key()), label(font, slot.key(), theme::FONT_BODY, theme::TEXT_TITLE), theme::shadow())],
+        children![(crate::settings::KeyHint::named(slot.key()), theme::label(slot.key(), theme::FONT_BODY, theme::TEXT_TITLE), theme::shadow())],
     )
 }
 
-fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: &'static Skill, state: &SkillState, glyph: Handle<Image>) {
+fn spawn_skill_card(col: &mut ChildSpawnerCommands, skill: &'static Skill, state: &SkillState, glyph: Handle<Image>) {
     let open = sk::unlocked(skill, &state.levels);
     let tint = accent(skill.kind);
     col.spawn((
@@ -498,7 +481,7 @@ fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: 
     .with_children(|card| {
         card.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
             spawn_page_face(h, 32.0, Some(glyph));
-            h.spawn((label(font, skill.name, theme::FONT_HEADING, if open { panel::HEAD_TEXT } else { panel::MUTED_TEXT }), theme::shadow()));
+            h.spawn((theme::label(skill.name, theme::FONT_HEADING, if open { theme::TEXT_TITLE } else { theme::TEXT_MUTED }), theme::shadow()));
             h.spawn((
                 Node {
                     height: Val::Px(16.0),
@@ -510,7 +493,7 @@ fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: 
                 },
                 BackgroundColor(tint.with_alpha(0.14)),
                 BorderColor::all(tint.with_alpha(0.7)),
-                children![label(font, sk::kind_label(skill.kind), theme::FONT_CAPTION, tint)],
+                children![theme::label(sk::kind_label(skill.kind), theme::FONT_CAPTION, tint)],
             ));
             h.spawn(Node { flex_grow: 1.0, ..default() });
             if open {
@@ -531,26 +514,26 @@ fn spawn_skill_card(col: &mut ChildSpawnerCommands, font: &Handle<Font>, skill: 
                     ));
                 }
             } else {
-                h.spawn(label(font, "Bloqueada", theme::FONT_LABEL, REQ_UNMET));
+                h.spawn(theme::label("Bloqueada", theme::FONT_LABEL, REQ_UNMET));
             }
         });
-        card.spawn(label(font, skill.desc, theme::FONT_LABEL, if open { panel::BODY_TEXT } else { panel::MUTED_TEXT }));
-        card.spawn(label(font, stats_line(skill), theme::FONT_CAPTION, panel::MUTED_TEXT));
+        card.spawn(theme::label(skill.desc, theme::FONT_LABEL, if open { theme::TEXT_BODY } else { theme::TEXT_MUTED }));
+        card.spawn(theme::label(stats_line(skill), theme::FONT_CAPTION, theme::TEXT_MUTED));
         card.spawn(Node { column_gap: Val::Px(theme::SPACE_3), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|reqs| {
             if skill.reqs.is_empty() {
-                reqs.spawn(label(font, "Disponível desde o início", theme::FONT_CAPTION, panel::GOOD));
+                reqs.spawn(theme::label("Disponível desde o início", theme::FONT_CAPTION, theme::GOOD));
             }
             for r in skill.reqs {
                 let met = sk::req_met(*r, &state.levels);
-                reqs.spawn(label(font, sk::req_progress(*r, &state.levels), theme::FONT_CAPTION, if met { panel::GOOD } else { REQ_UNMET }));
+                reqs.spawn(theme::label(sk::req_progress(*r, &state.levels), theme::FONT_CAPTION, if met { theme::GOOD } else { REQ_UNMET }));
             }
         });
     });
 }
 
-pub fn spawn_skill_slots(row: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+pub fn spawn_skill_slots(row: &mut ChildSpawnerCommands) {
     for slot in SLOTS {
-        spawn_skill_slot(row, font, slot);
+        spawn_skill_slot(row, slot);
     }
 }
 
@@ -627,18 +610,18 @@ pub fn ability_tip() -> impl Bundle {
     )
 }
 
-fn spawn_skill_slot(row: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: Slot) {
+fn spawn_skill_slot(row: &mut ChildSpawnerCommands, slot: Slot) {
     row.spawn((SkillChip(slot), ability_frame(accent(slot.kind())))).with_children(|chip| {
         chip.spawn((SkillFace(slot), face(None))).insert(ability_face());
-        chip.spawn((SkillChipEmpty(slot), label(font, "+", 20.0, theme::TEXT_MUTED.with_alpha(0.7)), Pickable::IGNORE));
+        chip.spawn((SkillChipEmpty(slot), theme::label("+", 20.0, theme::TEXT_MUTED.with_alpha(0.7)), Pickable::IGNORE));
         chip.spawn((SkillChipVeil(slot), ability_veil()));
         chip.spawn((SkillChipTime(slot), ability_time()));
         chip.spawn((SkillChipCost(slot), ability_cost("")));
         crate::inventory::key_plate(chip, slot.key());
         chip.spawn((SkillTip(slot), ability_tip())).with_children(|t| {
-            t.spawn((SkillTipText(slot, 0), label(font, "", theme::FONT_HEADING, theme::TEXT_TITLE), theme::shadow(), Pickable::IGNORE));
-            t.spawn((SkillTipText(slot, 1), label(font, "", theme::FONT_LABEL, theme::TEXT_BODY), Pickable::IGNORE));
-            t.spawn((SkillTipText(slot, 2), label(font, "", theme::FONT_LABEL, theme::TEXT_MUTED), Pickable::IGNORE));
+            t.spawn((SkillTipText(slot, 0), theme::label("", theme::FONT_HEADING, theme::TEXT_TITLE), theme::shadow(), Pickable::IGNORE));
+            t.spawn((SkillTipText(slot, 1), theme::label("", theme::FONT_LABEL, theme::TEXT_BODY), Pickable::IGNORE));
+            t.spawn((SkillTipText(slot, 2), theme::label("", theme::FONT_LABEL, theme::TEXT_MUTED), Pickable::IGNORE));
         });
     });
 }
@@ -670,7 +653,6 @@ pub fn tone_colors(tone: Tone, kind: Kind) -> (Color, Color, Color) {
     }
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_skill_slots(
     state: Res<SkillState>,
     glyphs: Res<SkillGlyphs>,
@@ -695,9 +677,7 @@ fn update_skill_slots(
             pointed = Some(chip.0);
         }
         let want = BorderColor::all(if on { theme::GOLD_BRIGHT } else { tone_colors(views[chip.0 as usize].tone, chip.0.kind()).0 });
-        if *border != want {
-            *border = want;
-        }
+        border.set_if_neq(want);
     }
     for (empty, mut vis) in &mut empties {
         vis.set_if_neq(if skills[empty.0 as usize].is_none() { Visibility::Inherited } else { Visibility::Hidden });
@@ -728,10 +708,7 @@ fn update_skill_slots(
         }
     }
     for (tip, mut node) in &mut tips {
-        let want = if pointed == Some(tip.0) { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, pointed == Some(tip.0));
     }
     for (t, mut text, mut color) in &mut texts.p2() {
         if pointed != Some(t.0) {
@@ -775,7 +752,7 @@ mod tests {
     fn default_state_uses_the_starter_loadout() {
         let s = SkillState::default();
         assert_eq!(s.loadout, Loadout::starter());
-        assert!(!s.known && !s.primed);
+        assert!(!s.primed);
     }
 
     #[test]
@@ -803,8 +780,6 @@ mod tests {
 
     #[test]
     fn interact_moved_off_the_skill_keys() {
-        assert_eq!(INTERACT_KEY, KeyCode::KeyT);
-        assert_eq!(INTERACT_LABEL, "T");
         for step in crate::onboarding::STEPS {
             assert!(!step.contains("[E]"), "{step}");
         }

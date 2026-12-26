@@ -11,11 +11,7 @@ fn fresh(p: &Player) -> IdleGain {
 }
 
 fn save(ctx: &ReducerContext, row: IdleGain) {
-    if ctx.db.idle_gain().player().find(&row.player).is_some() {
-        ctx.db.idle_gain().player().update(row);
-    } else {
-        ctx.db.idle_gain().insert(row);
-    }
+    upsert!(ctx, idle_gain.player, row);
 }
 
 pub fn grown(mut row: IdleGain, p: &Player, now: u64) -> IdleGain {
@@ -50,7 +46,7 @@ pub fn settle(ctx: &ReducerContext, before: &Player, now: u64) {
         return;
     }
     let row = returned(row_of(ctx, before), before, now);
-    tracing::info!("IDLE-GAIN: {} back after {}s, pending {} XP {} G", row.player, row.away_secs, row.pending_xp, row.pending_gold);
+    spacetimedb::log::info!("IDLE-GAIN: {} back after {}s, pending {} XP {} G", row.player, row.away_secs, row.pending_xp, row.pending_gold);
     save(ctx, row);
 }
 

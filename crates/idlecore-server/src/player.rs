@@ -27,13 +27,13 @@ pub fn resolve_login(
         });
     };
     let rebound = !existing.identity.is_empty() && existing.identity != identity;
-    let mut player = existing.clone().on_curve();
+    let mut player = existing.clone();
     player.identity = identity.to_string();
 
     if idlecore_core::mounts::water_stops(&player.vehicle) && !idlecore_core::earth::is_land_global(player.position_x, player.position_y) {
         let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
         let (sx, sy) = tile_center(sq, sr);
-        tracing::info!(
+        spacetimedb::log::info!(
             "RELOCATE {lower}: was at sea ({:.0},{:.0}) -> spawn ({sq},{sr})",
             player.position_x,
             player.position_y
@@ -73,7 +73,7 @@ pub fn login(
         }
     }
     if outcome.rebound {
-        tracing::warn!(
+        spacetimedb::log::warn!(
             "REBIND {lower}: stored identity was stale (server re-key?) -> {}",
             sender_identity
         );
@@ -83,7 +83,7 @@ pub fn login(
         crate::villages::put(&mut outcome.player, at);
         let (sq, sr) = (outcome.player.hex_q, outcome.player.hex_r);
         let (lon, lat) = idlecore_core::earth::tile_lonlat(sq, sr);
-        tracing::info!("SPAWN {lower}: tile ({sq},{sr}) lon {lon:.3} lat {lat:.3}");
+        spacetimedb::log::info!("SPAWN {lower}: tile ({sq},{sr}) lon {lon:.3} lat {lat:.3}");
         ctx.db.player().insert(outcome.player.clone());
         ctx.db.respawn_point().insert(crate::types::RespawnPoint { player: lower.clone(), hex_q: sq, hex_r: sr, set_at: now, campfire_id: 0 });
         crate::shrines::start_log(ctx, &outcome.player, now);
@@ -104,11 +104,9 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         status: STATUS_ONLINE.to_string(),
         display_name: None,
         avatar: idlecore_core::social::hero_of(address, "").to_string(),
-        bio: None,
         level: 1,
         total_xp: 0,
         gold: STARTING_GOLD,
-        usdt: 0,
         eco_points: 0,
         lifetime_gold_earned: 0,
         lifetime_gold_spent: 0,
@@ -118,8 +116,6 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         hex_r: sr,
         hex_id: tile_id_of(sq, sr),
         vehicle: "None".to_string(),
-        cosmetics: "[]".to_string(),
-        templates: "[]".to_string(),
         last_login: now,
         last_seen: now,
         last_action_at: 0,
@@ -128,11 +124,6 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         rapid_login_count: 0,
         idle_gains_blocked_until: 0,
         total_play_time: 0,
-        plants_planted: 0,
-        plants_harvested: 0,
-        pollution_cleaned: 0,
-        templates_published: 0,
-        templates_purchased: 0,
         player_hp: 0,
         weapon: 0,
         weapons_owned: 0,
@@ -159,7 +150,6 @@ fn new_player(address: &str, identity: &str, now: u64) -> Player {
         empowered_until_ms: 0,
         strike_angle: 0.0,
         hero_set: false,
-        xp_curve: idlecore_core::progression::CURVE,
     }
 }
 
@@ -177,7 +167,7 @@ pub fn logout(ctx: &ReducerContext, address: &str) {
     p.status = STATUS_OFFLINE.to_string();
     seen(&mut p, now);
     ctx.db.player().address().update(p);
-    tracing::info!("Player logged out: {address}");
+    spacetimedb::log::info!("Player logged out: {address}");
 }
 
 pub fn seen(p: &mut Player, now: u64) {
@@ -223,10 +213,10 @@ pub fn newest_address(rows: impl Iterator<Item = Player>) -> Option<String> {
 pub fn log_outcome(_ctx: &ReducerContext, address: &str, action: &str, outcome: crate::interactions::Outcome) {
     match outcome {
         crate::interactions::Outcome::Ok(msg) => {
-            tracing::info!("ACT-OK {address} {action}: {msg}");
+            spacetimedb::log::info!("ACT-OK {address} {action}: {msg}");
         }
         crate::interactions::Outcome::Err(msg) => {
-            tracing::warn!("ACT-REJECTED {address} {action}: {msg}");
+            spacetimedb::log::warn!("ACT-REJECTED {address} {action}: {msg}");
         }
     }
 }
@@ -262,18 +252,6 @@ mod login_tests {
         assert!(!outcome.created);
         assert!(outcome.rebound, "stale binding must re-bind, not reject");
         assert_eq!(outcome.player.identity, "id-2");
-    }
-
-    #[test]
-    fn coming_back_moves_the_xp_to_the_new_curve_once() {
-        let mut old = sample("0xa", "id-1", 0, 0);
-        (old.level, old.total_xp, old.xp_curve) = (40, 2_054_000 + 80_000, 0);
-        let first = resolve_login(Some(&old), "0xa", "id-1", 1_000_000).unwrap().player;
-        let (level, _, _, part) = idlecore_core::progression::level_progress(first.total_xp);
-        assert_eq!((level, first.level), (40, 40));
-        assert!(first.total_xp > old.total_xp && (part - 0.5).abs() < 0.01);
-        let again = resolve_login(Some(&first), "0xa", "id-1", 1_000_100).unwrap().player;
-        assert_eq!(again.total_xp, first.total_xp);
     }
 
     #[test]

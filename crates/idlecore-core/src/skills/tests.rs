@@ -236,11 +236,7 @@ fn block_messages_are_portuguese() {
 }
 
 #[test]
-fn cooldown_helpers() {
-    assert!(ready(100, 100));
-    assert!(!ready(101, 100));
-    assert_eq!(remaining_ms(500, 200), 300);
-    assert_eq!(remaining_ms(100, 200), 0);
+fn cooldown_labels() {
     assert_eq!(cooldown_label(4000), "4s");
     assert_eq!(cooldown_label(5500), "5.5s");
 }

@@ -9,12 +9,14 @@
 - `tools/backup.py dump --server <name or url> --out <folder>` saves every table to one compressed file that only the computer's owner can read. It refuses a folder inside a git repository, because the file holds private player data.
 - `tools/backup.py check <file>` lists what a file holds.
 - `tools/backup.py restore <file> --server <name or url> [--only a,b] [--skip a,b]` inserts what is missing and updates by primary key what exists. It never deletes, and it leaves out the schedules and the live connections (`viewer`).
+- A file taken before a schema change still restores: rows of tables that no longer exist are skipped, and columns that no longer exist are dropped from each row; both are listed under "Avisos" at the end. A table that gained columns is filled by SQL only where it can.
 - Some rows can only be written by the module. For them, publish a build made with `--features restore` while nobody plays, restore, and publish the normal build right after. The normal build has none of these commands.
 - Backups are manual, and made only when the project owner asks. Nothing runs them by itself, on purpose, not even before an update.
 
 ## Acceptance criteria
 - [x] Full dump and restore into an empty local database gave identical tables
 - [x] Copies are made only on request
+- [x] A dump of the old schema restored into the 2026-12-26 schema (local test server, `tools/backup_test.py`)
 
 ## Dúvidas
 

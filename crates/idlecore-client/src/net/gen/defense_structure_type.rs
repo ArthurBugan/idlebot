@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct DefenseStructure {
     pub structure_id: u64,
-    pub capital_id: u64,
     pub owner: String,
     pub hex_id: u64,
     pub slot: u8,
@@ -34,7 +33,6 @@ impl __sdk::InModule for DefenseStructure {
 /// Provides typed access to columns for query building.
 pub struct DefenseStructureCols {
     pub structure_id: __sdk::__query_builder::Col<DefenseStructure, u64>,
-    pub capital_id: __sdk::__query_builder::Col<DefenseStructure, u64>,
     pub owner: __sdk::__query_builder::Col<DefenseStructure, String>,
     pub hex_id: __sdk::__query_builder::Col<DefenseStructure, u64>,
     pub slot: __sdk::__query_builder::Col<DefenseStructure, u8>,
@@ -56,7 +54,6 @@ impl __sdk::__query_builder::HasCols for DefenseStructure {
     fn cols(table_name: &'static str) -> Self::Cols {
         DefenseStructureCols {
             structure_id: __sdk::__query_builder::Col::new(table_name, "structure_id"),
-            capital_id: __sdk::__query_builder::Col::new(table_name, "capital_id"),
             owner: __sdk::__query_builder::Col::new(table_name, "owner"),
             hex_id: __sdk::__query_builder::Col::new(table_name, "hex_id"),
             slot: __sdk::__query_builder::Col::new(table_name, "slot"),

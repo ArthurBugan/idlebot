@@ -1,4 +1,3 @@
-use idlecore_core::notices as nt;
 use super::*;
 
 #[reducer]

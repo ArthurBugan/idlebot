@@ -10,6 +10,8 @@ pub fn load_item_icons(
     props: Option<Res<crate::world_floor::PropTextures>>,
     td: Option<Res<crate::net::td::TdTextures>>,
     sliced: Res<crate::slice::SlicedAtlas>,
+    requests: Res<crate::slice::SliceRequests>,
+    assets: Res<AssetServer>,
     mut done: Local<bool>,
 ) {
     if *done {
@@ -74,22 +76,18 @@ pub fn load_item_icons(
         (cr::ANVIL, a::ANVIL),
         (idlecore_core::mounts::BOAT, a::ICON_BOAT),
     ];
-    for good in idlecore_core::shop::DECOR {
-        let Some(h) = sliced.items.get(good.item) else { return };
-        by_item.insert(good.item.to_string(), h.clone());
+    let mut wanted: Vec<(String, String)> = idlecore_core::shop::DECOR.iter().map(|g| (g.item.to_string(), g.item.to_string())).collect();
+    wanted.extend(extra.iter().map(|(item, key)| (item.to_string(), key.to_string())));
+    wanted.extend(idlecore_core::landmarks::REGIONS.iter().map(|r| (r.relic.to_string(), r.relic.to_string())));
+    wanted.extend(crate::food_art::icon_items().into_iter().map(|item| {
+        let key = crate::food_art::item_key(&item);
+        (item, key)
+    }));
+    let Some((found, missing)) = pick_icons(wanted, &sliced.items, |k| requests.waiting_on(k, &assets)) else { return };
+    if !missing.is_empty() {
+        warn!("item icons missing from the atlas: {}", missing.join(", "));
     }
-    for (item, key) in extra {
-        let Some(h) = sliced.items.get(key) else { return };
-        by_item.insert(item.to_string(), h.clone());
-    }
-    for r in &idlecore_core::landmarks::REGIONS {
-        let Some(h) = sliced.items.get(r.relic) else { return };
-        by_item.insert(r.relic.to_string(), h.clone());
-    }
-    for item in crate::food_art::icon_items() {
-        let Some(h) = sliced.items.get(&crate::food_art::item_key(&item)) else { return };
-        by_item.insert(item, h.clone());
-    }
+    by_item.extend(found);
     for (piece, wood_name) in [("Helmet", "Wood Helmet"), ("Chestplate", "Wood Chestplate"), ("Leggings", "Wood Leggings"), ("Boots", "Wood Boots")] {
         if let Some(icon) = by_item.get(wood_name).cloned() {
             by_item.insert(format!("Leather {piece}"), icon);
@@ -97,6 +95,25 @@ pub fn load_item_icons(
     }
     commands.insert_resource(ItemIcons { by_item });
     *done = true;
+}
+
+fn pick_icons(
+    wanted: Vec<(String, String)>,
+    atlas: &std::collections::HashMap<String, Handle<Image>>,
+    waiting: impl Fn(&str) -> bool,
+) -> Option<(Vec<(String, Handle<Image>)>, Vec<String>)> {
+    if wanted.iter().any(|(_, key)| !atlas.contains_key(key) && waiting(key)) {
+        return None;
+    }
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for (item, key) in wanted {
+        match atlas.get(&key) {
+            Some(h) => found.push((item, h.clone())),
+            None => missing.push(key),
+        }
+    }
+    Some((found, missing))
 }
 
 pub(super) fn item_badge(item: &str) -> (Color, &'static str) {
@@ -217,4 +234,31 @@ pub(super) fn gear_tooltip(g: &GearInfo) -> String {
     )));
     lines.retain(|l| !l.is_empty());
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn atlas(keys: &[&str]) -> std::collections::HashMap<String, Handle<Image>> {
+        keys.iter().map(|k| (k.to_string(), Handle::default())).collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(i, k)| (i.to_string(), k.to_string())).collect()
+    }
+
+    #[test]
+    fn one_missing_key_keeps_the_other_icons() {
+        let (found, missing) = pick_icons(pairs(&[("Stick", "a"), ("Rope", "gone"), ("Coal", "c")]), &atlas(&["a", "c"]), |_| false).unwrap();
+        let names: Vec<&str> = found.iter().map(|(i, _)| i.as_str()).collect();
+        assert_eq!(names, ["Stick", "Coal"]);
+        assert_eq!(missing, ["gone"]);
+    }
+
+    #[test]
+    fn a_key_still_slicing_makes_it_wait() {
+        assert!(pick_icons(pairs(&[("Stick", "a"), ("Rope", "b")]), &atlas(&["a"]), |k| k == "b").is_none());
+        assert!(pick_icons(pairs(&[("Stick", "a")]), &atlas(&["a"]), |_| true).is_some());
+    }
 }

@@ -9,7 +9,7 @@ pub struct CurrentHex {
     pub y: i32,
 }
 
-#[derive(Component)]
+#[derive(Component, Default)]
 pub struct ClientPlayer {
     pub position: Vec3,
     pub velocity: Vec2,
@@ -26,23 +26,16 @@ pub struct ClientPlayer {
     pub action_cd_until_utc: u64,
     pub hp: u32,
     pub weapon: u8,
-    pub weapons_owned: u16,
-    pub attack_cd_until_utc: u64,
-    pub dash_cd_until_utc: u64,
-    pub dash_until_utc: u64,
     pub hostile_until_utc: u64,
     pub death_until_utc: u64,
-    pub grace_until_utc: u64,
     pub rested_until_utc: u64,
     pub poisoned_until_utc: u64,
     pub move_lock_until_ms: u64,
-    pub dodge_until_ms: u64,
     pub attack_cd_until_ms: u64,
     pub dash_burst_secs: f64,
     pub dash_dir: Vec2,
     pub combo_step: u8,
     pub combo_until_ms: u64,
-    pub special_cd_until_ms: u64,
     pub dodge_cd_until_ms: u64,
     pub empowered_until_ms: u64,
     pub shove_dir: Vec2,

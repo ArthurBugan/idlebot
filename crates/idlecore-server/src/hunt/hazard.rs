@@ -38,6 +38,7 @@ pub fn tick(ctx: &ReducerContext, now_ms: u64, crowd: &Crowd) {
     for h in ctx.db.mob_hazard().iter().collect::<Vec<MobHazard>>() {
         if now_ms >= h.until_ms {
             ctx.db.mob_hazard().hazard_id().delete(h.hazard_id);
+            continue;
         }
         if !pulses(h.born_ms, now_ms) {
             continue;

@@ -19,7 +19,6 @@ pub(super) fn try_place_station(net: &mut ResMut<crate::net::plugin::Net>, targe
     });
 }
 
-#[allow(clippy::type_complexity)]
 pub(super) fn update_slot_uis(
     inv: Res<Inventory>,
     drag: Res<DragState>,
@@ -36,9 +35,7 @@ pub(super) fn update_slot_uis(
     if let Ok(mut label) = active_label.single_mut() {
         let raw = inv.active_item().cloned().unwrap_or_default();
         let want = if raw.is_empty() { String::new() } else { crate::net::forge::display_label(normalize_item_name(&raw)) };
-        if label.0 != want {
-            label.0 = want;
-        }
+        label.set_if_neq(Text(want));
     }
 
     let write_slot =
@@ -80,9 +77,7 @@ pub(super) fn update_slot_uis(
                     _ if hovered => Color::srgba(0.19, 0.14, 0.10, 0.95),
                     _ => SLOT_BG,
                 };
-                if bg.0 != want {
-                    bg.0 = want;
-                }
+                bg.set_if_neq(BackgroundColor(want));
             }
             if let Ok(mut border) = borders.get_mut(entity) {
                 let want = slot_border(picked, active, hovered, rarity);
@@ -98,21 +93,12 @@ pub(super) fn update_slot_uis(
             }
             for child in children.iter() {
                 if let Ok((mut image, mut vis)) = icon_q.get_mut(child) {
-                    let want_visible = item.is_some() && icon.is_some();
-                    if *vis != (if want_visible { Visibility::Inherited } else { Visibility::Hidden })
-                    {
-                        *vis = if want_visible {
-                            Visibility::Inherited
-                        } else {
-                            Visibility::Hidden
-                        };
-                    }
+                    vis.set_if_neq(if item.is_some() && icon.is_some() { Visibility::Inherited } else { Visibility::Hidden });
                     if let Some(name) = &item {
                         let want_color = if drag.moving(idx) { item_tint(name).with_alpha(0.3) } else { item_tint(name) };
                         if image.color != want_color {
                             image.color = want_color;
                         }
-                        let _ = name;
                         if let Some(handle) = icon.as_ref() {
                             if image.image.id() != handle.id() {
                                 image.image = handle.clone();
@@ -128,9 +114,7 @@ pub(super) fn update_slot_uis(
                         _ if count > 1 || (count == 1 && piece.is_none()) => count_label(count),
                         _ => String::new(),
                     };
-                    if text.0 != label {
-                        text.set_if_neq(Text(label));
-                    }
+                    text.set_if_neq(Text(label));
                 }
             }
         };

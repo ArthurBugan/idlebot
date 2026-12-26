@@ -1,43 +1,32 @@
-use idlecore_core::notices as nt;
 use super::*;
 
 #[reducer]
 pub fn market_list_scroll(ctx: &ReducerContext, item: String, price: u64) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::scroll_market::list(ctx, &address, &item, price)
 }
 
 #[reducer]
 pub fn market_buy_scroll(ctx: &ReducerContext, listing_id: u64) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::scroll_market::buy(ctx, &address, listing_id)
 }
 
 #[reducer]
 pub fn market_cancel_scroll(ctx: &ReducerContext, listing_id: u64) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::scroll_market::cancel(ctx, &address, listing_id)
 }
 
 #[reducer]
 pub fn upgrade_gear(ctx: &ReducerContext, gear_id: u64) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::upgrade::upgrade(ctx, &address, gear_id)
 }
 
 #[reducer]
 pub fn combine_arcane(ctx: &ReducerContext, item: String) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     crate::upgrade::combine(ctx, &address, &item)
 }
 

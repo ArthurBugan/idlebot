@@ -2,8 +2,6 @@ use bevy::ui::FocusPolicy;
 use idlecore_core::protocol::{self as pr, Offer};
 
 use super::*;
-use crate::net::gen::my_jobs_table::MyJobsTableAccess;
-use crate::net::gen::server_info_table::ServerInfoTableAccess;
 
 pub const UPDATE: &str = "Atualize o jogo para continuar";
 
@@ -59,7 +57,6 @@ impl Net {
     }
 
     pub fn shown_name(&self) -> Option<String> {
-        use crate::net::gen::my_name_table::MyNameTableAccess;
         let guard = self.conn.lock().unwrap();
         let card = guard.as_ref().and_then(|c| c.db.my_name().iter().next()).map(|n| n.shown);
         card.or_else(|| self.address.clone())

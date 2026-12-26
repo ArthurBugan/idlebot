@@ -1,6 +1,5 @@
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use idlecore_core::terrain::TerrainType;
 
 pub const GROUND_PX: u32 = 25;
@@ -153,13 +152,7 @@ pub fn ground_pixels(pal: GroundPalette, seed: u32) -> Vec<[u8; 3]> {
 
 pub fn ground_image(pal: GroundPalette, seed: u32) -> Image {
     let data: Vec<u8> = ground_pixels(pal, seed).into_iter().flat_map(|[r, g, b]| [r, g, b, 255]).collect();
-    Image::new(
-        Extent3d { width: GROUND_PX, height: GROUND_PX, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(GROUND_PX, GROUND_PX, data)
 }
 
 pub const WATER_FRAMES: u32 = 6;
@@ -199,13 +192,7 @@ pub fn water_pixels(frame: u32) -> Vec<u8> {
 }
 
 pub fn water_image() -> Image {
-    Image::new(
-        Extent3d { width: GROUND_PX, height: GROUND_PX, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        water_pixels(0),
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(GROUND_PX, GROUND_PX, water_pixels(0))
 }
 
 #[cfg(test)]

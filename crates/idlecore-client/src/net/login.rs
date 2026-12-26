@@ -3,6 +3,7 @@ use bevy::ui_widgets::Button;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
 use super::plugin::{LoginMode, Net, NetStatus, load_last_username};
+use crate::ui::theme;
 
 #[derive(Component)]
 pub struct LoginPageRoot;
@@ -180,10 +181,6 @@ fn dev_autologin(mut net: ResMut<Net>) {
 }
 
 fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
-    use crate::ui::panel;
-    use crate::ui::theme;
-    let font: Handle<Font> = crate::ui::panel::ui_font();
-    let tf = |size: f32| TextFont { font: FontSource::Handle(font.clone()), font_size: size.into(), ..default() };
     commands
         .spawn((
             Name::new("login-page"),
@@ -224,19 +221,19 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                         row_gap: Val::Px(theme::SPACE_4),
                         padding: UiRect::axes(Val::Px(30.0), Val::Px(24.0)),
                         border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
+                        border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                         ..default()
                     },
                     theme::surface(),
                 ))
                 .with_children(|card| {
-                    card.spawn(theme::inner_rim(4.0, panel::FRAME_RADIUS - 4.0));
-                    card.spawn((Text::new("A corrupção acordou. Descubra quem respondeu ao chamado."), tf(15.0), TextColor(panel::BODY_TEXT), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
+                    card.spawn(theme::inner_rim(4.0, theme::RADIUS_LG - 4.0));
+                    card.spawn((Text::new("A corrupção acordou. Descubra quem respondeu ao chamado."), theme::font(15.0), TextColor(theme::TEXT_BODY), theme::shadow(), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
                     card.spawn((
                         LoginNamePart,
                         Text::new("Nome do aventureiro"),
-                        tf(theme::FONT_LABEL),
-                        TextColor(panel::MUTED_TEXT),
+                        theme::font(theme::FONT_LABEL),
+                        TextColor(theme::TEXT_MUTED),
                         Node { align_self: AlignSelf::Start, margin: UiRect::new(Val::ZERO, Val::ZERO, Val::Px(theme::SPACE_3), Val::Px(-6.0)), ..default() },
                     ));
                     card.spawn((
@@ -248,14 +245,14 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                             width: Val::Percent(100.0),
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
                             border: UiRect::all(Val::Px(1.0)),
-                            border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)),
+                            border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)),
                             ..default()
                         },
                         theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.85), Color::srgba(0.07, 0.05, 0.04, 0.95)),
                         BorderColor::all(theme::GOLD.with_alpha(0.7)),
                         theme::glow(theme::GOLD.with_alpha(0.18), 0.0, 8.0),
                     ))
-                    .with_child((Text::new(PLACEHOLDER), tf(18.0), TextColor(panel::HEAD_TEXT), LoginNameText));
+                    .with_child((Text::new(PLACEHOLDER), theme::font(18.0), TextColor(theme::TEXT_TITLE), LoginNameText));
                     card.spawn((
                         Interaction::default(),
                         LoginButton,
@@ -267,8 +264,8 @@ fn spawn_login_page(mut commands: Commands, asset_server: Res<AssetServer>) {
                         },
                         theme::button_paint(theme::ButtonKind::Primary, true),
                     ))
-                    .with_child((theme::ThemedButtonLabel, Text::new("Entrar no mundo"), tf(17.0), TextColor(theme::TEXT_ON_ACCENT), theme::shadow()));
-                    card.spawn((Text::new("conectando..."), tf(theme::FONT_LABEL), TextColor(panel::MUTED_TEXT), LoginStatusText));
+                    .with_child((theme::ThemedButtonLabel, Text::new("Entrar no mundo"), theme::font(17.0), TextColor(theme::TEXT_ON_ACCENT), theme::shadow()));
+                    card.spawn((Text::new("conectando..."), theme::font(theme::FONT_LABEL), TextColor(theme::TEXT_MUTED), LoginStatusText));
                 });
         });
 }
@@ -315,7 +312,6 @@ fn login_page_button(
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn login_page_sync(
     time: Res<Time<Real>>,
     mut name_color: Query<&mut TextColor, With<LoginNameText>>,
@@ -335,11 +331,8 @@ fn login_page_sync(
         return;
     }
     let mode = net.login_mode();
-    let show = if wants_name(mode) { Display::Flex } else { Display::None };
     for mut n in &mut parts {
-        if n.display != show {
-            n.display = show;
-        }
+        theme::show(&mut n, wants_name(mode));
     }
     for child in button.iter().flatten() {
         if let Ok(mut t) = labels.get_mut(*child) {
@@ -350,7 +343,7 @@ fn login_page_sync(
         let (want, typed) = name_line(&page.buffer, time.elapsed_secs());
         t.set_if_neq(Text(want));
         if let Ok(mut c) = name_color.single_mut() {
-            c.set_if_neq(TextColor(if typed { crate::ui::panel::HEAD_TEXT } else { crate::ui::theme::TEXT_MUTED }));
+            c.set_if_neq(TextColor(if typed { crate::ui::theme::TEXT_TITLE } else { crate::ui::theme::TEXT_MUTED }));
         }
     }
     let status = status_text(mode, &net.status, net.pending_name.as_deref(), net.notice.as_deref());
@@ -386,12 +379,6 @@ mod tests {
     }
 
     #[test]
-    fn login_page_defaults() {
-        let page = LoginPage::default();
-        assert!(page.buffer.is_empty());
-    }
-
-    #[test]
     fn steam_players_type_a_name_only_the_first_time() {
         assert!(!wants_name(LoginMode::Steam) && wants_name(LoginMode::FirstName) && wants_name(LoginMode::Name));
         assert!(button_text(LoginMode::Steam).contains("Steam"));
@@ -410,31 +397,15 @@ pub(crate) mod wasm_login {
     use wasm_bindgen::JsCast;
     use web_sys::{Event, HtmlInputElement, KeyboardEvent};
 
-    #[derive(Resource)]
+    #[derive(Resource, Default)]
     pub struct LoginInputBridge {
         pub inner: Arc<Mutex<Bridge>>,
     }
 
-    impl Default for LoginInputBridge {
-        fn default() -> Self {
-            Self {
-                inner: Arc::new(Mutex::new(Bridge::default())),
-            }
-        }
-    }
-
+    #[derive(Default)]
     pub struct Bridge {
         pub value: String,
         pub submit: bool,
-    }
-
-    impl Default for Bridge {
-        fn default() -> Self {
-            Self {
-                value: String::new(),
-                submit: false,
-            }
-        }
     }
 
     const INPUT_ID: &str = "idlebot-login-input";

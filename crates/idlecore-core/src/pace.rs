@@ -21,7 +21,7 @@ pub fn at(vehicle: &str, x: f64, y: f64) -> f32 {
 
 pub fn best_between(vehicle: &str, from: (f64, f64), to: (f64, f64)) -> f32 {
     let (a, b) = (global_to_tile(from.0, from.1), global_to_tile(to.0, to.1));
-    let tiles = (a.0 - b.0).abs().max((a.1 - b.1).abs());
+    let tiles = crate::grid::chebyshev(a, b);
     if tiles == 0 {
         return at(vehicle, to.0, to.1);
     }

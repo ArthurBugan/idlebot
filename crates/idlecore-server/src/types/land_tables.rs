@@ -14,12 +14,3 @@ pub struct LandPlot {
     pub paid: u64,
     pub since: u64,
 }
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(accessor = land_setup)]
-pub struct LandSetup {
-    #[primary_key]
-    pub id: u8,
-    pub done_at: u64,
-    pub granted: u32,
-}

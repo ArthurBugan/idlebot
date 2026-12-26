@@ -26,7 +26,6 @@ pub fn top_for(width: f32) -> f32 {
 }
 
 pub(super) fn spawn(mut commands: Commands) {
-    let font = panel::ui_font();
     commands
         .spawn((
             Name::new("quest-tracker"),
@@ -52,7 +51,7 @@ pub(super) fn spawn(mut commands: Commands) {
             c.spawn((Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }, Pickable::IGNORE)).with_children(|h| {
                 h.spawn((Interaction::default(), Click::Open, Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() })).with_children(|t| {
                     t.spawn(theme::text("Diário", theme::FONT_LABEL, theme::TEXT_TITLE));
-                    t.spawn(panel::key_badge(&font, "N"));
+                    t.spawn(panel::key_badge("N"));
                 });
                 h.spawn((
                     Interaction::default(),
@@ -80,7 +79,6 @@ pub(super) fn clicks(q: Query<(&Interaction, &Click), Changed<Interaction>>, mut
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn update(
     mut commands: Commands,
     net: Res<crate::net::plugin::Net>,
@@ -100,10 +98,7 @@ pub(super) fn update(
     let on = net.address.is_some() && !log.hidden && tips.done() && !panel.open && !build.active && (ready > 0 || !rows.is_empty());
     let phone = crate::touch::is_touch_device();
     let on = on && !(phone && boss.iter().any(|b| b.display != Display::None));
-    let want = if on { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, on);
     if !on {
         return;
     }

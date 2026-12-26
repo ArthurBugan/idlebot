@@ -13,11 +13,7 @@ pub fn line(ctx: &ReducerContext, player: &str) -> TaleLine {
 }
 
 fn keep(ctx: &ReducerContext, row: TaleLine) {
-    if ctx.db.tale_line().player().find(&row.player).is_some() {
-        ctx.db.tale_line().player().update(row);
-    } else {
-        ctx.db.tale_line().insert(row);
-    }
+    upsert!(ctx, tale_line.player, row);
 }
 
 pub fn counted(row: &TaleLine, ev: &Event) -> Option<u32> {
@@ -97,7 +93,7 @@ pub fn finish(ctx: &ReducerContext, player: &str) -> Result<(), String> {
     if t.finale() {
         crate::powers::gift(ctx, player, level.max(t.min_level()));
     }
-    tracing::info!("TALE {player} reached {step}");
+    spacetimedb::log::info!("TALE {player} reached {step}");
     Ok(())
 }
 

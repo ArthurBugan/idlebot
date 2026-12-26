@@ -87,15 +87,11 @@ fn shift_player_caches(
     mut shifted: MessageReader<OriginShifted>,
     mut player_transform: ResMut<PlayerTransform>,
     mut players: Query<&mut ClientPlayer>,
-    mut bursts: ResMut<crate::assets::BurstFx>,
 ) {
     for OriginShifted { delta } in shifted.read().copied() {
         player_transform.translation += delta.extend(0.0);
         for mut p in &mut players {
             p.position += delta.extend(0.0);
-        }
-        for at in &mut bursts.pending {
-            *at += delta.extend(0.0);
         }
     }
 }

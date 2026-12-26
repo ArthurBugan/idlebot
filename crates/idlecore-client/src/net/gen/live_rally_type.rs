@@ -13,7 +13,6 @@ pub struct LiveRally {
     pub mob_id: u64,
     pub started_ms: u64,
     pub until_ms: u64,
-    pub next_ms: u64,
 }
 
 impl __sdk::InModule for LiveRally {
@@ -30,7 +29,6 @@ pub struct LiveRallyCols {
     pub mob_id: __sdk::__query_builder::Col<LiveRally, u64>,
     pub started_ms: __sdk::__query_builder::Col<LiveRally, u64>,
     pub until_ms: __sdk::__query_builder::Col<LiveRally, u64>,
-    pub next_ms: __sdk::__query_builder::Col<LiveRally, u64>,
 }
 
 impl __sdk::__query_builder::HasCols for LiveRally {
@@ -43,7 +41,6 @@ impl __sdk::__query_builder::HasCols for LiveRally {
             mob_id: __sdk::__query_builder::Col::new(table_name, "mob_id"),
             started_ms: __sdk::__query_builder::Col::new(table_name, "started_ms"),
             until_ms: __sdk::__query_builder::Col::new(table_name, "until_ms"),
-            next_ms: __sdk::__query_builder::Col::new(table_name, "next_ms"),
         }
     }
 }

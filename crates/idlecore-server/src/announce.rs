@@ -10,11 +10,7 @@ fn pace_row(ctx: &ReducerContext, key: &str) -> NewsPace {
 }
 
 fn keep(ctx: &ReducerContext, row: NewsPace) {
-    if ctx.db.news_pace().key().find(&row.key).is_some() {
-        ctx.db.news_pace().key().update(row);
-    } else {
-        ctx.db.news_pace().insert(row);
-    }
+    upsert!(ctx, news_pace.key, row);
 }
 
 fn personal(who: &str, topic: &str) -> String {

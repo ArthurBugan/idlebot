@@ -38,14 +38,17 @@ pub fn chest_in_reach(player: (f64, f64), chest: (f64, f64)) -> bool {
     (player.0 - chest.0).hypot(player.1 - chest.1) <= CHEST_REACH
 }
 
+fn add(out: &mut Vec<Need>, item: &'static str, count: u64) {
+    match out.iter_mut().find(|(i, _)| *i == item) {
+        Some(row) => row.1 = row.1.saturating_add(count),
+        None => out.push((item, count)),
+    }
+}
+
 pub fn needs(inputs: &[(&'static str, u32)], times: u32) -> Vec<Need> {
     let mut out: Vec<Need> = Vec::new();
     for (item, n) in inputs {
-        let count = u64::from(*n) * u64::from(times);
-        match out.iter_mut().find(|(i, _)| i == item) {
-            Some(row) => row.1 = row.1.saturating_add(count),
-            None => out.push((item, count)),
-        }
+        add(&mut out, item, u64::from(*n) * u64::from(times));
     }
     out.retain(|(_, n)| *n > 0);
     out
@@ -101,10 +104,7 @@ fn draw(left: &mut BTreeMap<String, u64>, from: Source, options: &[&'static str]
 pub fn plan(wanted: &[Need], stock: &Stock) -> Result<Vec<Take>, Vec<Need>> {
     let mut merged: Vec<Need> = Vec::new();
     for (item, n) in wanted {
-        match merged.iter_mut().find(|(i, _)| i == item) {
-            Some(row) => row.1 = row.1.saturating_add(*n),
-            None => merged.push((item, *n)),
-        }
+        add(&mut merged, item, *n);
     }
     let mut order: Vec<usize> = (0..merged.len()).collect();
     order.sort_by_key(|i| input_items(merged[*i].0).len());

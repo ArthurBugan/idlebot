@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use idlecore_core::grid::world_pos_to_tile;
 use idlecore_core::world_gen::{hex_to_chunk_coord, WorldGenConfig};
+use crate::net::hud::{reducer_report, send_reducer};
 use crate::player::{ClientPlayer, PlayerOrientation, PlayerTransform};
 use crate::plugins::world::StreamingWorldResource;
 
@@ -46,7 +47,6 @@ fn step_velocity(velocity: Vec2, dir: Vec2, speed: f32, dt: f32) -> Vec2 {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn player_movement(
     keyboard: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
@@ -122,13 +122,12 @@ fn player_movement(
                 if ready && !winded {
                     let tx = net.sender();
                     use crate::net::gen::player_dash;
-                    crate::net::hud::send_reducer(&mut net, |r| {
+                    send_reducer(&mut net, |r| {
                         r.player_dash_then(
                             heading,
-                            crate::net::hud::reducer_report("dodge", tx.clone(), 0),
+                            reducer_report("dodge", tx.clone(), 0),
                         )
                     });
-                    player.dodge_until_ms = now_ms + idlecore_core::action_combat::DODGE_IFRAME_MS;
                     player.dodge_cd_until_ms = now_ms + idlecore_core::action_combat::DODGE_CD_MS;
                     player.move_lock_until_ms = 0;
                     player.combo_step = 0;
@@ -302,7 +301,6 @@ pub struct DashGhost {
 const GHOST_EVERY: f32 = 0.03;
 const GHOST_LIFE: f32 = 0.22;
 
-#[allow(clippy::type_complexity)]
 fn dash_ghosts(
     mut commands: Commands,
     time: Res<Time>,

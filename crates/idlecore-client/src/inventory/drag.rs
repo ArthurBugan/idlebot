@@ -132,7 +132,6 @@ fn let_go(drag: &mut DragState, commands: &mut Commands) {
     drag.hold = None;
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn drag_items(
     windows: Query<&Window>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -245,7 +244,7 @@ mod tests {
             inv.slots[i] = Some(key.into());
             inv.counts.insert(key.into(), 5);
         }
-        let piece = |id, slot, equipped| GearInfo { id, slot, weapon_id: 0, base: String::new(), name: String::new(), rarity: 0, item_level: 1, dmg: 0, def: 0, hp: 0, crit_pct: 0, equipped, plus: 0, progress: 0 };
+        let piece = |id, slot, equipped| GearInfo { id, slot, item_level: 1, equipped, ..default() };
         inv.gear.insert("gear:1".into(), piece(1, ac::SLOT_HELMET, false));
         inv.gear.insert("gear:2".into(), piece(2, ac::SLOT_BOOTS, false));
         inv.gear.insert("gear:9".into(), piece(9, ac::SLOT_HELMET, true));

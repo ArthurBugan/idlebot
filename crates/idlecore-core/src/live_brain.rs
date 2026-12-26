@@ -42,12 +42,8 @@ pub const WATER_REACH: f64 = 90.0;
 pub const ROAM_MIN: f64 = 40.0;
 pub const ROAM_STEP: f64 = 90.0;
 
-fn hash(id: &str) -> u64 {
-    id.bytes().fold(1469598103934665603u64, |h, b| (h ^ u64::from(b)).wrapping_mul(1099511628211))
-}
-
 pub fn style_of(id: &str) -> Style {
-    match hash(id) % 10 {
+    match lv::stamp(id) % 10 {
         0..=3 => Style::Fighter,
         4..=6 => Style::Gatherer,
         7..=8 => Style::Fisher,

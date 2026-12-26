@@ -141,7 +141,6 @@ impl OpenThings<'_> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn menu_keys(
     real: Res<PhysicalKeys>,
     net: Res<crate::net::plugin::Net>,
@@ -477,7 +476,7 @@ fn spawn_menu(mut commands: Commands) {
                     row_gap: Val::Px(theme::SPACE_3),
                     padding: UiRect::all(Val::Px(theme::SPACE_5)),
                     border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
+                    border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                     ..default()
                 },
                 theme::surface(),
@@ -487,7 +486,7 @@ fn spawn_menu(mut commands: Commands) {
 }
 
 fn card(card: &mut ChildSpawnerCommands) {
-    card.spawn(theme::inner_rim(3.0, panel::FRAME_RADIUS - 3.0));
+    card.spawn(theme::inner_rim(3.0, theme::RADIUS_LG - 3.0));
     card.spawn(footer_node()).with_children(|h| {
         h.spawn(theme::text("Opções", theme::FONT_TITLE, theme::TEXT_TITLE));
         h.spawn(Node { flex_grow: 1.0, ..default() });
@@ -589,13 +588,6 @@ fn card(card: &mut ChildSpawnerCommands) {
     });
 }
 
-fn show(node: &mut Mut<Node>, on: bool) {
-    let want = if on { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
-}
-
 fn look(click: Click, menu: &SettingsMenu, s: &Settings) -> Option<ButtonKind> {
     let on = match click {
         Click::Page(p) => menu.page == p,
@@ -611,7 +603,6 @@ fn look(click: Click, menu: &SettingsMenu, s: &Settings) -> Option<ButtonKind> {
     Some(if on { ButtonKind::Primary } else { ButtonKind::Secondary })
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn sync_menu(
     menu: Res<SettingsMenu>,
     settings: Res<Settings>,
@@ -634,13 +625,13 @@ fn sync_menu(
     if !menu.is_changed() && !settings.is_changed() {
         return;
     }
-    nodes.p0().iter_mut().for_each(|mut n| show(&mut n, menu.open));
+    nodes.p0().iter_mut().for_each(|mut n| theme::show(&mut n, menu.open));
     if !menu.open {
         return;
     }
-    nodes.p1().iter_mut().for_each(|(b, mut n)| show(&mut n, b.0 == menu.page));
-    nodes.p2().iter_mut().for_each(|mut n| show(&mut n, matches!(menu.capture, Capture::Clash { .. })));
-    nodes.p3().iter_mut().for_each(|mut n| show(&mut n, menu.capture != Capture::Idle));
+    nodes.p1().iter_mut().for_each(|(b, mut n)| theme::show(&mut n, b.0 == menu.page));
+    nodes.p2().iter_mut().for_each(|mut n| theme::show(&mut n, matches!(menu.capture, Capture::Clash { .. })));
+    nodes.p3().iter_mut().for_each(|mut n| theme::show(&mut n, menu.capture != Capture::Idle));
     for (click, mut b) in &mut buttons {
         if let Some(kind) = look(*click, &menu, &settings) {
             b.set_if_neq(ThemedButton { kind, enabled: true });

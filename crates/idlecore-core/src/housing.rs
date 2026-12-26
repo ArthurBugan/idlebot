@@ -214,10 +214,6 @@ impl Piece {
         matches!(self.role, Role::Door | Role::Gate) || self.blocks_player()
     }
 
-    pub fn replaces(&self, old: &Piece) -> bool {
-        self.id != old.id && self.fits_over(old)
-    }
-
     fn fits_over(&self, old: &Piece) -> bool {
         let single = |p: &Piece| !p.big() && p.id != PART;
         single(self) && single(old) && self.layer() == old.layer() && (self.role == Role::Furniture) == (old.role == Role::Furniture)
@@ -263,9 +259,7 @@ pub fn slot_center_global(sx: i32, sy: i32) -> (f64, f64) {
     ((sx as f64 + 0.5) * s, (sy as f64 + 0.5) * s)
 }
 
-pub fn slot_gap(a: (i32, i32), b: (i32, i32)) -> i32 {
-    (a.0 - b.0).abs().max((a.1 - b.1).abs())
-}
+pub use crate::grid::chebyshev as slot_gap;
 
 pub fn body_free(x: f64, y: f64, blocked: impl Fn(i32, i32) -> bool) -> bool {
     let r = BODY_RADIUS;
@@ -527,8 +521,10 @@ pub fn roof_supported(sx: i32, sy: i32, holds: impl Fn(i32, i32) -> bool) -> boo
 }
 
 #[cfg(test)]
-mod way_out_tests {
+mod tests {
     use super::*;
+    use crate::crafting::{FIBER, WOOD};
+    use std::collections::HashMap;
 
     fn walled(x: i32, y: i32) -> bool {
         let ring = x.abs().max(y.abs()) == 5;
@@ -562,13 +558,6 @@ mod way_out_tests {
         let s = slot_at_global(spot.0, spot.1);
         assert!(s.0.abs().max(s.1.abs()) >= 6);
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::crafting::{FIBER, WOOD};
-    use std::collections::HashMap;
 
     type Plan = HashMap<(i32, i32), Cell>;
 
@@ -630,7 +619,7 @@ mod tests {
             assert_eq!(part_anchor(c, split(&part).1), (-5, 9));
         }
         let chair = get(CHAIR).unwrap();
-        assert!(!chair.replaces(barn) && !barn.replaces(chair) && !chair.replaces(get("part#1").unwrap()));
+        assert!(!chair.swaps(0, barn, 0) && !barn.swaps(0, chair, 0) && !chair.swaps(0, get("part#1").unwrap(), 0));
         assert!(get("part#1").unwrap().blocks_player() && buildable(PART).is_none());
     }
 
@@ -745,9 +734,9 @@ mod tests {
     #[test]
     fn walls_swap_with_walls_but_never_with_furniture() {
         let (wall, window, bed) = (get("wall_wood").unwrap(), get("window_wood").unwrap(), get(BED).unwrap());
-        assert!(window.replaces(wall) && !wall.replaces(wall));
-        assert!(!bed.replaces(wall) && !wall.replaces(bed));
-        assert!(!get("floor_wood").unwrap().replaces(wall));
+        assert!(window.swaps(0, wall, 0) && !wall.swaps(0, wall, 0));
+        assert!(!bed.swaps(0, wall, 0) && !wall.swaps(0, bed, 0));
+        assert!(!get("floor_wood").unwrap().swaps(0, wall, 0));
     }
 
     #[test]

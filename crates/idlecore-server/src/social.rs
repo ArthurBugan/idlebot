@@ -29,11 +29,7 @@ pub fn taken(ctx: &ReducerContext, key: &str, me: &str) -> bool {
 pub fn settle(ctx: &ReducerContext, address: &str) {
     let identity = ctx.sender();
     let row = Viewer { identity, player: address.to_string() };
-    if ctx.db.viewer().identity().find(identity).is_some() {
-        ctx.db.viewer().identity().update(row);
-    } else {
-        ctx.db.viewer().insert(row);
-    }
+    upsert!(ctx, viewer.identity, row);
     if ctx.db.hero_name().player().find(address.to_string()).is_some() {
         return;
     }
@@ -161,11 +157,7 @@ pub fn sweep(ctx: &ReducerContext) {
 
 fn tie(ctx: &ReducerContext, owner: &str, other: &str, state: u8) {
     let row = FriendTie { key: pair(owner, other), owner: owner.to_string(), other: other.to_string(), state, since: now_secs(ctx) };
-    if ctx.db.friend_tie().key().find(&row.key).is_some() {
-        ctx.db.friend_tie().key().update(row);
-    } else {
-        ctx.db.friend_tie().insert(row);
-    }
+    upsert!(ctx, friend_tie.key, row);
 }
 
 fn full(ctx: &ReducerContext, owner: &str) -> bool {

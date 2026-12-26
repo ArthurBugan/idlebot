@@ -10,7 +10,6 @@ pub const SEEN_WITHIN: f64 = 22.0;
 pub const HEARD_WITHIN: f64 = 60.0;
 pub const KIND: &str = "waterfall";
 const TRIES: i32 = 220;
-const REMEMBERED: usize = 4_096;
 const SALT: u32 = 0xFA11_5EED;
 
 const NAMES: [&str; 12] = [
@@ -66,18 +65,7 @@ fn find(area: (i32, i32), wet: impl Fn(i32, i32) -> bool, crossed: Option<crate:
 
 pub fn in_area(area: (i32, i32)) -> Option<Fall> {
     thread_local!(static KNOWN: RefCell<HashMap<(i32, i32), Option<Fall>>> = RefCell::new(HashMap::new()));
-    if let Some(f) = KNOWN.with(|k| k.borrow().get(&area).copied()) {
-        return f;
-    }
-    let f = find(area, wet, crate::bridges::in_area(area));
-    KNOWN.with(|k| {
-        let mut k = k.borrow_mut();
-        if k.len() >= REMEMBERED {
-            k.clear();
-        }
-        k.insert(area, f);
-    });
-    f
+    crate::bridges::remembered(&KNOWN, area, || find(area, wet, crate::bridges::in_area(area)))
 }
 
 pub fn nearest(x: f64, y: f64, reach: f64) -> Option<(Fall, f64)> {

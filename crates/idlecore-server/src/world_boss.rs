@@ -46,11 +46,7 @@ fn clear(ctx: &ReducerContext, mob_id: u64, killed: bool, now: u64) {
 
 fn set_next(ctx: &ReducerContext, at: u64) {
     let row = BossClock { id: 0, next_at: at };
-    if ctx.db.boss_clock().id().find(0).is_some() {
-        ctx.db.boss_clock().id().update(row);
-    } else {
-        ctx.db.boss_clock().insert(row);
-    }
+    upsert!(ctx, boss_clock.id, row);
 }
 
 pub fn on_killed(ctx: &ReducerContext, m: &Mob, now: u64) -> Vec<String> {
@@ -59,7 +55,7 @@ pub fn on_killed(ctx: &ReducerContext, m: &Mob, now: u64) -> Vec<String> {
         crate::announce::boss_fell(ctx, &b.name, &winners);
     }
     clear(ctx, m.mob_id, true, now);
-    tracing::info!("WORLD-BOSS-DOWN {} winners={}", m.mob_id, winners.len());
+    spacetimedb::log::info!("WORLD-BOSS-DOWN {} winners={}", m.mob_id, winners.len());
     winners
 }
 
@@ -74,7 +70,7 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
         if row.is_none_or(|m| leaves(m.hp, m.max_hp, b.expires_at, now)) {
             ctx.db.mob().mob_id().delete(b.mob_id);
             clear(ctx, b.mob_id, false, now);
-            tracing::info!("WORLD-BOSS-LEFT {}", b.mob_id);
+            spacetimedb::log::info!("WORLD-BOSS-LEFT {}", b.mob_id);
         }
     }
     if !live.is_empty() {
@@ -124,7 +120,7 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
             spawned_at: now,
             expires_at: now + wb::LIFETIME_SECS,
         });
-        tracing::info!("WORLD-BOSS-SPAWN {} lvl {level} near {}", row.mob_id, anchor.address);
+        spacetimedb::log::info!("WORLD-BOSS-SPAWN {} lvl {level} near {}", row.mob_id, anchor.address);
         return;
     }
     set_next(ctx, now + 60);

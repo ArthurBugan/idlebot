@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use idlecore_core::folk as fk;
 use idlecore_core::housing::{self as hs, Piece, Role};
 use idlecore_core::depths as dp;
@@ -153,27 +152,8 @@ impl Canvas {
         c
     }
 
-    pub fn trimmed(&self) -> Canvas {
-        let solid: Vec<(i32, i32)> = (0..self.h).flat_map(|y| (0..self.w).map(move |x| (x, y))).filter(|(x, y)| self.get(*x, *y)[3] > 0).collect();
-        let (Some(x0), Some(x1)) = (solid.iter().map(|p| p.0).min(), solid.iter().map(|p| p.0).max()) else { return self.clone() };
-        let (y0, y1) = (solid.iter().map(|p| p.1).min().unwrap_or(0), solid.iter().map(|p| p.1).max().unwrap_or(0));
-        let mut out = Canvas::new(x1 - x0 + 1, y1 - y0 + 1);
-        for y in 0..out.h {
-            for x in 0..out.w {
-                out.put(x, y, self.get(x0 + x, y0 + y));
-            }
-        }
-        out
-    }
-
     fn into_image(self) -> Image {
-        Image::new(
-            Extent3d { width: self.w as u32, height: self.h as u32, depth_or_array_layers: 1 },
-            TextureDimension::D2,
-            self.px.into_iter().flatten().collect(),
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
-        )
+        pixel_image(self.w as u32, self.h as u32, self.px.into_iter().flatten().collect())
     }
 }
 
@@ -834,7 +814,7 @@ pub mod tests {
                 bevy::image::CompressedImageFormats::NONE,
                 true,
                 bevy::image::ImageSampler::nearest(),
-                RenderAssetUsages::default(),
+                bevy::asset::RenderAssetUsages::default(),
             )
             .unwrap();
             art.sheets.insert(path, images.add(img));
@@ -923,13 +903,5 @@ pub mod tests {
         let k = ArtKey { mask: E | W, ..ArtKey::plain(hs::get("wall_stone").unwrap()) };
         assert_ne!(draw(&src, k).unwrap().get(0, 10)[..3], INK);
         assert_eq!(draw(&src, ArtKey { mask: 0, ..k }).unwrap().get(0, 10)[..3], INK);
-    }
-
-    #[test]
-    fn trimming_keeps_only_the_painted_box() {
-        let mut c = Canvas::new(10, 10);
-        c.rect(3, 4, 2, 5, INK);
-        let t = c.trimmed();
-        assert_eq!((t.w, t.h), (2, 5));
     }
 }

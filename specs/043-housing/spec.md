@@ -43,7 +43,7 @@ Water, cities, villages, ancient places and the surroundings of the starting poi
 
 **Who builds.** The owner of the land and the owner's party. The land owner may also remove what a former party member left there, except chests; the material goes to whoever built it.
 
-**Houses built before land existed.** The first run of the server after the update gives each occupied tile, once and for free, to the player with most blocks on it (oldest block on a tie). The private table `land_setup` records that this was done.
+**Houses built before land existed.** The first run of the server after the update gave each occupied tile, once and for free, to the player with most blocks on it (oldest block on a tie). That one-time step was removed in the 2026-12-26 schema cleanup.
 
 **Buying in the game.** Build mode has two tabs, "Peças" and "Terreno". In "Terreno", borders show who owns each piece (gold: the player, blue: the party, red: others) and the label shows the price, the owner or the reason it is not for sale. Click or drag chooses pieces, `R` (Y/Triangle) or the panel button buys them, and right click on an own empty piece sells it. Both ask for confirmation. The server refuses a purchase that would cost more than the price shown.
 

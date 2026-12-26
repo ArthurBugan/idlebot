@@ -109,9 +109,7 @@ fn update_mastery_panel(
     let xp = state.xp.get(&ms::weapon_type(p.weapon)).copied().unwrap_or(0);
     if let Ok(mut t) = text.single_mut() {
         let want = panel_text(p.weapon, xp);
-        if t.0 != want {
-            t.0 = want;
-        }
+        t.set_if_neq(Text(want));
     }
     if let Ok(mut f) = fill.single_mut() {
         f.set(ms::progress(xp));

@@ -92,7 +92,7 @@ const ACTIVE_BORDER: Color = Color::srgb(1.0, 0.88, 0.52);
 const PICKED_BORDER: Color = Color::srgb(1.0, 0.62, 0.15);
 const TEXT_COLOR: Color = Color::srgb(0.9, 0.95, 1.0);
 
-#[derive(Resource)]
+#[derive(Resource, Clone, PartialEq)]
 pub struct Inventory {
     pub slots: [Option<String>; TOTAL_SLOTS],
     pub active: usize,
@@ -105,7 +105,7 @@ pub struct Inventory {
     pub locked: std::collections::HashSet<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct GearInfo {
     pub id: u64,
     pub slot: u8,
@@ -250,7 +250,7 @@ impl Plugin for InventoryPlugin {
                     load_item_icons,
                     sync_inventory,
                     update_slot_uis,
-                    update_chest_near,
+                    update_chest_near.run_if(bevy::time::common_conditions::on_timer(std::time::Duration::from_millis(100))),
                     update_chest_tab,
                     chest_row_clicks,
                     chest_deposit_click,
@@ -306,22 +306,7 @@ mod layout_tests {
     }
 
     fn piece(plus: u8, equipped: bool, slot: u8) -> GearInfo {
-        GearInfo {
-            id: 3,
-            slot,
-            weapon_id: 0,
-            base: "Iron Helmet".into(),
-            name: "Iron Helmet".into(),
-            rarity: 0,
-            item_level: 3,
-            dmg: 0,
-            def: 10,
-            hp: 0,
-            crit_pct: 0,
-            equipped,
-            plus,
-            progress: 0,
-        }
+        GearInfo { id: 3, slot, base: "Iron Helmet".into(), name: "Iron Helmet".into(), item_level: 3, def: 10, equipped, plus, ..default() }
     }
 
     #[test]

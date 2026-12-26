@@ -26,15 +26,9 @@ pub const SWIM_SPEED: f32 = 0.6;
 pub const NO_SWIM_FIGHT: &str = "Não dá para lutar nadando";
 pub const NO_SWIM_WORK: &str = "Saia da água para fazer isso";
 
-const RETIRED: [(&str, u64); 3] = [("Scooter", 1_000), ("Motorcycle", 2_500), ("Airplane", 10_000)];
-
 pub fn get(name: &str) -> Option<&'static Mount> {
     let name = if matches!(name, "Car" | "Bicycle") { HORSE } else { name };
     MOUNTS.iter().find(|m| m.name == name)
-}
-
-pub fn retired_price(name: &str) -> Option<u64> {
-    RETIRED.iter().find(|r| r.0 == name).map(|r| r.1)
 }
 
 pub fn speed_of(name: &str) -> f32 {
@@ -43,10 +37,6 @@ pub fn speed_of(name: &str) -> f32 {
 
 pub fn swims(vehicle: &str, x: f64, y: f64) -> bool {
     get(vehicle).is_none() && !crate::earth::is_land_global(x, y)
-}
-
-pub fn pace(vehicle: &str, swimming: bool) -> f32 {
-    if swimming { SWIM_SPEED } else { speed_of(vehicle) }
 }
 
 pub fn water_stops(vehicle: &str) -> bool {
@@ -118,7 +108,7 @@ mod tests {
 
     #[test]
     fn swimming_is_the_slowest_way_and_only_the_horse_refuses_water() {
-        assert!(pace("None", true) < pace("None", false) && pace(BOAT, false) > 5.0 * pace("None", true));
+        assert!(SWIM_SPEED < speed_of("None") && speed_of(BOAT) > 5.0 * SWIM_SPEED);
         assert!(water_stops(HORSE) && !water_stops(BOAT) && !water_stops("None"));
     }
 
@@ -129,8 +119,6 @@ mod tests {
         assert_eq!((horse.price, horse.level), (1_500, 10));
         assert_eq!(get("Bicycle"), Some(horse));
         assert_eq!((speed_of("None"), speed_of("Airplane"), speed_of("Car")), (1.0, 1.0, 2.0));
-        assert_eq!(retired_price("Scooter"), Some(1_000));
-        assert!(MOUNTS.iter().all(|m| retired_price(m.name).is_none()));
     }
 
     #[test]

@@ -3,7 +3,6 @@ use idlecore_core::corruption as co;
 use idlecore_core::depths as dp;
 use idlecore_core::works::{self as wk, Work};
 
-use super::stars::button;
 use super::{go, Go, Themes};
 use crate::net::gen::*;
 use crate::net::hud::{reducer_report, send_reducer};
@@ -11,7 +10,7 @@ use crate::net::plugin::Net;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::inventory::ItemIcons;
 use crate::ui::kit;
-use crate::ui::theme::{self, ButtonKind};
+use crate::ui::theme::{self, spawn_button, ButtonKind};
 
 #[derive(Component)]
 pub struct Body;
@@ -59,7 +58,7 @@ fn facts() -> Node {
 
 fn land(col: &mut ChildSpawnerCommands, t: &Themes, now: u64) {
     let pct = co::percent(t.level);
-    let color = if t.level > 0 { theme::ARCANE } else { panel::GOOD };
+    let color = if t.level > 0 { theme::ARCANE } else { theme::GOOD };
     col.spawn(kit::title("Corrupção daqui"));
     col.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
         r.spawn(theme::text(co::mood(t.level), theme::FONT_TITLE, color));
@@ -71,18 +70,18 @@ fn land(col: &mut ChildSpawnerCommands, t: &Themes, now: u64) {
     } else {
         "Nada a purificar. Áreas roxas no mapa valem mais ouro e XP.".to_string()
     };
-    col.spawn(theme::text(line, theme::FONT_LABEL, panel::BODY_TEXT));
+    col.spawn(theme::text(line, theme::FONT_LABEL, theme::TEXT_BODY));
     col.spawn(facts()).with_children(|r| {
-        kit::fact(r, "Seu título", co::RANKS[co::rank(t.purity)].1, panel::GOLD_TEXT);
-        kit::fact(r, "Purificação", co::next_rank(t.purity).map_or(t.purity.to_string(), |(at, _)| format!("{} de {at}", t.purity)), panel::HEAD_TEXT);
+        kit::fact(r, "Seu título", co::RANKS[co::rank(t.purity)].1, theme::TEXT_GOLD);
+        kit::fact(r, "Purificação", co::next_rank(t.purity).map_or(t.purity.to_string(), |(at, _)| format!("{} de {at}", t.purity)), theme::TEXT_TITLE);
         if t.blessed_until > now {
-            kit::fact(r, "Bênção", format!("+{}% XP · {} min", co::BLESSING_XP_PCT, (t.blessed_until - now).div_ceil(60)), panel::GOOD);
+            kit::fact(r, "Bênção", format!("+{}% XP · {} min", co::BLESSING_XP_PCT, (t.blessed_until - now).div_ceil(60)), theme::GOOD);
         } else {
-            kit::fact(r, "Bênção", "Nenhuma", panel::MUTED_TEXT);
+            kit::fact(r, "Bênção", "Nenhuma", theme::TEXT_MUTED);
         }
     });
     let next = co::next_rank(t.purity).map_or("Você chegou ao título mais alto.".to_string(), |(_, name)| format!("Feche fendas e derrote monstros corrompidos para virar {name}."));
-    col.spawn(theme::text(next, theme::FONT_CAPTION, panel::MUTED_TEXT));
+    col.spawn(theme::text(next, theme::FONT_CAPTION, theme::TEXT_MUTED));
 }
 
 fn depths(col: &mut ChildSpawnerCommands, t: &Themes) {
@@ -96,43 +95,43 @@ fn depths(col: &mut ChildSpawnerCommands, t: &Themes) {
     let floor = t.dive.as_ref().map_or(t.best.0 + 1, |d| d.floor);
     let boss = floor.div_ceil(dp::BOSS_EVERY) * dp::BOSS_EVERY;
     col.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
-        r.spawn(theme::text(state, theme::FONT_TITLE, if t.dive.is_some() || !ways.is_empty() { panel::GOOD } else { panel::HEAD_TEXT }));
+        r.spawn(theme::text(state, theme::FONT_TITLE, if t.dive.is_some() || !ways.is_empty() { theme::GOOD } else { theme::TEXT_TITLE }));
         r.spawn(kit::pill(match boss - floor {
             0 => "Chefe neste andar".to_string(),
             n => format!("Chefe em {n} andar{}", if n == 1 { "" } else { "es" }),
         }, theme::GOLD_BRIGHT));
     });
     meter(col, (floor - 1) as f32 % dp::BOSS_EVERY as f32 / dp::BOSS_EVERY as f32, theme::GOLD_BRIGHT, theme::GOLD);
-    col.spawn(theme::text(line, theme::FONT_LABEL, panel::BODY_TEXT));
+    col.spawn(theme::text(line, theme::FONT_LABEL, theme::TEXT_BODY));
     if t.dive.is_some() || !ways.is_empty() {
         col.spawn(row()).with_children(|r| {
             if t.dive.is_some() {
-                button(r, "Sair das profundezas", ButtonKind::Secondary, true, Click::Go(Go::Leave));
+                spawn_button(r, "Sair das profundezas", ButtonKind::Secondary, true, Click::Go(Go::Leave));
                 return;
             }
             for (label, to) in ways {
-                button(r, &label, ButtonKind::Primary, true, Click::Go(to));
+                spawn_button(r, &label, ButtonKind::Primary, true, Click::Go(to));
             }
         });
     }
     col.spawn(facts()).with_children(|r| {
-        kit::fact(r, "Seu recorde", if t.best.0 > 0 { format!("Andar {}", t.best.0) } else { "Nenhum".to_string() }, panel::GOLD_TEXT);
-        kit::fact(r, "Próximo chefe", format!("Andar {boss}"), panel::HEAD_TEXT);
-        kit::fact(r, "Prêmio do chefe", format!("{} ouro", dp::reward(boss).gold), panel::HEAD_TEXT);
+        kit::fact(r, "Seu recorde", if t.best.0 > 0 { format!("Andar {}", t.best.0) } else { "Nenhum".to_string() }, theme::TEXT_GOLD);
+        kit::fact(r, "Próximo chefe", format!("Andar {boss}"), theme::TEXT_TITLE);
+        kit::fact(r, "Prêmio do chefe", format!("{} ouro", dp::reward(boss).gold), theme::TEXT_TITLE);
     });
     let list: Vec<String> = t.records.iter().take(3).enumerate().map(|(i, (who, f))| format!("{}. {who} ({f})", i + 1)).collect();
-    col.spawn(theme::text(if list.is_empty() { "Ninguém desceu esta semana. Seja quem abre a lista.".to_string() } else { format!("Mais fundo esta semana: {}", list.join("  ")) }, theme::FONT_CAPTION, panel::MUTED_TEXT));
+    col.spawn(theme::text(if list.is_empty() { "Ninguém desceu esta semana. Seja quem abre a lista.".to_string() } else { format!("Mais fundo esta semana: {}", list.join("  ")) }, theme::FONT_CAPTION, theme::TEXT_MUTED));
 }
 
 fn works_guide(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>) {
     col.spawn(kit::title("Obras das vilas"));
-    col.spawn(theme::text("Visite uma vila e doe materiais ou ouro. Cada obra tem três estágios e ajuda todos os jogadores.", theme::FONT_LABEL, panel::BODY_TEXT));
+    col.spawn(theme::text("Visite uma vila e doe materiais ou ouro. Cada obra tem três estágios e ajuda todos os jogadores.", theme::FONT_LABEL, theme::TEXT_BODY));
     col.spawn(kit::pane_row()).with_children(|r| {
         for w in wk::ALL {
             r.spawn((Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), justify_content: JustifyContent::SpaceBetween, padding: UiRect::axes(Val::Px(theme::SPACE_4 - 2.0), Val::Px(theme::SPACE_3)), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
                 c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
                     h.spawn(kit::well(34.0)).with_children(|b| kit::icon(b, icons, work_icon(w), 24.0, true));
-                    h.spawn((theme::text(w.name(), theme::FONT_HEADING, panel::HEAD_TEXT), Node { flex_shrink: 1.0, min_width: Val::Px(0.0), ..default() }));
+                    h.spawn((theme::text(w.name(), theme::FONT_HEADING, theme::TEXT_TITLE), Node { flex_shrink: 1.0, min_width: Val::Px(0.0), ..default() }));
                 });
                 for s in 1..=wk::MAX_STAGE {
                     c.spawn((
@@ -140,8 +139,8 @@ fn works_guide(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>) {
                         BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
                     ))
                     .with_children(|l| {
-                        l.spawn(theme::text(format!("Estágio {s}"), 10.0, panel::GOLD_TEXT));
-                        l.spawn(theme::text(short_perk(w, s), theme::FONT_CAPTION, panel::BODY_TEXT));
+                        l.spawn(theme::text(format!("Estágio {s}"), 10.0, theme::TEXT_GOLD));
+                        l.spawn(theme::text(short_perk(w, s), theme::FONT_CAPTION, theme::TEXT_BODY));
                     });
                 }
             });
@@ -182,19 +181,19 @@ fn village(col: &mut ChildSpawnerCommands, t: &Themes, have: &impl Fn(&str) -> u
         for w in wk::ALL {
             let (stage, given) = t.works.get(&wk::key(v.id, w)).cloned().unwrap_or_default();
             col.spawn((Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_grow: 1.0, flex_shrink: 1.0, flex_basis: Val::Px(440.0), ..theme::card_node() }, theme::card_paint())).with_children(|c| {
-                c.spawn(theme::text(format!("{} · estágio {stage}/{}", w.name(), wk::MAX_STAGE), theme::FONT_BODY, panel::HEAD_TEXT));
-                c.spawn(theme::text(w.perk(stage), theme::FONT_LABEL, if stage > 0 { panel::GOOD } else { panel::MUTED_TEXT }));
+                c.spawn(theme::text(format!("{} · estágio {stage}/{}", w.name(), wk::MAX_STAGE), theme::FONT_BODY, theme::TEXT_TITLE));
+                c.spawn(theme::text(w.perk(stage), theme::FONT_LABEL, if stage > 0 { theme::GOOD } else { theme::TEXT_MUTED }));
                 if stage < wk::MAX_STAGE {
-                    c.spawn(theme::text(format!("Próximo: {}", w.perk(stage + 1)), theme::FONT_LABEL, panel::GOLD_TEXT));
+                    c.spawn(theme::text(format!("Próximo: {}", w.perk(stage + 1)), theme::FONT_LABEL, theme::TEXT_GOLD));
                     meter(c, wk::progress(w, stage, &given), theme::GOLD_BRIGHT, theme::GOLD);
                     for (item, need) in w.needs(stage) {
                         let left = wk::left(w, stage, &given, item);
                         let mine = have(item);
                         c.spawn(row()).with_children(|r| {
-                            r.spawn(Node { width: Val::Px(230.0), ..default() }).with_child(theme::text(format!("{} {}/{need} · você tem {mine}", item_label(item), need - left), theme::FONT_LABEL, if left == 0 { panel::GOOD } else { panel::BODY_TEXT }));
+                            r.spawn(Node { width: Val::Px(230.0), ..default() }).with_child(theme::text(format!("{} {}/{need} · você tem {mine}", item_label(item), need - left), theme::FONT_LABEL, if left == 0 { theme::GOOD } else { theme::TEXT_BODY }));
                             if left > 0 {
                                 for n in wk::steps(item) {
-                                    button(r, &format!("Doar {n}"), ButtonKind::Secondary, mine > 0, Click::Donate(w as u8, item, n));
+                                    spawn_button(r, &format!("Doar {n}"), ButtonKind::Secondary, mine > 0, Click::Donate(w as u8, item, n));
                                 }
                             }
                         });
@@ -204,7 +203,7 @@ fn village(col: &mut ChildSpawnerCommands, t: &Themes, have: &impl Fn(&str) -> u
                     c.spawn(row()).with_children(|r| {
                         let ready = wk::can_pray(t.prayed_at, now);
                         let label = if ready { "Receber a bênção".to_string() } else { format!("Bênção em {}", crate::housing::sites::wait_text(t.prayed_at + wk::PRAYER_SECS - now)) };
-                        button(r, &label, ButtonKind::Arcane, ready, Click::Pray);
+                        spawn_button(r, &label, ButtonKind::Arcane, ready, Click::Pray);
                     });
                 }
             });
@@ -212,7 +211,7 @@ fn village(col: &mut ChildSpawnerCommands, t: &Themes, have: &impl Fn(&str) -> u
     });
     if !t.donors.is_empty() {
         let list: Vec<String> = t.donors.iter().enumerate().map(|(i, (who, p))| format!("{}. {who} ({p})", i + 1)).collect();
-        col.spawn(theme::text(format!("Quem mais ajudou: {}", list.join("  ")), theme::FONT_LABEL, panel::MUTED_TEXT));
+        col.spawn(theme::text(format!("Quem mais ajudou: {}", list.join("  ")), theme::FONT_LABEL, theme::TEXT_MUTED));
     }
 }
 

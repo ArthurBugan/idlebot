@@ -216,7 +216,7 @@ pub fn full_bag_blocks(held: usize, gaps: impl Iterator<Item = f64>) -> bool {
 
 const FULL_NOTICE_SECS: f64 = 20.0;
 
-pub(super) fn warn_full_bag(time: Res<Time>, inv: Res<Inventory>, mut net: ResMut<crate::net::plugin::Net>, mut next: Local<f64>, mut quiet: Local<f64>) {
+pub(super) fn warn_full_bag(time: Res<Time>, inv: Res<Inventory>, net: ResMut<crate::net::plugin::Net>, mut next: Local<f64>, mut quiet: Local<f64>) {
     let now = time.elapsed_secs_f64();
     if now < *next || now < *quiet {
         return;
@@ -318,7 +318,7 @@ mod tests {
         }
         inv.gear.insert(
             "gear:4".into(),
-            GearInfo { id: 4, slot: ac::SLOT_WEAPON, weapon_id: 1, base: "Wood Sword".into(), name: "Wood Sword".into(), rarity: 1, item_level: 2, dmg: 1, def: 0, hp: 0, crit_pct: 0, equipped: false, plus: 0, progress: 0 },
+            GearInfo { id: 4, slot: ac::SLOT_WEAPON, weapon_id: 1, base: "Wood Sword".into(), name: "Wood Sword".into(), rarity: 1, item_level: 2, dmg: 1, ..default() },
         );
         inv
     }

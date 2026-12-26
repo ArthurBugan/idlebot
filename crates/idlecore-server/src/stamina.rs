@@ -35,20 +35,11 @@ fn live(ctx: &ReducerContext, r: &PlayerStamina) -> Stamina {
 }
 
 fn save(ctx: &ReducerContext, r: PlayerStamina) {
-    if ctx.db.player_stamina().player().find(&r.player).is_some() {
-        ctx.db.player_stamina().player().update(r);
-    } else {
-        ctx.db.player_stamina().insert(r);
-    }
+    upsert!(ctx, player_stamina.player, r);
 }
 
 pub fn level_of(ctx: &ReducerContext, addr: &str) -> u32 {
     ctx.db.player_stamina().player().find(addr.to_string()).map(|r| st::level_for(r.vigor_xp)).unwrap_or(0)
-}
-
-pub fn current(ctx: &ReducerContext, addr: &str, now: u64) -> f32 {
-    let r = row(ctx, addr, now);
-    live(ctx, &r).current(now, st::level_for(r.vigor_xp), rested(ctx, addr))
 }
 
 pub fn try_spend(ctx: &ReducerContext, addr: &str, kind: Use, now: u64) -> Result<(), String> {
@@ -77,11 +68,6 @@ pub fn spend_or_weaken(ctx: &ReducerContext, addr: &str, now: u64) -> f32 {
         }
         Strike::Weak => st::WEAK_ATTACK_MULT,
     }
-}
-
-pub fn sprint_allowed(ctx: &ReducerContext, addr: &str, now: u64) -> bool {
-    let r = row(ctx, addr, now);
-    live(ctx, &r).allows(Use::Sprint, now, st::level_for(r.vigor_xp), rested(ctx, addr))
 }
 
 pub fn dodge_cost(ctx: &ReducerContext, addr: &str) -> f32 {

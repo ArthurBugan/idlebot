@@ -228,7 +228,7 @@ Bandage restores 25, Healing Potion 60, raw Mushroom 6, raw fish 5, raw crops 3 
 - Meals: `crates/idlecore-core/src/meals.rs`, `crates/idlecore-server/src/meals.rs`; table `player_meal`
 - Trees and decorations: `crates/idlecore-core/src/scenery.rs`, `world_deco.rs`; object names in `world_object.rs`
 - Server: `crates/idlecore-server/src/crafting.rs`, `storage.rs` (`craft_many`, `pay`), `objects/` (`gather.rs`, `planting.rs`, `spawn.rs`), `fishing.rs`, `professions.rs`
-- Reducers: `crates/idlecore-server/src/reducers/gathering.rs`, `reducers/storage.rs` (`craft_batch`). `craft_recipe` (1 to 20) still exists; the Bevy client does not call it
+- Reducers: `crates/idlecore-server/src/reducers/gathering.rs`, `reducers/storage.rs` (`craft_batch`)
 - Tables: `world_object`, `object_removed`, `scenery_stump`, `ground_deco`, `deco_hex`, `deco_regrow`, `dig_log`, `item_known`, `recipe_known`, `profession_xp` (see [019](../019-database-schema/spec.md))
 - Client: `crates/idlecore-client/src/net/forge.rs` (Receitas tab), `net/plugin/interact.rs` (`interact_key_press`), `net/td/combat_hud.rs` (`fire_player_strike`), `inventory/interact.rs`, `world_floor/objects.rs`, `world_floor/dig_spots.rs`, `professions_ui.rs`
 

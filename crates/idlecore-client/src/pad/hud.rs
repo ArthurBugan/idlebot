@@ -5,7 +5,7 @@ use super::Pad;
 use crate::net::login::LoginPage;
 use crate::net::plugin::Net;
 use crate::social::TextEntry;
-use crate::ui::panel::{self, CommandPanel};
+use crate::ui::panel::CommandPanel;
 use crate::ui::theme::{self, ButtonKind};
 
 #[derive(Component)]
@@ -77,7 +77,7 @@ fn spawn_keyboard(mut commands: Commands) {
         ))
         .with_children(|root| {
             root.spawn((
-                Node { width: Val::Px(560.0), flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::Center, column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), padding: UiRect::all(Val::Px(8.0)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)), ..default() },
+                Node { width: Val::Px(560.0), flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::Center, column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), padding: UiRect::all(Val::Px(8.0)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() },
                 theme::surface(),
             ))
             .with_children(|grid| {
@@ -104,13 +104,6 @@ fn spawn_keyboard(mut commands: Commands) {
         });
 }
 
-fn display(node: &mut Mut<Node>, on: bool) {
-    let want = if on { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
-}
-
 fn show_ring(pad: Res<Pad>, scale: Res<UiScale>, spots: Query<(&ComputedNode, &UiGlobalTransform)>, mut ring: Query<&mut Node, With<Ring>>) {
     let Ok(mut node) = ring.single_mut() else { return };
     let rect = match pad.mode {
@@ -123,7 +116,7 @@ fn show_ring(pad: Res<Pad>, scale: Res<UiScale>, spots: Query<(&ComputedNode, &U
         Mode::Map => Some((pad.at / scale.0 - 9.0, Vec2::splat(18.0))),
         _ => None,
     };
-    display(&mut node, rect.is_some());
+    theme::show(&mut node, rect.is_some());
     let Some((at, size)) = rect else { return };
     let want = [Val::Px(at.x), Val::Px(at.y), Val::Px(size.x), Val::Px(size.y)];
     if [node.left, node.top, node.width, node.height] != want {
@@ -134,7 +127,7 @@ fn show_ring(pad: Res<Pad>, scale: Res<UiScale>, spots: Query<(&ComputedNode, &U
 fn show_legend(pad: Res<Pad>, net: Res<Net>, command: Res<CommandPanel>, menu: Res<crate::settings::SettingsMenu>, mut root: Query<&mut Node, With<Legend>>, mut text: Query<&mut Text, With<LegendText>>) {
     let (Ok(mut node), Ok(mut text)) = (root.single_mut(), text.single_mut()) else { return };
     let line = if pad.active { bindings::legend(pad.mode, menu.open, command.open, net.address.is_none()) } else { "" };
-    display(&mut node, !line.is_empty());
+    theme::show(&mut node, !line.is_empty());
     if !line.is_empty() {
         text.set_if_neq(Text(bindings::fill(line, pad.brand)));
     }
@@ -146,7 +139,7 @@ fn cell_is_wide(cell: &Cell) -> bool {
 
 fn show_keyboard(pad: Res<Pad>, net: Res<Net>, entry: Res<TextEntry>, mut root: Query<&mut Node, With<Keyboard>>) {
     if let Ok(mut node) = root.single_mut() {
-        display(&mut node, pad.active && (net.address.is_none() || entry.writing()));
+        theme::show(&mut node, pad.active && (net.address.is_none() || entry.writing()));
     }
 }
 

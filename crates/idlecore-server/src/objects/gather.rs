@@ -2,6 +2,9 @@ use idlecore_core::notices as nt;
 use super::*;
 use idlecore_core::materials as mt;
 use idlecore_core::player_combat::WeaponAnim;
+use idlecore_core::stamina::Use;
+use idlecore_core::crafting::{self as cr, Station};
+use crate::types::{now_secs, tile_distance};
 
 pub fn tool_tier(ctx: &ReducerContext, address: &str, kind: WeaponAnim) -> Option<u8> {
     mt::tool_tier(crate::types::gear_weapon_ids(ctx, address).into_iter(), kind)
@@ -16,7 +19,6 @@ pub fn owns_station(placed_by: Option<&str>, who: &str) -> bool {
 }
 
 pub fn tool_effort(ctx: &ReducerContext, address: &str, kind: idlecore_core::stamina::Use) -> f32 {
-    use idlecore_core::stamina::Use;
     let tool = match kind {
         Use::Chop => WeaponAnim::Axe,
         Use::Mine => WeaponAnim::Pickaxe,
@@ -52,7 +54,7 @@ pub fn consume_slot(ctx: &ReducerContext, hex_id: u64, slot: u8) {
 }
 
 pub(super) fn cooldown_left(p: &crate::types::Player, now: u64) -> Result<(), String> {
-    if now.saturating_sub(p.last_action_at) < crate::types::ACTION_COOLDOWN_SECS {
+    if now.saturating_sub(p.last_action_at) < idlecore_core::actions::ACTION_COOLDOWN_SECS {
         return Err(nt::WAIT.wire());
     }
     Ok(())
@@ -71,7 +73,6 @@ pub(super) fn touch(ctx: &ReducerContext, address: &str, now: u64) {
 }
 
 pub fn effort_of(kind: &str) -> Option<idlecore_core::stamina::Use> {
-    use idlecore_core::stamina::Use;
     match kind {
         OBJ_GRASS | OBJ_LOG => Some(Use::Gather),
         OBJ_ROCK => Some(Use::Mine),
@@ -89,7 +90,6 @@ pub fn gather_object(
     address: &str,
     object_id: u64,
 ) -> Result<(), String> {
-    use crate::types::{tile_distance, now_secs};
     let now = now_secs(ctx);
     let mut p = find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| nt::NO_PLAYER.wire())?;
@@ -122,7 +122,7 @@ pub fn gather_object(
             }
             add_xp(ctx, &mut p, GATHER_XP, "gather");
             crate::quests::record(ctx, &p.address, idlecore_core::quests::Event::Foraged);
-            tracing::info!("GATHER {address}: grass @hex {}", obj.hex_id);
+            spacetimedb::log::info!("GATHER {address}: grass @hex {}", obj.hex_id);
         }
         OBJ_ROCK => {
             let tier = idlecore_core::crafting::pickaxe_tier(
@@ -188,7 +188,6 @@ pub fn gather_object(
 }
 
 pub fn station_item(kind: &str) -> Option<&'static str> {
-    use idlecore_core::crafting::{self as cr, Station};
     Some(match Station::of_object(kind)? {
         Station::Workbench => ITEM_WORKBENCH,
         Station::Furnace => cr::FURNACE,
@@ -200,7 +199,6 @@ pub fn station_item(kind: &str) -> Option<&'static str> {
 }
 
 pub fn pick_up_station(ctx: &ReducerContext, address: &str, object_id: u64) -> Result<(), String> {
-    use crate::types::{now_secs, tile_distance};
     let now = now_secs(ctx);
     let p = find_player(ctx, &address.to_lowercase()).ok_or_else(|| nt::NO_PLAYER.wire())?;
     if !crate::combat::is_alive(&p, now) {

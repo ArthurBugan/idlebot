@@ -85,7 +85,6 @@ pub fn update_ground_deco(
     zoom: Res<crate::plugins::camera::CameraZoom>,
     atlas: Res<crate::slice::SlicedAtlas>,
     time: Res<Time>,
-    assets: Res<AssetServer>,
     mut next_scan: Local<f64>,
     mut last: Local<(f32, f32, f32)>,
     mut state: ResMut<GroundDecoState>,

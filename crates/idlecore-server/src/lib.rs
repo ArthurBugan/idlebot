@@ -1,3 +1,14 @@
+macro_rules! upsert {
+    ($ctx:expr, $table:ident . $col:ident, $row:expr) => {{
+        let row = $row;
+        if $ctx.db.$table().$col().find(&row.$col).is_some() {
+            $ctx.db.$table().$col().update(row);
+        } else {
+            $ctx.db.$table().insert(row);
+        }
+    }};
+}
+
 pub mod types;
 pub mod account;
 pub mod jobs;
@@ -29,8 +40,6 @@ pub mod shop;
 pub mod farm;
 pub mod makers;
 pub mod pets;
-pub mod cosmetics;
-pub mod voice;
 pub mod idle;
 pub mod scheduler;
 pub mod party;
@@ -75,14 +84,14 @@ fn address_of(ctx: &ReducerContext) -> Option<String> {
 
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
-    tracing::info!("IdleBot module initializing");
+    spacetimedb::log::info!("IdleBot module initializing");
 
     let (sq, sr) = idlecore_core::earth::resolve_spawn_tile();
     let count = crate::world::ensure_tiles_around(ctx, sq, sr);
-    tracing::info!("Spawn area seeded at ({sq},{sr}): {count} hexes");
+    spacetimedb::log::info!("Spawn area seeded at ({sq},{sr}): {count} hexes");
 
     crate::jobs::ensure(ctx);
-    tracing::info!("IdleBot schedulers registered");
+    spacetimedb::log::info!("IdleBot schedulers registered");
 }
 
 fn enter_world(ctx: &ReducerContext, address: &str) -> Result<(), String> {
@@ -95,9 +104,8 @@ fn enter_world(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     crate::player::login(ctx, address, &ctx.sender().to_string())?;
     crate::social::settle(ctx, address);
     crate::presence::arrive(ctx, address);
-    tracing::info!("LOGIN: {address} (identity {})", ctx.sender());
+    spacetimedb::log::info!("LOGIN: {address} (identity {})", ctx.sender());
     crate::loot::migrate_legacy(ctx, address);
-    crate::powers::settle(ctx, address);
     crate::skills::ensure_row(ctx, address);
     let _ = crate::quests::sync(ctx, address);
     crate::shrines::ensure_log(ctx, address);
@@ -137,7 +145,7 @@ pub fn logout(ctx: &ReducerContext) {
 
 #[reducer(client_connected)]
 pub fn client_connected(ctx: &ReducerContext) {
-    tracing::debug!("CLIENT-CONNECTED: {}", ctx.sender());
+    spacetimedb::log::debug!("CLIENT-CONNECTED: {}", ctx.sender());
     crate::jobs::ensure(ctx);
 }
 
@@ -145,7 +153,7 @@ pub fn client_connected(ctx: &ReducerContext) {
 pub fn client_disconnected(ctx: &ReducerContext) {
     if let Some(address) = address_of(ctx) {
         crate::presence::leave(ctx, &address);
-        tracing::info!("DISCONNECT: {address}");
+        spacetimedb::log::info!("DISCONNECT: {address}");
     }
 }
 

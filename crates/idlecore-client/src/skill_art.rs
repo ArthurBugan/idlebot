@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
-use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use idlecore_core::skills::{Kind, Skill};
 
 const SIDE: usize = 24;
@@ -150,13 +149,7 @@ fn paint(g: Glyph, (light, dark): Tones) -> Image {
             }
         }
     }
-    let mut img = Image::new(
-        Extent3d { width: SIDE as u32, height: SIDE as u32, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
+    let mut img = pixel_image(SIDE as u32, SIDE as u32, data);
     img.sampler = ImageSampler::nearest();
     img
 }

@@ -1,10 +1,12 @@
 use idlecore_core::notices as nt;
 use idlecore_core::combat_event::STATUS_ONLINE;
 use spacetimedb::{ReducerContext, Table};
+use idlecore_core::action_combat::dist;
 use idlecore_core::crafting::{self as cr, Output, Station};
 use idlecore_core::world_object::{OBJ_CRAFT_BENCH, OBJ_GRASS, OBJ_LOG, OBJ_ROCK, OBJ_TREE};
 use crate::objects::count_item;
 use idlecore_core::live as lv;
+use idlecore_core::scenery as sc;
 use idlecore_core::live_brain::{self as lb, Plan, Sight};
 use idlecore_core::live_mind as lm;
 use idlecore_core::fishing as fi;
@@ -107,10 +109,6 @@ const CRAFT_PLAN: &[(&str, u64)] = &[
     ("copper_chest", 1),
 ];
 
-fn rng(ctx: &ReducerContext) -> u64 {
-    ctx.random::<u64>()
-}
-
 pub fn spawn_near(ctx: &ReducerContext, caller: &str, count: u32) -> Result<(), String> {
     let me = crate::economy::find_player(ctx, caller).ok_or(nt::NO_PLAYER)?;
     let now = crate::types::now_secs(ctx);
@@ -131,8 +129,8 @@ pub fn spawn_near(ctx: &ReducerContext, caller: &str, count: u32) -> Result<(), 
         }
         let outcome = crate::player::resolve_login(None, &address, "bot", now)?;
         let mut p = outcome.player;
-        let a = (rng(ctx) % 6283) as f64 / 1000.0;
-        let d = 6.0 + (rng(ctx) % 800) as f64 / 100.0;
+        let a = (ctx.random::<u64>() % 6283) as f64 / 1000.0;
+        let d = 6.0 + (ctx.random::<u64>() % 800) as f64 / 100.0;
         let (x, y) = (me.position_x + a.cos() * d, me.position_y + a.sin() * d);
         let (q, r) = crate::movement::tile_at(x, y);
         p.position_x = x;
@@ -185,10 +183,6 @@ fn obj_pos(hex_id: u64, ox: f32, oy: f32) -> (f64, f64) {
     let (q, r) = crate::types::hex_coords_of(hex_id);
     let (cx, cy) = tile_center(q, r);
     (cx + ox as f64, cy + oy as f64)
-}
-
-fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
 }
 
 type MobSeen = (u64, (f64, f64), u32);
@@ -300,7 +294,6 @@ fn nearest_deco(ctx: &ReducerContext, q: i32, r: i32, at: (f64, f64), want: &[&s
 }
 
 fn scout_tree(ctx: &ReducerContext, at: (f64, f64), anchor: (f64, f64), ok: &dyn Fn(u64, (f64, f64)) -> bool) -> Option<(f64, f64)> {
-    use idlecore_core::scenery as sc;
     let now = crate::types::now_secs(ctx);
     let (q, r) = crate::movement::tile_at(at.0, at.1);
     let (cx, cy) = tile_center(q, r);
@@ -322,7 +315,6 @@ fn scout_tree(ctx: &ReducerContext, at: (f64, f64), anchor: (f64, f64), ok: &dyn
 }
 
 fn nearest_tree(ctx: &ReducerContext, at: (f64, f64), reach: i32, ok: &dyn Fn(u64, (f64, f64)) -> bool) -> Option<(u64, (f64, f64))> {
-    use idlecore_core::scenery as sc;
     let now = crate::types::now_secs(ctx);
     let (q, r) = crate::movement::tile_at(at.0, at.1);
     let (cx, cy) = tile_center(q, r);
@@ -507,7 +499,7 @@ fn trade(ctx: &ReducerContext, addr: &str, at: (f64, f64), crowd: &Crowd) -> Opt
     for item in wanted_materials(ctx, mate) {
         if count_item(ctx, addr, item) >= SURPLUS && crate::objects::remove_item(ctx, addr, item, GIVE) {
             crate::objects::add_item(ctx, mate, item, GIVE);
-            return Some(format!("deu {GIVE} {{{item}}} para {}", nick_of(ctx, mate)));
+            return Some(format!("deu {GIVE} {{{item}}} para {}", crate::live_events::nick(ctx, mate)));
         }
     }
     None
@@ -545,31 +537,20 @@ fn think(ctx: &ReducerContext, b: &mut Bot, now_ms: u64, crowd: &Crowd) {
             ctx.db.player().address().update(me);
         }
     }
-    let crafted = !try_place_station(ctx, &b.address) && !live && try_craft(ctx, &b.address).is_some();
-    if crafted && live {
-        crate::minds::credit(ctx, &b.address, lm::PURPOSE_CRAFTER, 1);
+    if !try_place_station(ctx, &b.address) && !live {
+        try_craft(ctx, &b.address);
     }
-    if kind == lv::ORDER_REST {
-        for item in [cr::POTION, cr::BANDAGE, cr::MUSHROOM] {
-            if hp < 0.95 && count_item(ctx, &b.address, item) > 0 && crate::crafting::use_item(ctx, &b.address, item).is_ok() {
-                break;
-            }
-        }
+    if kind == lv::ORDER_REST && hp < 0.95 {
+        heal(ctx, &b.address);
     }
     if let Some((k, arg)) = &order {
         if live && matches!(*k, lv::ORDER_DUEL | lv::ORDER_GROUP | lv::ORDER_GIVE) && live_order(ctx, b, *k, arg, at, hp, now_ms, crowd) {
-            let mut row = crate::minds::load(ctx, &b.address, lb::style_of(&b.address), p.level, at, now_ms);
-            let m = lm::enter(&crate::minds::mind_of(&row), lm::STATE_OBEY, now_ms);
-            crate::minds::put(&mut row, &m);
-            crate::minds::save(ctx, row);
+            crate::minds::change(ctx, crate::minds::load(ctx, &b.address, lb::style_of(&b.address), p.level, at, now_ms), |m| lm::enter(&m, lm::STATE_OBEY, now_ms));
             return;
         }
         if *k != lv::ORDER_FIGHT && *k != lv::ORDER_GATHER && *k != lv::ORDER_CRAFT && obey(ctx, b, *k, arg, at, hp, now_ms) {
             if live {
-                let mut row = crate::minds::load(ctx, &b.address, lb::style_of(&b.address), p.level, at, now_ms);
-                let m = lm::enter(&crate::minds::mind_of(&row), lm::STATE_OBEY, now_ms);
-                crate::minds::put(&mut row, &m);
-                crate::minds::save(ctx, row);
+                crate::minds::change(ctx, crate::minds::load(ctx, &b.address, lb::style_of(&b.address), p.level, at, now_ms), |m| lm::enter(&m, lm::STATE_OBEY, now_ms));
             }
             return;
         }
@@ -603,7 +584,7 @@ fn think(ctx: &ReducerContext, b: &mut Bot, now_ms: u64, crowd: &Crowd) {
     let rod = count_item(ctx, &b.address, fi::FISHING_ROD) > 0;
     let water = if rod { nearest_water(p.hex_q, p.hex_r, at) } else { None };
     let fishing = ctx.db.fishing_cast().address().find(&b.address).is_some();
-    let can_heal = [cr::POTION, cr::BANDAGE, cr::MUSHROOM].iter().any(|i| count_item(ctx, &b.address, i) > 0);
+    let can_heal = HEALS.iter().any(|i| count_item(ctx, &b.address, i) > 0);
     let sight = Sight {
         hp,
         level: p.level,
@@ -616,7 +597,7 @@ fn think(ctx: &ReducerContext, b: &mut Bot, now_ms: u64, crowd: &Crowd) {
         can_heal,
     };
     if let Some(row) = mind_row {
-        let view = View { at, anchor, style, kind, foe, brave_foe, drop, node, water, fishing, crafted };
+        let view = View { at, anchor, style, kind, foe, brave_foe, drop, node, water, fishing };
         live_mind(ctx, b, &p, row, &sight, &view, now_ms, crowd);
         return;
     }
@@ -626,48 +607,26 @@ fn think(ctx: &ReducerContext, b: &mut Bot, now_ms: u64, crowd: &Crowd) {
             b.task = TASK_FLEE;
             (b.goal_x, b.goal_y) = lv::leash(anchor, lb::flee_spot(at, danger));
         }
-        Plan::Heal => {
-            for item in [cr::POTION, cr::BANDAGE, cr::MUSHROOM] {
-                if count_item(ctx, &b.address, item) > 0 && crate::crafting::use_item(ctx, &b.address, item).is_ok() {
-                    break;
-                }
-            }
-            b.task = TASK_WANDER;
-            (b.goal_x, b.goal_y) = at;
-        }
+        Plan::Heal => heal_here(ctx, b, at),
         Plan::Loot => {
             let (id, pos) = drop.unwrap_or((0, at));
-            b.task = TASK_LOOT;
-            b.target_id = id;
-            (b.goal_x, b.goal_y) = pos;
+            go(b, TASK_LOOT, id, pos);
         }
         Plan::Fight => {
             let (id, pos, _) = foe.unwrap_or((0, at, 0));
-            b.task = TASK_FIGHT;
-            b.target_id = id;
-            (b.goal_x, b.goal_y) = pos;
+            go(b, TASK_FIGHT, id, pos);
         }
         Plan::Gather => {
             let (task, id, pos) = node.unwrap_or((TASK_WANDER, 0, at));
-            b.task = task;
-            b.target_id = id;
-            (b.goal_x, b.goal_y) = pos;
+            go(b, task, id, pos);
         }
-        Plan::Fish => {
-            if !fishing {
-                let w = water.unwrap_or(at);
-                let (stand, _) = shore(at, w);
-                (b.goal_x, b.goal_y) = stand;
-                (b.home_x, b.home_y) = w;
-            }
-            b.task = TASK_FISH;
-        }
+        Plan::Fish => fish(b, at, water, fishing),
         Plan::Roam => {
             if b.task == TASK_WANDER && lb::keep_roaming((b.goal_x, b.goal_y), at, anchor) {
                 return;
             }
-            let a = (rng(ctx) % 6283) as f64 / 1000.0;
-            let step = lb::ROAM_STEP * (0.5 + (rng(ctx) % 100) as f64 / 100.0);
+            let a = (ctx.random::<u64>() % 6283) as f64 / 1000.0;
+            let step = lb::ROAM_STEP * (0.5 + (ctx.random::<u64>() % 100) as f64 / 100.0);
             b.task = TASK_WANDER;
             (b.goal_x, b.goal_y) = if live { lb::roam_spot(anchor, at, a, step) } else { (anchor.0 + a.cos() * 18.0, anchor.1 + a.sin() * 18.0) };
         }
@@ -675,6 +634,27 @@ fn think(ctx: &ReducerContext, b: &mut Bot, now_ms: u64, crowd: &Crowd) {
     if live && matches!(b.task, TASK_WANDER | TASK_FLEE) {
         (b.goal_x, b.goal_y) = lv::leash(anchor, (b.goal_x, b.goal_y));
     }
+}
+
+fn go(b: &mut Bot, task: u8, id: u64, pos: (f64, f64)) {
+    b.task = task;
+    b.target_id = id;
+    (b.goal_x, b.goal_y) = pos;
+}
+
+fn heal_here(ctx: &ReducerContext, b: &mut Bot, at: (f64, f64)) {
+    heal(ctx, &b.address);
+    b.task = TASK_WANDER;
+    (b.goal_x, b.goal_y) = at;
+}
+
+fn fish(b: &mut Bot, at: (f64, f64), water: Option<(f64, f64)>, fishing: bool) {
+    if !fishing {
+        let w = water.unwrap_or(at);
+        (b.goal_x, b.goal_y) = shore(at, w).0;
+        (b.home_x, b.home_y) = w;
+    }
+    b.task = TASK_FISH;
 }
 
 struct View {
@@ -688,7 +668,21 @@ struct View {
     node: Option<(u8, u64, (f64, f64))>,
     water: Option<(f64, f64)>,
     fishing: bool,
-    crafted: bool,
+}
+
+fn spin(at: (f64, f64), period_ms: u64, r: f64, now_ms: u64) -> (f64, f64) {
+    let turn = (now_ms % period_ms) as f64 / period_ms as f64 * std::f64::consts::TAU;
+    (at.0 + turn.cos() * r, at.1 + turn.sin() * r)
+}
+
+const HEALS: [&str; 3] = [cr::POTION, cr::BANDAGE, cr::MUSHROOM];
+
+fn heal(ctx: &ReducerContext, addr: &str) {
+    for item in HEALS {
+        if count_item(ctx, addr, item) > 0 && crate::crafting::use_item(ctx, addr, item).is_ok() {
+            break;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -705,7 +699,7 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
         }
         crate::objects::add_item(ctx, &b.address, cr::POTION, 1);
         crate::live::say_as(ctx, &b.address, &format!("concluiu: {title}!"));
-        crate::live::event(ctx, lv::EVENT_GOAL, &nick_of(ctx, &b.address), &b.address, row.done);
+        crate::live::event(ctx, lv::EVENT_GOAL, &crate::live_events::nick(ctx, &b.address), &b.address, row.done);
         crate::live_events::count(ctx, lm::GOAL_PURPOSE_POINTS);
     }
     if !sight.rod {
@@ -757,74 +751,46 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
     match state {
         lm::STATE_FLEE => {
             let danger = v.foe.map_or(at, |f| f.1);
-            b.task = TASK_FLEE;
-            b.target_id = v.foe.map_or(0, |f| f.0);
-            (b.goal_x, b.goal_y) = lv::leash(v.anchor, lb::flee_spot(at, danger));
+            go(b, TASK_FLEE, v.foe.map_or(0, |f| f.0), lv::leash(v.anchor, lb::flee_spot(at, danger)));
         }
-        lm::STATE_HEAL => {
-            for item in [cr::POTION, cr::BANDAGE, cr::MUSHROOM] {
-                if count_item(ctx, &b.address, item) > 0 && crate::crafting::use_item(ctx, &b.address, item).is_ok() {
-                    break;
-                }
-            }
-            b.task = TASK_WANDER;
-            (b.goal_x, b.goal_y) = at;
-        }
+        lm::STATE_HEAL => heal_here(ctx, b, at),
         lm::STATE_RESCUE => {
             if let Some((mate, chaser, pos)) = &rescue {
-                b.task = TASK_FIGHT;
-                b.target_id = *chaser;
-                (b.goal_x, b.goal_y) = *pos;
+                go(b, TASK_FIGHT, *chaser, *pos);
                 let fresh = RESCUED.with(|r| r.borrow().get(&b.address).is_none_or(|(who, until)| who != mate || *until <= now_ms));
                 if fresh {
                     RESCUED.with(|r| r.borrow_mut().insert(b.address.clone(), (mate.clone(), now_ms + lm::RESCUE_AGAIN_MS)));
-                    let mate_nick = nick_of(ctx, mate);
+                    let mate_nick = crate::live_events::nick(ctx, mate);
                     crate::live::speak(ctx, &b.address, &format!("aguenta, {mate_nick}!"));
-                    crate::live::event(ctx, lv::EVENT_RESCUE, &nick_of(ctx, &b.address), &b.address, 0);
+                    crate::live::event(ctx, lv::EVENT_RESCUE, &crate::live_events::nick(ctx, &b.address), &b.address, 0);
                 }
             }
         }
         lm::STATE_RALLY => {
             if let Some((id, pos)) = rally {
-                b.task = TASK_FIGHT;
-                b.target_id = id;
-                (b.goal_x, b.goal_y) = pos;
+                go(b, TASK_FIGHT, id, pos);
                 let first = RALLIED.with(|r| r.borrow_mut().insert(b.address.clone(), id) != Some(id));
-                if crate::live_events::joined(&b.address, id) && first && rng(ctx).is_multiple_of(3) {
-                    let shout = ["ao chefão!", "todos juntos!", "vamos derrubar ele!"][(rng(ctx) % 3) as usize];
+                if crate::live_events::joined(&b.address, id) && first && ctx.random::<u64>().is_multiple_of(3) {
+                    let shout = ["ao chefão!", "todos juntos!", "vamos derrubar ele!"][(ctx.random::<u64>() % 3) as usize];
                     crate::live::speak(ctx, &b.address, shout);
                 }
             }
         }
         lm::STATE_LOOT => {
             let (id, pos) = v.drop.unwrap_or((0, at));
-            b.task = TASK_LOOT;
-            b.target_id = id;
-            (b.goal_x, b.goal_y) = pos;
+            go(b, TASK_LOOT, id, pos);
         }
         lm::STATE_HUNT => {
             let (id, pos, _) = brave_foe.unwrap_or((0, at, 0));
-            b.task = TASK_FIGHT;
-            b.target_id = id;
-            (b.goal_x, b.goal_y) = pos;
+            go(b, TASK_FIGHT, id, pos);
         }
         lm::STATE_GATHER => {
             let (task, id, pos) = v.node.unwrap_or((TASK_WANDER, 0, at));
-            b.task = task;
-            b.target_id = id;
-            (b.goal_x, b.goal_y) = pos;
+            go(b, task, id, pos);
         }
-        lm::STATE_FISH => {
-            if !v.fishing {
-                let w = v.water.unwrap_or(at);
-                let (stand, _) = shore(at, w);
-                (b.goal_x, b.goal_y) = stand;
-                (b.home_x, b.home_y) = w;
-            }
-            b.task = TASK_FISH;
-        }
+        lm::STATE_FISH => fish(b, at, v.water, v.fishing),
         lm::STATE_CRAFT => {
-            if !v.crafted && lm::craft_ready(&m, now_ms) {
+            if lm::craft_ready(&m, now_ms) {
                 LAST_CRAFT.with(|c| c.borrow_mut().insert(b.address.clone(), now_ms));
                 if let Some(made) = try_craft(ctx, &b.address) {
                     m = lm::credit(&m, lm::PURPOSE_CRAFTER, 1);
@@ -845,9 +811,9 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
                     GREETED.with(|g| g.borrow_mut().insert(b.address.clone(), (m.social_ms, now_ms)));
                     let hello = if welcoming.as_ref().is_some_and(|(a, _)| *a == mate_addr) {
                         WELCOME.with(|w| w.borrow_mut().remove(&b.address));
-                        format!("deu boas-vindas a {}", nick_of(ctx, &mate_addr))
+                        format!("deu boas-vindas a {}", crate::live_events::nick(ctx, &mate_addr))
                     } else {
-                        format!("conversou com {}", nick_of(ctx, &mate_addr))
+                        format!("conversou com {}", crate::live_events::nick(ctx, &mate_addr))
                     };
                     let line = trade(ctx, &b.address, at, crowd).unwrap_or(hello);
                     crate::live::say_as(ctx, &b.address, &line);
@@ -855,9 +821,8 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
             }
         }
         lm::STATE_CELEBRATE => {
-            let turn = (now_ms % 1600) as f64 / 1600.0 * std::f64::consts::TAU;
             b.task = TASK_WANDER;
-            (b.goal_x, b.goal_y) = (at.0 + turn.cos() * 1.5, at.1 + turn.sin() * 1.5);
+            (b.goal_x, b.goal_y) = spin(at, 1600, 1.5, now_ms);
         }
         lm::STATE_RETURN => {
             b.task = TASK_WANDER;
@@ -865,7 +830,7 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
         }
         _ => {
             let moving = b.task == TASK_WANDER && !entering && lb::keep_roaming((b.goal_x, b.goal_y), at, v.anchor);
-            let lead = if moving { None } else { scout(ctx, &b.address, m.purpose, sight, at, v.anchor, p.level, v.style, now_ms) };
+            let lead = if moving { None } else { scout(ctx, &b.address, m.purpose, at, v.anchor, p.level, v.style, now_ms) };
             if let Some(spot) = lead {
                 b.task = TASK_WANDER;
                 (b.goal_x, b.goal_y) = spot;
@@ -877,7 +842,7 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
                 }
                 let edge = dist(at, v.anchor) > lv::LEASH * lm::ROAM_SHARE * 0.85;
                 let home = (v.anchor.1 - at.1).atan2(v.anchor.0 - at.0);
-                row.heading = lm::next_heading(row.heading, rng(ctx), edge, home);
+                row.heading = lm::next_heading(row.heading, ctx.random::<u64>(), edge, home);
                 if !edge {
                     let friend = crowd.live.iter().filter(|(a, _)| *a != b.address).map(|(_, pos)| *pos).min_by(|x, y| dist(*x, at).total_cmp(&dist(*y, at)));
                     row.heading = lm::lean_toward(row.heading, at, friend);
@@ -893,7 +858,7 @@ fn live_mind(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, mut ro
 }
 
 #[allow(clippy::too_many_arguments)]
-fn scout(ctx: &ReducerContext, addr: &str, purpose: u8, sight: &Sight, at: (f64, f64), anchor: (f64, f64), level: u32, style: lb::Style, now_ms: u64) -> Option<(f64, f64)> {
+fn scout(ctx: &ReducerContext, addr: &str, purpose: u8, at: (f64, f64), anchor: (f64, f64), level: u32, style: lb::Style, now_ms: u64) -> Option<(f64, f64)> {
     let now_s = now_ms / 1000;
     let inside = |p: (f64, f64)| dist(p, anchor) <= lv::LEASH * lm::ROAM_SHARE && dist(p, at) > SCOUT_MIN;
     let fresh = |id: u64, _: (f64, f64)| !skipped(addr, id, now_ms);
@@ -903,7 +868,6 @@ fn scout(ctx: &ReducerContext, addr: &str, purpose: u8, sight: &Sight, at: (f64,
         let ok = |_: u64, pos: (f64, f64)| inside(pos);
         mobs_near(ctx, at, SCOUT_MOB_RANGE, now_s, &ok, level + lm::courage(lb::bravery(style), purpose)).1.map(|(_, pos, _)| pos)
     };
-    let _ = sight;
     match purpose {
         lm::PURPOSE_WEALTH => trees().or_else(mobs).or_else(water),
         lm::PURPOSE_CRAFTER => trees().or_else(mobs),
@@ -914,25 +878,18 @@ fn scout(ctx: &ReducerContext, addr: &str, purpose: u8, sight: &Sight, at: (f64,
 }
 
 pub fn welcome(ctx: &ReducerContext, address: &str, guest: &str, now_ms: u64) -> bool {
-    let Some(mut row) = ctx.db.bot_mind().address().find(address.to_string()) else { return false };
-    let m = crate::minds::mind_of(&row);
-    if matches!(m.state, lm::STATE_FLEE | lm::STATE_HEAL | lm::STATE_OBEY | lm::STATE_SOCIAL | lm::STATE_DUEL | lm::STATE_RALLY | lm::STATE_RESCUE) {
+    let Some(row) = ctx.db.bot_mind().address().find(address.to_string()) else { return false };
+    if matches!(row.state, lm::STATE_FLEE | lm::STATE_HEAL | lm::STATE_OBEY | lm::STATE_SOCIAL | lm::STATE_DUEL | lm::STATE_RALLY | lm::STATE_RESCUE) {
         return false;
     }
-    let m = lm::enter(&m, lm::STATE_SOCIAL, now_ms);
-    crate::minds::put(&mut row, &m);
-    crate::minds::save(ctx, row);
+    crate::minds::change(ctx, row, |m| lm::enter(&m, lm::STATE_SOCIAL, now_ms));
     WELCOME.with(|w| w.borrow_mut().insert(address.to_string(), (guest.to_string(), now_ms + lm::SOCIAL_WALK_MS)));
     if let Some(mut b) = ctx.db.bot().address().find(address.to_string()) {
         b.next_think_ms = 0;
         ctx.db.bot().address().update(b);
     }
-    crate::live::say_as(ctx, address, &format!("foi dar boas-vindas a {}", nick_of(ctx, guest)));
+    crate::live::say_as(ctx, address, &format!("foi dar boas-vindas a {}", crate::live_events::nick(ctx, guest)));
     true
-}
-
-fn nick_of(ctx: &ReducerContext, address: &str) -> String {
-    crate::live_events::nick(ctx, address)
 }
 
 fn end_order(ctx: &ReducerContext, address: &str) {
@@ -964,8 +921,7 @@ fn duel_think(b: &mut Bot, at: (f64, f64), now_ms: u64, crowd: &Crowd) -> bool {
     let Some(f) = crowd.mates.get(foe) else { return false };
     b.task = TASK_WANDER;
     if d.winner == b.address {
-        let turn = (now_ms % 1600) as f64 / 1600.0 * std::f64::consts::TAU;
-        (b.goal_x, b.goal_y) = (at.0 + turn.cos() * 1.5, at.1 + turn.sin() * 1.5);
+        (b.goal_x, b.goal_y) = spin(at, 1600, 1.5, now_ms);
     } else if !d.winner.is_empty() || lm::sparring(at, f.at) {
         (b.goal_x, b.goal_y) = at;
     } else {
@@ -1001,14 +957,12 @@ fn live_order(ctx: &ReducerContext, b: &mut Bot, kind: u8, arg: &str, at: (f64, 
                 return false;
             };
             if GROUPED.with(|g| g.borrow_mut().insert(b.address.clone(), leader.clone())).as_ref() != Some(&leader) {
-                crate::live::speak(ctx, &b.address, &format!("vou com você, {}!", nick_of(ctx, &leader)));
+                crate::live::speak(ctx, &b.address, &format!("vou com você, {}!", crate::live_events::nick(ctx, &leader)));
             }
             let Some(lead) = crowd.mates.get(&leader) else { return false };
             if hp > 0.5 && lead.fighting && lead.target != 0 {
                 if let Some(m) = ctx.db.mob().mob_id().find(lead.target).filter(|m| crate::types::mob_is_active(m, now_s)) {
-                    b.task = TASK_FIGHT;
-                    b.target_id = m.mob_id;
-                    (b.goal_x, b.goal_y) = (m.position_x, m.position_y);
+                    go(b, TASK_FIGHT, m.mob_id, (m.position_x, m.position_y));
                     return true;
                 }
             }
@@ -1045,7 +999,7 @@ fn give_order(ctx: &ReducerContext, b: &mut Bot, arg: &str, at: (f64, f64), now_
     end_order(ctx, &b.address);
     let wanted = wanted_materials(ctx, &friend);
     let pick = lm::gift_choice(&wanted, &[cr::POTION, cr::BANDAGE, cr::MUSHROOM, fi::FISHING_ROD], |i| count_item(ctx, &b.address, i));
-    let friend_nick = nick_of(ctx, &friend);
+    let friend_nick = crate::live_events::nick(ctx, &friend);
     match pick {
         Some((item, n)) if crate::objects::remove_item(ctx, &b.address, item, n) => {
             crate::objects::add_item(ctx, &friend, item, n);
@@ -1077,9 +1031,8 @@ fn steer(ctx: &ReducerContext, b: &mut Bot, kind: u8, arg: &str, at: (f64, f64),
             true
         }
         lv::ORDER_DANCE => {
-            let turn = (now_ms % 2400) as f64 / 2400.0 * std::f64::consts::TAU;
             b.task = TASK_WANDER;
-            (b.goal_x, b.goal_y) = (b.home_x + turn.cos() * 1.4, b.home_y + turn.sin() * 1.4);
+            (b.goal_x, b.goal_y) = spin((b.home_x, b.home_y), 2400, 1.4, now_ms);
             if dist(at, (b.home_x, b.home_y)) > 4.0 {
                 (b.home_x, b.home_y) = at;
             }
@@ -1089,15 +1042,13 @@ fn steer(ctx: &ReducerContext, b: &mut Bot, kind: u8, arg: &str, at: (f64, f64),
         lv::ORDER_EXPLORE => {
             let Some((dx, dy)) = lv::heading(arg) else { return false };
             if dist(at, (b.home_x, b.home_y)) < 6.0 {
-                let turn = (rng(ctx) % 1000) as f64 / 1000.0 - 0.5;
+                let turn = (ctx.random::<u64>() % 1000) as f64 / 1000.0 - 0.5;
                 let (dx, dy) = (dx - dy * turn, dy + dx * turn);
                 (b.home_x, b.home_y) = (at.0 + dx * lv::EXPLORE_STEP, at.1 + dy * lv::EXPLORE_STEP);
             }
             if hp > 0.6 {
                 if let Some((id, pos)) = nearest_mob(ctx, at, 6.0, now_s) {
-                    b.task = TASK_FIGHT;
-                    b.target_id = id;
-                    (b.goal_x, b.goal_y) = pos;
+                    go(b, TASK_FIGHT, id, pos);
                     return true;
                 }
             }
@@ -1110,9 +1061,7 @@ fn steer(ctx: &ReducerContext, b: &mut Bot, kind: u8, arg: &str, at: (f64, f64),
             (b.home_x, b.home_y) = mate;
             if hp > 0.6 {
                 if let Some((id, pos)) = nearest_mob(ctx, mate, 8.0, now_s) {
-                    b.task = TASK_FIGHT;
-                    b.target_id = id;
-                    (b.goal_x, b.goal_y) = pos;
+                    go(b, TASK_FIGHT, id, pos);
                     return true;
                 }
             }
@@ -1125,8 +1074,7 @@ fn steer(ctx: &ReducerContext, b: &mut Bot, kind: u8, arg: &str, at: (f64, f64),
     }
 }
 
-fn act(ctx: &ReducerContext, b: &mut Bot, now_ms: u64) -> bool {
-    let Some(p) = crate::economy::find_player(ctx, &b.address) else { return true };
+fn act(ctx: &ReducerContext, b: &mut Bot, p: &crate::types::Player, now_ms: u64) -> bool {
     let at = (p.position_x, p.position_y);
     match b.task {
         TASK_FIGHT => {
@@ -1306,7 +1254,7 @@ fn detour(ctx: &ReducerContext, b: &mut Bot, now_ms: u64, at: (f64, f64)) {
         return;
     }
     let heading = (b.goal_y - at.1).atan2(b.goal_x - at.0);
-    let best = lb::detour_angles(heading, rng(ctx) % 2 == 0)
+    let best = lb::detour_angles(heading, ctx.random::<u64>() % 2 == 0)
         .into_iter()
         .map(|a| (at.0 + a.cos() * lb::DETOUR_STEP, at.1 + a.sin() * lb::DETOUR_STEP))
         .max_by(|x, y| dist(crate::housing::bot_step(ctx, at, *x), at).total_cmp(&dist(crate::housing::bot_step(ctx, at, *y), at)));
@@ -1405,7 +1353,7 @@ pub fn tick(ctx: &ReducerContext, now_ms: u64) {
             ctx.db.bot().address().update(b);
             continue;
         }
-        let done = act(ctx, &mut b, now_ms) && !(b.task == TASK_WANDER && crate::live::order_of(ctx, &b.address, now_s).is_some_and(|o| o.0 == lv::ORDER_DANCE));
+        let done = act(ctx, &mut b, &p, now_ms) && !(b.task == TASK_WANDER && crate::live::order_of(ctx, &b.address, now_s).is_some_and(|o| o.0 == lv::ORDER_DANCE));
         if done || now_ms >= b.next_think_ms {
             if b.task == TASK_FIGHT {
                 if let Some(n) = crowd.hunted.get_mut(&b.target_id) {

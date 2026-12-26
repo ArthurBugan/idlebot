@@ -1,16 +1,4 @@
-# Web client for IdleBot.
-#
-#   docker compose up -d client             # serve the game on :3012
-#
-# The web client talks to the live SpacetimeDB module on db.nestfeed.app,
-# so no local DB is required for the client to run.
-#
-# Steam login needs two variables in the environment (see docker/steam.ts):
-#   PUBLIC_URL          address players use to open this service
-#   STEAM_TICKET_SEED   32-byte hex seed that signs login tickets (secret)
-
 services:
-  # Bevy/wasm web client, served by Bun on :3012 (built from Dockerfile).
   client:
     build:
       context: .

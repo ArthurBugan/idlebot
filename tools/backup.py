@@ -105,6 +105,17 @@ def shape(args, name):
     return [c["name"]["some"] for c in got["schema"]["elements"]], got["rows"]
 
 
+def fit(t, current):
+    names = [c for c, _ in t["columns"]]
+    gone = [c for c in names if c not in current]
+    if not gone or any(c not in names for c in current):
+        return t, []
+    keep = [names.index(c) for c in current]
+    key = [keep.index(k) for k in t["key"] if k in keep]
+    rows = [[r[i] for i in keep] for r in t["rows"]]
+    return {"key": key, "columns": [t["columns"][i] for i in keep], "rows": rows}, gone
+
+
 def through_module(args, name, t, current):
     if [c for c, _ in t["columns"]] != current:
         return
@@ -135,14 +146,17 @@ def restore(args):
     live, able = tables(args), reducers(args)
     only = set(args.only.split(",")) if args.only else None
     skip = set(args.skip.split(",")) if args.skip else set()
-    missed = []
+    missed, notes = [], []
     for name, t in data["tables"].items():
         if not t["rows"] or name.startswith(SKIP) or (only and name not in only) or name in skip:
             continue
         if name not in live:
-            missed.append(f"{name}: a tabela não existe mais")
+            notes.append(f"{name}: {len(t['rows'])} linhas puladas, a tabela não existe mais")
             continue
         current, rows = shape(args, name)
+        t, gone = fit(t, current)
+        if gone:
+            notes.append(f"{name}: colunas que não existem mais foram ignoradas: {', '.join(gone)}")
         if f"restore_{name}" in able:
             through_module(args, name, t, current)
             current, rows = shape(args, name)
@@ -154,6 +168,8 @@ def restore(args):
             missed.append(f"{name}: {len(t['rows']) - back} linhas diferentes ou faltando")
     if "restore_counters" in able:
         spacetime(args, "call", "-s", args.server, args.database, "restore_counters")
+    if notes:
+        print("\n".join(["", "Avisos:", *notes]))
     print("\n".join(["", "Atenção:", *missed]) if missed else "\nTudo restaurado.")
 
 
@@ -182,4 +198,5 @@ def main():
         restore(args)
 
 
-main()
+if __name__ == "__main__":
+    main()

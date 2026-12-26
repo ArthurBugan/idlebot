@@ -3,14 +3,6 @@ pub const CYCLE_SECS: u64 = 2 * 60 * 60;
 pub const SUNRISE: f32 = 0.22;
 pub const SUNSET: f32 = 0.80;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DayPhase {
-    Night,
-    Dawn,
-    Day,
-    Dusk,
-}
-
 struct Key {
     at: f32,
     rgb: [f32; 3],
@@ -82,19 +74,6 @@ pub fn luminance(rgb: [f32; 3]) -> f32 {
 pub fn darkness(t: f32) -> f32 {
     let night = luminance(NIGHT);
     ((1.0 - luminance(ambient(t))) / (1.0 - night)).clamp(0.0, 1.0)
-}
-
-pub fn phase_name(t: f32) -> DayPhase {
-    let t = wrap(t);
-    if t < SUNRISE - 0.04 || t >= SUNSET + 0.05 {
-        DayPhase::Night
-    } else if t < SUNRISE + 0.08 {
-        DayPhase::Dawn
-    } else if t < SUNSET - 0.07 {
-        DayPhase::Day
-    } else {
-        DayPhase::Dusk
-    }
 }
 
 pub fn sun_progress(t: f32) -> Option<f32> {
@@ -214,11 +193,6 @@ mod tests {
         assert!(haze(0.5)[3] == 0.0);
         let moon = haze(0.0);
         assert!(moon[3] > 0.2 && moon[3] < 0.5 && moon[2] > moon[0]);
-        assert_eq!(phase_name(0.0), DayPhase::Night);
-        assert_eq!(phase_name(0.25), DayPhase::Dawn);
-        assert_eq!(phase_name(0.5), DayPhase::Day);
-        assert_eq!(phase_name(0.77), DayPhase::Dusk);
-        assert_eq!(phase_name(0.9), DayPhase::Night);
     }
 
     #[test]

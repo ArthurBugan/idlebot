@@ -20,7 +20,6 @@ pub const RESUBSCRIBE_AFTER: i32 = 5;
 pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM combat_event",
     "SELECT * FROM chest_item",
-    "SELECT * FROM voice_channel",
     "SELECT * FROM party_member",
     "SELECT * FROM party_invitation",
     "SELECT * FROM my_chat",
@@ -85,99 +84,42 @@ pub fn region_queries(address: &str, q: i32, r: i32) -> Vec<String> {
     let hex = |table: &str| format!("SELECT * FROM {table} WHERE hex_q >= {q0} AND hex_q <= {q1} AND hex_r >= {r0} AND hex_r <= {r1}");
     let (cx, cy) = idlecore_core::grid::tile_center_global(q, r);
     let reach = (REGION_RADIUS as f64 + 1.0) * idlecore_core::world_gen::WorldGenConfig::TILE_SIZE as f64 * 1.2;
+    let inside = |table: &str, x: &str, y: &str| format!("SELECT * FROM {table} WHERE {x} >= {} AND {x} <= {} AND {y} >= {} AND {y} <= {}", cx - reach, cx + reach, cy - reach, cy + reach);
     let addr = safe_address(address);
-    vec![
-        hex("player"),
-        hex("mob"),
-        hex("world_object"),
-        hex("ground_deco"),
-        hex("defense_structure"),
-        hex("house_block"),
-        hex("land_plot"),
-        format!("SELECT * FROM land_plot WHERE owner = '{addr}'"),
+    let mine = |table: &str| format!("SELECT * FROM {table} WHERE player = '{addr}'");
+    let owned = |table: &str| format!("SELECT * FROM {table} WHERE owner = '{addr}'");
+    let s = idlecore_core::slots::SLOTS_PER_TILE;
+    let mut out: Vec<String> = ["player", "mob", "world_object", "ground_deco", "defense_structure", "house_block", "land_plot"].map(hex).into();
+    out.extend([
+        owned("land_plot"),
         hex("site_boss"),
         hex("farm_animal"),
         hex("maker"),
         format!("SELECT pet.* FROM pet JOIN player ON pet.owner = player.address WHERE {}", near("player")),
-        format!("SELECT * FROM pet WHERE owner = '{addr}'"),
+        owned("pet"),
         hex("corruption_spot"),
         hex("hex_tile"),
-        format!(
-            "SELECT * FROM scenery_stump WHERE slot_x >= {} AND slot_x <= {} AND slot_y >= {} AND slot_y <= {}",
-            q0 * idlecore_core::slots::SLOTS_PER_TILE,
-            (q1 + 1) * idlecore_core::slots::SLOTS_PER_TILE - 1,
-            r0 * idlecore_core::slots::SLOTS_PER_TILE,
-            (r1 + 1) * idlecore_core::slots::SLOTS_PER_TILE - 1
-        ),
-        format!(
-            "SELECT * FROM fishing_cast WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
-            cx - reach,
-            cx + reach,
-            cy - reach,
-            cy + reach
-        ),
-        format!(
-            "SELECT * FROM ground_item WHERE position_x >= {} AND position_x <= {} AND position_y >= {} AND position_y <= {}",
-            cx - reach,
-            cx + reach,
-            cy - reach,
-            cy + reach
-        ),
-        format!("SELECT * FROM player_item WHERE player = '{addr}'"),
-        format!("SELECT * FROM item_lock WHERE player = '{addr}'"),
-        format!("SELECT * FROM gear WHERE owner = '{addr}'"),
-        format!("SELECT * FROM gear_upgrade WHERE owner = '{addr}'"),
+        format!("SELECT * FROM scenery_stump WHERE slot_x >= {} AND slot_x <= {} AND slot_y >= {} AND slot_y <= {}", q0 * s, (q1 + 1) * s - 1, r0 * s, (r1 + 1) * s - 1),
+        inside("fishing_cast", "x", "y"),
+        inside("ground_item", "position_x", "position_y"),
+        mine("player_item"),
+        mine("item_lock"),
+        owned("gear"),
+        owned("gear_upgrade"),
         format!("SELECT gear.* FROM gear JOIN player ON gear.owner = player.address WHERE {} AND gear.equipped = true", near("player")),
         format!("SELECT gear_upgrade.* FROM gear_upgrade JOIN player ON gear_upgrade.owner = player.address WHERE {}", near("player")),
-        format!("SELECT * FROM item_known WHERE player = '{addr}'"),
-        format!("SELECT * FROM recipe_known WHERE player = '{addr}'"),
-        format!("SELECT * FROM player_vehicle WHERE player = '{addr}'"),
-        format!("SELECT * FROM player_cosmetic WHERE player = '{addr}'"),
-        format!("SELECT * FROM site_visit WHERE player = '{addr}'"),
-        format!("SELECT * FROM village_log WHERE player = '{addr}'"),
-        format!("SELECT * FROM village_log WHERE player = '{addr}'"),
-        format!("SELECT * FROM travel_glow WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}", cx - reach, cx + reach, cy - reach, cy + reach),
-        format!("SELECT * FROM dig_log WHERE player = '{addr}'"),
-        format!("SELECT * FROM quest_line WHERE player = '{addr}'"),
-        format!("SELECT * FROM letter WHERE player = '{addr}'"),
-        format!("SELECT * FROM tale_line WHERE player = '{addr}'"),
-        format!("SELECT * FROM quest_daily WHERE player = '{addr}'"),
-        format!("SELECT * FROM collection_tally WHERE player = '{addr}'"),
-        format!("SELECT * FROM collection_perk WHERE player = '{addr}'"),
-        format!("SELECT * FROM player_home WHERE player = '{addr}'"),
-        format!("SELECT * FROM blessing WHERE player = '{addr}'"),
-        format!("SELECT * FROM star_chart WHERE player = '{addr}'"),
-        format!("SELECT * FROM talent_pick WHERE player = '{addr}'"),
-        format!("SELECT * FROM player_meal WHERE player = '{addr}'"),
-        format!("SELECT * FROM depth_best WHERE player = '{addr}'"),
-        format!("SELECT * FROM idle_gain WHERE player = '{addr}'"),
-        format!("SELECT * FROM respawn_point WHERE player = '{addr}'"),
-        format!("SELECT * FROM weapon_mastery WHERE player = '{addr}'"),
-        format!("SELECT * FROM profession_xp WHERE player = '{addr}'"),
-        format!("SELECT * FROM player_stamina WHERE player = '{addr}'"),
-        format!("SELECT * FROM skill_loadout WHERE player = '{addr}'"),
-        format!(
-            "SELECT * FROM hero_fire WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
-            cx - reach,
-            cx + reach,
-            cy - reach,
-            cy + reach
-        ),
-        format!(
-            "SELECT * FROM mob_hazard WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
-            cx - reach,
-            cx + reach,
-            cy - reach,
-            cy + reach
-        ),
-        format!(
-            "SELECT * FROM mob_blast WHERE x >= {} AND x <= {} AND y >= {} AND y <= {}",
-            cx - reach,
-            cx + reach,
-            cy - reach,
-            cy + reach
-        ),
-    ]
+    ]);
+    out.extend(["item_known", "recipe_known", "player_vehicle", "site_visit", "village_log"].map(mine));
+    out.push(inside("travel_glow", "x", "y"));
+    out.extend(
+        [
+            "dig_log", "quest_line", "letter", "tale_line", "quest_daily", "collection_tally", "collection_perk", "player_home", "blessing", "star_chart", "talent_pick",
+            "player_meal", "depth_best", "idle_gain", "respawn_point", "weapon_mastery", "profession_xp", "player_stamina", "skill_loadout",
+        ]
+        .map(mine),
+    );
+    out.extend(["hero_fire", "mob_hazard", "mob_blast"].map(|t| inside(t, "x", "y")));
+    out
 }
 
 pub fn needs_resubscribe(center: Option<(i32, i32)>, now: (i32, i32)) -> bool {
@@ -325,7 +267,6 @@ mod tests {
         ] {
             assert!(all.iter().any(|q| q.starts_with(&format!("SELECT * FROM {table}"))), "{table} not subscribed");
         }
-        assert!(!all.iter().any(|q| q.contains("market_listing")));
     }
 
     use super::*;

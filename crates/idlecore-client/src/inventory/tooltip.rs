@@ -1,6 +1,5 @@
 use super::*;
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update_slot_tooltip(
     inv: Res<Inventory>,
     drag: Res<DragState>,
@@ -51,18 +50,12 @@ pub(super) fn update_slot_tooltip(
     let size = computed.size() * computed.inverse_scale_factor();
     match (show, cursor) {
         (Some((label, rarity)), Some(cursor)) => {
-            if text.0 != label {
-                text.set_if_neq(Text(label));
-            }
+            text.set_if_neq(Text(label));
             let edge = rarity.map(theme::rarity_frame).unwrap_or(theme::GOLD);
             let want_border = BorderColor { top: edge, left: edge.with_alpha(0.6), right: edge.with_alpha(0.6), bottom: edge.with_alpha(0.6) };
-            if *border != want_border {
-                *border = want_border;
-            }
+            border.set_if_neq(want_border);
             let want = Visibility::Visible;
-            if *vis != want {
-                *vis = want;
-            }
+            vis.set_if_neq(want);
             let mut at = tooltip_anchor(cursor, size, screen);
             if let Ok((mut card_node, mut card_vis, mut card_border, card_size)) = card.single_mut() {
                 if let Some(new) = rival {
@@ -94,9 +87,7 @@ pub(super) fn update_slot_tooltip(
                 card_vis.set_if_neq(Visibility::Hidden);
             }
             let want = Visibility::Hidden;
-            if *vis != want {
-                *vis = want;
-            }
+            vis.set_if_neq(want);
         }
     }
 }

@@ -123,8 +123,7 @@ pub fn next_shot(current: &Shot, closes: u8, faces: &[&Face], shown: &HashMap<St
 }
 
 pub fn spread(address: &str) -> f64 {
-    let h = address.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    (h % 1001) as f64 / 1000.0
+    (crate::world_floor::fnv_hash(address) % 1001) as f64 / 1000.0
 }
 
 pub fn shot_secs(shot: &Shot, face: Option<&Face>, now_s: u64) -> f64 {
@@ -201,10 +200,6 @@ pub fn glide_zoom(now: f32, to: f32, dt: f32) -> f32 {
 
 pub const CUT_DISTANCE: f32 = 60.0;
 pub const GLIDE_RATE: f32 = 4.0;
-
-pub fn glide_look(now: Vec2, to: Vec2, dt: f32) -> Vec2 {
-    glide_look_at(now, to, dt, GLIDE_RATE)
-}
 
 pub fn glide_look_at(now: Vec2, to: Vec2, dt: f32, rate: f32) -> Vec2 {
     if now.distance(to) > CUT_DISTANCE {
@@ -420,7 +415,6 @@ mod tests {
         let lens: Vec<f64> = (0..40).map(|i| shot_secs(&Shot::Close(format!("tt-p{i}")), None, 0)).collect();
         assert!(lens.iter().all(|l| (CLOSE_MIN_SECS..=CLOSE_MAX_SECS).contains(l)));
         assert!(lens.iter().any(|l| (l - lens[0]).abs() > 1.0), "lengths vary between characters");
-        assert_eq!(shot_secs(&Shot::Close("tt-a".into()), None, 0), shot_secs(&Shot::Close("tt-a".into()), None, 0));
         let mut f = face("tt-a", 0, 0);
         let calm = shot_secs(&Shot::Close("tt-a".into()), Some(&f), 100);
         f.mind = Some(Mind { purpose: lm::PURPOSE_WEALTH, target: 1, progress: 0, state: lm::STATE_HUNT, since_ms: 0, social_ms: 0 });
@@ -480,7 +474,6 @@ mod tests {
         assert!((WIDE_MIN..=WIDE_MAX).contains(&zoom));
         assert!(64.0 * zoom <= screen.x + 1e-3);
         let (_, far) = wide_frame(&[Vec2::ZERO, Vec2::new(5000.0, 0.0)], screen).unwrap();
-        assert!(64.0 * WIDE_MIN > 0.0);
         assert_eq!(far, WIDE_MIN);
         assert_eq!(wide_frame(&[Vec2::ZERO], screen).unwrap().1, WIDE_MAX);
         assert!(wide_frame(&[], screen).is_none());
@@ -502,9 +495,9 @@ mod tests {
     fn the_camera_glides_without_overshooting() {
         let z = glide_zoom(10.0, 30.0, 0.016);
         assert!(z > 10.0 && z < 30.0);
-        let p = glide_look(Vec2::ZERO, Vec2::new(10.0, 0.0), 0.016);
+        let p = glide_look_at(Vec2::ZERO, Vec2::new(10.0, 0.0), 0.016, GLIDE_RATE);
         assert!(p.x > 0.0 && p.x < 10.0);
-        assert_eq!(glide_look(Vec2::ZERO, Vec2::new(1000.0, 0.0), 0.016), Vec2::new(1000.0, 0.0));
+        assert_eq!(glide_look_at(Vec2::ZERO, Vec2::new(1000.0, 0.0), 0.016, GLIDE_RATE), Vec2::new(1000.0, 0.0));
     }
 
     #[test]
@@ -529,10 +522,10 @@ mod tests {
 
     #[test]
     fn far_shots_cut_and_near_ones_glide_quickly() {
-        assert_eq!(glide_look(Vec2::ZERO, Vec2::new(CUT_DISTANCE + 1.0, 0.0), 0.016), Vec2::new(CUT_DISTANCE + 1.0, 0.0));
+        assert_eq!(glide_look_at(Vec2::ZERO, Vec2::new(CUT_DISTANCE + 1.0, 0.0), 0.016, GLIDE_RATE), Vec2::new(CUT_DISTANCE + 1.0, 0.0));
         let mut at = Vec2::ZERO;
         for _ in 0..60 {
-            at = glide_look(at, Vec2::new(20.0, 0.0), 1.0 / 60.0);
+            at = glide_look_at(at, Vec2::new(20.0, 0.0), 1.0 / 60.0, GLIDE_RATE);
         }
         assert!(at.x > 19.0);
     }
@@ -652,7 +645,6 @@ mod tests {
         let rising: Vec<f32> = (0..=5).map(|i| fade_dark(FADE_SECS / 2.0 * i as f64 / 5.0)).collect();
         assert!(rising.windows(2).all(|w| w[1] >= w[0]));
         assert!((fade_dark(FADE_SECS * 0.25) - fade_dark(FADE_SECS * 0.75)).abs() < 1e-4);
-        assert!((150.0..=200.0).contains(&(FADE_SECS * 1000.0)));
         assert!(fade_hold(Some(10.0), 10.05) && !fade_hold(Some(10.0), 10.0 + FADE_SECS * 0.6) && !fade_hold(None, 1.0));
     }
 

@@ -33,11 +33,8 @@ pub(super) fn sync(
     }
     *wait = 1.0;
     let runs = net.last_runs();
-    let want = if runs.is_empty() { Display::None } else { Display::Flex };
     for mut n in &mut tab {
-        if n.display != want {
-            n.display = want;
-        }
+        theme::show(&mut n, !runs.is_empty());
     }
     let now = crate::time_ext::now_unix_secs();
     for (job, mut text, mut color) in &mut rows {

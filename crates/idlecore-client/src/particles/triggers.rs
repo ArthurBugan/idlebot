@@ -6,6 +6,7 @@ use spacetimedb_sdk::Table;
 
 use super::effects::{self, Cue, Effect, Target};
 use super::{request, Particles, ParticleEmitter};
+use crate::audio::is_footfall;
 use crate::inventory::Inventory;
 use crate::net::gen::PlayerTableAccess;
 use crate::net::plugin::{Net, RemotePlayerMarker};
@@ -57,10 +58,6 @@ pub fn ambient_for_station(kind: &str) -> Option<(Effect, Vec2)> {
         "Furnace" => Some((Effect::FurnaceGlow, Vec2::ZERO)),
         _ => None,
     }
-}
-
-pub fn is_footfall(frame: usize, frames: usize) -> bool {
-    frame == 1 || frame == 1 + frames / 2
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +155,6 @@ struct EventRow {
     slot: (i32, i32),
 }
 
-#[allow(clippy::too_many_arguments)]
 fn combat_events(
     net: Res<Net>,
     mut cursor: Local<u64>,
@@ -488,12 +484,6 @@ mod tests {
         assert_eq!(upgrade_change((5, 20), (5, 40)), Some(UpgradeChange::Fail));
         assert_eq!(upgrade_change((5, 20), (5, 20)), None);
         assert_eq!(upgrade_change((6, 0), (0, 0)), None);
-    }
-
-    #[test]
-    fn running_dust_lands_on_footfalls() {
-        let falls: Vec<usize> = (0..crate::skins::RUN_FRAMES).filter(|f| is_footfall(*f, crate::skins::RUN_FRAMES)).collect();
-        assert_eq!(falls.len(), 2);
     }
 
     #[test]

@@ -139,7 +139,6 @@ pub(crate) fn resolve_swing_at(
             ctx,
             CE_PLAYER_HIT,
             m.hex_id,
-            0,
             m.mob_id,
             &idlecore_core::combat_event::strike_detail(&weapon.name, crit, dmg, Some(&p.address)),
             now,
@@ -209,7 +208,7 @@ fn strike_rival(ctx: &ReducerContext, p: &Player, foe: &Player, weapon: &combat:
     };
     if foe.dodge_until_ms <= now_ms_val {
         let detail = idlecore_core::combat_event::strike_detail(&weapon.name, crit || power > 1.0, dmg, Some(&p.address));
-        emit_player_event(ctx, CE_PLAYER_HIT, foe.hex_id, 0, 0, &detail, now_ms_val / 1000);
+        emit_player_event(ctx, CE_PLAYER_HIT, foe.hex_id, 0, &detail, now_ms_val / 1000);
     }
     crate::roam::hurt_player(ctx, foe, blow, now_ms_val);
     if let Some(mut me) = crate::economy::find_player(ctx, &p.address) {
@@ -260,7 +259,7 @@ pub fn player_dash(ctx: &ReducerContext, address: &str, direction: i32) -> Resul
 }
 
 pub fn equip_weapon(ctx: &ReducerContext, address: &str, tier: u8) -> Result<(), String> {
-    let weapon = combat::weapon(tier).ok_or_else(|| nt::WEAPON_UNKNOWN.wire())?;
+    combat::weapon(tier).ok_or_else(|| nt::WEAPON_UNKNOWN.wire())?;
     let now = now_secs(ctx);
     let p = crate::economy::find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| nt::NO_PLAYER.wire())?;
@@ -280,7 +279,6 @@ pub fn equip_weapon(ctx: &ReducerContext, address: &str, tier: u8) -> Result<(),
         }
         return Ok(());
     }
-    let _ = weapon;
     let piece = crate::loot::best_of_weapon(ctx, &p.address, tier)
         .ok_or_else(|| nt::NO_TEM_ARMA_CRIE_MESA.wire())?;
     crate::loot::equip(ctx, &p.address, piece.gear_id)

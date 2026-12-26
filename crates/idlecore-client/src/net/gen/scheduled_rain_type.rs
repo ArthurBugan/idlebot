@@ -6,29 +6,29 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct ScheduledVoiceCleanup {
+pub struct ScheduledRain {
     pub scheduled_id: u64,
     pub scheduled_at: __sdk::ScheduleAt,
     pub payload: u64,
 }
 
-impl __sdk::InModule for ScheduledVoiceCleanup {
+impl __sdk::InModule for ScheduledRain {
     type Module = super::RemoteModule;
 }
 
-/// Column accessor struct for the table `ScheduledVoiceCleanup`.
+/// Column accessor struct for the table `ScheduledRain`.
 ///
 /// Provides typed access to columns for query building.
-pub struct ScheduledVoiceCleanupCols {
-    pub scheduled_id: __sdk::__query_builder::Col<ScheduledVoiceCleanup, u64>,
-    pub scheduled_at: __sdk::__query_builder::Col<ScheduledVoiceCleanup, __sdk::ScheduleAt>,
-    pub payload: __sdk::__query_builder::Col<ScheduledVoiceCleanup, u64>,
+pub struct ScheduledRainCols {
+    pub scheduled_id: __sdk::__query_builder::Col<ScheduledRain, u64>,
+    pub scheduled_at: __sdk::__query_builder::Col<ScheduledRain, __sdk::ScheduleAt>,
+    pub payload: __sdk::__query_builder::Col<ScheduledRain, u64>,
 }
 
-impl __sdk::__query_builder::HasCols for ScheduledVoiceCleanup {
-    type Cols = ScheduledVoiceCleanupCols;
+impl __sdk::__query_builder::HasCols for ScheduledRain {
+    type Cols = ScheduledRainCols;
     fn cols(table_name: &'static str) -> Self::Cols {
-        ScheduledVoiceCleanupCols {
+        ScheduledRainCols {
             scheduled_id: __sdk::__query_builder::Col::new(table_name, "scheduled_id"),
             scheduled_at: __sdk::__query_builder::Col::new(table_name, "scheduled_at"),
             payload: __sdk::__query_builder::Col::new(table_name, "payload"),
@@ -36,20 +36,20 @@ impl __sdk::__query_builder::HasCols for ScheduledVoiceCleanup {
     }
 }
 
-/// Indexed column accessor struct for the table `ScheduledVoiceCleanup`.
+/// Indexed column accessor struct for the table `ScheduledRain`.
 ///
 /// Provides typed access to indexed columns for query building.
-pub struct ScheduledVoiceCleanupIxCols {
-    pub scheduled_id: __sdk::__query_builder::IxCol<ScheduledVoiceCleanup, u64>,
+pub struct ScheduledRainIxCols {
+    pub scheduled_id: __sdk::__query_builder::IxCol<ScheduledRain, u64>,
 }
 
-impl __sdk::__query_builder::HasIxCols for ScheduledVoiceCleanup {
-    type IxCols = ScheduledVoiceCleanupIxCols;
+impl __sdk::__query_builder::HasIxCols for ScheduledRain {
+    type IxCols = ScheduledRainIxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
-        ScheduledVoiceCleanupIxCols {
+        ScheduledRainIxCols {
             scheduled_id: __sdk::__query_builder::IxCol::new(table_name, "scheduled_id"),
         }
     }
 }
 
-impl __sdk::__query_builder::CanBeLookupTable for ScheduledVoiceCleanup {}
+impl __sdk::__query_builder::CanBeLookupTable for ScheduledRain {}

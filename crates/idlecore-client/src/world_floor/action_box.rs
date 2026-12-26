@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::pixel_image;
 
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct ActionTarget {
@@ -27,13 +28,7 @@ pub(super) fn slot_outline_image(width: u32, height: u32, srgb: [f32; 3], thickn
             pixels[i + 3] = (alpha * 255.0).round() as u8;
         }
     }
-    Image::new(
-        Extent3d { width, height, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(width, height, pixels)
 }
 
 pub fn spawn_action_box(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
@@ -52,7 +47,6 @@ pub fn spawn_action_box(mut commands: Commands, mut images: ResMut<Assets<Image>
     ));
 }
 
-#[allow(clippy::type_complexity)]
 pub fn update_action_box(
     windows: Query<&Window>,
     cameras: Query<(&Camera, &GlobalTransform), With<crate::plugins::camera::MainCam>>,
@@ -106,9 +100,7 @@ pub fn update_action_box(
     if transform.translation != new_translation {
         transform.translation = new_translation;
     }
-    if *visibility != Visibility::Visible {
-        visibility.set_if_neq(Visibility::Visible);
-    }
+    visibility.set_if_neq(Visibility::Visible);
 
     let player_hex = world_pos_to_tile(
         player_transform.translation.x,

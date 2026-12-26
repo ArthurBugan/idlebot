@@ -77,7 +77,8 @@ fn same_target(a: &bevy::camera::RenderTarget, b: &bevy::camera::RenderTarget) -
 }
 
 pub fn forced_pairs() -> bool {
-    std::env::var_os("IDLEBOT_LIVE_PAIR").is_some()
+    static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FORCED.get_or_init(|| std::env::var_os("IDLEBOT_LIVE_PAIR").is_some())
 }
 
 pub fn local_items(text: &str) -> String {
@@ -273,7 +274,6 @@ pub struct Fit {
     pub tip_width: f32,
     pub feed_top: f32,
     pub feed_left: bool,
-    pub banner_top: f32,
     pub clear_top: f32,
     pub clear_bottom: f32,
 }
@@ -304,7 +304,6 @@ pub const SAFE_TOP: f32 = 0.13;
 pub const SAFE_BOTTOM: f32 = 0.31;
 pub const SAFE_LEFT: f32 = 0.04;
 pub const SAFE_RIGHT: f32 = 0.16;
-pub const BANNER_AT: f32 = 0.515;
 
 pub fn fit(width: f32, height: f32) -> Fit {
     if width < height {
@@ -322,7 +321,6 @@ pub fn fit(width: f32, height: f32) -> Fit {
             tip_width: usable,
             feed_top: top + 84.0,
             feed_left: true,
-            banner_top: height * BANNER_AT,
             clear_top: top + 84.0 + 2.0 * TOAST_ROW + 10.0,
             clear_bottom: height * (1.0 - SAFE_BOTTOM) - 75.0 - CARD_GAP - 85.0,
         }
@@ -338,7 +336,6 @@ pub fn fit(width: f32, height: f32) -> Fit {
             tip_width: width * 0.9,
             feed_top: 70.0,
             feed_left: false,
-            banner_top: height * 0.16,
             clear_top: 60.0,
             clear_bottom: height - 80.0,
         }
@@ -437,16 +434,18 @@ fn read_roster(time: Res<Time>, net: Res<crate::net::plugin::Net>, mut roster: R
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn direct(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     roster: Res<Roster>,
     windows: Query<&Window>,
     bodies: Query<(&RemotePlayerMarker, &Transform)>,
-    mut director: ResMut<Director>,
+    mut watched: ResMut<Director>,
     mut cheers: ResMut<cheers::Cheers>,
 ) {
+    let before = watch_key(&watched);
+    let director = watched.bypass_change_detection();
+    let cheers = cheers.bypass_change_detection();
     let now = time.elapsed_secs_f64();
     let now_s = crate::time_ext::now_unix_secs();
     let now_ms = crate::time_ext::now_unix_ms();
@@ -625,6 +624,13 @@ fn direct(
     if director.fade_at.is_some_and(|t| now - t >= FADE_SECS) {
         director.fade_at = None;
     }
+    if watch_key(director) != before {
+        watched.set_changed();
+    }
+}
+
+fn watch_key(d: &Director) -> (Shot, Option<String>, f64, Option<f64>) {
+    (d.shot.clone(), d.asker.clone(), d.gift_until, d.moment_at)
 }
 
 fn aim_world(director: Res<Director>, body: Query<&Transform, With<crate::plugins::player::PhysicsBody>>, mut view: ResMut<crate::player::PlayerTransform>) {
@@ -664,7 +670,6 @@ struct Toasts {
     primed: bool,
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_toasts(
     time: Res<Time>,
     roster: Res<Roster>,
@@ -712,7 +717,6 @@ fn size_names(
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn dress_names(
     mut commands: Commands,
     roster: Res<Roster>,
@@ -848,7 +852,6 @@ pub fn label_spots(p: &Panes, f: &Fit) -> [Vec2; 2] {
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn pair_cameras(
     mut commands: Commands,
     director: Res<Director>,
@@ -925,7 +928,6 @@ fn pair_cameras(
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_pair(
     time: Res<Time>,
     director: Res<Director>,
@@ -1068,15 +1070,12 @@ fn show_bridge(time: Res<Time<Real>>, bridge: Res<admin::Bridge>, mut boxes: Que
     vis.set_if_neq(if bridge_visible(seen.1, now) { Visibility::Inherited } else { Visibility::Hidden });
 }
 
-#[allow(clippy::type_complexity)]
-#[allow(clippy::type_complexity)]
 fn fit_overlay(
     windows: Query<&Window, Changed<Window>>,
     mut column: Query<&mut Node, (With<FeedColumn>, Without<CloseCard>, Without<TopRow>, Without<TipRow>, Without<cheers::BannerRow>)>,
     mut card: Query<&mut Node, (With<CloseCard>, Without<FeedColumn>, Without<TopRow>, Without<TipRow>, Without<cheers::BannerRow>)>,
     mut top: Query<&mut Node, (With<TopRow>, Without<FeedColumn>, Without<CloseCard>, Without<TipRow>, Without<cheers::BannerRow>)>,
     mut tip: Query<&mut Node, (With<TipRow>, Without<FeedColumn>, Without<CloseCard>, Without<TopRow>, Without<cheers::BannerRow>)>,
-    mut banner: Query<&mut Node, (With<cheers::BannerRow>, Without<FeedColumn>, Without<CloseCard>, Without<TopRow>, Without<TipRow>)>,
     mut help: Query<&mut TextFont, (With<HelpStrip>, Without<FeedWords>)>,
     mut words: Query<&mut TextFont, (With<FeedWords>, Without<HelpStrip>)>,
     mut lines: Query<(&FeedLine, &mut Node), (Without<FeedColumn>, Without<CloseCard>, Without<TopRow>, Without<TipRow>, Without<cheers::BannerRow>)>,
@@ -1101,7 +1100,6 @@ fn fit_overlay(
         n.left = Val::Px(f.left);
         n.max_width = Val::Px(f.tip_width);
     }
-    let _ = &mut banner;
     for mut t in &mut words {
         t.font_size = f.help_size.into();
     }
@@ -1109,7 +1107,7 @@ fn fit_overlay(
         t.font_size = f.help_size.into();
     }
     for (line, mut n) in &mut lines {
-        n.display = if line.0 < f.feed_lines { Display::Flex } else { Display::None };
+        theme::show(&mut n, line.0 < f.feed_lines);
         n.max_width = Val::Px(f.feed_width);
     }
 }
@@ -1127,7 +1125,6 @@ pub fn feed_line(nick: &str, text: &str) -> String {
     if nick.is_empty() { text.to_string() } else { format!("{nick}: {text}") }
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_overlay(
     roster: Res<Roster>,
     director: Res<Director>,
@@ -1321,10 +1318,6 @@ mod tests {
         assert!(f.left + f.feed_width <= w * (1.0 - SAFE_RIGHT) + 1e-3);
         assert!(f.left + f.tip_width <= w * (1.0 - SAFE_RIGHT) + 1e-3);
         assert!(f.card_bottom >= h * SAFE_BOTTOM);
-        let feed_end = f.feed_top + f.feed_lines as f32 * 44.0;
-        assert!(feed_end < f.banner_top);
-        assert!(f.banner_top > h * 0.5, "the banner stays below the featured character");
-        assert!(f.banner_top + 90.0 < h - f.card_bottom - 70.0, "and above the card");
     }
 
     #[test]

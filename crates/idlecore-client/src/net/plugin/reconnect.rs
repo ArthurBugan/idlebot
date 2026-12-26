@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use super::*;
+use crate::ui::theme;
 
 pub const BEAT_SECS: f32 = 10.0;
 pub const SILENCE_SECS: f32 = 15.0;
@@ -116,7 +117,6 @@ pub(super) fn keep_the_line(time: Res<Time<Real>>, mut net: ResMut<Net>) {
 pub(super) struct LineBanner;
 
 pub(super) fn spawn_banner(mut commands: Commands) {
-    use crate::ui::theme;
     commands
         .spawn((
             Name::new("line-banner"),
@@ -156,11 +156,8 @@ pub(super) fn spawn_banner(mut commands: Commands) {
 }
 
 pub(super) fn show_banner(net: Res<Net>, mut banner: Query<&mut Node, With<LineBanner>>) {
-    let want = if net.cut_off() { Display::Flex } else { Display::None };
     for mut node in &mut banner {
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, net.cut_off());
     }
 }
 

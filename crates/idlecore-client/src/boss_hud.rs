@@ -92,7 +92,7 @@ pub fn bosses(net: &Net) -> Vec<BossView> {
     all
 }
 
-fn announce_bosses(mut seen: Local<HashSet<u64>>, mut events: Local<Vec<String>>, time: Res<Time>, mut t: Local<f32>, mut net_mut: ResMut<Net>) {
+fn announce_bosses(mut seen: Local<HashSet<u64>>, mut events: Local<Vec<String>>, time: Res<Time>, mut t: Local<f32>, net_mut: ResMut<Net>) {
     *t += time.delta_secs();
     if *t < 1.0 {
         return;
@@ -114,7 +114,6 @@ struct BossTrail;
 
 fn spawn_boss_bar(mut commands: Commands) {
     let phone = crate::touch::is_touch_device();
-    let font = panel::ui_font();
     commands
         .spawn((
             Name::new("boss-bar"),
@@ -152,7 +151,7 @@ fn spawn_boss_bar(mut commands: Commands) {
                     h.spawn((
                         BossTitle,
                         Text::new(""),
-                        TextFont { font: font.clone().into(), font_size: theme::FONT_TITLE.into(), ..default() },
+                        theme::font(theme::FONT_TITLE),
                         TextColor(Color::srgb(1.0, 0.86, 1.0)),
                         theme::deep_shadow(),
                     ));
@@ -176,23 +175,22 @@ fn spawn_boss_bar(mut commands: Commands) {
             c.spawn((
                 BossPhase,
                 Text::new(""),
-                TextFont { font: font.clone().into(), font_size: theme::FONT_LABEL.into(), ..default() },
+                theme::font(theme::FONT_LABEL),
                 TextColor(PHASE_COLOR),
                 TextLayout::justify(Justify::Center),
-                panel::text_shadow(),
+                theme::shadow(),
             ));
             c.spawn((
                 BossInfo,
                 Text::new(""),
-                TextFont { font: font.into(), font_size: theme::FONT_LABEL.into(), ..default() },
-                TextColor(panel::BODY_TEXT),
+                theme::font(theme::FONT_LABEL),
+                TextColor(theme::TEXT_BODY),
                 TextLayout::justify(Justify::Center),
-                panel::text_shadow(),
+                theme::shadow(),
             ));
         });
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_boss_bar(
     net: Res<Net>,
     time: Res<Time>,
@@ -216,10 +214,7 @@ fn update_boss_bar(
     let here = me.position.truncate();
     let near = bosses(&net).into_iter().filter(|b| b.hp > 0 && b.pos.distance(here) <= BAR_RANGE).min_by(|a, b| a.pos.distance(here).total_cmp(&b.pos.distance(here)));
     let Ok(mut node) = bar.single_mut() else { return };
-    let want = if near.is_some() && !panel_state.open { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, near.is_some() && !panel_state.open);
     let top = Val::Px(crate::status_hud::plate_top(crate::touch::is_touch_device(), !party.is_empty()));
     if node.top != top {
         node.top = top;
@@ -247,18 +242,14 @@ fn update_boss_bar(
     }
     if let Ok(mut tx) = title.single_mut() {
         let want = format!("{} · Nv {}", b.name, b.level);
-        if tx.0 != want {
-            tx.0 = want;
-        }
+        tx.set_if_neq(Text(want));
     }
     if let Ok(mut tx) = info.single_mut() {
         let mut want = format!("{} / {}   ·   Sua contribuição: {}%", b.hp, b.max_hp, b.my_share_pct);
         if let Some(left) = b.left_secs {
             want.push_str(&stay_text(left));
         }
-        if tx.0 != want {
-            tx.0 = want;
-        }
+        tx.set_if_neq(Text(want));
     }
 }
 
@@ -267,15 +258,21 @@ fn update_boss_phase(
     time: Res<Time>,
     mut last: Local<Option<(u64, usize)>>,
     mut flash: Local<f32>,
+    mut scan: Local<f32>,
+    mut near: Local<Option<BossView>>,
     player: Query<&crate::player::ClientPlayer>,
     mut line: Query<(&mut Text, &mut TextColor, &mut UiTransform), With<BossPhase>>,
     mut notches: Query<(&BossNotch, &mut Node)>,
 ) {
     *flash = (*flash - time.delta_secs()).max(0.0);
     let (Ok(me), Ok((mut text, mut color, mut xf))) = (player.single(), line.single_mut()) else { return };
-    let here = me.position.truncate();
-    let near = bosses(&net).into_iter().filter(|b| b.hp > 0 && b.pos.distance(here) <= BAR_RANGE).min_by(|a, b| a.pos.distance(here).total_cmp(&b.pos.distance(here)));
-    let Some(b) = near else {
+    *scan -= time.delta_secs();
+    if *scan <= 0.0 {
+        *scan = 0.1;
+        let here = me.position.truncate();
+        *near = bosses(&net).into_iter().filter(|b| b.hp > 0 && b.pos.distance(here) <= BAR_RANGE).min_by(|a, b| a.pos.distance(here).total_cmp(&b.pos.distance(here)));
+    }
+    let Some(b) = near.as_ref() else {
         *last = None;
         return;
     };
@@ -286,9 +283,7 @@ fn update_boss_phase(
     }
     *last = Some((b.mob_id, phase));
     let want = bk::phase_label(kit, b.hp, b.max_hp);
-    if text.0 != want {
-        text.0 = want;
-    }
+    text.set_if_neq(Text(want));
     let k = *flash / PHASE_FLASH_SECS;
     let blink = if (*flash * 6.0) as u32 % 2 == 1 { Color::WHITE } else { PHASE_COLOR };
     color.set_if_neq(TextColor(blink));

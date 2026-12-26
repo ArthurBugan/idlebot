@@ -407,7 +407,7 @@ pub fn craft_holds(m: &Mind, look: &Look, now_ms: u64) -> bool {
 }
 
 pub fn craft_ready(m: &Mind, now_ms: u64) -> bool {
-    m.state == STATE_CRAFT && now_ms >= m.since_ms + CRAFT_MS
+    m.state == STATE_CRAFT && !holding(m, now_ms, CRAFT_MS)
 }
 
 pub fn craft_due(last_ms: Option<u64>, now_ms: u64) -> bool {

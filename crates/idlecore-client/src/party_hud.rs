@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use idlecore_core::party as pt;
 use spacetimedb_sdk::Table;
 
+use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::gen::party_accept_reducer::party_accept;
 use crate::net::gen::party_decline_reducer::party_decline;
 use crate::net::gen::party_invite_reducer::party_invite;
@@ -9,6 +10,7 @@ use crate::net::gen::party_leave_reducer::party_leave;
 use crate::net::gen::{PartyInvitationTableAccess, PartyMemberTableAccess, PlayerTableAccess};
 use crate::net::plugin::{Net, NetEvent};
 use crate::ui::panel;
+use crate::ui::theme;
 
 #[derive(Component)]
 pub struct PartyFrame;
@@ -100,7 +102,6 @@ fn spawn_party_hud(mut commands: Commands) {
         },
         Pickable::IGNORE,
     ));
-    let font = panel::ui_font();
     commands
         .spawn((
             Name::new("party-invite"),
@@ -116,7 +117,7 @@ fn spawn_party_hud(mut commands: Commands) {
                 row_gap: Val::Px(8.0),
                 padding: UiRect::axes(Val::Px(crate::ui::theme::SPACE_5), Val::Px(crate::ui::theme::SPACE_4 + 2.0)),
                 border: UiRect::all(Val::Px(1.0)),
-                border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
+                border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                 display: Display::None,
                 ..default()
             },
@@ -127,18 +128,18 @@ fn spawn_party_hud(mut commands: Commands) {
             c.spawn((
                 InviteText,
                 Text::new(""),
-                TextFont { font: font.clone().into(), font_size: 15.0.into(), ..default() },
-                TextColor(panel::HEAD_TEXT),
+                theme::font(15.0),
+                TextColor(theme::TEXT_TITLE),
                 TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
             ));
             c.spawn(Node { column_gap: Val::Px(14.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
                 for (key, label) in [("Y", "Aceitar"), ("Shift+Y", "Recusar")] {
                     row.spawn(Node { column_gap: Val::Px(5.0), align_items: AlignItems::Center, ..default() }).with_children(|b| {
-                        b.spawn(panel::key_badge(&font, key));
+                        b.spawn(panel::key_badge(key));
                         b.spawn((
                             Text::new(label),
-                            TextFont { font: font.clone().into(), font_size: 14.0.into(), ..default() },
-                            TextColor(panel::BODY_TEXT),
+                            theme::font(14.0),
+                            TextColor(theme::TEXT_BODY),
                         ));
                     });
                 }
@@ -178,7 +179,7 @@ fn nearest_stranger(net: &Net, at: Vec2) -> Option<String> {
 pub fn invite(net: &mut Net, who: String) {
     let tx = net.sender();
     let name = net.conn.lock().unwrap().as_ref().map_or_else(|| who.clone(), |c| crate::social::name_of(c, &who));
-    crate::net::hud::send_reducer(net, |r| {
+    send_reducer(net, |r| {
         r.party_invite_then(who, move |_ctx, res| {
             let text = match res {
                 Ok(Ok(())) => format!("Convite enviado para {name}"),
@@ -208,17 +209,17 @@ fn party_keys(
             None => net.push(NetEvent::Notice("Chegue perto de outro jogador e aperte [P] para convidar".into())),
         }
     }
-    if let Some((name, from)) = pending_invite(&net) {
-        if keys.just_pressed(KeyCode::KeyY) && !shift {
+    if let Some((name, from)) = keys.just_pressed(KeyCode::KeyY).then(|| pending_invite(&net)).flatten() {
+        if shift {
+            send_reducer(&mut net, |r| r.party_decline_then(from, reducer_report("party_decline", tx.clone(), 0)));
+        } else {
             net.push(NetEvent::Notice(format!("Você entrou no grupo de {name}")));
-            crate::net::hud::send_reducer(&mut net, |r| r.party_accept_then(from, crate::net::hud::reducer_report("party_accept", tx.clone(), 0)));
-        } else if keys.just_pressed(KeyCode::KeyY) {
-            crate::net::hud::send_reducer(&mut net, |r| r.party_decline_then(from, crate::net::hud::reducer_report("party_decline", tx.clone(), 0)));
+            send_reducer(&mut net, |r| r.party_accept_then(from, reducer_report("party_accept", tx.clone(), 0)));
         }
     }
     if shift && keys.just_pressed(KeyCode::KeyP) && !party_addresses(&net).is_empty() {
         net.push(NetEvent::Notice("Você saiu do grupo".into()));
-        crate::net::hud::send_reducer(&mut net, |r| r.party_leave_then(crate::net::hud::reducer_report("party_leave", tx.clone(), 0)));
+        send_reducer(&mut net, |r| r.party_leave_then(reducer_report("party_leave", tx.clone(), 0)));
     }
 }
 
@@ -236,16 +237,11 @@ fn update_invite_card(
     *t = 0.0;
     let invite = pending_invite(&net);
     if let Ok(mut node) = card.single_mut() {
-        let want = if invite.is_some() { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, invite.is_some());
     }
     if let (Some((name, _)), Ok(mut text)) = (invite, text.single_mut()) {
         let want = format!("{name} convidou você para o grupo");
-        if text.0 != want {
-            text.0 = want;
-        }
+        text.set_if_neq(Text(want));
     }
 }
 
@@ -276,7 +272,6 @@ fn update_party_frame(
     if mates.is_empty() {
         return;
     }
-    let font = panel::ui_font();
     let phone = crate::touch::is_touch_device();
     commands.entity(root).with_children(|col| {
         for m in &mates {
@@ -303,9 +298,9 @@ fn update_party_frame(
                 card.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|r| {
                     r.spawn((
                         Text::new(m.name.clone()),
-                        TextFont { font: font.clone().into(), font_size: 14.0.into(), ..default() },
-                        TextColor(panel::HEAD_TEXT),
-                        panel::text_shadow(),
+                        theme::font(14.0),
+                        TextColor(theme::TEXT_TITLE),
+                        theme::shadow(),
                         TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap),
                     ));
                     if phone {
@@ -313,15 +308,15 @@ fn update_party_frame(
                     }
                     r.spawn((
                         Text::new(format!("Nv {}", m.level)),
-                        TextFont { font: font.clone().into(), font_size: 12.0.into(), ..default() },
-                        TextColor(panel::MUTED_TEXT),
+                        theme::font(12.0),
+                        TextColor(theme::TEXT_MUTED),
                     ));
                 });
                 if m.down {
                     card.spawn((
                         crate::settings::HintText(if phone { "Caído: levante" } else { "Caído · chegue perto e aperte [T]" }),
             Text::new(if phone { "Caído: levante" } else { "Caído · chegue perto e aperte [T]" }),
-                        TextFont { font: font.clone().into(), font_size: 12.0.into(), ..default() },
+                        theme::font(12.0),
                         TextColor(Color::srgb(1.0, 0.55, 0.5)),
                     ));
                 } else {
@@ -337,9 +332,9 @@ fn update_party_frame(
         col.spawn((
             crate::settings::HintText("[P] convidar · [Shift]+[P] sair"),
             Text::new("[P] convidar · [Shift]+[P] sair"),
-            TextFont { font: font.clone().into(), font_size: 11.0.into(), ..default() },
-            TextColor(panel::BODY_TEXT),
-            panel::text_shadow(),
+            theme::font(11.0),
+            TextColor(theme::TEXT_BODY),
+            theme::shadow(),
             Node { align_self: AlignSelf::Start, padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)), border_radius: BorderRadius::all(Val::Px(crate::ui::theme::RADIUS_SM)), ..default() },
             BackgroundColor(Color::srgba(0.05, 0.035, 0.03, 0.72)),
         ));

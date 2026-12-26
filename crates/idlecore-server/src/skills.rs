@@ -36,11 +36,7 @@ fn load(ctx: &ReducerContext, addr: &str) -> Loadout {
 
 fn save(ctx: &ReducerContext, addr: &str, l: &Loadout) {
     let row = row_from(addr, l);
-    if ctx.db.skill_loadout().player().find(addr.to_string()).is_some() {
-        ctx.db.skill_loadout().player().update(row);
-    } else {
-        ctx.db.skill_loadout().insert(row);
-    }
+    upsert!(ctx, skill_loadout.player, row);
 }
 
 pub fn ensure_row(ctx: &ReducerContext, addr: &str) {
