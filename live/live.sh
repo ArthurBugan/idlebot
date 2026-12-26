@@ -48,7 +48,7 @@ case $1 in
     exec bun bridge.ts --server $URL "$@";;
   game)
     cd $REPO
-    IDLEBOT_SERVER=$URL IDLEBOT_LIVE=1 exec cargo run --release -q -p idlecore-client --bin idlecore-client;;
+    IDLEBOT_SERVER=$URL IDLEBOT_LIVE=1 exec cargo run --profile fast -q -p idlecore-client --bin idlecore-client;;
   windows)
     W=x86_64-pc-windows-gnu
     OUT=$REPO/dist/idlebot-live
