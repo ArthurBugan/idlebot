@@ -2,7 +2,6 @@
 
 # Rust / Bevy
 target/
-Cargo.lock
 .DS_Store
 ._*
 
