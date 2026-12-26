@@ -5,12 +5,12 @@
 
 ## Regras Fundamentais
 
-1. **Não há código sem spec** — Trabalho não-trivial (≥20 linhas ou mudança em contrato público) exige spec aprovado
+1. **Spec junto com o código** — o `spec.md` é atualizado na mesma mudança que o código (D3)
 2. **Testes não são opcionais** — ≥1 assert por requisito novo comportamento
 3. **Secrets nunca no código** — `.env` (gitignored) local, secret manager em produção
 4. **Falhe alto, não silenciosamente** — Use `anyhow`, `thiserror`, nunca `unwrap()` em código de produção
-5. **Contratos públicos são imutáveis** — Sem major version bump + CHANGELOG
-6. **Não pule fases** — spec → plan → tasks → implement → review
+5. **Mudanças no banco são aditivas** — colunas e tabelas novas em vez de apagar dados; limpezas só com backup pedido
+6. **Plano e tarefas só em trabalho grande** — o resto vai direto do spec para o código e os testes
 
 ## Regras do IdleBot
 
@@ -31,7 +31,7 @@
 ## Fluxo SDD
 
 ```
-[Human] → SPEC (WHAT) → PLAN (HOW) → TASKS (WHEN) → CODE (DO) → REVIEW → MERGE
+[Dono] → SPEC (o quê) → CÓDIGO + TESTES + SPEC atualizado → REVISÃO → MERGE
 ```
 
 ## Agentes

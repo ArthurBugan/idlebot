@@ -3,6 +3,20 @@ use super::*;
 #[derive(Component)]
 pub struct RemotePlayerMarker(pub String, pub String);
 
+#[derive(Component)]
+pub struct Nameplate;
+
+pub const NAMEPLATE_SCALE: f32 = 0.034;
+pub const LIVE_NAME_ZOOM: f32 = 20.0;
+
+pub fn nameplate_scale(live: bool) -> f32 {
+    if live { live_name_scale(LIVE_NAME_ZOOM) } else { NAMEPLATE_SCALE }
+}
+
+pub fn live_name_scale(zoom: f32) -> f32 {
+    (NAMEPLATE_SCALE * LIVE_NAME_ZOOM / zoom.max(1.0)).clamp(0.026, 0.07)
+}
+
 pub fn nameplate(name: &str, level: u32) -> String {
     format!("{name} · Nv {}", level.max(1))
 }
@@ -12,6 +26,21 @@ pub(crate) struct MarkerMove {
     pub(super) target: Vec3,
     pub(super) speed: f32,
     pub(super) last_seen: Instant,
+    pub(super) gap: f32,
+}
+
+pub const GAP_START: f32 = 0.25;
+pub const GAP_MAX: f32 = 0.6;
+pub const GLIDE_SLACK: f32 = 1.15;
+pub const SNAP_DIST: f32 = 400.0;
+
+pub fn next_gap(prev: f32, observed: f32) -> f32 {
+    let o = observed.clamp(INTERP_MIN_SECS, GAP_MAX);
+    prev + (o - prev) * 0.3
+}
+
+pub fn glide_speed(dist: f32, gap: f32) -> f32 {
+    dist / (gap.max(INTERP_MIN_SECS) * GLIDE_SLACK)
 }
 
 pub(crate) fn shift_origin_caches(
@@ -35,11 +64,7 @@ pub(crate) fn shift_origin_caches(
 }
 
 pub(super) const INTERP_MIN_SECS: f32 = 0.05;
-pub(super) const INTERP_MAX_SECS: f32 = 0.25;
 
-pub(crate) fn interp_speed(dist: f32, since_update: f32) -> f32 {
-    dist / since_update.clamp(INTERP_MIN_SECS, INTERP_MAX_SECS)
-}
 
 pub(super) fn animate_remote_markers(
     time: Res<Time>,
@@ -87,13 +112,14 @@ pub(super) fn sync_remote_players(
     if !net.poll_players_dirty() && !net.players.is_empty() {
         return;
     }
-    let own_hex = player.single().ok().filter(|p| p.position_restored).map(|p| idlecore_core::grid::world_pos_to_tile(p.position.x, p.position.y, WorldGenConfig::TILE_SIZE));
-    let rows: Vec<Player> = {
+    let own_hex = player.single().ok().filter(|p| p.position_restored && !crate::stream::on()).map(|p| idlecore_core::grid::world_pos_to_tile(p.position.x, p.position.y, WorldGenConfig::TILE_SIZE));
+    let (rows, casting): (Vec<Player>, std::collections::HashSet<String>) = {
         let conn_guard = net.conn.lock().unwrap();
         let Some(conn) = conn_guard.as_ref() else {
             return;
         };
-        conn.db.player().iter().collect()
+        use crate::net::gen::FishingCastTableAccess;
+        (conn.db.player().iter().collect(), conn.db.fishing_cast().iter().map(|c| c.address).collect())
     };
     let tx = net.sender();
     let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -180,7 +206,7 @@ pub(super) fn sync_remote_players(
             continue;
         }
         let there = TileCoord::from_id(row.hex_id);
-        if !shown(own_hex, (there.x, there.y), &row.status) {
+        if idlecore_core::live::is_camera(&row.address) || !shown(own_hex, (there.x, there.y), &row.status) {
             continue;
         }
         known.insert(row.address.clone());
@@ -199,7 +225,7 @@ pub(super) fn sync_remote_players(
             crate::world_floor::prop_depth(local.y) + 0.4,
         );
         let mut found = false;
-        for (entity, marker, transform, interp_slot, remote_skin) in markers.iter_mut() {
+        for (entity, marker, mut transform, interp_slot, remote_skin) in markers.iter_mut() {
             if marker.0 == row.address {
                 if marker.1 != nameplate(row.display_name.as_deref().unwrap_or(&row.address), row.level) {
                     commands.entity(entity).despawn();
@@ -223,6 +249,10 @@ pub(super) fn sync_remote_players(
                     if rs.dead != dead {
                         rs.dead = dead;
                     }
+                    let fishing = casting.contains(&row.address);
+                    if rs.fishing != fishing {
+                        rs.fishing = fishing;
+                    }
                     if row.attack_cd_until_ms > rs.attack_mark {
                         if rs.attack_mark != 0 && !dead {
                             let w = idlecore_core::player_combat::weapon(row.weapon)
@@ -241,11 +271,23 @@ pub(super) fn sync_remote_players(
                         target: pos,
                         speed: 0.0,
                         last_seen: now,
+                        gap: GAP_START,
                     },
                 };
+                if interp_slot.is_some() && (pos.xy() - interp.target.xy()).length() < 1e-3 {
+                    if let Some(mut slot) = interp_slot {
+                        slot.target.z = pos.z;
+                    }
+                    found = true;
+                    break;
+                }
                 let dist = (pos - transform.translation).length();
                 let since = now.saturating_duration_since(interp.last_seen).as_secs_f32();
-                interp.speed = interp_speed(dist, since);
+                interp.gap = next_gap(interp.gap, since);
+                interp.speed = glide_speed(dist, interp.gap);
+                if dist > SNAP_DIST {
+                    transform.translation = pos;
+                }
                 interp.target = pos;
                 interp.last_seen = now;
                 if let Some(mut slot) = interp_slot {
@@ -268,6 +310,7 @@ pub(super) fn sync_remote_players(
                     target: pos,
                     speed: 0.0,
                     last_seen: Instant::now(),
+                    gap: GAP_START,
                 },
                 Sprite {
                     color: Color::NONE,
@@ -280,10 +323,11 @@ pub(super) fn sync_remote_players(
             ))
             .with_children(|c| {
                 c.spawn((
+                    Nameplate,
                     Text2d::new(name),
                     TextFont { font_size: bevy::text::FontSize::Px(28.0), ..default() },
                     TextColor(Color::srgb(0.85, 0.95, 1.0)),
-                    Transform::from_xyz(0.0, crate::player::PLAYER_SIZE * 0.78, 1.0).with_scale(Vec3::splat(0.034)),
+                    Transform::from_xyz(0.0, crate::player::PLAYER_SIZE * 0.78, 1.0).with_scale(Vec3::splat(nameplate_scale(crate::stream::on()))),
                 ));
             });
     }
@@ -303,4 +347,35 @@ pub(super) const SEE_PLAYERS_TILES: i32 = crate::net::region::REGION_RADIUS;
 pub(super) fn shown(me: Option<(i32, i32)>, there: (i32, i32), status: &str) -> bool {
     idlecore_core::combat_event::PlayerStatus::is_online(status)
         && me.is_none_or(|m| (m.0 - there.0).abs().max((m.1 - there.1).abs()) <= SEE_PLAYERS_TILES)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_names_are_bigger_so_phones_can_read_them() {
+        assert!(live_name_scale(10.0) > live_name_scale(25.0));
+        assert!(live_name_scale(25.0) <= NAMEPLATE_SCALE);
+        assert!(live_name_scale(0.0) <= 0.07);
+        assert_eq!(nameplate("Ana", 0), "Ana · Nv 1");
+    }
+}
+
+#[cfg(test)]
+mod glide_tests {
+    use super::*;
+
+    #[test]
+    fn the_glide_learns_the_update_rhythm_and_never_rushes_ahead() {
+        let mut g = GAP_START;
+        for _ in 0..20 {
+            g = next_gap(g, 0.3);
+        }
+        assert!((g - 0.3).abs() < 0.01);
+        assert!(next_gap(g, 0.001) > 0.2, "one fast update does not make everyone sprint");
+        assert!(next_gap(g, 5.0) <= GAP_MAX);
+        let speed = glide_speed(3.0, 0.25);
+        assert!(3.0 / speed > 0.25, "it arrives a little after the next update, so it keeps moving");
+    }
 }

@@ -3,7 +3,7 @@
 > **Objective:** run the game's recurring work (combat, enemies, offline gains, clean-up) on the server, on a fixed clock, without depending on any client.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-24
+**Reviewed against code:** 2026-12-25
 
 Not covered: measured run times per job.
 
@@ -18,26 +18,32 @@ Not covered: measured run times per job.
 
 ### The jobs
 
+The reducer names are older than some of the work they do now. The administrator page shows each job by its Portuguese label (in parentheses below).
+
 | Job (reducer) | Interval | What it does | Rules in |
 |---|---|---|---|
-| `combat_tick` | 250 ms | Detonates due blasts; runs ground hazards, enemy AI and bosses; collects or expires dropped items; moves test bots | [037](../037-combat-rebuild/spec.md), [025](../025-enemy-overhaul/spec.md) |
-| `mob_tick` | 1 s | See the list below | several |
-| `plant_growth_tick` | 10 s | Removes regrown tree stumps (and stump rows with no hits), then counts mature plants for the log (only the older one-per-tile plants, not farming plots). It does **not** change crops | [022](../022-crafting/spec.md), [004](../004-interactions/spec.md) |
-| `combat_cleanup_tick` | 30 s | Deletes `combat_event` rows more than 30 s old | this spec |
-| `voice_cleanup_tick` | 60 s | Deletes voice channels with no participants and no activity for 300 s | [018](../018-multiplayer/spec.md) |
-| `idle_gains_tick` | 300 s | Adds pending XP and gold to every player whose status is offline | [001](../001-idle-gains/spec.md) |
-| `market_cleanup_tick` | 3,600 s | Template market: deletes unsold listings 24 h after they expire, and pays sellers whose 48 h hold has ended without a dispute | [011](../011-marketplace/spec.md) |
-| `eco_maintenance_tick` | 3,600 s | Lowers tile eco ratings, re-pollutes neglected tiles that were cleaned before (new tiles start clean, so this has no effect in a world created by the current code), and charges vehicle maintenance once per UTC day per vehicle | [039](../039-corruption/spec.md), [006](../006-vehicles/spec.md) |
+| `combat_tick` ("Combate") | 250 ms | Detonates due blasts; runs ground hazards, enemy AI and bosses; collects or expires dropped items; moves test bots and live characters, and every 5 s tidies the live (resting viewers, camera queue, auras) | [037](../037-combat-rebuild/spec.md), [025](../025-enemy-overhaul/spec.md), [050](../050-tiktok-live/spec.md) |
+| `mob_tick` ("Mundo e inimigos") | 1 s | See the list below | several |
+| `plant_growth_tick` ("Árvores e plantas") | 10 s | Removes regrown tree stumps (and stump rows with no hits), brings back gathered decoration whose time has come, and checks a batch of 120 map squares far from players, deleting rows that match the generated world (`tidy.rs`). It does **not** change crops | [022](../022-crafting/spec.md), [004](../004-interactions/spec.md) |
+| `combat_cleanup_tick` ("Limpeza do combate e do chat") | 30 s | Deletes `combat_event` rows more than 30 s old, chat lines past their time, old chat pacing and news pacing rows | this spec, [018](../018-multiplayer/spec.md) |
+| `voice_cleanup_tick` ("Chuva nas plantações") | 60 s | Deletes voice channels with no participants and no activity for 300 s; waters dry farm plots where it is raining; deletes old `gain_log` rows | [018](../018-multiplayer/spec.md), [004](../004-interactions/spec.md), [010](../010-economy/spec.md) |
+| `idle_gains_tick` ("Ganhos fora do jogo") | 300 s | Adds pending XP and gold to every player whose status is offline | [001](../001-idle-gains/spec.md) |
+| `market_cleanup_tick` ("Limpeza do histórico") | 3,600 s | Deletes `scheduled_log` rows older than 7 days and old `transaction` rows, and writes one `scheduled_log` row when something was removed. The template market it was named after is gone | this spec |
+| `eco_maintenance_tick` ("Terrenos e casas abandonadas") | 3,600 s | Refunds and removes mounts that left the catalogue; refunds and clears the old whole-square plants; clears farm plots left untended; forgets chat readers who left; takes down up to three homes unused for 183 days ([019](../019-database-schema/spec.md)) | [006](../006-vehicles/spec.md), [004](../004-interactions/spec.md), [043](../043-housing/spec.md) |
 
 `mob_tick`, every second, in this order:
 
 1. records its own run (which also arms missing jobs); after the steps below it continues any account deletion ([019](../019-database-schema/spec.md));
 2. spawns roaming enemies near living online players;
-3. for online players only: respawns the dead whose timer ended, stores safe respawn spots, applies poison and regenerates health;
-4. deletes party invitations older than 60 s;
-5. spawns, expires or reschedules the world boss;
-6. ends the cleared period of explored sites, registers discoveries and spawns site guards;
-7. returns scrolls and gear listed for more than 48 h to their sellers, with a letter that names the item and the price. The letter shows in the game, or at the next login.
+3. for online players only: respawns the dead whose timer ended (at home, at a bound campfire or in a village), stores safe respawn spots, applies poison and regenerates health;
+4. logs out players whose grace after leaving in combat has ended;
+5. deletes party invitations older than 60 s;
+6. spawns, expires or reschedules the world boss;
+7. ends the cleared period of explored sites, registers discoveries and spawns site guards;
+8. clears old travel glows and records villages a player arrives at ([008](../008-teleport/spec.md));
+9. returns scrolls and gear listed for more than 48 h to their sellers, with a letter that names the item and the price. The letter shows in the game, or at the next login;
+10. grants land under houses built before land existed (once per database);
+11. runs corruption, the Depths and region events ([039](../039-corruption/spec.md), [042](../042-depths/spec.md), [047](../047-region-events/spec.md)).
 
 Crop maturity is calculated from the planting time whenever it is needed, so growth does not depend on a job.
 
@@ -71,7 +77,7 @@ Crop maturity is calculated from the planting time whenever it is needed, so gro
 - `crates/idlecore-server/src/types/economy_tables.rs`: `ScheduledLog`
 - `crates/idlecore-server/src/combat/tick.rs`: `tick` (1 s) and `combat_tick` (250 ms)
 - `crates/idlecore-core/src/combat_clock.rs`: `COMBAT_TICK_MS`
-- Job work: `idle.rs`, `voice.rs`, `market.rs`, `eco.rs`, `vehicles.rs`, `crafting.rs` (`clear_regrown_stumps`), `roam.rs`, `hunt/`, `loot.rs`, `world_boss.rs`, `sites.rs`, `scroll_market.rs`, `party.rs`, `bots.rs`, `tidy.rs` and `account.rs`, all in `crates/idlecore-server/src/`
+- Job work: `idle.rs`, `voice.rs`, `interactions.rs` (rain, plots, old plants), `vehicles.rs`, `crafting.rs` (`clear_regrown_stumps`), `objects/planting.rs` (`regrow_deco`), `roam.rs`, `hunt/`, `loot.rs`, `world_boss.rs`, `sites.rs`, `shrines.rs`, `land.rs`, `corruption.rs`, `depths.rs`, `region_events.rs`, `presence.rs`, `scroll_market.rs`, `party.rs`, `social.rs`, `announce.rs`, `bots.rs`, `live.rs`, `tidy.rs` and `account.rs`, all in `crates/idlecore-server/src/`
 
 Tables: [019](../019-database-schema/spec.md). Reducers: [021](../021-server-protocol/spec.md).
 
@@ -82,8 +88,8 @@ Tables: [019](../019-database-schema/spec.md). Reducers: [021](../021-server-pro
 | Four jobs | Changed: eight recurring jobs |
 | FR1 idle gains every 5 min | Works; counts from `last_seen`, not `last_login` |
 | FR2 plant growth every 10 s, marking crops ready | Changed: the job runs, but maturity is calculated on demand and no "ready" state is stored |
-| FR3 voice clean-up every minute, 5 min empty | Works on the server; no participant notice |
-| FR4 listing clean-up every hour | Works for templates, with 24 h of grace. Scrolls are checked every second |
+| FR3 voice clean-up every minute, 5 min empty | Works on the server; no participant notice. The game client never joins voice |
+| FR4 listing clean-up every hour | Changed: the template market was removed; scroll and gear listings are checked every second |
 | Notify the seller when a listing expires | Works, by letter |
 | FR5 server-authoritative | Works |
 | FR6 audit log for all scheduled actions | Changed: `gain_log` records what each player gained or lost, by hour |
@@ -109,12 +115,11 @@ Confirmed by reading the code. Unless a test is named, there is no automated tes
 - [x] Jobs use only server data and server time
 - [x] Each run is a single transaction
 - [x] Voice channels empty for 5 min are deleted
-- [x] Expired template listings are deleted after the 24 h grace, and finished holds are paid
+- [x] Expired scroll and gear listings go back to the seller with a letter
 - [ ] Idle gains are correct for the whole absence (open question on the total in spec 001)
 - [ ] The plant job updates crop state (replaced by calculation on demand)
 - [ ] Every job is recorded in the log
-- [ ] The log has a size or age limit
-- [ ] A missing job is recreated after a server update (only `combat_tick`)
+- [x] The logs have an age limit (`scheduled_log` 7 days, `gain_log` 30 days)
 - [ ] Failures are counted and reported
 - [ ] Each job runs in under 100 ms (not measured)
 - [ ] Automated tests of the jobs running on their schedule
@@ -156,3 +161,19 @@ Hoje o pergaminho volta para a mochila depois de 48 horas sem nenhum aviso.
 
 **D6. Quando apagar o que sobrou da compensação da Capital?**
 Mesma decisão do spec 019: responda em [019, D3](../019-database-schema/spec.md).
+
+**D7. Os trabalhos automáticos devem ganhar nomes que digam o que fazem?**
+Hoje vários nomes mentem: `voice_cleanup_tick` também rega as plantações com chuva, `market_cleanup_tick` limpa históricos (o mercado de modelos nem existe mais) e `eco_maintenance_tick` cuida de casas abandonadas. Trocar o nome cria uma tabela nova no banco e apaga a antiga, o que pede cuidado na atualização.
+- a) (recomendado) Trocar os nomes na próxima atualização que já mexer no banco, junto com outras limpezas.
+- b) Trocar já.
+- c) Manter os nomes; a tela do administrador já mostra o rótulo certo.
+
+**Resposta:**
+
+**D8. Medir quanto tempo cada trabalho leva?**
+Hoje ninguém sabe se o relógio do combate (a cada 0,25 s) está perto do limite. Com a live de até 200 personagens, uma demora vira travadas para todos.
+- a) (recomendado) Medir com as métricas do próprio SpacetimeDB num teste com a live cheia (200 personagens) e anotar o resultado aqui.
+- b) Mostrar a duração na página "Servidor" do administrador o tempo todo. Dá mais trabalho, porque o módulo não mede o próprio tempo.
+- c) Não medir.
+
+**Resposta:**

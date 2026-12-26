@@ -55,7 +55,7 @@ pub fn spawn_action_box(mut commands: Commands, mut images: ResMut<Assets<Image>
 #[allow(clippy::type_complexity)]
 pub fn update_action_box(
     windows: Query<&Window>,
-    cameras: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<crate::plugins::camera::MainCam>>,
     widgets: Query<&Interaction>,
     minimap_state: Res<crate::minimap::MinimapState>,
     player_transform: Res<PlayerTransform>,
@@ -63,10 +63,14 @@ pub fn update_action_box(
     mut target: ResMut<ActionTarget>,
     mut box_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
-        (With<ActionBoxMarker>, Without<Camera2d>),
+        (With<ActionBoxMarker>, Without<crate::plugins::camera::MainCam>),
     >,
 ) {
     let Ok((mut transform, mut sprite, mut visibility)) = box_q.single_mut() else { return };
+    if crate::stream::on() {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    }
 
     let mut next = world_pos_to_slot(
         player_transform.translation.x,

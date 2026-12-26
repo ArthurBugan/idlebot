@@ -78,8 +78,12 @@ const BAR_SPAN: f32 = 172.0;
 
 const CELL_SIZE: f32 = 56.0;
 const ICON_SHARE: f32 = 62.0;
-pub(crate) const HOTBAR_BASE: usize = 27;
-const TOTAL_SLOTS: usize = 36;
+const ROW: usize = 9;
+const BAG_COLS: usize = 12;
+const BAG_CELL: f32 = 41.0;
+const PHONE_COLS: usize = 10;
+pub(crate) const HOTBAR_BASE: usize = 60;
+const TOTAL_SLOTS: usize = HOTBAR_BASE + ROW;
 
 const SLOT_BG: Color = Color::srgba(0.13, 0.095, 0.07, 0.94);
 const SLOT_BORDER: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
@@ -237,7 +241,7 @@ impl Plugin for InventoryPlugin {
             .init_resource::<ChestNear>()
             .init_resource::<DragState>()
             .init_resource::<NearChests>()
-            .init_resource::<LockMode>()
+            .init_resource::<BagMode>()
             .add_systems(Startup, spawn_hotbar)
             .add_systems(Update, (crate::status_hud::announce_rest, clear_for_panel))
             .add_systems(
@@ -262,7 +266,7 @@ impl Plugin for InventoryPlugin {
                 ),
             )
             .add_systems(Update, (update_equip_slots, gear_right_click, update_gear_stats))
-            .add_systems(Update, (update_near_chests, bag_buttons, chest_scroll, lock_gesture, update_lock_marks, update_bag_hint));
+            .add_systems(Update, (update_near_chests, bag_buttons, chest_scroll, lock_gesture, toss_gesture, update_lock_marks, update_bag_hint, warn_full_bag));
         if crate::touch::is_touch_device() {
             app.init_resource::<mobile_bag::BagFocus>()
                 .add_systems(Startup, mobile_bag::spawn_mobile_bag)
@@ -375,5 +379,24 @@ mod layout_tests {
         assert_eq!(dup[0].as_deref(), Some("Rope"));
         assert!(dup[1].is_none());
         assert!(decode_layout("not json").is_none());
+    }
+
+    #[test]
+    fn the_bag_grid_has_no_loose_cells() {
+        assert_eq!((HOTBAR_BASE % BAG_COLS, HOTBAR_BASE % PHONE_COLS), (0, 0));
+        assert!(TOTAL_SLOTS > ac::GEAR_BAG_CAP + ROW);
+    }
+
+    #[test]
+    fn a_layout_from_the_smaller_bag_keeps_its_quick_bar() {
+        let mut old: Vec<Option<String>> = vec![None; OLD_TOTAL];
+        old[2] = Some("Wood".into());
+        old[OLD_TOTAL - ROW] = Some("gear:7".into());
+        old[OLD_TOTAL - 1] = Some("Bread".into());
+        let now = decode_layout(&encode_layout(&old)).unwrap();
+        assert_eq!(now[2].as_deref(), Some("Wood"));
+        assert_eq!(now[HOTBAR_BASE].as_deref(), Some("gear:7"));
+        assert_eq!(now[TOTAL_SLOTS - 1].as_deref(), Some("Bread"));
+        assert_eq!(now.iter().flatten().count(), 3);
     }
 }

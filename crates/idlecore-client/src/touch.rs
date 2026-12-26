@@ -443,7 +443,7 @@ struct MapHand {
 fn map_fingers(
     touches: Res<Touches>,
     windows: Query<&Window>,
-    cameras: Query<&Transform, With<Camera2d>>,
+    cameras: Query<&Transform, With<crate::plugins::camera::MainCam>>,
     widgets: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Interaction>>,
     (menu, welcome): (Res<crate::settings::SettingsMenu>, Res<crate::welcome::Welcome>),
     mut zoom: ResMut<CameraZoom>,
@@ -682,7 +682,7 @@ mod tests {
         app.add_message::<bevy::input::touch::TouchInput>();
         app.insert_resource(CameraZoom { scale: 0.01, ..default() });
         app.add_systems(PreUpdate, (bevy::input::touch::touch_screen_input_system, map_fingers).chain());
-        app.world_mut().spawn((Camera2d, Transform::default()));
+        app.world_mut().spawn((Camera2d, crate::plugins::camera::MainCam, Transform::default()));
         app.world_mut().spawn(Window { resolution: (844, 390).into(), ..default() });
         app
     }

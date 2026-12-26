@@ -256,7 +256,7 @@ Chance, then quantity. Helpers called by another enemy give nothing.
 | Original | Today |
 |---|---|
 | Raiders attack a capital and its structures | Removed; enemies fight players in the open world |
-| 15 kinds with a fixed level and reach per kind | 20 kinds (3 sprouts, Spike and Giant Slime added); level comes from the zone |
+| 15 kinds with a fixed level and reach per kind | 27 kinds (3 sprouts, Spike, Giant Slime, Wolf, Boar, Hippo, Crow, Pirate, Goblin Shaman and Golden Slime added); level comes from the zone |
 | 1 s ticks, integer maths, one tile per step | AI every 250 ms, continuous positions, decimal maths |
 | Spear Goblin bonus against walls | Dropped; enemies do not damage buildings |
 | Bomb splash at half damage on other structures | Changed: full damage to every player in the circle |
@@ -361,3 +361,28 @@ sempre recomeça do zero.
 - c) Deixar como está.
 
 **Resposta:** a). Chefes de covil ficam como hoje; o de mundo espera mais tempo. _(2026-12-23)_
+
+**D7. Chefes de covil devem dar um prêmio maior na primeira vitória do dia?**
+Hoje o covil volta 20 minutos depois com o mesmo prêmio (×6). Dá para repetir o mesmo chefe o dia todo, e não há motivo para visitar covis de outras regiões.
+- a) (recomendado) A primeira vitória do dia em cada chefe dá um prêmio maior (peça com raridade melhor e mais pedras); as seguintes dão o prêmio de hoje.
+- b) O prêmio cai quando o mesmo jogador repete o mesmo covil no mesmo dia.
+- c) Deixar como está.
+
+**Resposta:**
+
+**D8. As áreas de nível alto devem ter inimigos diferentes?**
+Hoje cada região sorteia as mesmas espécies do nível 1 ao 60; só o nível e os modificadores mudam. Quem joga por meses continua vendo a Gosma verde nos campos de nível 50.
+- a) (recomendado) Variantes mais fortes das espécies atuais nas áreas de nível 30 ou mais (outra cor, um ataque a mais), com a arte que já existe.
+- b) Espécies novas, com arte nova, para as áreas altas.
+- c) Só mais elites e modificadores nas áreas altas.
+- d) Deixar como está.
+
+**Resposta:**
+
+**D9. O chefe de mundo deve ter hora marcada?**
+Hoje ele surge 30 minutos depois da última morte, perto de um jogador sorteado. Quem joga uma hora por dia pode nunca encontrá-lo, e não dá para combinar com amigos.
+- a) (recomendado) Horários fixos, por exemplo 3 por dia, com aviso no chat 10 minutos antes e o local no mapa.
+- b) Manter o sorteio, mas avisar alguns minutos antes, com o local.
+- c) Deixar como está.
+
+**Resposta:**

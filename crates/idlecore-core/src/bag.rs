@@ -5,7 +5,12 @@ use crate::blueprints::SCROLL_PREFIX;
 use crate::crafting::{self as cr, Station};
 use crate::upgrade::GRADES;
 
-pub const CHEST_KINDS: usize = 64;
+pub const CHEST_KINDS: usize = 96;
+pub const TOSS_GAP: f64 = 1.2;
+pub const TOSS_BAR_SECS: u64 = 5;
+pub const TOSS_LIFETIME_SECS: u64 = 600;
+pub const TOSS_MAX: usize = 40;
+const TOSS_MARK: char = '-';
 pub const GEAR_PREFIX: &str = "gear:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -142,6 +147,25 @@ pub fn stash_plan(bag: &[(String, u64)], chest: &[String], mode: Stash, locked: 
         .collect()
 }
 
+pub fn toss_mark(owner: &str) -> String {
+    format!("{TOSS_MARK}{owner}")
+}
+
+pub fn tossed_by(lock: &str) -> Option<&str> {
+    lock.strip_prefix(TOSS_MARK)
+}
+
+pub fn may_take(lock: &str, lock_until: u64, now: u64, taker: &str, friend: impl Fn(&str) -> bool) -> bool {
+    lock_until <= now || lock.is_empty() || tossed_by(lock).map_or_else(|| friend(lock), |who| who != taker)
+}
+
+pub fn toss_spot(from: (f64, f64), facing: f64, reach: f64, open: impl Fn((f64, f64)) -> bool) -> (f64, f64) {
+    let far = reach + TOSS_GAP;
+    let at = |turn: f64| (from.0 + (facing + turn).cos() * far, from.1 + (facing + turn).sin() * far);
+    let step = std::f64::consts::FRAC_PI_4;
+    [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0].into_iter().map(|k| at(k * step)).find(|p| open(*p)).unwrap_or_else(|| at(0.0))
+}
+
 pub fn gear_id_of(key: &str) -> Option<u64> {
     key.strip_prefix(GEAR_PREFIX)?.parse().ok()
 }
@@ -242,6 +266,36 @@ mod tests {
         assert_eq!(stash_plan(&bag, &chest, Stash::Materials, |_| false), rows(&[("Wood", 5)]));
         chest.remove(0);
         assert_eq!(stash_plan(&bag, &chest, Stash::Materials, |_| false), rows(&[("Coal", 1), ("Wood", 5)]));
+    }
+
+    #[test]
+    fn a_tossed_item_is_free_for_others_and_waits_for_its_owner() {
+        let lock = toss_mark("ana");
+        assert_eq!(tossed_by(&lock), Some("ana"));
+        assert_eq!(tossed_by("ana"), None);
+        let nobody = |_: &str| false;
+        assert!(!may_take(&lock, 10, 9, "ana", nobody) && may_take(&lock, 10, 10, "ana", nobody));
+        assert!(may_take(&lock, 10, 9, "beto", nobody));
+    }
+
+    #[test]
+    fn monster_loot_keeps_its_owner_rule() {
+        assert!(!may_take("ana", 10, 9, "beto", |_| false));
+        assert!(may_take("ana", 10, 9, "beto", |o| o == "ana"));
+        assert!(may_take("ana", 10, 10, "beto", |_| false) && may_take("", 10, 9, "beto", |_| false));
+    }
+
+    #[test]
+    fn a_tossed_item_lands_out_of_reach_on_open_ground() {
+        for reach in [2.5, 9.0] {
+            for facing in [0.0, 2.0, -3.0] {
+                let p = toss_spot((5.0, 5.0), facing, reach, |_| true);
+                assert!((p.0 - 5.0).hypot(p.1 - 5.0) > reach);
+            }
+        }
+        let west = toss_spot((0.0, 0.0), 0.0, 2.5, |p| p.0 < -3.0);
+        assert!(west.0 < -3.0);
+        assert!(toss_spot((0.0, 0.0), 0.0, 2.5, |_| false).0 > 2.5);
     }
 
     #[test]

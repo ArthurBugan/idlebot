@@ -8,6 +8,7 @@ pub enum Place {
     Slot(usize),
     Worn(u8),
     Chest,
+    Ground,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +42,7 @@ pub enum Drop {
     Equip(u64),
     Unequip(u64, usize),
     Store(String, u64),
+    Toss(String, u64),
     Refuse(&'static str),
 }
 
@@ -48,6 +50,8 @@ pub fn drop_on(inv: &Inventory, item: &str, from: Place, to: Option<Place>) -> D
     let Some(to) = to.filter(|t| *t != from) else { return Drop::Nothing };
     let gear = inv.gear.get(item);
     match (from, to) {
+        (Place::Worn(_), Place::Ground) => Drop::Refuse("Tire a peça antes de jogar fora"),
+        (_, Place::Ground) => inv.toss(item),
         (Place::Slot(a), Place::Slot(b)) => match inv.slots[a].as_deref() == Some(item) {
             true => Drop::Swap(a, b),
             false => Drop::Nothing,
@@ -133,8 +137,9 @@ pub(super) fn drag_items(
     windows: Query<&Window>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
-    lock_mode: Res<LockMode>,
+    mode: Res<BagMode>,
     spots: Spots,
+    frame: Query<(&ComputedNode, &UiGlobalTransform), With<crate::ui::panel::PanelFrame>>,
     icons: Option<Res<ItemIcons>>,
     chest: Res<ChestNear>,
     player_q: Query<&ClientPlayer, With<PhysicsBody>>,
@@ -154,11 +159,11 @@ pub(super) fn drag_items(
     let Ok(window) = windows.single() else { return };
     let cursor = window.cursor_position().map(|c| c / crate::settings::ui_scale());
     let under = window.physical_cursor_position().and_then(|at| spot_at(&spots, at));
-    if let (true, Some(at), Some((from, clickable))) = (mouse.just_pressed(MouseButton::Left) && !lock_mode.0 && !alt_held(&keys), cursor, under) {
+    if let (true, Some(at), Some((from, clickable))) = (mouse.just_pressed(MouseButton::Left) && *mode == BagMode::Normal && !alt_held(&keys), cursor, under) {
         let item = match from {
             Place::Slot(i) => inv.slots[i].clone(),
             Place::Worn(slot) => inv.equipped_in(slot).map(|g| gear_key(g.id)),
-            Place::Chest => None,
+            Place::Chest | Place::Ground => None,
         };
         match (item, from) {
             (Some(item), _) => drag.hold = Some(Hold { item, from, at, clickable }),
@@ -196,7 +201,8 @@ pub(super) fn drag_items(
     }
     let dragged = drag.item.is_some();
     let_go(&mut drag, &mut commands);
-    let to = under.map(|u| u.0);
+    let outside = window.physical_cursor_position().is_some_and(|at| frame.iter().all(|(n, xf)| !n.contains_point(*xf, at)));
+    let to = under.map(|u| u.0).or(outside.then_some(Place::Ground));
     if !dragged {
         if let (true, Place::Slot(i), true) = (hold.clickable, hold.from, to == Some(hold.from)) {
             let quick = i >= HOTBAR_BASE || inv.picked.is_some();
@@ -224,6 +230,7 @@ pub(super) fn drag_items(
                 send_reducer(&mut net, |r| r.chest_deposit_then(chest_id, item, count, reducer_report("chest_deposit", tx, 0)));
             }
         }
+        Drop::Toss(item, count) => send_toss(&mut net, item, count),
         Drop::Refuse(why) => net.push(crate::net::plugin::NetEvent::Notice(why.to_string())),
     }
 }
@@ -271,6 +278,20 @@ mod tests {
         assert_eq!(drop_on(&inv, "Wood", Place::Slot(0), Some(Place::Chest)), Drop::Store("Wood".into(), 5));
         assert!(matches!(drop_on(&inv, "gear:1", Place::Slot(1), Some(Place::Chest)), Drop::Refuse(_)));
         assert!(matches!(drop_on(&inv, "Horse", Place::Slot(3), Some(Place::Chest)), Drop::Refuse(_)));
+    }
+
+    #[test]
+    fn dragging_out_of_the_window_tosses_only_what_can_go() {
+        let mut inv = bag();
+        let out = Some(Place::Ground);
+        assert_eq!(drop_on(&inv, "Wood", Place::Slot(0), out), Drop::Toss("Wood".into(), 5));
+        assert_eq!(drop_on(&inv, "gear:1", Place::Slot(1), out), Drop::Toss("gear:1".into(), 1));
+        assert!(matches!(drop_on(&inv, "Horse", Place::Slot(3), out), Drop::Refuse(_)));
+        assert!(matches!(drop_on(&inv, "gear:9", Place::Worn(ac::SLOT_HELMET), out), Drop::Refuse(_)));
+        inv.gear.get_mut("gear:1").unwrap().plus = 2;
+        assert!(matches!(drop_on(&inv, "gear:1", Place::Slot(1), out), Drop::Refuse(_)));
+        inv.locked.insert("Wood".into());
+        assert!(matches!(drop_on(&inv, "Wood", Place::Slot(0), out), Drop::Refuse(_)));
     }
 
     #[test]

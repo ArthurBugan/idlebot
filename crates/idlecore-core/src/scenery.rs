@@ -74,6 +74,10 @@ pub fn stump_key(sx: i32, sy: i32) -> u64 {
     ((sx as u32 as u64) << 32) | sy as u32 as u64
 }
 
+pub fn slot_of_stump(key: u64) -> (i32, i32) {
+    ((key >> 32) as u32 as i32, key as u32 as i32)
+}
+
 pub fn trunk_offset_in_tile(sx: i32, sy: i32, spot: &TreeSpot) -> (f32, f32) {
     let (ox, oy) = crate::slots::slot_offset_in_tile(sx, sy);
     (ox + spot.offset.0, oy + spot.offset.1)
@@ -97,5 +101,12 @@ mod tests {
         let n = (0..40).flat_map(|x| (0..40).map(move |y| (x, y))).filter(|&(x, y)| tree_spot(x, y, TerrainType::Forest).is_some()).count();
         assert!(n > 100, "{n}");
         assert!((0..40).all(|x| tree_spot(x, 3, TerrainType::Water).is_none()));
+    }
+
+    #[test]
+    fn a_stump_key_gives_back_its_slot() {
+        for (x, y) in [(0, 0), (-5, 7), (123_456, -98_765), (i32::MIN, i32::MAX)] {
+            assert_eq!(slot_of_stump(stump_key(x, y)), (x, y));
+        }
     }
 }

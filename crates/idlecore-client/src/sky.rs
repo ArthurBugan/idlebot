@@ -197,7 +197,7 @@ pub fn window_on(cam: Vec2, view: Vec2, scroll: Vec2) -> Rect {
     Rect::new(px(left), px(top), px(left + view.x), px(top + view.y))
 }
 
-fn move_veils(time: Res<Time>, w: Res<Weather>, windows: Query<&Window>, zoom: Res<crate::plugins::camera::CameraZoom>, cam: Query<&Transform, (With<Camera2d>, Without<Veil>)>, mut veils: Query<(&Veil, &mut Sprite, &mut Transform, &mut Visibility)>) {
+fn move_veils(time: Res<Time>, w: Res<Weather>, windows: Query<&Window>, zoom: Res<crate::plugins::camera::CameraZoom>, cam: Query<&Transform, (With<crate::plugins::camera::MainCam>, Without<Veil>)>, mut veils: Query<(&Veil, &mut Sprite, &mut Transform, &mut Visibility)>) {
     let (Ok(window), Some(cam)) = (windows.single(), cam.iter().next()) else { return };
     let strength = w.strength() * zoom_fade(zoom.scale);
     let view = Vec2::new(window.width(), window.height()) / zoom.scale.max(1e-3) * 1.1;

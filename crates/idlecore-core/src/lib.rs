@@ -79,6 +79,9 @@ pub mod mob_config;
 pub mod account;
 pub mod jobs;
 pub mod ledger;
+pub mod live;
+pub mod live_brain;
+pub mod live_mind;
 pub mod notices;
 pub mod protocol;
 #[cfg(feature = "bevy")]

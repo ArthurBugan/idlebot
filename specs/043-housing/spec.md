@@ -3,14 +3,24 @@
 > **Objective:** Let the player build a home block by block, live in it and get something back from it.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-24
+**Reviewed against code:** 2026-12-25
 
 ## Current behaviour
 
 ### The home
-- A home is a closed room with a door, a full roof and a bed. Its comfort sets one of four tiers: Abrigo, Casa simples, Casa aconchegante, Casa completa. The tier sets how long the rest lasts and the XP bonus while rested.
+- A home is a closed room with a door, a full roof and a bed. Its comfort sets one of four tiers, and the tier sets how long the rest lasts and the XP bonus while rested:
+
+| Tier | Comfort | Rest | XP while rested |
+|---|---|---|---|
+| Abrigo | 0 to 9 | 15 min | +10% |
+| Casa simples | 10 to 19 | 20 min | +12% |
+| Casa aconchegante | 20 to 31 | 30 min | +15% |
+| Casa completa | 32 or more | 45 min | +20% |
+
+- Resting again does not add up: the rest ends at the later of the old end and the new one. A campfire gives the base +10% and unbinds the home.
 - Resting in the bed (`T`) binds the home: the player wakes there after dying (order in [003](../003-player-spawn/spec.md)).
 - Houses and pieces have no level and no health. Walls stop enemies and nothing damages them. Pieces cannot be rotated.
+- A player who does not enter for 183 days has the house taken down: the material goes back to the bag, the land is paid at its resale price and a letter explains it. Details in [019](../019-database-schema/spec.md).
 - House pieces need land that belongs to the builder or to someone in the builder's party. See "Land".
 
 ### Land
@@ -174,3 +184,26 @@ Hoje não existe posse de terra. O que protege a casa é a distância mínima de
 - c) Trazer de volta a compra de terreno, pedaço por pedaço.
 
 **Resposta:** c). Trazer de volta a compra de terreno, pedaço por pedaço. Todo pedaço custa ouro, até o primeiro; só o dono e o grupo constroem ali; casas que já existem ganham o terreno que ocupam. _(2026-12-24)_
+
+**D8. O que a casa dá para quem já chegou na Casa completa?**
+Hoje conforto acima de 32 não dá nada a mais, e o descanso dura no máximo 45 minutos, renovado só voltando à cama. Para quem joga todo dia, a casa para de crescer cedo.
+- a) (recomendado) O descanso vai se acumulando enquanto o jogador está fora do jogo com a casa ligada, até algumas horas, e casas mais confortáveis guardam mais.
+- b) Novos níveis acima da Casa completa, com mais tempo de descanso e mais XP.
+- c) Manter como está.
+
+**Resposta:**
+
+**D9. Outros jogadores devem poder visitar a sua casa?**
+Hoje ninguém sabe onde fica a casa de um amigo, e ela não aparece no perfil. Construir é muito trabalho, e quase ninguém vê o resultado.
+- a) (recomendado) O perfil mostra o nível da casa e, para amigos, um botão que marca a casa no mapa.
+- b) Além disso, viajar direto até a casa de um amigo, pagando como uma viagem normal.
+- c) Manter como está.
+
+**Resposta:**
+
+**D10. Um amigo pode construir na sua terra sem estar no grupo?**
+Hoje só o dono e quem está no grupo dele constroem ali. Para ajudar, o amigo precisa entrar no grupo, e ao sair do grupo perde o acesso.
+- a) (recomendado) O dono dá permissão de construir a amigos escolhidos, que vale até ele tirar. Baús continuam só do dono.
+- b) Manter só o grupo.
+
+**Resposta:**

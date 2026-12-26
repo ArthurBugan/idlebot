@@ -245,7 +245,7 @@ impl World<'_> {
 
     fn act(&mut self, m: Mob, brain: Option<MobBrain>, lairs: &HashMap<u64, boss::Lair>) {
         let ctx = self.ctx;
-        if brain.as_ref().is_some_and(|b| b.owner_mob != 0) && ctx.db.mob().mob_id().find(m.mob_id).is_none() {
+        if ctx.db.mob().mob_id().find(m.mob_id).is_none() {
             return;
         }
         let Some(kind) = cfg::mob_kind(&m.kind) else {

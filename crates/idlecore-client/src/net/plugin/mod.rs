@@ -39,8 +39,16 @@ pub use version::told;
 pub const SERVER_URI: &str = "https://db.nestfeed.app";
 pub const MODULE_NAME: &str = "nestfeed";
 
+static CHOSEN_SERVER: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+pub fn choose_server(uri: String) {
+    if let Ok(mut s) = CHOSEN_SERVER.write() {
+        *s = Some(uri);
+    }
+}
+
 pub fn server_uri() -> String {
-    std::env::var("IDLEBOT_SERVER").unwrap_or_else(|_| SERVER_URI.to_string())
+    CHOSEN_SERVER.read().ok().and_then(|s| s.clone()).or_else(|| std::env::var("IDLEBOT_SERVER").ok()).unwrap_or_else(|| SERVER_URI.to_string())
 }
 
 #[derive(Debug, Clone)]
@@ -332,6 +340,9 @@ impl Net {
     }
 
     pub fn connect(&mut self) {
+        if !crate::stream::admin::ready() {
+            return;
+        }
         if self.outdated || !matches!(self.status, NetStatus::Disconnected) {
             return;
         }

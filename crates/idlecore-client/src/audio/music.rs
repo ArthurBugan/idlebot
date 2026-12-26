@@ -54,6 +54,9 @@ pub(super) fn zone_music(
     state.poll -= dt;
     if state.poll <= 0.0 {
         state.poll = 1.0;
+        if state.playing.is_some() && !music.is_playing_sound() {
+            state.playing = None;
+        }
         let wanted = match current_biome(&net) {
             Some(b) => Some(Track::for_biome(b)),
             None if state.playing.is_none() => Some(Track::Campos),

@@ -4,7 +4,7 @@
 
 **Status:** Partially implemented. Click-to-strike and the animations work; the building labels and building selection from the original spec were removed with the tower-defence system.
 
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-25
 
 This spec owns the *input and presentation* of the basic attack in the Bevy client. Damage, hit shapes, combo, cooldowns, stamina and dodge belong to [037](../037-combat-rebuild/spec.md); the weapon list belongs to [033](../033-weapons-armor-matrix/spec.md).
 
@@ -18,9 +18,9 @@ This spec owns the *input and presentation* of the basic attack in the Bevy clie
 | `F` ("Atacar", can be rebound in the options) | The direction the character is facing |
 | Gamepad X/□ or RT/R2 | Sends a left click; the cursor is placed by the pad (below) |
 
-One press is one attack. Holding the button does not repeat it.
+One press is one attack. Holding the button repeats it only when "Segurar para atacar" is on in Options (off by default; [027](../027-player-combat/spec.md)).
 
-A left click does **not** attack when: the player is logged out or dead, the command panel is open, house building is active, the cursor is over any interactive widget (the options menu covers the whole screen, so it counts), or the cursor is over the minimap square. `F` is only stopped by logged out, dead, typing a name, options menu open and house building; it still attacks with the command panel open.
+A left click does **not** attack when: the player is logged out or dead, the command panel is open, house building is active, the cursor is over any interactive widget (the options menu covers the whole screen, so it counts), or the cursor is over the minimap square. `F` is stopped by logged out, dead, typing a name, options menu open, house building and the command panel.
 
 A click while the world map is open is not excluded: it marks the map and also strikes.
 
@@ -45,14 +45,14 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 
 - Each weapon kind has its own sheet, sliced into 8 directions, at **0.07 s** per frame (`ATTACK_FRAME_TIME`). It plays once, then returns to idle/walk/run. A new strike restarts it.
 - Full length: sword 10 frames (0.70 s), bow 7 (0.49 s), axe, sickle, pickaxe and hoe 6 (0.42 s), shovel and fists 5 (0.35 s). Fists use `Throwing_items.png`.
-- On the horse there is no attack animation: the horse holds its idle frame while the strike runs.
+- Striking on the horse dismounts it first ([006](../006-vehicles/spec.md)). On the boat or while swimming the strike is refused with a message.
 - Other players are seen attacking too: their clip starts when their replicated `attack_cd_until_ms` moves forward. It plays in the direction of the strike or skill, which the server keeps in `player.strike_angle`; a direction that is not a number is refused.
 
 ### Other clicks in the world
 
 - Left-click never teleports. On the world map it marks a place or selects an icon ([009](../009-minimap/spec.md)); travel is between shrines ([008](../008-teleport/spec.md)).
 - Clicking a workbench also asks the server to pick it up (`gather_object`), in addition to striking.
-- Right-click on the ground, `Q`, `E` and `R` are skills (037).
+- Right-click on the ground, `Q`, `E` and `R` are skills (037). Right-click uses a skill only outside the world map.
 
 ### Changing weapon
 
@@ -62,7 +62,7 @@ The press is kept and fires as soon as the weapon is ready, for up to **0.5 s**.
 
 ### Not covered
 
-- Touch: an attack button aimed at the nearest enemy in reach.
+- Touch: attack, dodge and skill buttons aimed at the nearest enemy in reach, described in [029](../029-ui-panel-unification/spec.md) and [034](../034-combat-game-feel/spec.md).
 
 ## Where it lives
 

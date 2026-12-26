@@ -36,7 +36,7 @@ What is drawn, from bottom to top:
 | Village roofs, fences, plaza and floors | their own colours, in place of the terrain |
 | Trees | small dots coloured by tree style |
 | Undiscovered caves, ruins and lairs near the player (landmark cells around the current one, 20 tiles each) | white dot; the nearest one sticks to the edge when out of frame |
-| Villages, own bed, own campfire, discovered sites | the same icons as the world map, only when in frame |
+| Villages, own bed, own campfire, discovered sites and waterfalls, the active region event | the same icons as the world map, only when in frame |
 | Personal marker | flag icon, sticks to the edge when out of frame |
 | Items on the ground | one yellow pixel |
 | Living enemies | red; magenta when more than 4 levels above the player; larger and gold when elite |
@@ -54,7 +54,7 @@ Enemies and other players come only from the area the client receives, 14 tiles 
 - **Moving:** drag with the right mouse button; the wheel zooms by a factor of 1.8 per notch. The gamepad moves a cursor with the left stick and the map with the right stick.
 - **Picture:** biome colours of the real Earth, drawn in 256 px tiles with detail levels 0 to 15, computed in the background (at most 6 at a time, about 384 kept). The whole Earth is visible from the start: there is no fog.
 - **Visited regions:** areas of 64 by 64 tiles (about 1.2 km) where the player has been glow gold with a bright rim, and the plate at the bottom counts them ("8 regiões visitadas"). Zoomed out, neighbouring areas are joined into larger squares, never under 28 px and at most 900 at a time, so a visited place can be seen at any zoom. The rim never passes 4 px. The server keeps one bit per area, 64 areas per row, in the private table `explored`; each player receives only their own through the view `my_explored`. Discovered sites and opened villages count as visited too, so players from before this rule start with those.
-- **Icons:** the 6 villages (with name; grey with a padlock on the ones whose shrine is still locked, see [008](../008-teleport/spec.md)), the player ("Você"), online friends of the party (green, with name and level), own bed, own campfire, every cave, ruin or lair the player has discovered, and the personal marker. A site whose chest is empty is grey. A green gem marks a shrine that is unlocked. At most 120 icons are shown, and one closer than 17 px to another already placed is hidden; the marker, the selected place, the player and the villages come first. A friend standing on another icon is drawn beside it instead of being hidden.
+- **Icons:** the 6 villages (with name; grey with a padlock on the ones whose shrine is still locked, see [008](../008-teleport/spec.md)), the player ("Você"), online friends of the party (green, with name and level), own bed, own campfire, every cave, ruin or lair the player has discovered, every waterfall discovered ([044](../044-living-world/spec.md)), the active region event ([047](../047-region-events/spec.md)), drawn with the lair icon and a card with level, count and time left, and the personal marker. A site whose chest is empty is grey. A green gem marks a shrine that is unlocked. At most 120 icons are shown, and one closer than 17 px to another already placed is hidden; the marker, the selected place, the player and the villages come first. A friend standing on another icon is drawn beside it instead of being hidden.
 - **Not shown:** players outside the party, offline friends, friends in the depths while the player is outside (and the reverse), enemies, the world boss, undiscovered sites, plantations and pollution.
 - **Card:** hovering or clicking an icon shows its name, details, distance and, for an unlocked shrine, the trip price or what is missing. A clicked place also offers "Viajar [Enter]" (only when the trip is possible), "Marcar aqui" and "Fechar".
 - **Opening from a shrine** preselects the closest other unlocked shrine.
@@ -90,7 +90,7 @@ The "Mapa" button on the screen, a tap on the minimap or Menu > Mapa opens the w
 | Show other players in range | Done, as dots |
 | Show plants, pollution and hexes | Changed: terrain and scenery trees are drawn; planted crops and hex pollution have no marker |
 | Marker labels | Changed: names only on the world map, for villages, the player and party friends |
-| Click a hex to choose a teleport destination | Not wired: the technical panel still has a "Teleport (hex)" button, but nothing sets the destination, so it only asks for one. Shrine travel took its place |
+| Click a hex to choose a teleport destination | Removed ([008, D1](../008-teleport/spec.md)); shrine travel took its place |
 | Global map toggle with the full 64-hex grid | Changed: the map covers the whole Earth and opens with `M` or by camera zoom |
 | Update at 30 fps | Changed: about 7 times per second |
 | Fog and player-up rotation (in core code) | Not wired; visited regions are highlighted instead of hiding the rest |
@@ -111,7 +111,6 @@ Tests are named where they exist.
 - [x] Only online party friends in the same world are shown (`only_friends_who_are_playing_in_the_same_world_show_up`) and names stay readable when close (`friends_beside_me_step_aside_and_stay_readable`)
 - [x] The saved marker survives a restart (`markers_survive_a_round_trip_and_garbage_is_ignored` covers the format)
 - [x] The arrow points to the marker and stops on arrival (`the_arrow_points_to_the_marker_and_stops_on_arrival`)
-- [ ] Clicking a hex selects a teleport destination
 - [x] The map can be dragged, zoomed and marked by touch (`one_finger_taps_or_drags_the_map`, `a_tap_marks_the_ground_and_reaches_icons_with_a_finger`, `a_pinch_on_the_map_keeps_the_ground_under_the_fingers`)
 
 ## Dúvidas
@@ -157,3 +156,19 @@ O plano original pedia isso. Hoje aparecem árvores do cenário, mas não o que 
 - c) Não mostrar, para não encher o minimapa.
 
 **Resposta:** c). Não mostrar. _(2026-12-24)_
+
+**D7. O mapa do mundo deve mostrar o nível de cada região?**
+Hoje o mapa pinta os biomas da Terra, mas não diz que Campos é nível 1 a 12 e Gelo Eterno 54 a 60. Num jogo de exploração, quem sobe de nível não sabe para onde ir sem andar até lá.
+- a) (recomendado) Uma legenda com cores e faixas de nível, e o nível da região no card ao passar o mouse sobre o chão.
+- b) Só a legenda.
+- c) Deixar como está, para o jogador descobrir andando.
+
+**Resposta:**
+
+**D8. Chefe do mundo e evento de região devem ter ícones próprios no mapa do mundo?**
+Hoje o chefe do mundo aparece só no minimapa, como ponto roxo, e o evento de região usa o mesmo ícone de um covil, o que confunde.
+- a) (recomendado) Ícones próprios para os dois, com o chefe visível no mapa do mundo enquanto estiver vivo.
+- b) Ícone próprio só para o evento; o chefe continua só no minimapa.
+- c) Deixar como está.
+
+**Resposta:**

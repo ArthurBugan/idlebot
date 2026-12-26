@@ -10,6 +10,10 @@ pub fn level_of(ctx: &ReducerContext, gear_id: u64) -> u8 {
     ctx.db.gear_upgrade().gear_id().find(gear_id).map(|u| u.level).unwrap_or(0)
 }
 
+pub fn touched(ctx: &ReducerContext, gear_id: u64) -> bool {
+    ctx.db.gear_upgrade().gear_id().find(gear_id).is_some_and(|u| u.level > 0 || u.progress > 0)
+}
+
 pub fn forget(ctx: &ReducerContext, gear_id: u64) {
     ctx.db.gear_upgrade().gear_id().delete(gear_id);
 }

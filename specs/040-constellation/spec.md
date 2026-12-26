@@ -3,7 +3,7 @@
 > **Objective:** Keep XP useful after level 60: it becomes stars that the player spends on small permanent bonuses.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 ## Current behaviour
 
@@ -27,6 +27,7 @@
 | | Aurora | +6% purification | Fartura 3, Fortuna 2 |
 
 - Resetting returns every star and costs 200 gold plus 50 per star spent. The button asks for a second click.
+- All 60 stars together cost 7,425,000 XP. The 60 ranks they buy fill every star except one of the exclusive pair, so a full chart has no choice left.
 - At level 60 the XP bar shows progress to the next star.
 - XP earned past level 60 before this feature counts.
 
@@ -44,4 +45,20 @@
 
 ## Dúvidas
 
-Nenhuma aberta. O tempo até o nível 60 é a [017, D6](../017-level-progression/spec.md).
+O tempo até o nível 60 é a [017, D6](../017-level-progression/spec.md).
+
+**D1. As estrelas devem durar mais?**
+Hoje a primeira estrela custa 50 mil XP, cerca de 3% do que pede o último nível (1,54 milhão do 59 ao 60). As 60 estrelas juntas valem cerca de 5 níveis finais, ou perto de um terço do XP até o 60. Um jogador diário enche tudo em poucas semanas e o XP volta a não servir para nada.
+- a) (recomendado) Subir o custo para que as 60 estrelas levem tanto quanto o caminho até o 60 (por exemplo, começar em 250 mil e crescer mais a cada estrela).
+- b) Manter os custos e, depois da 60ª, continuar dando estrelas sem fim, cada uma com um bônus mínimo.
+- c) Manter como está.
+
+**Resposta:**
+
+**D2. Com o mapa cheio, a escolha ainda importa?**
+Hoje 60 estrelas pagam todos os ranques menos um do par Fúria ou Varredura. No fim, todo jogador fica com o mesmo mapa, e só aquele par diferencia.
+- a) (recomendado) Mais estrelas do que pontos: acrescentar alguns ramos ou ranques para que nunca dê para pegar tudo.
+- b) Mais pares exclusivos, um em cada ramo.
+- c) Manter como está.
+
+**Resposta:**

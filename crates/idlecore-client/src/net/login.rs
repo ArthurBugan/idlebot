@@ -171,6 +171,9 @@ fn load_saved_username(mut page: ResMut<LoginPage>) {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn dev_autologin(mut net: ResMut<Net>) {
+    if crate::stream::on() {
+        return;
+    }
     if let Ok(name) = std::env::var("IDLEBOT_AUTOLOGIN") {
         net.request_login(name);
     }
@@ -275,7 +278,8 @@ fn login_page_input(
     mut net: ResMut<Net>,
     mut page: ResMut<LoginPage>,
 ) {
-    if net.address.is_some() {
+    if net.address.is_some() || crate::stream::on() {
+        keys.clear();
         return;
     }
     for event in keys.read() {
@@ -325,7 +329,7 @@ fn login_page_sync(
     mut labels: Query<&mut Text, (Without<LoginNameText>, Without<LoginStatusText>)>,
 ) {
     let Ok(mut vis) = root_q.single_mut() else { return };
-    let logged_in = net.address.is_some();
+    let logged_in = net.address.is_some() || crate::stream::on();
     vis.set_if_neq(if logged_in { Visibility::Hidden } else { Visibility::Visible });
     if logged_in {
         return;

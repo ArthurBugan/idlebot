@@ -263,6 +263,13 @@ notices! {
     NO_MONUMENTO_FOI = "no_monumento_foi", "O monumento ainda não foi construído";
     RECEBEU_BENCAO_HOJE = "recebeu_bencao_hoje", "Você já recebeu a bênção de hoje";
     KIND_GROWING = "kind_growing", "{0:item} ainda está crescendo: faltam {1} s";
+    TOSS_LOCKED = "toss_locked", "Item travado: destrave antes de jogar fora";
+    TOSS_WORN = "toss_worn", "Tire a peça antes de jogar fora";
+    TOSS_UPGRADED = "toss_upgraded", "Peça aprimorada não pode ser jogada fora: desmonte ou anuncie";
+    LIVE_BRIDGE_ONLY = "live_bridge_only", "Só a ponte da live pode fazer isso";
+    LIVE_OFF = "live_off", "A live não está ligada";
+    LIVE_BAD_ID = "live_bad_id", "Nome do TikTok inválido";
+    TOSS_MANY = "toss_many", "Já há muitos itens seus no chão";
 }
 
 impl Notice {

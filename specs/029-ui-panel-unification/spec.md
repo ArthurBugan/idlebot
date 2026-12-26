@@ -1,9 +1,9 @@
 # Spec 029 — Unified UI: one tabbed "Command Panel"
 
-> **Objective:** every big in-game window (bag, recipes, market, professions, skills, journal, collection, stars, world) is a tab of one shared panel, with one frame, one look and only one tab visible at a time.
+> **Objective:** every big in-game window (bag, recipes, market, professions, skills, journal, collection, talents, world, friends) is a tab of one shared panel, with one frame, one look and only one tab visible at a time.
 
 **Status:** Partially implemented (the panel, its tabs and the phone interface work; some HUD modules still define their own colours)
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 This describes the Bevy client. It is client-only: no table or reducer belongs to this spec. This spec owns windows, tabs and the keys that open them. The content of each tab belongs to the spec of its topic.
 
@@ -13,7 +13,7 @@ This describes the Bevy client. It is client-only: no table or reducer belongs t
 
 | Tab (on screen) | Code name | Default key | Content | Content spec |
 |---|---|---|---|---|
-| Mochila | `Tab::Inventory` | `Tab` or `I` | equipment, weapon mastery, upgrade box, 27 bag slots + 9 hotbar slots, nearby chest | [033](../033-weapons-armor-matrix/spec.md) (gear stats) |
+| Mochila | `Tab::Inventory` | `Tab` or `I` | equipment, weapon mastery, upgrade box, 60 bag slots + 9 hotbar slots, "Jogar fora" (or drag out of the window) to throw items on the ground, nearby chest | [033](../033-weapons-armor-matrix/spec.md) (gear stats) |
 | Receitas | `Tab::Forge` | `G` | known recipes and crafting | [022](../022-crafting/spec.md) |
 | Construir | `Tab::Build` | `B` | none: it closes the panel and opens the house builder | none |
 | Mercado | `Tab::Market` | `K` | recipe scroll market between players | [011](../011-marketplace/spec.md) |
@@ -21,7 +21,7 @@ This describes the Bevy client. It is client-only: no table or reducer belongs t
 | Habilidades | `Tab::Skills` | `H` | choose the Q / E / R skills | [037](../037-combat-rebuild/spec.md) |
 | Diário | `Tab::Journal` | `N` | story, daily tasks | none |
 | Coleção | `Tab::Collection` | `L` | collection book | none |
-| Estrelas | `Tab::Stars` | `U` | constellation | [040](../040-constellation/spec.md) |
+| Talentos | `Tab::Stars` | `U` | talents, and the constellation behind a switch | [045](../045-talents-and-unique-gear/spec.md), [040](../040-constellation/spec.md) |
 | Mundo | `Tab::World` | `X` | corruption, depths and village works | [039](../039-corruption/spec.md), [041](../041-village-works/spec.md), [042](../042-depths/spec.md) |
 | Amigos | `Tab::Social` | `V` | own name and character, friends, people nearby, silenced players, profiles | [014](../014-player-identity/spec.md) |
 
@@ -77,7 +77,7 @@ Every tab fills the whole frame with framed panes (`ui/kit.rs`: `tab_root`, `pan
 | Habilidades | the three slots on top, skills in two columns |
 | Diário | chapter goals and reward on the left, daily tasks on the right |
 | Coleção | pages and regions in a side list, two columns of entries |
-| Estrelas | level bar on top, one pane per branch, five marks per star |
+| Talentos | two buttons switch between Talentos (tiers and picks) and Constelação (level bar on top, one pane per branch, five marks per star) |
 | Mundo | corruption and Depths side by side; village works below (away from a village, what each stage gives) |
 | Amigos | own card, friends, people near and group tips on the left; the open profile (yours by default) on the right |
 | Mercador | the vendor on top, goods in two columns |
@@ -88,9 +88,9 @@ On the phone Receitas, Mercado and Coleção keep the panes side by side and eac
 
 - Pointing at a piece of gear that is not worn shows a second card beside its description (`inventory/compare.rs`): the piece worn in that slot and, under "Se você trocar", each stat that changes, green when better and red when worse. Damage and defense include the weapon base and the upgrade level; weapons also compare hits per second. An empty slot compares against nothing. On the phone the same list appears in the item details.
 
-### Bottom bar
+### Skill slots
 
-- One frame holds health, dodge, level, the 9 quick slots and, after a thin line, the 3 skill slots (Q, E, R), all 44 px. On the phone the frame has only the quick slots (48 px); skills are round buttons.
+- On the phone the quick slots are 48 px and the skills are round buttons.
 - A skill slot shows its own symbol (`skill_art.rs`), the key, the stamina cost, and the seconds left while recharging. The symbol goes dim when the weapon in hand does not serve. An empty slot shows "+".
 - Pointing at a slot shows name, description and costs, or what is missing. Clicking opens Habilidades, where the same symbols are used.
 
@@ -113,7 +113,7 @@ A thin gold mark on the right edge shows the position whenever there is more to 
 ### Gamepad
 
 - The Select button opens Mochila; up opens Diário; down opens the house builder.
-- Inside the panel, LB / RB walk the nine tabs in a loop, skipping Construir. B or Select closes it.
+- Inside the panel, LB / RB walk the ten tabs in a loop, skipping Construir. B or Select closes it.
 - The focus ring moves with the directional pad or left stick; A confirms. Walking stops while a window is open.
 - The key badges on the chips are hidden, except on Mochila, whose badge shows the Select button's name. A line of button help also appears.
 
@@ -157,7 +157,7 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 | Receitas | `net/forge.rs`, `net/forge/recipes.rs` |
 | Construir | `housing/build.rs`: `HouseBuild::follow`, `house_keys` |
 | Mercado, Ofícios, Habilidades | `market_ui.rs`, `professions_ui.rs`, `skills_ui.rs` |
-| Estrelas, Mundo | `themes/stars.rs`, `themes/world_tab.rs`, `themes/mod.rs` (`keys`, `interact`) |
+| Talentos, Mundo | `themes/talents.rs`, `themes/stars.rs`, `themes/world_tab.rs`, `themes/mod.rs` (`keys`, `interact`) |
 | Mercador | `shop_ui.rs` |
 | Diário, Coleção | `quests/mod.rs`, `quests/journal.rs`, `quests/book.rs` |
 | Opening from the world | `places/mod.rs` (`Places::interact`), `net/plugin/interact.rs` |
@@ -174,10 +174,10 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 
 | Original | Today |
 |---|---|
-| Three tabs: Bag, Forge, Build | Eleven tabs, labels in Portuguese |
+| Three tabs: Bag, Forge, Build | Eleven chips, labels in Portuguese |
 | Build tab lists tower-defence structures | Removed with that system; the tab is a shortcut to the house builder |
 | Forge tab sells weapons and arrows | Replaced by recipes and crafting |
-| 90 px from the top, 70% max height | 40 px, 78% |
+| 90 px from the top, 70% max height | 40 px, 86% |
 | No scrolling, content is clipped | Body and lists scroll by wheel, finger and stick |
 | Blue-grey palette in `ui/panel.rs` | Brown and gold palette in `ui/theme.rs` |
 | 64 x 22 px chips of equal width | 74 x 48 px, equal width |
@@ -200,7 +200,7 @@ Colours, spacing, corner sizes, font sizes, buttons, cards and bars live in `ui/
 - [x] Every window can be reached on a phone (`the_home_screen_reaches_every_window_once`).
 - [x] Fighting works with two thumbs (tests in `touch.rs`; seen in a phone-sized window, not on a real phone).
 - [ ] Every UI colour comes from the shared theme.
-- [x] Tabs have icons, and only the active or pointed one shows its name (`every_tab_has_its_own_picture`, `only_the_open_or_pointed_tab_shows_its_name`).
+- [x] Every tab has its own icon and its name, at a fixed width (`every_tab_has_its_own_picture`, `every_tab_name_fits_a_fixed_width_and_the_row_fits_the_window`).
 
 ## Dúvidas
 
@@ -238,3 +238,11 @@ O celular passou a ser plataforma do jogo (D4). Hoje as oito abas ficam em uma f
 - b) Uma interface separada só para celular, com o dobro de trabalho a cada tela nova.
 
 **Resposta:** b). Uma interface separada só para o celular. _(2026-12-23)_
+
+**D6. O que fazer quando o herói apanha com uma janela aberta?**
+Com uma janela aberta o herói fica parado (D1), mas o jogo não pausa: um inimigo pode bater nele enquanto o jogador olha a mochila, sem poder fugir.
+- a) (recomendado) Fechar a janela sozinha no primeiro golpe recebido, com o som de fechar, para o jogador reagir.
+- b) Só avisar: a borda da janela pisca em vermelho e o herói continua parado.
+- c) Deixar como está.
+
+**Resposta:**

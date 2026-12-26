@@ -58,3 +58,6 @@ crates/idlecore-client/assets/audio/Voiceover Pack Fighter/
 crates/idlecore-client/assets/audio/khron/
 
 crates/idlecore-client/assets/models/v2/
+
+# Live bridge
+live/node_modules/

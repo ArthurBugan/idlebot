@@ -3,13 +3,13 @@
 > **Objective:** Describe every table of the game server: what it stores, its key, how clients receive it and how long rows live.
 
 **Status:** Implemented (with a schema that grew well beyond the 9 tables first planned)
-**Reviewed against code:** 2026-12-24 (account, ledger, jobs and Capital parts)
+**Reviewed against code:** 2026-12-25 (table list, subscriptions and lifetimes)
 
 This spec owns the list of tables. Rules and numbers of each feature belong to its own spec: scheduled jobs 015, reducers 021, gold 010, accounts 014, planting 004, crafting 022, enemies 025.
 
 ## Current behaviour
 
-The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64 declared `public` (a client can subscribe to them) and 35 private, among them (`thirsty_hex`, `mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session` and the six of chat and friends).
+The server is one SpacetimeDB module (`spacetimedb` 2.19) with **123 tables**: 82 declared `public` (a client can subscribe to them) and 41 private, among them `thirsty_hex`, `mob_brain`, `boss_clock`, `deco_hex`, `deco_regrow`, `presence`, `steam_account`, `steam_session`, the six of chat and friends, the eight scheduled tables, the history tables and `live_bridge`.
 
 ### General rules
 - **A player is identified by `address`**, a lowercase string, and other tables refer to the player by that same string (`player` or `owner` column). There is no UUID.
@@ -20,7 +20,7 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64
 - **Adding columns.** `player`, `mob`, `world_object`, `defense_structure` and a few others use `#[default(...)]` for columns added later; newer features were added as separate tables instead of widening `player`.
 - **Names.** The word "hex" in names is historical; the map is made of squares (spec 002).
 
-### Player tables (15)
+### Player tables (17)
 | Table | Key | Stores |
 |---|---|---|
 | `player` | `address` | Profile, level, XP, gold and purification points (`eco_points`), an unused `usdt` column, position, health, timers, totals of equipped gear, counters. Indexed by `identity` and `status` |
@@ -37,9 +37,11 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64
 | `player_vehicle` | `vehicle_id` | Vehicles owned, durability, equipped |
 | `player_cosmetic` | `cosmetic_id` | Cosmetics owned, equipped |
 | `dig_log` | text key | Spots each player already dug, until they renew |
+| `player_meal` | `player` | The meal a player ate and until when its effect lasts |
+| `explored` (private) | `player\|block` | Map blocks each player has seen, as a bit mask; read through the view `my_explored` ([009](../009-minimap/spec.md)) |
 | `presence` (private) | `player` | Live connection of each player and when a hero left in combat goes away |
 
-### World and housing tables (16)
+### World and housing tables (21)
 | Table | Key | Stores |
 |---|---|---|
 | `hex_tile` | `hex_id` | Terrain, elevation, eco rating, pollution, the old single plant (JSON) and the farm plots (JSON) |
@@ -50,19 +52,21 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64
 | `deco_regrow` (private) | `id` | Gathered plants and when they return |
 | `scenery_stump` | computed from slot | Scenery trees being cut or regrowing |
 | `ground_item` | `drop_id` | Loot on the ground, who has priority, when it expires |
+| `thirsty_hex` (private) | `hex_id` | Squares with dry farm plots, waiting for rain |
 | `fishing_cast` | `address` | Current fishing cast |
 | `maker` | `key` | Machines in a player's house or farm ([044](../044-living-world/spec.md)) |
 | `farm_animal` | `animal_id` | Animals a player keeps ([044](../044-living-world/spec.md)) |
 | `pet` | `owner` | Pet of each player |
 | `house_block` | computed from slot and layer | Every placed building block and its owner |
 | `player_home` | `player` | Bed used as home, its tier, rest bonus |
+| `land_plot` | `hex_id` | Land a player bought, what was paid and since when ([043](../043-housing/spec.md)) |
 | `defense_structure` | `structure_id` | **Only house chests today**; the name is left from the removed Capital system |
 | `chest_item` | `chest\|item` | Items inside chests |
 | `site_state` | computed from site | Exploration places cleared, until the guards return |
 | `site_boss` | `mob_id` | Boss guarding a place |
 | `site_visit` | `site\|address` | Places and waterfalls a player found, cleared or looted |
 
-### Enemies and combat (9)
+### Enemies and combat (10)
 `mob` (enemies alive), `mob_brain` (private AI memory), `resting_ground` (private, where enemies were killed in the last 3 minutes), `mob_hazard` (danger areas), `mob_blast` (delayed explosions), `combat_event` (short-lived events used for sound, effects and damage numbers), `world_boss`, `boss_hit` (damage per player on a boss), `boss_clock` (private, next world boss), `respawn_point` (where a player comes back).
 
 ### Quests, party, market and others (14)
@@ -80,6 +84,12 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64
 ### Chat and friends (6, all private)
 `hero_name` (display names in use and when each was changed), `viewer` (which player each connection is, so views can answer), `chat_line` (one row per reader), `chat_pace`, `friend_tie`, `muted`. Clients read them only through the views `my_chat`, `my_friends`, `my_muted` and `my_name` ([018](../018-multiplayer/spec.md), [014](../014-player-identity/spec.md)).
 
+### Travel and map upkeep (5)
+`village_log` (villages each player has opened and the boat trip under way), `travel_glow` (short-lived light where someone arrived), `land_setup` (private, marks that land was granted under old houses), `tidy_mark` (private, where the clean-up of unchanged map squares stopped, [015](../015-scheduler-security/spec.md)), `test_mode` (private, marks a test database).
+
+### Live (14)
+`live_bridge` (private, who may run a live), `live_show`, `live_stage`, `live_viewer`, `live_feed`, `live_aura`, `live_event`, `live_camera`, `live_score`, `live_speech`, `live_duel`, `live_rally`, `live_goal`, and `bot_mind` (purpose and state of each AI character). Rules: [050](../050-tiktok-live/spec.md). The live runs on its own server, but the tables exist in every database.
+
 ### Talents, story, letters and events (8)
 `talent_pick`, `hero_fire` ([045](../045-talents-and-unique-gear/spec.md)); `tale_line` ([046](../046-story/spec.md)); `region_event`, `event_deed`, `event_clock` ([047](../047-region-events/spec.md)); `letter`, `gear_listing` ([048](../048-letters-and-gear-trade/spec.md)).
 
@@ -87,7 +97,7 @@ The server is one SpacetimeDB module (`spacetimedb` 2.19) with **99 tables**: 64
 `scheduled_idle_gains`, `scheduled_plant_growth`, `scheduled_voice_cleanup`, `scheduled_market_cleanup`, `scheduled_eco_maintenance`, `scheduled_combat_cleanup`, `scheduled_mob_tick`, `scheduled_combat_tick`. Intervals are in spec 015. Missing rows are created by the server itself.
 
 ### Server records (6, private except the last)
-`gain_log` ([010](../010-economy/spec.md)), `job_run` and `keeper` ([015](../015-scheduler-security/spec.md)), `farewell` (accounts being deleted), and the public `server_info` (protocol version, [021](../021-server-protocol/spec.md)).
+`gain_log` ([010](../010-economy/spec.md)), `job_run` and `keeper` ([015](../015-scheduler-security/spec.md)), `farewell` (accounts being deleted), `news_pace` (how often news went out, [021](../021-server-protocol/spec.md)), and the public `server_info` (protocol version).
 
 ### Left over from the removed Capital system
 - The tables `capital`, `territory`, `raid_wave` and `scheduled_raid_tick`, their code and three indexes were removed. Publishing works without deleting data only while those four tables are empty; otherwise SpacetimeDB refuses the update and keeps everything as it was.
@@ -105,28 +115,29 @@ Every hour, up to three players who have not entered for 183 days have the house
 Besides primary keys there are 45 B-tree indexes: 2 on `player` columns and 43 declared on tables, mostly "by player/owner" and "by hex". `house_block` is the only table indexed by the pair (`hex_q`, `hex_r`).
 
 ### What each client receives
-Each client chooses its subscriptions. The only server-side filter is in the four `my_...` views, which return just the caller's rows.
+Each client chooses its subscriptions. The only server-side filter is in the `my_...` views (`my_chat`, `my_friends`, `my_muted`, `my_name`, `my_explored`, and `my_jobs` for administrators), which return just the caller's rows.
 
-**Bevy client**, 50 tables and views:
+**Bevy client**, 74 tables and views (86 in live mode):
 - **Near the player:** `player`, `mob`, `world_object`, `ground_deco`, `defense_structure`, `house_block`, `site_boss` and `hex_tile` within `REGION_RADIUS` = 14 squares in each direction; stumps, casts, ground items, hazards and blasts over a matching area. The area is requested again after moving more than `RESUBSCRIBE_AFTER` = 5 squares from its centre.
 - **Own rows only:** bag, locks, known items and recipes, vehicles, cosmetics, visits, quests, collections, home, idle gains, respawn point, mastery, professions, stamina, skills. For gear and upgrades it also receives equipped gear, and gear upgrades, of nearby players.
 - **Party members** at any distance.
-- **Whole table:** `combat_event`, `chest_item`, `voice_channel`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing`.
+- **Whole table:** `combat_event`, `chest_item`, `voice_channel`, `party_member`, `party_invitation`, `world_boss`, `boss_hit`, `site_state`, `scroll_listing`, `gear_listing`, `region_event`, `event_deed`, `corruption`, `village_work`, `work_donor`, `depth_run`, `depth_diver`, `depth_record`, `server_info`.
+- **Live mode only:** the twelve public live tables and the `player` rows of live characters at any distance.
 
 ### How long rows live
 | Data | Removed when |
 |---|---|
 | `combat_event` | More than 30 s old |
 | `ground_item` | 180 s after dropping; 600 s for items dropped on death |
-| `party_invitation`, `scroll_listing`, `site_state` | Expired; an unsold scroll goes back to the seller |
-| `market_listing` | Unsold and 24 h past expiry; sold rows stay |
+| `party_invitation`, `scroll_listing`, `gear_listing`, `site_state` | Expired; an unsold scroll or piece of gear goes back to the seller with a letter |
+| `market_listing` | Never: nothing writes or cleans it since the template market was removed |
 | `voice_channel` | Empty for 300 s |
 | `chat_line` | 10 minutes old |
 | `viewer` | The player has left the game |
 | `object_removed` | Return time passed and someone comes near again |
 | `scenery_stump` | The tree has regrown (checked every 10 s); a tree only partly cut keeps its row until someone fells it |
 | `gain_log` and old `transaction` rows; `scheduled_log` | 30 days; 7 days |
-| `hex_tile`, `world_object`, `ground_deco`, `deco_hex` | No age limit. Created when a player first comes near (tiles radius 3, decoration radius 6); objects and decoration go only when gathered or cleared |
+| `hex_tile`, `world_object`, `ground_deco`, `deco_hex` | Created when a player first comes near (tiles radius 3, decoration radius 6). Squares more than 24 away from every online player whose rows still match the generated world are deleted bit by bit, 120 squares every 10 s (`tidy.rs`); changed squares stay |
 | `player` and everything a player owns | Only when the player deletes the account. A home unused for 183 days is taken down |
 
 `transaction` is no longer written: `gain_log` replaced it. No game screen reads the history tables.
@@ -143,7 +154,7 @@ Each client chooses its subscriptions. The only server-side filter is in the fou
 ## Differences from the original spec
 | Original | Today |
 |---|---|
-| 9 tables | 63 tables |
+| 9 tables | 123 tables |
 | Player keyed by UUID with a wallet index | Changed: key is `address`; `identity` is indexed |
 | `vehicles`, `cosmetics`, `market_listings`... | Renamed: `player_vehicle`, `player_cosmetic`, `market_listing`, `transaction`, `idle_gain` |
 | `scheduled_functions_state` with status and error count | Never built; one schedule table per job plus `scheduled_log`, which has no status or errors |
@@ -207,3 +218,11 @@ No repositório não há rotina de cópia de segurança. Como a progressão leva
 - c) Sem backup por enquanto.
 
 **Resposta:** Manual, e só quando o dono do projeto pedir. _(2026-12-24)_
+
+**D6. Fazer uma limpeza única do banco?**
+Restam colunas e tabelas sem uso: `usdt` e o resto da Capital em `player`, `mob` e `combat_event`, `market_listing`, `transaction` (não é mais escrita), `eco_transaction`, e o nome `defense_structure` para os baús. O SpacetimeDB só tira colunas com uma migração à mão (copiar, recriar o banco e restaurar), que para o jogo por alguns minutos.
+- a) (recomendado) Fazer uma vez só, junto com a troca de nomes dos trabalhos automáticos ([015, D7](../015-scheduler-security/spec.md)), com uma cópia feita antes a seu pedido.
+- b) Fazer só quando outra mudança obrigar a recriar o banco.
+- c) Deixar como está.
+
+**Resposta:**

@@ -187,7 +187,7 @@ pub fn pick(shown: &[(Vec2, Mark)], cursor: Vec2, reach: f32) -> Option<&Mark> {
 #[derive(SystemParam)]
 pub struct MapView<'w, 's> {
     windows: Query<'w, 's, &'static Window>,
-    cameras: Query<'w, 's, &'static Transform, With<Camera2d>>,
+    cameras: Query<'w, 's, &'static Transform, With<crate::plugins::camera::MainCam>>,
     zoom: Res<'w, CameraZoom>,
 }
 
@@ -207,11 +207,10 @@ impl MapView<'_, '_> {
 }
 
 fn shown(view: View, places: &Places) -> Vec<(Vec2, Mark)> {
-    let me = Mark { icon: Icon::Me, at: places.me, title: "Você".to_string(), detail: String::new(), spent: false, shrine: None, locked: false };
     let chosen = places.chosen.clone().filter(|c| c.icon != Icon::Personal);
     let is_village = |m: &&Mark| m.icon == Icon::Village;
     let (villages, others) = (places.marks.iter().filter(is_village), places.marks.iter().filter(move |m| !is_village(m)));
-    arrange(view, places.personal_mark().into_iter().chain(chosen).chain([me]).chain(villages.cloned()).chain(places.friends.iter().cloned()).chain(others.cloned()))
+    arrange(view, places.personal_mark().into_iter().chain(chosen).chain(villages.cloned()).chain(places.friends.iter().cloned()).chain(others.cloned()))
 }
 
 pub fn closest_trip(marks: &[Mark], me: (f64, f64)) -> Option<Mark> {
@@ -530,7 +529,7 @@ mod tests {
         let mut window = Window { resolution: (1280, 720).into(), ..default() };
         window.set_cursor_position(Some(at));
         w.spawn(window);
-        w.spawn((Camera2d, Transform::default()));
+        w.spawn((Camera2d, crate::plugins::camera::MainCam, Transform::default()));
         let mut mouse = ButtonInput::<MouseButton>::default();
         mouse.press(MouseButton::Left);
         w.insert_resource(mouse);
@@ -598,9 +597,10 @@ mod tests {
         let mut places = super::super::marks::tests::places(me, None);
         places.friends = ["Ana", "Bia", "Caio", "Davi"].map(friend).to_vec();
         let list = shown(globe(), &places);
-        for n in ["Ana", "Bia", "Caio", "Davi", "Você"] {
+        for n in ["Ana", "Bia", "Caio", "Davi"] {
             assert!(list.iter().any(|(_, m)| m.title == n), "{n} is missing");
         }
+        assert!(list.iter().all(|(_, m)| m.icon != Icon::Me && m.title != "Você"));
         places.chosen = Some(friend("Bia"));
         let again = shown(globe(), &places);
         assert_eq!(again.iter().filter(|(_, m)| m.title == "Bia").count(), 1);

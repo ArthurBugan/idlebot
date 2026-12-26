@@ -33,6 +33,7 @@ pub(super) enum BagAct {
     Unlock,
     Store,
     Salvage,
+    Toss,
 }
 
 #[derive(Component)]
@@ -77,6 +78,9 @@ fn actions(inv: &Inventory, pick: Pick, chest: bool) -> Vec<BagAct> {
     if gear.is_some_and(|g| !g.equipped) && !locked {
         out.push(BagAct::Salvage);
     }
+    if matches!(inv.toss(&key), Drop::Toss(..)) {
+        out.push(BagAct::Toss);
+    }
     out
 }
 
@@ -96,6 +100,7 @@ fn caption(act: BagAct, sure: bool) -> &'static str {
         BagAct::Store => "Guardar no baú",
         BagAct::Salvage if sure => "Confirmar: desmontar",
         BagAct::Salvage => "Desmontar",
+        BagAct::Toss => "Jogar fora",
     }
 }
 
@@ -118,17 +123,18 @@ pub(super) fn spawn_mobile_bag(mut commands: Commands) {
                     h.spawn(theme::section_header_in(Node { flex_grow: 1.0, ..theme::section_header_node() }, "Mochila"));
                     h.spawn((BagButton::Organize, Interaction::default(), touch_button(), theme::button_paint(theme::ButtonKind::Secondary, true), children![theme::button_label("Organizar", theme::ButtonKind::Secondary, true)]));
                 });
-                for row in 0..4 {
-                    if row == 3 {
-                        left.spawn(theme::section_header_in(Node { margin: UiRect::top(Val::Px(6.0)), ..theme::section_header_node() }, "Barra rápida"));
-                    }
+                let line = |left: &mut ChildSpawnerCommands, slots: std::ops::Range<usize>, size: f32| {
                     left.spawn(Node::default()).with_children(|r| {
-                        for col in 0..9 {
-                            let idx = row * 9 + col;
-                            r.spawn(slot_bundle(InvSlot(idx), CELL)).with_children(|cell| spawn_texts(cell, &font, idx));
+                        for idx in slots {
+                            r.spawn(slot_bundle(InvSlot(idx), size)).with_children(|cell| spawn_texts(cell, &font, idx));
                         }
                     });
+                };
+                for from in (0..HOTBAR_BASE).step_by(PHONE_COLS) {
+                    line(left, from..from + PHONE_COLS, BAG_CELL);
                 }
+                left.spawn(theme::section_header_in(Node { margin: UiRect::top(Val::Px(6.0)), ..theme::section_header_node() }, "Barra rápida"));
+                line(left, HOTBAR_BASE..TOTAL_SLOTS, CELL);
             });
             bag.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|right| {
                 right.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|row| {
@@ -218,6 +224,11 @@ pub(super) fn mobile_acts(
         }
         BagAct::Salvage if sure => send_reducer(&mut net, |r| r.salvage_gear_then(id, reducer_report("salvage", tx, 0))),
         BagAct::Salvage => focus.sure = true,
+        BagAct::Toss => {
+            if let Drop::Toss(item, count) = inv.toss(&key) {
+                send_toss(&mut net, item, count);
+            }
+        }
     }
 }
 
@@ -251,7 +262,7 @@ pub(super) fn mobile_details(
         (None, _, Some(Pick::Worn(s))) => format!("{}: vazio", ac::slot_name(s)),
         _ => match inv.without_slot() {
             0 => "Toque em um item para ver o que ele faz.".to_string(),
-            n => hint_text(false, n),
+            n => hint_text(BagMode::Normal, n),
         },
     };
     if text.0 != want {
@@ -265,7 +276,7 @@ pub(super) fn mobile_details(
     commands.entity(row).despawn_related::<Children>().with_children(|r| {
         for act in &now.0 {
             let kind = match act {
-                BagAct::Salvage => theme::ButtonKind::Danger,
+                BagAct::Salvage | BagAct::Toss => theme::ButtonKind::Danger,
                 BagAct::Equip | BagAct::Use | BagAct::Learn | BagAct::Place | BagAct::Ride => theme::ButtonKind::Primary,
                 _ => theme::ButtonKind::Secondary,
             };
@@ -295,10 +306,10 @@ mod tests {
     #[test]
     fn each_item_offers_what_it_can_do() {
         let mut inv = bag();
-        assert_eq!(actions(&inv, Pick::Slot(0), true), [BagAct::Equip, BagAct::ToBar, BagAct::Move, BagAct::Lock, BagAct::Salvage]);
+        assert_eq!(actions(&inv, Pick::Slot(0), true), [BagAct::Equip, BagAct::ToBar, BagAct::Move, BagAct::Lock, BagAct::Salvage, BagAct::Toss]);
         assert_eq!(actions(&inv, Pick::Worn(ac::SLOT_HELMET), true), [BagAct::Unequip, BagAct::Lock]);
         assert_eq!(actions(&inv, Pick::Slot(1), false)[0], BagAct::Use);
-        assert_eq!(actions(&inv, Pick::Slot(2), true), [BagAct::ToBar, BagAct::Move, BagAct::Lock, BagAct::Store]);
+        assert_eq!(actions(&inv, Pick::Slot(2), true), [BagAct::ToBar, BagAct::Move, BagAct::Lock, BagAct::Store, BagAct::Toss]);
         assert_eq!(actions(&inv, Pick::Slot(HOTBAR_BASE), true), [BagAct::Ride, BagAct::ToBag, BagAct::Move]);
         assert!(actions(&inv, Pick::Slot(9), true).is_empty());
         inv.locked.insert("gear:4".into());
@@ -315,7 +326,7 @@ mod tests {
             inv.slots[i].get_or_insert(format!("x{i}"));
         }
         assert_eq!(swap_side(&mut inv.slots, 1, 3), HOTBAR_BASE + 3);
-        assert_eq!(inv.slots[1].as_deref(), Some("x30"));
+        assert_eq!(inv.slots[1].as_deref(), Some(format!("x{}", HOTBAR_BASE + 3).as_str()));
         assert_eq!(swap_side(&mut inv.slots, HOTBAR_BASE + 3, 0), 2);
     }
 

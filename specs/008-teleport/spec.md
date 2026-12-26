@@ -139,3 +139,11 @@ Hoje é preciso andar até um santuário para viajar; cama e fogueira só servem
 - c) Não ter, para a volta a pé fazer parte da aventura.
 
 **Resposta:** a). Pergaminho de retorno até a última vila visitada. _(2026-12-24)_
+
+**D7. Como encontrar um amigo do grupo que está em outro continente?**
+Hoje só se viaja para santuários abertos pelo próprio jogador. Um amigo novo começa numa vila fechada para o outro e precisa de muitas travessias de barco para jogar junto, o que atrapalha o combate em grupo.
+- a) (recomendado) Viajar até o santuário mais perto de um amigo do grupo, se o amigo já o abriu, pagando o preço normal; a vila continua fechada para quem viajou até chegar nela a pé.
+- b) Abrir para o grupo todas as vilas que qualquer membro já abriu, enquanto estiverem no grupo.
+- c) Deixar como está; a exploração vem primeiro.
+
+**Resposta:**

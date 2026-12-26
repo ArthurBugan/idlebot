@@ -4,7 +4,7 @@
 > and a light sickle, each with its own attack animation and icon.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 Both weapons exist and work, but as two entries of the 71-weapon table, not as
 special tiers 6 and 7. Both can be crafted or found as loot. The full weapon
@@ -19,9 +19,11 @@ to [spec 037](../037-combat-rebuild/spec.md).
 |---|---|---|
 | Weapon id | 13 | 57 |
 | Base damage | 16 | 20 |
-| `cd_secs` in the table | 2 (only marks the weapon as heavy) | 1 (light) |
+| `cd_secs` in the table | 2 (not used by the strike) | 1 (not used by the strike) |
+| Heavy | yes | no |
 | `range_hexes` in the table | 1 | 2 (aim help only) |
-| Reach of a strike, steps 1–2 / 3 | 4.6 / 5.8 | 6.2 / 7.4 |
+| Strikes 1–2 | cone 5.0 long, 70° each side, ×1.0, 420 ms recovery | cone 6.2 long, 70° each side, ×0.95, 310 ms |
+| Strike 3 | ring 6.0 around the player, ×1.9, 720 ms | ring 6.8, ×1.6, 540 ms |
 | Material effect | none | slows the enemy |
 | Ammo | none | none |
 | Weapon mastery | Machado | Foice |
@@ -36,7 +38,7 @@ beats the Iron Axe only because frost is four materials above iron.
 - **Iron Axe, crafted:** 3 Iron Ingot + 2 Stick at an Anvil. The player must
   know the recipe, be level 18 and have Smithing level 5.
 - **Frost Sickle, crafted:** 3 Gold Ingot + 1 Ancient Ice (relic of the Tundra)
-  + 12 SlimeGel at an Anvil. It needs level 47 and Smithing level 18, and its
+  + 12 SlimeGel at an Anvil. It needs level 47 and Smithing level 30, and its
   scroll comes only from bosses, ruins, lairs and quests.
 - Sickles have a recipe in every material, from Wood (Workbench) to Obsidian;
   see [spec 022](../022-crafting/spec.md).
@@ -52,15 +54,15 @@ beats the Iron Axe only because frost is four materials above iron.
 
 ### In combat
 
-- Normal attacks go through the `player_strike` reducer. Both weapons hit a cone
-  in front of the player, with a three-hit combo whose last hit is larger,
-  stronger and staggers. A swing hits every enemy in the cone.
-- **Weight:** the axe is heavy, so its recovery and commitment times are 1.35
-  times those of the sickle.
-- **Reach:** the sickle has its own cone, 1.6 units longer and 10° wider on each
-  side than the one of the axe and the sword, with the same damage multiplier
-  and rhythm as the sword. `range_hexes` only helps the client choose which
-  enemy the click or gamepad aims at.
+- Normal attacks go through the `player_strike` reducer. Every weapon kind has
+  its own three-hit combo (`weapon_swing`): the first two hits are cones in
+  front of the player, the last one is a ring around the player that is
+  stronger and staggers. A swing hits every enemy in its area.
+- **Weight:** the axe is heavy (axe, pickaxe and shovel are). Its swings recover
+  more slowly, push enemies farther and break their guard 1.5 times faster.
+- **Reach:** the sickle's cone is 6.2 units long against 5.0 for the axe and 4.6
+  for the sword. `range_hexes` only helps the client choose which enemy the
+  click or gamepad aims at.
 - **Frost:** each hit of a Frost weapon, skills included, slows the enemy to 60%
   of its speed for 2 s (85% for lair and world bosses). The enemy turns blue
   while slowed. The other special materials have their own effects; see spec 033.
@@ -95,7 +97,7 @@ beats the Iron Axe only because frost is four materials above iron.
   `frost_sickle`; `materials.rs`: levels, `Effect::Chill`, `chop_power`,
   `reap_pct`; `crafting.rs`: `required_level`;
   `professions.rs`: `requirement`
-- `crates/idlecore-core/src/action_combat.rs`: `weapon_class`, `combo_swing`,
+- `crates/idlecore-core/src/action_combat.rs`: `weapon_class`, `weapon_swing`, `is_heavy`,
   `roll_gear`; `zones.rs`: `gear_level_ok`
 - `crates/idlecore-core/src/skills/catalog.rs`: axe and sickle skills
 - `crates/idlecore-server/src/combat/attack.rs`: `player_strike`,
@@ -116,8 +118,8 @@ beats the Iron Axe only because frost is four materials above iron.
 | Table of 8 weapons, new tiers 6 and 7 | Changed: 71 weapons; ids 13 and 57 |
 | Iron Axe 26 damage, hardest hit in the set | Changed: 16 base damage; many weapons hit harder |
 | Frost Sickle 20 damage | Same value |
-| Cooldown of 2 s and 1 s | Changed: combo timing; the number only marks heavy or light |
-| Sickle reaches 2 hexes, to fight at a distance | Changed: its cone is 1.6 units longer than the one of the axe |
+| Cooldown of 2 s and 1 s | Changed: each kind has its own combo timing; the number is not used |
+| Sickle reaches 2 hexes, to fight at a distance | Changed: its cone is 1.2 units longer than the one of the axe |
 | Iron Axe costs 5 Metal Part + 8 Wood | Changed: 3 Iron Ingot + 2 Stick at an Anvil, with requirements |
 | Frost Sickle costs 6 Metal Part + 6 Bone + 10 Grass | Changed: 3 Gold Ingot + 1 Ancient Ice + 12 SlimeGel at an Anvil |
 | First "purchase" grants the item through `equip_weapon` | Changed: `equip_weapon` only equips an owned piece |

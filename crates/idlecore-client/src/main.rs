@@ -1,3 +1,4 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![allow(clippy::type_complexity)]
 
 use bevy::prelude::*;
@@ -13,6 +14,8 @@ mod player;
 
 mod inventory;
 mod status_hud;
+mod stream;
+mod paths;
 mod party_hud;
 mod social;
 mod places;
@@ -83,7 +86,7 @@ fn main() {
                     file_path: if cfg!(target_arch = "wasm32") {
                         ".".to_string()
                     } else {
-                        std::env::var("IDLEBOT_ASSETS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/assets").to_string())
+                        paths::assets()
                     },
                     meta_check: if cfg!(target_arch = "wasm32") {
                         bevy::asset::AssetMetaCheck::Never
@@ -96,7 +99,7 @@ fn main() {
                     primary_window: Some(Window {
                         fit_canvas_to_parent: true,
                         #[cfg(not(target_arch = "wasm32"))]
-                        resolution: devshot::window_size().map_or_else(default, Into::into),
+                        resolution: devshot::window_size().or_else(|| stream::on().then_some(bevy::math::UVec2::new(stream::PORTRAIT.0 as u32, stream::PORTRAIT.1 as u32))).map_or_else(default, Into::into),
                         ..default()
                     }),
                     ..default()
@@ -144,6 +147,7 @@ fn main() {
         .add_plugins(ping::PingPlugin)
         .add_plugins(plugins::player::PlayerPlugin)
         .add_plugins(plugins::camera::CameraPlugin)
+        .add_plugins(stream::StreamPlugin)
         .add_plugins(plugins::world::WorldPlugin)
         .add_plugins(skins::SkinsPlugin)
         .add_systems(Startup, world_floor::enqueue_model_slices)
@@ -156,6 +160,7 @@ fn main() {
         .add_plugins(net::mob_feel::MobFeelPlugin)
         .add_plugins(net::loot::LootPlugin)
         .add_plugins(ui::panel::PanelPlugin)
+        .add_plugins(ui::fonts::FontsPlugin)
         .add_plugins(inventory::InventoryPlugin)
         .add_plugins((onboarding::OnboardingPlugin, welcome::WelcomePlugin))
         .add_plugins(quests::QuestsPlugin)
@@ -231,6 +236,7 @@ fn setup(mut commands: Commands) {
     commands.spawn((
         Name::new("camera2d"),
         Camera2d,
+        plugins::camera::MainCam,
         Transform::from_xyz(wx, wy, 1000.0),
         Projection::Orthographic(OrthographicProjection {
             scale: 1.0 / CameraZoom::default().scale,

@@ -3,7 +3,7 @@
 > **Objective:** Put each player in a sensible place in the world and let them walk around it smoothly, with other players seeing them move.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-25
 
 Spawning and walking work. On foot the player swims; boats cross water faster ([006](../006-vehicles/spec.md)).
 
@@ -36,7 +36,8 @@ Spawning and walking work. On foot the player swims; boats cross water faster ([
 - Sprint is Shift, the joystick pushed to 95% or more, or the gamepad left trigger (LT/L2). It costs stamina (spec 037).
 - Speed eases in and out instead of changing instantly. Attacks briefly block walking input; death stops the player.
 - Dodge is a 0.2 s burst at 50 units/s, whatever the vehicle.
-- Vehicle multipliers: Horse 2, Scooter 3, Boat 4, Motorcycle 5, Airplane 10. The client only offers the Horse for sale, through the technical panel. Details: [spec 006](../006-vehicles/spec.md).
+- Mount multipliers: Horse 2, Boat 4 (only on water). Both are sold by the village Mercador. Details: [spec 006](../006-vehicles/spec.md).
+- On foot and on the Horse, terrain changes speed a little: mountain 0.9, tropical rainforest 0.92, city 1.08 ([002](../002-world-map/spec.md)).
 
 ### Obstacles and the edge of the world
 - The player stops at visible tree trunks and blocking house or village pieces, sliding along them when one axis is free. Only the Horse stops at water.
@@ -75,10 +76,10 @@ Spawning and walking work. On foot the player swims; boats cross water faster ([
 | Spawn at the nearest empty hex | Changed: free spot on a village plaza; the old rule exists in core, not wired |
 | Base speed 10 m/s | 10 units/s, about 11 m/s; sprint added |
 | Direction based on camera angle | Dropped: the camera does not rotate, so directions follow the screen |
-| Vehicle multipliers 2x-10x | Applied by client and server; only the Horse is offered in the client |
+| Vehicle multipliers 2x-10x | Changed: only the Horse (2x) and the Boat (4x) remain |
 | Boundary collision at the grid edge | Built: positions are clamped to the map; water, trees and buildings also block |
 | Smooth movement | Built for the own player and for others |
-| Network-synced movement | Partly working: see the 3-tile rule under Network |
+| Network-synced movement | Built: others are seen within the 14-tile area received |
 | Input latency < 100 ms, 60 fps | Own movement does not wait for the server; neither target is measured by a test |
 
 ## Acceptance criteria

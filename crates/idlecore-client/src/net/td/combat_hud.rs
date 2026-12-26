@@ -133,7 +133,7 @@ pub(super) fn td_combat_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
-    cameras: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<crate::plugins::camera::MainCam>>,
     widgets: Query<&Interaction>,
     (panel, zoom): (Res<crate::ui::panel::CommandPanel>, Res<crate::plugins::camera::CameraZoom>),
     mobs: Query<(&TdMobAnim, &Transform), With<TdMobMarker>>,
@@ -332,7 +332,7 @@ pub(super) fn out_of_ammo(net: &mut Net, player: &crate::player::ClientPlayer) -
 
 pub(super) fn cursor_angle(
     windows: &Query<&Window>,
-    cameras: &Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    cameras: &Query<(&Camera, &GlobalTransform), With<crate::plugins::camera::MainCam>>,
     player_xf: &PlayerTransform,
 ) -> Option<f32> {
     let window = windows.single().ok()?;

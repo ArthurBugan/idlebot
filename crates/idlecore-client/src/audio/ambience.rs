@@ -2,7 +2,8 @@ use super::*;
 
 pub const RAIN: &str = "audio/ambience/rain.ogg";
 pub const WATERFALL: &str = "audio/ambience/waterfall.ogg";
-const RAIN_GAIN: f32 = 0.55;
+const RAIN_GAIN: f32 = 0.2;
+const LIVE_RAIN_SHARE: f32 = 0.5;
 const FALL_GAIN: f32 = 0.8;
 const STEP: f32 = 0.02;
 
@@ -76,7 +77,8 @@ pub(super) fn play_ambience(
     state.0 = 0.25;
     let gain = settings.effects_gain();
     let (_, r, f) = &mut *state;
-    r.drive(&rain, &assets, RAIN, weather.rain_volume() * RAIN_GAIN * gain);
+    let calm = if crate::stream::on() { LIVE_RAIN_SHARE } else { 1.0 };
+    r.drive(&rain, &assets, RAIN, weather.rain_volume() * RAIN_GAIN * calm * gain);
     f.drive(&fall, &assets, WATERFALL, rivers.roar * FALL_GAIN * gain);
 }
 

@@ -163,10 +163,6 @@ pub fn dress(images: &mut Assets<Image>, wardrobe: &HashMap<String, Handle<Image
     })
 }
 
-pub fn dress_walker(images: &mut Assets<Image>, wardrobe: &HashMap<String, Handle<Image>>, name: &str, look: &ArmorLook) -> Option<[Vec<Handle<Image>>; 2]> {
-    with_layers(images, wardrobe, name, look, |images, layers| ["Idle", "Walk"].map(|c| clip_frames(images, layers, c, UVec2::new(FRAME_W, FRAME_H))))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

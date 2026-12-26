@@ -96,7 +96,7 @@ impl HeroPick {
 }
 
 fn offers_itself() -> bool {
-    std::env::var("IDLEBOT_AUTOLOGIN").is_err() || std::env::var("IDLEBOT_PICK").is_ok()
+    !crate::stream::on() && (std::env::var("IDLEBOT_AUTOLOGIN").is_err() || std::env::var("IDLEBOT_PICK").is_ok())
 }
 
 pub fn register(app: &mut App) {

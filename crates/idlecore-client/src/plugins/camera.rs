@@ -52,6 +52,9 @@ fn clamp_local(p: Vec2, window: Option<&Window>, zoom: f32) -> Vec2 {
 #[derive(Component)]
 pub struct WheelBlocker;
 
+#[derive(Component)]
+pub struct MainCam;
+
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct ViewExtent {
     pub half_diagonal: f32,
@@ -141,11 +144,16 @@ fn visible_half_diagonal(width: f32, height: f32, px_per_unit: f32) -> f32 {
 fn track_view_extent(
     windows: Query<&Window>,
     zoom: Res<CameraZoom>,
+    director: Option<Res<crate::stream::Director>>,
     mut extent: ResMut<ViewExtent>,
 ) {
     let Ok(window) = windows.single() else { return };
-    extent.half_diagonal =
-        visible_half_diagonal(window.width(), window.height(), zoom.scale.max(1e-4));
+    let seen = visible_half_diagonal(window.width(), window.height(), zoom.scale.max(1e-4));
+    let reach = director.map_or(0.0, |d| d.reach);
+    let want = seen.max(reach);
+    if extent.half_diagonal != want {
+        extent.half_diagonal = want;
+    }
 }
 
 #[derive(Resource, Default, Debug, Clone, Copy)]
@@ -193,7 +201,7 @@ fn handle_map_pan(
     windows: Query<&Window>,
     minimap_state: Res<MinimapState>,
     zoom: Res<CameraZoom>,
-    camera: Query<&Transform, With<Camera2d>>,
+    camera: Query<&Transform, With<MainCam>>,
     mut pan: ResMut<MapPan>,
     mut last_cursor: Local<Option<Vec2>>,
 ) {
@@ -271,9 +279,10 @@ fn follow_camera(
     windows: Query<&Window>,
     mut pan: ResMut<MapPan>,
     mut shake: ResMut<CameraShake>,
-    body: Query<&Transform, (With<PhysicsBody>, Without<Camera2d>)>,
-    mut camera: Query<(&mut Transform, &mut Projection), With<Camera2d>>,
+    body: Query<&Transform, (With<PhysicsBody>, Without<MainCam>)>,
+    mut camera: Query<(&mut Transform, &mut Projection), With<MainCam>>,
     time: Res<Time>,
+    director: Option<Res<crate::stream::Director>>,
 ) {
     let Ok((mut camera_transform, mut projection)) = camera.single_mut() else {
         return;
@@ -284,6 +293,7 @@ fn follow_camera(
         .ok()
         .map(|t| t.translation)
         .unwrap_or(player_transform.translation);
+    let raw = director.and_then(|d| d.panes.map(|p| p[0]).or(d.look)).map_or(raw, |l| l.extend(raw.z));
     let target = clamp_local(raw.xy(), window, zoom.scale).extend(raw.z);
 
     if let Some((gx, gy)) = pan.center {

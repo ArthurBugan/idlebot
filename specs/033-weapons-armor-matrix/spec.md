@@ -5,7 +5,7 @@
 > numbers feed damage and defence.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 All 70 matrix weapons and 40 matrix armour pieces exist as items with icons and
 can be owned and worn. Every weapon and every armour piece except the Wood
@@ -27,7 +27,7 @@ Materials, tier `m` = 0..9: Wood, Copper, Iron, Gold, Platinum, Crimson, Frost,
 Shadow, Fairy, Obsidian. Weapon id = `kind × 10 + m + 1`; name =
 `<Material> <Kind>`. With Fists (id 0, base damage 4) there are 71 entries.
 
-| Kind (index) | Ids | Base damage by tier | Combat class | Slow swings |
+| Kind (index) | Ids | Base damage by tier | Combat class | Heavy |
 |---|---|---|---|---|
 | Sword (0) | 1–10 | 8 + 2m (8…26) | Arc | no |
 | Axe (1) | 11–20 | 12 + 2m (12…30) | Arc | yes |
@@ -35,12 +35,13 @@ Shadow, Fairy, Obsidian. Weapon id = `kind × 10 + m + 1`; name =
 | Hoe (3) | 31–40 | 7 + 2m (7…25) | Thrust | no |
 | Shovel (4) | 41–50 | 9 + 2m (9…27) | Arc | yes |
 | Sickle (5) | 51–60 | 8 + 2m (8…26) | Reap | no |
-| Bow (6) | 61–70 | 6 + 2m (6…24) | Ranged | yes |
+| Bow (6) | 61–70 | 6 + 2m (6…24) | Ranged | no |
 
-- Reap is the Arc cone with a longer reach and a wider angle.
-- Fists are Arc, not slow. "Slow" (`cd_secs >= 2`) multiplies a normal swing's
-  recovery and commitment by 1.35. Swing sizes and timings come from the class;
-  see 037.
+- Each kind has its own three-hit combo (`weapon_swing`): shape, reach, damage
+  multiplier and recovery of each hit. The class only picks the special attack.
+  See 037.
+- Heavy kinds (axe, pickaxe, shovel) recover more slowly, push farther and
+  break an enemy's guard 1.5 times faster. `cd_secs` is not used by the strike.
 - The Bow uses 1 `Arrow` per normal shot and refuses to fire without one.
 - `range_hexes` (Hoe/Sickle 2, Bow 3, others 1) does not set real reach. The
   client uses it only for click and gamepad aim assistance.
@@ -72,11 +73,17 @@ damage, defence, life, critical chance. Only equipped pieces count.
   `item level <= player level + 2`.
 - A crafted piece is equipped automatically if its slot is empty. A picked-up
   piece is not.
-- At most 20 unequipped pieces can be held for ground pickup to work; with 20,
-  gear stays on the ground. Crafting does not check this limit.
+- At most 40 unequipped pieces (`GEAR_BAG_CAP`) can be held for ground pickup to
+  work; with 40, gear stays on the ground and the client warns the player.
+  Crafting does not check this limit.
+- `toss_item` throws a stack or an unequipped piece on the ground, just out of
+  the player's own pickup reach. It stays 10 minutes, anyone can take it at
+  once, and the owner after 5 seconds. Locked, worn and upgraded pieces are
+  refused, and so is a 41st tossed item on the ground. Taking a tossed item
+  back gives no arrows, no recipe discovery and no rare find announcement.
 - Salvaging destroys the piece and returns `1 + 2 × rarity + item level / 4`
   Bone, plus `rarity` MetalPart when Rare or better. Locked pieces are refused.
-- Dying does not drop gear. The market has no path for gear.
+- Dying does not drop gear. Gear can be sold on the market and sent between players ([048](../048-letters-and-gear-trade/spec.md)).
 
 ### Crafted pieces
 
@@ -94,12 +101,12 @@ The Common values are:
 | Copper | 8 | – | 7 | 4 / 7 | 19 | 21 |
 | Iron | 18 | 5 | 13 | 7 / 13 | 34 | 41 |
 | Gold | 30 | 12 | 20 | 11 / 20 | 53 | 65 |
-| Platinum | 36 | 14 | 24 | 12 / 24 | 60 | 77 |
-| Crimson | 42 | 16 | 27 | 15 / 28 | 73 | 89 |
-| Frost | 47 | 18 | 30 | 16 / 32 | 80 | 99 |
-| Shadow | 52 | 20 | 33 | 18 / 35 | 89 | 109 |
-| Fairy | 56 | 22 | 36 | 19 / 38 | 95 | 117 |
-| Obsidian | 60 | 24 | 38 | 21 / 41 | 104 | 125 |
+| Platinum | 36 | 18 | 24 | 12 / 24 | 60 | 77 |
+| Crimson | 42 | 24 | 27 | 15 / 28 | 73 | 89 |
+| Frost | 47 | 30 | 30 | 16 / 32 | 80 | 99 |
+| Shadow | 52 | 36 | 33 | 18 / 35 | 89 | 109 |
+| Fairy | 56 | 42 | 36 | 19 / 38 | 95 | 117 |
+| Obsidian | 60 | 48 | 38 | 21 / 41 | 104 | 125 |
 
 The bonus damage is added to the ladder's base damage. The defence written in
 each recipe is only a minimum; the values above are always higher or equal.
@@ -177,7 +184,7 @@ Bonuses, with L = item level and × = rarity multiplier, rounded:
   rounded up: from 0 for Wood to 9 on an Obsidian chest and 5 on the other
   Obsidian pieces.
 - Charm: damage `(1 + 0.25 L) ×`; critical chance 5 to `10 + 4 × rarity` %.
-- Epic and Legendary names get an English suffix such as "of Fury".
+- Epic and Legendary pieces get one of 14 effects; the name is stored with an English suffix such as "of Fury" and shown in Portuguese, "… da Fúria" ([045](../045-talents-and-unique-gear/spec.md)).
 
 ### How the numbers are used
 
@@ -268,7 +275,7 @@ defence values (weight × (m+1): 5 for a Wood set, 50 for an Obsidian set).
 | Defence sums all owned pieces | Changed: only equipped pieces |
 | Armour bought once, re-craft refused | Changed: pieces can be crafted repeatedly |
 | `craft_armor` reducer; `equip_weapon` buys the weapon | Removed / changed: crafting goes through recipes; `equip_weapon` only equips an owned piece |
-| Bow range 3, Hoe/Sickle range 2 | Changed: reach comes from the weapon class; the Sickle has a longer one |
+| Bow range 3, Hoe/Sickle range 2 | Changed: reach comes from each kind's combo; Hoe and Sickle reach farther |
 | Forge lists 71 weapons and 40 armour rows | Changed: only known recipes, by station |
 | Armour is passive, with no visual | Changed: worn armour recolours the character |
 | No Staff, Fishing Rod or Watering Can weapons | Kept: rod and can are tools, no Staff exists |
@@ -371,3 +378,19 @@ material só aparece no ícone.
 - c) Deixar como está.
 
 **Resposta:** adotada a recomendação, a confirmar _(2026-12-23)_
+
+**D9. Armas pesadas devem ganhar mais com o bônus de dano?**
+Hoje o bônus de dano do equipamento, que no fim do jogo passa de 100, é somado igual em todas as armas. Como machado, picareta e pá batem mais devagar, com muito bônus a espada causa quase 40% mais dano por segundo que o machado, e os 4 pontos de dano base a mais do machado deixam de contar.
+- a) (recomendado) Ajustar o bônus pelo ritmo de cada arma, para todas ficarem parecidas em dano por segundo e se diferenciarem por área, alcance e quebra de guarda.
+- b) Deixar: as pesadas compensam com o golpe final em círculo e a quebra de guarda.
+- c) Aumentar só o dano base das pesadas.
+
+**Resposta:**
+
+**D10. O que desmontar equipamento deve devolver?**
+Hoje desmontar dá só Osso (1 + 2 × raridade + nível / 4) e, se for rara ou melhor, Peças de metal. Com uma peça a cada 12 inimigos, a mochila enche de equipamento sem uso, e no fim do jogo Osso e Peça de metal servem pouco.
+- a) (recomendado) Devolver também algo do nível da peça: Aprimoramento Arcano do grau da peça e, se for rara ou melhor, uma barra do material.
+- b) O Ferreiro da vila compra equipamento por um pouco de ouro.
+- c) Deixar como está.
+
+**Resposta:**

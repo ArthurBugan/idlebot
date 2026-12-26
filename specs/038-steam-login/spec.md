@@ -3,7 +3,7 @@
 > **Objective:** One account per Steam user, on desktop and web, without passwords.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 The code is complete. A server only asks for Steam after its operator turns it on (see "Turning it on"); until then the old name login stays open. The trip through the real Steam site has not been tested yet.
 
@@ -16,7 +16,7 @@ The code is complete. A server only asks for Steam after its operator turns it o
 - **Web:** the page goes to Steam and comes back to the game.
 - **First time:** if this device already played with a name that belongs to no Steam account, that hero is linked and keeps all progress. Otherwise the player picks a name (3 to 20 letters, digits or `_`), which must be free.
 - **Next times:** the game enters by itself while the session is valid (30 days, renewed at each entry).
-- One Steam account has one hero. There is no button to log out or switch accounts.
+- One Steam account has one hero. "Sair da conta" in Opções ends the session on this device and goes back to the login page ([014](../014-player-identity/spec.md)). "Apagar conta" also unlinks the Steam account, which can then start a new hero.
 
 ### Rules
 
@@ -67,3 +67,11 @@ Hoje sempre passa pelo navegador. Dentro da Steam dá para entrar sem clicar em 
 - b) Manter só o navegador.
 
 **Resposta:** a). Sim, quando houver a página na loja. _(2026-12-24)_
+
+**D3. Os amigos da Steam que jogam devem aparecer na lista de amigos?**
+Hoje a lista de amigos do jogo começa vazia, mesmo quando o jogador tem amigos na Steam que já jogam. Para isso o jogo precisaria pedir a lista de amigos à Steam, que só responde quando o perfil do jogador permite.
+- a) (recomendado) Sugerir os amigos da Steam que jogam, e o jogador aceita cada um.
+- b) Adicionar todos sozinho.
+- c) Não usar a lista da Steam.
+
+**Resposta:**

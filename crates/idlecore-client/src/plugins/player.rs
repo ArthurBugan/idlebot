@@ -218,7 +218,9 @@ fn finish_movement(
     player.position = transform.translation;
     let (x, y) = world_pos_to_tile(transform.translation.x, transform.translation.y, WorldGenConfig::TILE_SIZE);
     player.current_hex = Some(crate::player::CurrentHex { x, y });
-    player_transform.translation = transform.translation;
+    if !crate::stream::on() {
+        player_transform.translation = transform.translation;
+    }
 }
 
 fn walkable_at(world: &StreamingWorldResource, x: f32, y: f32) -> bool {

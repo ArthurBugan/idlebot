@@ -129,6 +129,10 @@ fn wipe_rows(ctx: &ReducerContext, who: &str, budget: &mut Budget) {
         fishing_cast.address,
         keeper.player,
         presence.player,
+        live_viewer.address,
+        live_aura.address,
+        live_score.address,
+        bot_mind.address,
     }
 }
 
@@ -136,6 +140,10 @@ fn wipe_mentions(ctx: &ReducerContext, who: &str) {
     wipe_scan! { ctx;
         muted by key if |r: &Muted| r.other == who,
         chat_line by id if |r: &ChatLine| r.from == who,
+        live_event by event_id if |r: &crate::types::LiveEvent| r.address == who,
+        live_camera by seq if |r: &crate::types::LiveCamera| r.address == who,
+        live_speech by say_id if |r: &crate::types::LiveSpeech| r.address == who,
+        live_duel by a if |r: &crate::types::LiveDuel| r.a == who || r.b == who,
         party_invitation by key if |r: &PartyInvite| r.from == who || r.to == who,
         news_pace by key if |r: &NewsPace| r.key.split('|').next() == Some(who),
         boss_hit by key if |r: &BossHit| r.player == who,
@@ -151,7 +159,7 @@ fn wipe_mentions(ctx: &ReducerContext, who: &str) {
         o.planted_by = None;
         ctx.db.world_object().object_id().update(o);
     }
-    for mut g in ctx.db.ground_item().iter().filter(|g| g.owner_lock == who).collect::<Vec<_>>() {
+    for mut g in ctx.db.ground_item().iter().filter(|g| g.owner_lock == who || idlecore_core::bag::tossed_by(&g.owner_lock) == Some(who)).collect::<Vec<_>>() {
         g.owner_lock = String::new();
         ctx.db.ground_item().drop_id().update(g);
     }

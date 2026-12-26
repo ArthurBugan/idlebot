@@ -3,7 +3,7 @@
 > **Objective:** Let players trade with each other. Today that means selling recipe scrolls for gold; the original market for AI agents and code templates was removed.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-25
 
 There are two separate markets in the code. Only the first can be used by a player.
 
@@ -38,7 +38,7 @@ There are two separate markets in the code. Only the first can be used by a play
 
 **The window** lists all offers from cheapest to dearest, with recipe name, level, where the scroll drops and the seller's address, then the player's own scrolls with the amount they would receive. It has no search, filter, pages or price history. Server refusals appear as a toast.
 
-Purchases and sales are written to the `transaction` table as `market_buy` and `market_sale`. Gold flow is owned by [010](../010-economy/spec.md).
+Purchases and sales are written to the private ledger `gain_log` as `market_buy` and `market_sale` (kept 30 days). Gold flow is owned by [010](../010-economy/spec.md).
 
 ### 2. Template market in USDT (removed)
 
@@ -50,26 +50,25 @@ The original market for GitHub links, paid in USDT, was removed on 2026-12-23 wi
 - Scroll market server: `crates/idlecore-server/src/scroll_market.rs`; reducers `market_list_scroll`, `market_buy_scroll`, `market_cancel_scroll` in `crates/idlecore-server/src/reducers/market.rs`
 - Expiry call: `tick` in `crates/idlecore-server/src/combat/tick.rs`
 - Window: `MarketUiPlugin` in `crates/idlecore-client/src/market_ui.rs`; village board: `Spot::Market` in `crates/idlecore-client/src/places/mod.rs`
-- Template market server: `crates/idlecore-server/src/market.rs`; reducers `publish_listing`, `buy_listing`, `renew_listing`, `release_escrow`, `dispute_listing` in `crates/idlecore-server/src/reducers/economy.rs`; constants in `crates/idlecore-server/src/types/mod.rs`
-- Tables `scroll_listing` and `market_listing`: `crates/idlecore-server/src/types/economy_tables.rs`
-- Unused leftover: `MarketplaceManager` in `crates/idlecore-core/src/marketplace.rs`, called only by its own tests
+- Gear listings: `crates/idlecore-core/src/gear_market.rs`; reducers `market_list_gear`, `market_buy_gear`, `market_cancel_gear` (see [048](../048-letters-and-gear-trade/spec.md))
+- Tables `scroll_listing`, `gear_listing` and the empty `market_listing`: `crates/idlecore-server/src/types/economy_tables.rs`. The template market code and `MarketplaceManager` were deleted.
 
 ## Differences from the original spec
 
 | Original requirement | Today |
 |---|---|
-| Trade AI agents and code templates | Server rules only; players trade recipe scrolls instead |
-| FR1 Publish a template for 50 gold | Reducer exists, no screen |
+| Trade AI agents and code templates | Removed; players trade recipe scrolls and gear |
+| FR1 Publish a template for 50 gold | Removed |
 | FR2 Price in USDT | Dropped; scrolls are priced in gold |
 | FR3 Browse all listings | Works for scrolls; never shown for templates |
 | "Figure out pricing tier" | Never defined; scrolls have a suggested price |
 | FR5 Purchase with USDT | Dropped |
-| FR6 Mark as sold | Templates: yes. Scrolls: the listing is deleted |
+| FR6 Mark as sold | The listing is deleted |
 | FR7 Seller receives USDT minus fee | Dropped |
-| FR8 Expire after 30 days | Templates: 30 days. Scrolls: 48 hours |
+| FR8 Expire after 30 days | 48 hours |
 | NFR2 Smart contract moves USDT | Dropped |
-| NFR3 Search and filter by category | Never built in the game; title and price filters exist only in unused core code |
-| NFR4 5% platform fee | Yes in both; scroll fee is rounded up, template fee is rounded down |
+| NFR3 Search and filter by category | Never built |
+| NFR4 5% platform fee | Yes, rounded up, lower with the village Mercado |
 | Buyer gets GitHub access | Only the link is stored; no access is granted |
 | Ratings, featured listings | Never built |
 
@@ -89,11 +88,7 @@ Scroll market:
 - [x] The seller is told when an offer expires (letter; text in `unsold_text`)
 - [x] Seller is told about a sale (letter, checked on a local server)
 
-Template market:
-- [x] Server validates a publication (`publish_validation_rules`) and charges 50 gold (code only, no test)
-- [x] Server rejects sold, expired, own or unaffordable purchases (`sold_or_expired_or_own_rejected`, `buy_with_insufficient_usdt_fails`)
-- [ ] A player can publish, browse and buy in the game
-- [ ] Payment uses real USDT (dropped)
+Template market: removed with its tests; nothing left to check.
 
 ## Dúvidas
 
@@ -116,3 +111,19 @@ Hoje a tecla K abre o mercado em qualquer lugar, então o quadro da vila é só 
 **D5. O vendedor deve ser avisado quando vender?**
 Hoje o ouro entra na conta sem nenhuma mensagem, mesmo se ele estiver fora do jogo. Opções: (a) avisar na hora e mostrar um resumo das vendas ao entrar (recomendado); (b) avisar só quem está jogando; (c) não avisar.
 **Resposta:** a), por carta. _(2026-12-24)_
+
+**D6. Como achar uma oferta quando o mercado encher?**
+Hoje a janela mostra todas as ofertas, de pergaminhos e de equipamentos, em uma lista só, da mais barata para a mais cara, sem busca, filtro nem páginas. Com muitos jogadores, achar uma bota do seu nível vira rolar a lista inteira.
+- a) (recomendado) Filtros simples: tipo (pergaminho, arma, armadura, amuleto), "só o que eu posso usar" pelo nível e ordem por preço ou nível.
+- b) Uma caixa de busca por nome.
+- c) Deixar como está até o mercado crescer.
+
+**Resposta:**
+
+**D7. A compra deve pedir confirmação?**
+Hoje o botão de comprar age na hora, sem perguntar. Um equipamento pode custar dezenas de milhares de ouro, e um toque errado no celular gasta tudo sem volta.
+- a) (recomendado) Pedir confirmação só acima de um valor, por exemplo 1.000 de ouro ou 10% do ouro do jogador.
+- b) Pedir confirmação em toda compra.
+- c) Deixar sem confirmação.
+
+**Resposta:**

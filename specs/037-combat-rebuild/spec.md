@@ -5,7 +5,7 @@
 > button-mashing.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 This spec owns **player strikes, skills, dodge, stamina and enemy strike
 timing**. Life, death and respawn are in
@@ -57,8 +57,8 @@ Each cell shows steps 1–2 / step 3. Every weapon type fights its own way.
   limit movement.
 - Fighting is refused on the boat and while swimming, and dismounts the horse; see
   [006](../006-vehicles/spec.md).
-- Weapon mastery 10 cuts recovery by 10% on the server. The client still waits
-  the full time before sending the next strike.
+- Weapon mastery 10 cuts the recovery of strikes and skills by 10%, on the server
+  and in the client's prediction.
 
 ### Damage
 
@@ -76,7 +76,9 @@ In this order:
 6. **×1.5 on the first strike or skill within 3 s of a perfect dodge.**
 7. ×0.6 if a basic strike was made with no stamina.
 
-The enemy's own modifiers (025) apply last.
+The enemy's own modifiers (025) apply last. Talents and unique gear
+([045](../045-talents-and-unique-gear/spec.md)) and constellation stars
+([040](../040-constellation/spec.md)) add further damage, area and effects.
 
 Three other materials act besides damage, also with skills: Crimson heals a
 little, Fairy returns 3 stamina per swing that hits, and **Frost slows** each
@@ -290,8 +292,7 @@ Level 1 values:
 
 Left from earlier versions:
 
-- `combat_clock::{DODGE_IFRAME_MS, DODGE_CD_MS, WINDUP_MS}` (600 / 900 / 900):
-  used only by tests. They are not the live values.
+- `combat_clock::WINDUP_MS` (900): used only by a test. It is not a live value.
 - `Mob.next_strike_ms` and `next_strike_at`: written as 0, never read.
 
 ## Differences from the original spec
@@ -336,10 +337,11 @@ Tests are named where they exist; they were not run in this review.
 - [x] Skills respect slot, unlock, weapon and cooldown
       (`check_use_gates_weapon_cooldown_and_lock`).
 - [x] The 250 ms schedule repairs itself (`mob_tick_body`; no test).
-- [ ] The dodge tests check the live values. `dodge_window_matches_the_client_burst`
-      and `fine_windows_never_desync_from_the_tick_grid` check the unused
-      600 / 900.
-- [ ] Mastery 10 makes attacks faster for the player (the client ignores it).
+- [x] The dodge tests check the live 400 / 750 ms
+      (`the_dodge_window_fits_the_server_clock`,
+      `fine_windows_never_desync_from_the_tick_grid`).
+- [x] Mastery 10 makes attacks faster for the player
+      (`a_trained_weapon_swings_as_fast_as_the_server_allows`).
 - [x] Slowdown, shake and "Esquivou!" react only to the player's own fight
       (`only_my_own_fight_moves_my_screen`,
       `a_kill_belongs_to_the_last_one_to_hit`).
@@ -428,3 +430,19 @@ Hoje todas empurram, e o que conta é o terceiro golpe da sequência. No plano o
 - c) Só as pesadas empurram.
 
 **Resposta:** a). Todas empurram; as pesadas empurram mais. _(2026-12-23)_
+
+**D9. O aviso vermelho deve terminar no instante exato do golpe?**
+Hoje o preenchimento termina 200 ms antes do fim da preparação, e o golpe só cai na batida seguinte do servidor (a cada 250 ms). Entre o fim do aviso e o dano passam de 200 a 450 ms, que variam com o nível do inimigo, e a esquiva perfeita (só os primeiros 250 ms) vira quase sorte.
+- a) (recomendado) Calcular quando o golpe realmente cai e fazer o aviso terminar nesse momento.
+- b) Aumentar a janela da esquiva perfeita para toda a invulnerabilidade (400 ms).
+- c) Deixar como está.
+
+**Resposta:**
+
+**D10. A maestria deve abrir algo novo depois do nível 10?**
+Hoje a maestria vai até 30, mas a última habilidade abre na 10 e o último marco (crítico extra) na 25. Entre 11 e 30 cada nível só dá +1% de dano, e quem joga meses com a mesma arma sente pouca mudança.
+- a) (recomendado) Cada habilidade ganha uma melhoria nas maestrias 15, 20 e 30 (menos espera, área maior ou um efeito extra).
+- b) Uma quarta habilidade por arma na maestria 20.
+- c) Deixar como está; os talentos (045) já dão variedade.
+
+**Resposta:**

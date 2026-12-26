@@ -1,0 +1,12 @@
+{
+  "name": "idlebot-live",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bridge": "bun bridge.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "tiktok-live-connector": "^2"
+  }
+}

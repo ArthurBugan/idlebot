@@ -119,7 +119,7 @@ pub fn problem(here: &Here, me: Vec2, s: Slot, (piece, look): (&Piece, u8), have
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Aim<'w, 's> {
     windows: Query<'w, 's, &'static Window>,
-    cameras: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<Camera2d>>,
+    cameras: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<crate::plugins::camera::MainCam>>,
     widgets: Query<'w, 's, &'static Interaction>,
     minimap: Res<'w, crate::minimap::MinimapState>,
 }

@@ -19,6 +19,9 @@ web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Perfo
 
 
 # On web, the SpacetimeDB SDK must use its browser (wasm) transport.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+arboard = { version = "3.7", default-features = false }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 spacetimedb-sdk = { version = "2.19", default-features = false, features = ["browser"] }
 bevy = { workspace = true, features = ["webgpu"] }
