@@ -48,6 +48,9 @@ spacetime publish -s local -b target/wasm32-unknown-unknown/release/idlecore_ser
 # jogo ligado ao servidor local
 IDLEBOT_SERVER=http://127.0.0.1:3000 cargo run -p idlecore-client --bin idlecore-client
 
+# jogo com velocidade de release, sem esperar o build final de release
+IDLEBOT_SERVER=http://127.0.0.1:3000 cargo run --profile fast -p idlecore-client --bin idlecore-client
+
 # testes
 cargo test -p idlecore-core
 cargo test -p idlecore-server
