@@ -30,3 +30,9 @@ lto = true
 strip = true
 panic = "abort"
 
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = "debuginfo"
