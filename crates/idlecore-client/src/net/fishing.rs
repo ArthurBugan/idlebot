@@ -114,7 +114,6 @@ pub fn update_fishing_visuals(
     mut commands: Commands,
     time: Res<Time>,
     net: Res<Net>,
-    assets: Res<AssetServer>,
     sliced: Res<crate::slice::SlicedAtlas>,
     mut seen: ResMut<FishingSeen>,
     mut bobbers: Query<(Entity, &Bobber, &mut Transform), Without<BiteMark>>,

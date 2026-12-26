@@ -108,7 +108,7 @@ fn btn(r: &mut ChildSpawnerCommands, text: &str, b: Btn, kind: ButtonKind) {
 fn person(col: &mut ChildSpawnerCommands, name: &str, line: String, tone: Color, buttons: Vec<(&str, Btn, ButtonKind)>) {
     col.spawn(row_node()).with_children(|r| {
         r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
-            t.spawn(theme::text(name, theme::FONT_BODY, panel::HEAD_TEXT));
+            t.spawn(theme::text(name, theme::FONT_BODY, theme::TEXT_TITLE));
             t.spawn(theme::text(line, 11.0, tone));
         });
         for (text, b, kind) in buttons {
@@ -124,13 +124,13 @@ fn heading(text: impl Into<String>) -> impl Bundle {
 fn field(r: &mut ChildSpawnerCommands, which: Field, look: &Look, hint: &str) {
     let draft = look.draft.as_ref().filter(|d| d.0 == which).map(|d| d.1.as_str());
     let (text, tone) = match draft {
-        Some(d) => (format!("{d}_"), panel::HEAD_TEXT),
-        None => (hint.to_string(), panel::MUTED_TEXT),
+        Some(d) => (format!("{d}_"), theme::TEXT_TITLE),
+        None => (hint.to_string(), theme::TEXT_MUTED),
     };
     r.spawn((
         Interaction::default(),
         Btn::Type(which),
-        Node { flex_grow: 1.0, min_height: Val::Px(30.0), align_items: AlignItems::Center, padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(panel::ROW_RADIUS)), ..default() },
+        Node { flex_grow: 1.0, min_height: Val::Px(30.0), align_items: AlignItems::Center, padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)), border: UiRect::all(Val::Px(1.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() },
         theme::vgrad(Color::srgba(0.0, 0.0, 0.0, 0.85), Color::srgba(0.07, 0.05, 0.04, 0.95)),
         BorderColor::all(theme::GOLD.with_alpha(if draft.is_some() { 0.9 } else { 0.4 })),
     ))
@@ -146,8 +146,8 @@ fn mine(col: &mut ChildSpawnerCommands, look: &Look) {
             btn(r, "Confirmar", Btn::Confirm, ButtonKind::Primary);
         } else {
             r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|t| {
-                t.spawn(theme::text(name, theme::FONT_TITLE, panel::GOLD_TEXT));
-                t.spawn(theme::text(if look.free { format!("Personagem: {} · escolha grátis", look.hero) } else { format!("Personagem: {}", look.hero) }, 11.0, panel::MUTED_TEXT));
+                t.spawn(theme::text(name, theme::FONT_TITLE, theme::TEXT_GOLD));
+                t.spawn(theme::text(if look.free { format!("Personagem: {} · escolha grátis", look.hero) } else { format!("Personagem: {}", look.hero) }, 11.0, theme::TEXT_MUTED));
             });
             btn(r, "Personagem", Btn::Hero, ButtonKind::Secondary);
             if look.days == 0 {
@@ -166,7 +166,7 @@ fn mine(col: &mut ChildSpawnerCommands, look: &Look) {
         String::new()
     };
     if !note.is_empty() {
-        col.spawn(theme::text(note, 11.0, panel::MUTED_TEXT));
+        col.spawn(theme::text(note, 11.0, theme::TEXT_MUTED));
     }
 }
 
@@ -179,7 +179,7 @@ fn list(col: &mut ChildSpawnerCommands, look: &Look, icons: Option<&ItemIcons>) 
         btn(r, "Adicionar", if typing { Btn::Confirm } else { Btn::Type(Field::Friend) }, ButtonKind::Primary);
     });
     for (who, name, _, _) in look.friends.iter().filter(|f| f.2 == so::WAITING) {
-        person(col, name, "Quer ser seu amigo".into(), panel::GOLD_TEXT, vec![("Aceitar", Btn::Befriend(who.clone()), ButtonKind::Primary), ("Recusar", Btn::Unfriend(who.clone()), ButtonKind::Secondary)]);
+        person(col, name, "Quer ser seu amigo".into(), theme::TEXT_GOLD, vec![("Aceitar", Btn::Befriend(who.clone()), ButtonKind::Primary), ("Recusar", Btn::Unfriend(who.clone()), ButtonKind::Secondary)]);
     }
     for (who, name, _, online) in look.friends.iter().filter(|f| f.2 == so::FRIENDS) {
         let mut b = Vec::new();
@@ -187,18 +187,18 @@ fn list(col: &mut ChildSpawnerCommands, look: &Look, icons: Option<&ItemIcons>) 
             b.push(("Convidar", Btn::Invite(who.clone()), ButtonKind::Primary));
         }
         b.push(("Perfil", Btn::See(who.clone()), ButtonKind::Secondary));
-        let (line, tone) = if *online { ("No jogo", panel::GOOD) } else { ("Fora do jogo", panel::MUTED_TEXT) };
+        let (line, tone) = if *online { ("No jogo", theme::GOOD) } else { ("Fora do jogo", theme::TEXT_MUTED) };
         person(col, name, line.into(), tone, b);
     }
     for (who, name, _, _) in look.friends.iter().filter(|f| f.2 == so::ASKED) {
-        person(col, name, "Pedido enviado".into(), panel::MUTED_TEXT, vec![("Cancelar", Btn::Unfriend(who.clone()), ButtonKind::Secondary)]);
+        person(col, name, "Pedido enviado".into(), theme::TEXT_MUTED, vec![("Cancelar", Btn::Unfriend(who.clone()), ButtonKind::Secondary)]);
     }
     if look.friends.is_empty() {
-        col.spawn(theme::text("Escreva o nome de um jogador ou adicione alguém que está por perto.", 12.0, panel::MUTED_TEXT));
+        col.spawn(theme::text("Escreva o nome de um jogador ou adicione alguém que está por perto.", 12.0, theme::TEXT_MUTED));
     }
     col.spawn(heading("Por perto"));
     if look.near.is_empty() {
-        col.spawn(theme::text("Ninguém por perto agora.", 12.0, panel::MUTED_TEXT));
+        col.spawn(theme::text("Ninguém por perto agora.", 12.0, theme::TEXT_MUTED));
     }
     for n in &look.near {
         let mut b = Vec::new();
@@ -207,7 +207,7 @@ fn list(col: &mut ChildSpawnerCommands, look: &Look, icons: Option<&ItemIcons>) 
         }
         b.push(("Perfil", Btn::See(n.address.clone()), ButtonKind::Secondary));
         let line = if n.mate { format!("Nível {} · no seu grupo", n.level) } else { format!("Nível {}", n.level) };
-        person(col, &n.name, line, panel::MUTED_TEXT, b);
+        person(col, &n.name, line, theme::TEXT_MUTED, b);
     }
     if look.friends.len() + look.near.len() + look.muted.len() <= 3 {
         group_tips(col, icons);
@@ -218,7 +218,7 @@ fn list(col: &mut ChildSpawnerCommands, look: &Look, icons: Option<&ItemIcons>) 
     if !look.muted.is_empty() {
         col.spawn(heading("Silenciados"));
         for (who, name) in &look.muted {
-            person(col, name, "Você não recebe mensagens, pedidos nem convites".into(), panel::MUTED_TEXT, vec![("Voltar a ouvir", Btn::Mute(who.clone(), false), ButtonKind::Secondary)]);
+            person(col, name, "Você não recebe mensagens, pedidos nem convites".into(), theme::TEXT_MUTED, vec![("Voltar a ouvir", Btn::Mute(who.clone(), false), ButtonKind::Secondary)]);
         }
     }
 }
@@ -234,8 +234,8 @@ fn group_tips(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>) {
         col.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), flex_grow: 1.0, flex_shrink: 0.0, max_height: Val::Px(110.0), ..theme::card_node() }, theme::card_paint())).with_children(|r| {
             r.spawn(kit::well(36.0)).with_children(|w| kit::icon(w, icons, item, 26.0, true));
             r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
-                t.spawn(theme::text(head, theme::FONT_BODY, panel::HEAD_TEXT));
-                t.spawn(theme::text(line, theme::FONT_CAPTION, panel::MUTED_TEXT));
+                t.spawn(theme::text(head, theme::FONT_BODY, theme::TEXT_TITLE));
+                t.spawn(theme::text(line, theme::FONT_CAPTION, theme::TEXT_MUTED));
             });
         });
     }
@@ -243,18 +243,18 @@ fn group_tips(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>) {
 
 fn card(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: Option<&Profile>, icons: Option<&ItemIcons>) {
     let Some(p) = p else {
-        col.spawn(theme::text("Carregando...", theme::FONT_TITLE, panel::MUTED_TEXT));
+        col.spawn(theme::text("Carregando...", theme::FONT_TITLE, theme::TEXT_MUTED));
         return;
     };
     col.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), flex_shrink: 0.0, ..default() }).with_children(|r| {
         r.spawn(kit::well(84.0)).with_children(|w| crate::skins::portrait::spawn(w, Some(p.hero.to_string()), 100.0));
         r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2 + 1.0), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|t| {
             t.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
-                h.spawn(theme::text(p.name.clone(), 20.0, panel::GOLD_TEXT));
+                h.spawn(theme::text(p.name.clone(), 20.0, theme::TEXT_GOLD));
                 h.spawn(kit::pill(format!("Nível {}", p.level), theme::GOLD_BRIGHT));
-                h.spawn(kit::pill(if p.online { "No jogo" } else { "Fora do jogo" }, if p.online { panel::GOOD } else { panel::MUTED_TEXT }));
+                h.spawn(kit::pill(if p.online { "No jogo" } else { "Fora do jogo" }, if p.online { theme::GOOD } else { theme::TEXT_MUTED }));
             });
-            t.spawn(theme::text(format!("Personagem: {}", p.hero), theme::FONT_LABEL, panel::MUTED_TEXT));
+            t.spawn(theme::text(format!("Personagem: {}", p.hero), theme::FONT_LABEL, theme::TEXT_MUTED));
             if who != look.me {
                 relation(t, look, who, p);
             }
@@ -264,7 +264,7 @@ fn card(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: Option<&Profi
     for three in profile::lines(p).chunks(3) {
         col.spawn(Node { column_gap: Val::Px(theme::SPACE_3 - 2.0), flex_grow: 1.0, max_height: Val::Px(110.0), ..default() }).with_children(|r| {
             for (what, how) in three {
-                kit::fact(r, what, how.clone(), panel::GOLD_TEXT);
+                kit::fact(r, what, how.clone(), theme::TEXT_GOLD);
             }
         });
     }
@@ -277,8 +277,8 @@ fn card(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: Option<&Profi
                     kit::icon(c, icons, crate::professions_ui::face(*prof).0, 28.0, true);
                     c.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|t| {
                         t.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|h| {
-                            h.spawn(theme::text(prof.label(), theme::FONT_LABEL, panel::BODY_TEXT));
-                            h.spawn(theme::text(idlecore_core::professions::level_for(xp).to_string(), theme::FONT_LABEL, panel::GOLD_TEXT));
+                            h.spawn(theme::text(prof.label(), theme::FONT_LABEL, theme::TEXT_BODY));
+                            h.spawn(theme::text(idlecore_core::professions::level_for(xp).to_string(), theme::FONT_LABEL, theme::TEXT_GOLD));
                         });
                         t.spawn(theme::bar_track(6.0)).with_child(theme::bar_fill(Color::srgb(0.70, 0.95, 0.40), Color::srgb(0.30, 0.62, 0.16), crate::professions_ui::bar_fraction(xp)));
                     });
@@ -307,7 +307,6 @@ fn relation(col: &mut ChildSpawnerCommands, look: &Look, who: &str, p: &Profile)
     });
 }
 
-#[allow(clippy::too_many_arguments)]
 fn rebuild(
     mut commands: Commands,
     time: Res<Time<Real>>,

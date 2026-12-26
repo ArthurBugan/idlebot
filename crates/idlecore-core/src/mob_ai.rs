@@ -80,10 +80,6 @@ impl Family {
         matches!(self, Family::Hopper | Family::Ambusher | Family::Brute)
     }
 
-    pub fn lies_in_wait(self) -> bool {
-        matches!(self, Family::Ambusher | Family::Turret)
-    }
-
     pub fn runs_when_hurt(self) -> bool {
         matches!(self, Family::Lancer | Family::Archer | Family::Bomber | Family::Healer)
     }
@@ -342,7 +338,6 @@ fn leave(v: &View, b: &mut Mind) -> (u8, Act) {
     (go_home(b, v.now_ms), Act::Hold)
 }
 
-#[allow(clippy::if_same_then_else)]
 fn engage(v: &View, b: &Mind, foe: Foe) -> Act {
     let now = v.now_ms;
     let d = dist(v.me, foe.at);

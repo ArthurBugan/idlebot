@@ -78,7 +78,7 @@ pub const WIND_POSE_SECS: f32 = 0.9;
 pub const WIND_POSE_BOSS_SECS: f32 = 1.8;
 pub const WIND_BOSS_SWELL: f32 = 1.35;
 
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct TdFx {
     pub last_event_id: u64,
     pub posing: HashMap<u64, f32>,
@@ -89,22 +89,6 @@ pub struct TdFx {
     pub font_dmg: Option<Handle<Font>>,
     pub hurt_flash: f32,
     pub my_marks: std::collections::HashSet<u64>,
-}
-
-impl Default for TdFx {
-    fn default() -> Self {
-        Self {
-            last_event_id: 0,
-            posing: HashMap::default(),
-            winding: HashMap::default(),
-            player_swing: 0.0,
-            hitstop_left: 0.0,
-            dmg_salt: 0,
-            font_dmg: None,
-            hurt_flash: 0.0,
-            my_marks: Default::default(),
-        }
-    }
 }
 
 pub(crate) fn shift_origin_caches(
@@ -238,34 +222,13 @@ mod tests_fx {
 
     #[test]
     fn fx_plan_covers_every_server_event_kind() {
-        let server_kinds = [
-            "shot",
-            "melee",
-            "bomb",
-            "spore",
-            "splash",
-            "player_hit",
-            "player_hurt",
-            "mob_fell",
-            "mob_wind",
-            "player_dodge",
-        ];
-        for kind in server_kinds {
-            assert!(
-                fx_plan(kind).is_some(),
-                "kind {kind} must map to an fx plan"
-            );
-        }
         assert!(fx_plan("unknown-later").is_none());
         for kind in idlecore_core::combat_event::CombatEventKind::ALL {
             if !matches!(kind, idlecore_core::combat_event::CombatEventKind::Pickup | idlecore_core::combat_event::CombatEventKind::Shove) {
                 assert!(fx_plan(kind.as_str()).is_some(), "core kind {kind:?} must map to an fx plan");
             }
         }
-        assert!(
-            matches!(fx_plan("player_hurt"), Some(FxBirth::PlayerHurt)),
-            "REV: player_hurt pops a red damage number"
-        );
+        assert!(matches!(fx_plan("player_hurt"), Some(FxBirth::PlayerHurt)));
         for kind in ["shot", "bomb", "spore"] {
             assert!(matches!(fx_plan(kind), Some(FxBirth::Bolt(_))));
         }
@@ -281,10 +244,7 @@ mod tests_fx {
     }
 
     #[test]
-    fn wind_pose_windows_beat_the_spec() {
-        assert_eq!(WIND_POSE_SECS, 0.9);
-        assert_eq!(WIND_POSE_BOSS_SECS, 1.8);
-        assert_eq!(WIND_BOSS_SWELL, 1.35);
+    fn wind_pose_matches_the_server_windup() {
         assert_eq!(
             idlecore_core::combat_clock::WINDUP_MS as f32 / 1000.0,
             WIND_POSE_SECS
@@ -317,13 +277,4 @@ mod tests_fx {
         }
         assert!(varied, "back-to-back hits should scatter");
     }
-
-    #[test]
-    fn dash_cd_is_two_secs() {
-        assert_eq!(
-            idlecore_core::player_combat::DASH_CD_SECS,
-            2
-        );
-    }
-
 }

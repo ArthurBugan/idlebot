@@ -291,7 +291,6 @@ pub fn open_from_shrine(
     *last = on_map;
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn map_buttons(
     clicks: Query<(&Interaction, &MapButton), Changed<Interaction>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -369,7 +368,6 @@ pub fn map_clicks(
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub fn place_icons(
     map: MapView,
     places: Res<Places>,
@@ -381,14 +379,8 @@ pub fn place_icons(
     mut labels: Query<(&MapLabel, &mut Text)>,
 ) {
     let view = map.view();
-    let set = |n: &mut Mut<Node>, on: bool| {
-        let want = if on { Display::Flex } else { Display::None };
-        if n.display != want {
-            n.display = want;
-        }
-    };
     let Ok(mut root) = root.single_mut() else { return };
-    set(&mut root, view.is_some());
+    theme::show(&mut root, view.is_some());
     let Some(view) = view else { return };
     if let Ok(mut t) = visited.single_mut() {
         t.set_if_neq(Text::new(super::explored::count_line(seen.areas.len())));
@@ -396,7 +388,7 @@ pub fn place_icons(
     let list = shown(view, &places);
     for (icon, mut node, mut image) in &mut nodes {
         let item = list.get(icon.0);
-        set(&mut node, item.is_some());
+        theme::show(&mut node, item.is_some());
         let Some((p, m)) = item else { continue };
         let (left, top) = {
             let p = p / crate::settings::ui_scale();
@@ -432,7 +424,6 @@ pub fn trip_line(m: &Mark, from: Option<sh::Shrine>, level: u32, gold: u64) -> (
     (format!("Viagem: {price} de ouro"), true)
 }
 
-#[allow(clippy::type_complexity)]
 pub fn update_card(
     map: MapView,
     me: Res<crate::player::PlayerTransform>,
@@ -446,13 +437,7 @@ pub fn update_card(
         let hover = || pick(&shown(v, &places), map.cursor()?, PICK_PX).cloned();
         places.chosen.clone().or_else(hover)
     });
-    let set = |n: &mut Mut<Node>, on: bool| {
-        let want = if on { Display::Flex } else { Display::None };
-        if n.display != want {
-            n.display = want;
-        }
-    };
-    set(&mut card, item.is_some());
+    theme::show(&mut card, item.is_some());
     let Some(m) = item else { return };
     let here = crate::floating_origin::local_to_server(me.translation.truncate());
     let (trip, can) = trip_line(&m, sh::near(here.0, here.1), places.level, places.gold);
@@ -463,16 +448,14 @@ pub fn update_card(
             MapText::Detail => format!("{} · a {}", m.detail, distance_text(here, m.at)),
             MapText::Trip => trip.clone(),
         };
-        set(&mut node, !line.is_empty());
-        if text.0 != line {
-            text.0 = line;
-        }
+        theme::show(&mut node, !line.is_empty());
+        text.set_if_neq(Text(line));
     }
     let chosen = places.chosen.is_some();
     for (b, mut node) in &mut buttons {
         match b {
-            MapButton::Travel => set(&mut node, chosen && can),
-            MapButton::Mark | MapButton::Close => set(&mut node, chosen),
+            MapButton::Travel => theme::show(&mut node, chosen && can),
+            MapButton::Mark | MapButton::Close => theme::show(&mut node, chosen),
             _ => {}
         }
     }

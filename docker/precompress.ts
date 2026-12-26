@@ -1,8 +1,3 @@
-// Pre-compresses the static bundle (brotli first, gzip fallback) so the
-// browser downloads the wasm/assets compressed. Bun.serve serves the
-// `.br`/`.gz` siblings when the request's Accept-Encoding allows it, which
-// shrinks the ~1-3 MB wasm download to roughly a third without changing
-// how the game is built or loaded.
 import * as fs from "fs";
 import * as path from "path";
 import { gzipSync, brotliCompressSync, constants as zlibConstants } from "node:zlib";

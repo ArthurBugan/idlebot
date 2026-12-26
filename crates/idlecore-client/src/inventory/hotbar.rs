@@ -51,7 +51,7 @@ pub fn slot_glow(picked: bool, active: bool, rarity: Option<u8>) -> Color {
     }
 }
 
-pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, _slot: usize) {
+pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands) {
     parent.spawn((
         Name::new("slot-icon"),
         SlotIcon,
@@ -66,7 +66,7 @@ pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>
     parent.spawn((
         SlotCount,
         Text::new(""),
-        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
+        theme::font(13.0),
         TextColor(Color::srgb(1.0, 0.97, 0.88)),
         TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 1.0), offset: Vec2::new(1.0, 1.0) },
         Node {
@@ -80,7 +80,7 @@ pub(super) fn spawn_texts(parent: &mut ChildSpawnerCommands, font: &Handle<Font>
     spawn_lock_mark(parent);
 }
 
-pub(super) fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Font>, slot: usize) {
+pub(super) fn spawn_cooldown(parent: &mut ChildSpawnerCommands, slot: usize) {
     parent
         .spawn((
             CooldownVeil(slot),
@@ -117,11 +117,7 @@ pub(super) fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Fo
             veil.spawn((
                 CooldownText(slot),
                 Text::new(""),
-                TextFont {
-                    font: FontSource::Handle(font.clone()),
-                    font_size: 15.0.into(),
-                    ..default()
-                },
+                theme::font(15.0),
                 TextColor(Color::srgb(1.0, 0.95, 0.82)),
                 theme::deep_shadow(),
                 FocusPolicy::Pass,
@@ -130,7 +126,6 @@ pub(super) fn spawn_cooldown(parent: &mut ChildSpawnerCommands, font: &Handle<Fo
 }
 
 pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art::SkillGlyphs>, mut images: ResMut<Assets<Image>>) {
-    let font: Handle<Font> = crate::ui::panel::ui_font();
     let phone = crate::touch::is_touch_device();
     commands
         .spawn((
@@ -172,7 +167,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art:
                 ToastText,
                 Text::new(""),
                 TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 14.0.into(), ..default() },
+                theme::font(14.0),
                 TextColor(Color::srgb(1.0, 0.86, 0.66)),
                 theme::shadow(),
             ));
@@ -206,13 +201,13 @@ pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art:
                         spawn_vital(row, &mut images, Vital::Life, grows(1.6));
                         spawn_vital(row, &mut images, Vital::Breath, grows(1.0));
                     });
-                    console.spawn(Node::default()).with_children(|row| item_slots(row, &font));
+                    console.spawn(Node::default()).with_children(|row| item_slots(row));
                 } else {
                     let block = || Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() };
                     console.spawn(Node::default()).with_children(|row| {
                         row.spawn(block()).with_children(|b| {
                             spawn_vital(b, &mut images, Vital::Life, still());
-                            b.spawn(Node::default()).with_children(|r| item_slots(r, &font));
+                            b.spawn(Node::default()).with_children(|r| item_slots(r));
                         });
                         row.spawn((
                             Node { width: Val::Px(1.0), margin: UiRect::horizontal(Val::Px(theme::SPACE_3)), ..default() },
@@ -222,7 +217,7 @@ pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art:
                         row.spawn(block()).with_children(|b| {
                             spawn_vital(b, &mut images, Vital::Breath, still());
                             b.spawn(Node::default()).with_children(|r| {
-                                crate::skills_ui::spawn_skill_slots(r, &font);
+                                crate::skills_ui::spawn_skill_slots(r);
                                 crate::status_hud::spawn_dodge(r, &glyphs);
                             });
                         });
@@ -233,11 +228,11 @@ pub(super) fn spawn_hotbar(mut commands: Commands, glyphs: Res<crate::skill_art:
         });
 }
 
-fn item_slots(row: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+fn item_slots(row: &mut ChildSpawnerCommands) {
     for i in 0..9 {
         row.spawn((slot_bundle(HotbarSlot(i), bar_slot()), BarCell)).with_children(|cell| {
-            spawn_texts(cell, font, i);
-            spawn_cooldown(cell, font, i);
+            spawn_texts(cell);
+            spawn_cooldown(cell, i);
             key_plate(cell, &(i + 1).to_string());
         });
     }
@@ -287,11 +282,9 @@ fn spawn_xp(console: &mut ChildSpawnerCommands) {
 pub(super) fn clear_for_panel(windows: Query<&Window>, panel: Res<CommandPanel>, mut parts: Query<&mut Node, With<UnderPanel>>) {
     let Ok(w) = windows.single() else { return };
     let tall = w.height() / crate::settings::ui_scale();
-    let want = if panel.open && crate::ui::panel::frame_bottom(tall) > tall - BAR_SPAN { Display::None } else { Display::Flex };
+    let covered = panel.open && crate::ui::panel::frame_bottom(tall) > tall - BAR_SPAN;
     for mut n in &mut parts {
-        if n.display != want {
-            n.display = want;
-        }
+        theme::show(&mut n, !covered);
     }
 }
 

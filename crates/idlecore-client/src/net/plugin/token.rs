@@ -33,6 +33,7 @@ pub(super) fn save_token(identity: &str, token: &str) {
     let _ = std::fs::write(identity_token_path(), identity_file(identity, token, &user));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn identity_file(identity: &str, token: &str, user: &str) -> String {
     if user.is_empty() {
         format!("{identity}\n{token}\n")

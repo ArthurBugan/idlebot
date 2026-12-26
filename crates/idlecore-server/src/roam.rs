@@ -132,7 +132,7 @@ pub(crate) fn start_windup(
     row.attack_width = atk.width;
     row.aim_x = aim.0;
     row.aim_y = aim.1;
-    emit_player_event(ctx, CE_MOB_WIND, target_hex, 0, row.mob_id, &row.kind, now_ms / 1000);
+    emit_player_event(ctx, CE_MOB_WIND, target_hex, row.mob_id, &row.kind, now_ms / 1000);
 }
 
 pub(crate) fn aim_for(atk: &ac::MobAttack, here: (f64, f64), target: (f64, f64)) -> (f64, f64) {
@@ -142,10 +142,6 @@ pub(crate) fn aim_for(atk: &ac::MobAttack, here: (f64, f64), target: (f64, f64))
         ac::Shape::Ring => here,
         _ => target,
     }
-}
-
-pub fn should_despawn(here: (f64, f64), present: &[(f64, f64)]) -> bool {
-    present.iter().map(|p| dist(here, *p)).fold(f64::MAX, f64::min) > ac::ROAM_DESPAWN_RADIUS
 }
 
 pub struct Blow<'a> {
@@ -162,7 +158,7 @@ fn reward_dodge(ctx: &ReducerContext, p: &Player, source: &str, mob_id: u64, now
     let until = fight::empowered_until(p.dodge_cd_until_ms);
     let perfect = fight::dodged_in_time(p.dodge_cd_until_ms, now_ms);
     let name = if perfect { format!("{source}!") } else { source.to_string() };
-    emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, 0, mob_id, &idlecore_core::combat_event::dodge_detail(&name, &p.address), now_ms / 1000);
+    emit_player_event(ctx, CE_PLAYER_DODGE, p.hex_id, mob_id, &idlecore_core::combat_event::dodge_detail(&name, &p.address), now_ms / 1000);
     if perfect && p.empowered_until_ms != until {
         crate::stamina::refund_dodge(ctx, &p.address, now_ms);
         ctx.db.player().address().update(Player { empowered_until_ms: until, ..p.clone() });
@@ -183,11 +179,11 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, blow: Blow, now_ms: u64) {
     let firm = crate::constellation::bonus(ctx, &p.address, idlecore_core::constellation::RESOLVE);
     let powers = crate::powers::of(ctx, &p.address);
     let dmg = idlecore_core::constellation::cut(u64::from(dmg), firm + powers.guard_pct(hp_of(p), crate::combat::max_hp_of(p))) as u32;
-    let dmg = dmg.saturating_sub(crate::combat::player_defense(ctx, &p.address)).max(1);
-    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, 0, blow.mob_id, &idlecore_core::combat_event::strike_detail(blow.source, false, dmg, Some(&p.address)), now_s);
+    let dmg = dmg.saturating_sub(p.gear_def).max(1);
+    emit_player_event(ctx, CE_PLAYER_HURT, p.hex_id, blow.mob_id, &idlecore_core::combat_event::strike_detail(blow.source, false, dmg, Some(&p.address)), now_s);
     if let Some(from) = blow.shove_from.filter(|_| !crate::vehicles::sailing(p)) {
         let detail = fight::shove_detail(from, (p.position_x, p.position_y), &p.address);
-        emit_player_event(ctx, crate::types::CE_SHOVE, p.hex_id, 0, blow.mob_id, &detail, now_s);
+        emit_player_event(ctx, crate::types::CE_SHOVE, p.hex_id, blow.mob_id, &detail, now_s);
     }
     let cur = hp_of(p);
     let mut s = p.clone();
@@ -202,7 +198,7 @@ pub fn hurt_player(ctx: &ReducerContext, p: &Player, blow: Blow, now_ms: u64) {
         s.player_hp = (crate::combat::max_hp_of(p) / 10).max(1);
         s.dodge_until_ms = now_ms + idlecore_core::powers::LAST_STAND_GUARD_MS;
         s.hostile_until = now_s + combat::MOB_AGGRO_SECS;
-        emit_player_event(ctx, idlecore_core::combat_event::CE_LAST_STAND, p.hex_id, 0, blow.mob_id, &p.address, now_s);
+        emit_player_event(ctx, idlecore_core::combat_event::CE_LAST_STAND, p.hex_id, blow.mob_id, &p.address, now_s);
     } else {
         s.player_hp = 0;
         s.poisoned_until = 0;
@@ -301,8 +297,6 @@ pub(crate) fn spawn_one(ctx: &ReducerContext, kind_name: &str, at: (f64, f64), l
     let (q, r) = global_to_tile(at.0, at.1);
     Some(ctx.db.mob().insert(Mob {
         mob_id: 0,
-        capital_id: 0,
-        wave_id: 0,
         kind: kind.name.to_string(),
         hex_id: tile_id_of(q, r),
         hex_q: q,
@@ -486,13 +480,6 @@ mod tests {
         assert!(!super::crowd_full((490.0, 0.0), &[near], &[near, near, near]));
     }
 
-    #[test]
-    fn mobs_stay_while_any_online_player_is_near_even_if_downed() {
-        assert!(!super::should_despawn((0.0, 0.0), &[(10.0, 0.0)]));
-        assert!(super::should_despawn((0.0, 0.0), &[]));
-        assert!(super::should_despawn((0.0, 0.0), &[(ac::ROAM_DESPAWN_RADIUS + 1.0, 0.0)]));
-        assert!(!super::should_despawn((0.0, 0.0), &[(ac::ROAM_DESPAWN_RADIUS + 1.0, 0.0), (5.0, 5.0)]));
-    }
 
     use super::*;
 

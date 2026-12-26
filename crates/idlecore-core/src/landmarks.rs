@@ -13,7 +13,6 @@ pub const CHEST_REACH: f64 = 7.0;
 pub const BOSS_HP_MULT: u32 = 5;
 pub const BOSS_LEVEL_BONUS: u32 = 2;
 pub const BOSS_XP_MULT: u64 = 6;
-pub const WANDER: i32 = 3;
 
 const PACK_BIT: u64 = 1 << 63;
 const KEY_BIAS: i32 = 1 << 20;
@@ -123,7 +122,7 @@ fn settle(cell: (i32, i32), kind: SiteKind, origin: (i32, i32)) -> Option<Site> 
         region_of(crate::earth::biome_at_tile(t.0, t.1)?)?;
     }
     let spawn = crate::earth::spawn_tile();
-    if (middle.0 - spawn.0).abs().max((middle.1 - spawn.1).abs()) < CELL_TILES / 2 {
+    if crate::grid::chebyshev(middle, spawn) < CELL_TILES / 2 {
         return None;
     }
     Some(Site { cell, kind, origin, region, level: crate::zones::zone_level(middle.0, middle.1) })

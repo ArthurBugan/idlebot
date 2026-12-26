@@ -13,11 +13,9 @@ pub struct HexTile {
     pub terrain: String,
     pub elevation: f32,
     pub eco_rating: i32,
-    pub is_polluted: bool,
     pub plant: Option<String>,
     pub planted_by: Option<String>,
     pub plots: Option<String>,
-    pub cleaned_at: Option<u64>,
     pub last_interaction: u64,
 }
 
@@ -35,11 +33,9 @@ pub struct HexTileCols {
     pub terrain: __sdk::__query_builder::Col<HexTile, String>,
     pub elevation: __sdk::__query_builder::Col<HexTile, f32>,
     pub eco_rating: __sdk::__query_builder::Col<HexTile, i32>,
-    pub is_polluted: __sdk::__query_builder::Col<HexTile, bool>,
     pub plant: __sdk::__query_builder::Col<HexTile, Option<String>>,
     pub planted_by: __sdk::__query_builder::Col<HexTile, Option<String>>,
     pub plots: __sdk::__query_builder::Col<HexTile, Option<String>>,
-    pub cleaned_at: __sdk::__query_builder::Col<HexTile, Option<u64>>,
     pub last_interaction: __sdk::__query_builder::Col<HexTile, u64>,
 }
 
@@ -53,11 +49,9 @@ impl __sdk::__query_builder::HasCols for HexTile {
             terrain: __sdk::__query_builder::Col::new(table_name, "terrain"),
             elevation: __sdk::__query_builder::Col::new(table_name, "elevation"),
             eco_rating: __sdk::__query_builder::Col::new(table_name, "eco_rating"),
-            is_polluted: __sdk::__query_builder::Col::new(table_name, "is_polluted"),
             plant: __sdk::__query_builder::Col::new(table_name, "plant"),
             planted_by: __sdk::__query_builder::Col::new(table_name, "planted_by"),
             plots: __sdk::__query_builder::Col::new(table_name, "plots"),
-            cleaned_at: __sdk::__query_builder::Col::new(table_name, "cleaned_at"),
             last_interaction: __sdk::__query_builder::Col::new(table_name, "last_interaction"),
         }
     }

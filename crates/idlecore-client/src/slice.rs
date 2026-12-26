@@ -1,6 +1,5 @@
 use bevy::prelude::*;
-use bevy::asset::RenderAssetUsages;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CropRect {
@@ -31,6 +30,12 @@ pub struct SlicedAtlas {
 
 #[derive(Resource, Default)]
 pub struct SliceRequests(pub Vec<Pending>);
+
+impl SliceRequests {
+    pub fn waiting_on(&self, key: &str, assets: &AssetServer) -> bool {
+        self.0.iter().any(|p| p.key == key && !matches!(assets.load_state(&p.handle), bevy::asset::LoadState::Failed(_)))
+    }
+}
 
 pub fn request(
     requests: &mut SliceRequests,
@@ -83,13 +88,7 @@ pub fn pump_slices(
                     .copy_from_slice(&data.get(si..si + 4).unwrap_or(&[0, 0, 0, 0]));
             }
         }
-        let crop = Image::new(
-            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            TextureDimension::D2,
-            pixels,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
-        );
+        let crop = pixel_image(w, h, pixels);
         atlas.items.insert(req.key, images.add(crop));
     }
     requests.0 = still_pending;

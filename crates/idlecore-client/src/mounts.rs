@@ -94,7 +94,6 @@ impl Plugin for MountsPlugin {
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn float_canoes(
     mut commands: Commands,
     time: Res<Time>,

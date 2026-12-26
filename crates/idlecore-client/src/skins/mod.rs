@@ -143,11 +143,6 @@ pub fn mount_sprite_size() -> Vec2 {
     Vec2::new(HORSE_FRAME_W as f32, HORSE_FRAME_H as f32) * TINY_FIGURE_HEIGHT / FRAME_H as f32
 }
 
-#[cfg(test)]
-fn movement_locked(skins: &PlayerSkins) -> bool {
-    skins.attack.is_some()
-}
-
 fn step_run_frame(current: usize) -> usize {
     (current + 1) % RUN_FRAMES
 }

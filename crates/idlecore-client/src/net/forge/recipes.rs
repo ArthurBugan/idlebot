@@ -83,7 +83,6 @@ fn can_make(i: usize, view: &CraftView, inv: &Inventory, near: &NearChests, leve
     view.recipes.contains(b.id) && view.near.iter().any(|n| b.recipe.station.satisfied_by(*n)) && craftable_times(b, inv, near) > 0 && view.level >= b.level() && prof_ok(b, levels)
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn side_and_grid(
     mut commands: Commands,
     panel: Res<CommandPanel>,
@@ -259,7 +258,6 @@ struct Face {
     icons: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn detail(
     mut commands: Commands,
     panel: Res<CommandPanel>,

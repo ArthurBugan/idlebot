@@ -109,10 +109,7 @@ pub fn ensure_objects(ctx: &ReducerContext, hex_id: u64, terrain: TerrainType) -
         .map(|r| r.key.clone())
         .collect();
     for key in expired {
-        if let Some(row) = ctx.db.object_removed().key().find(key.clone()) {
-            let _ = row;
-            ctx.db.object_removed().key().delete(key);
-        }
+        ctx.db.object_removed().key().delete(key);
     }
     let occupied: HashSet<u8> = ctx
         .db

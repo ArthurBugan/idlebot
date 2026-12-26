@@ -144,17 +144,11 @@ pub enum PlayerStatus {
 }
 
 impl PlayerStatus {
-    pub const ALL: [PlayerStatus; 2] = [PlayerStatus::Online, PlayerStatus::Offline];
-
     pub const fn as_str(self) -> &'static str {
         match self {
             PlayerStatus::Online => "online",
             PlayerStatus::Offline => "offline",
         }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|k| k.as_str() == s)
     }
 
     pub fn is_online(status: &str) -> bool {
@@ -184,14 +178,6 @@ mod tests {
         }
         assert_eq!(CombatEventKind::parse("spore"), None);
         assert_eq!(CombatEventKind::parse(""), None);
-    }
-
-    #[test]
-    fn kind_strings_are_unique() {
-        let mut seen: Vec<&str> = CombatEventKind::ALL.iter().map(|k| k.as_str()).collect();
-        seen.sort();
-        seen.dedup();
-        assert_eq!(seen.len(), CombatEventKind::ALL.len());
     }
 
     #[test]
@@ -246,14 +232,10 @@ mod tests {
 
     #[test]
     fn status_round_trips() {
-        for s in PlayerStatus::ALL {
-            assert_eq!(PlayerStatus::parse(s.as_str()), Some(s));
-        }
         assert_eq!(STATUS_ONLINE, "online");
         assert_eq!(STATUS_OFFLINE, "offline");
         assert!(PlayerStatus::is_online("online"));
         assert!(!PlayerStatus::is_online("offline"));
-        assert_eq!(PlayerStatus::parse("away"), None);
     }
 
     #[test]

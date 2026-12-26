@@ -1,1 +1,1 @@
-pub const ACTION_COOLDOWN_SECS: u64 = 5;
+pub const ACTION_COOLDOWN_SECS: u64 = 1;

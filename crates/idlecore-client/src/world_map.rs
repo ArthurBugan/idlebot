@@ -155,9 +155,7 @@ fn update_world_map(
 
     if px_per_unit >= SHOW_BELOW_ZOOM {
         for (_, mut vis, _) in &mut tiles {
-            if *vis != Visibility::Hidden {
-                vis.set_if_neq(Visibility::Hidden);
-            }
+            vis.set_if_neq(Visibility::Hidden);
         }
         return;
     }
@@ -204,9 +202,7 @@ fn update_world_map(
         let key = tile.0;
         let show = (key.level == 0 || (lowest..=target).contains(&key.level)) && in_view(key);
         let next = if show { Visibility::Visible } else { Visibility::Hidden };
-        if *vis != next {
-            *vis = next;
-        }
+        vis.set_if_neq(next);
         if show {
             if let Some(c) = cache.tiles.get_mut(&key) {
                 c.last_used = frame;

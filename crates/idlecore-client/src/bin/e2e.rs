@@ -139,7 +139,7 @@ fn main() {
         {
             Ok(c) => c,
             Err(e) => {
-                failures.push(format!("reconnect: cannot connect ({e})"));
+                eprintln!("reconnect: cannot connect ({e})");
                 std::process::exit(1);
             }
         };

@@ -93,7 +93,7 @@ pub fn donate(ctx: &ReducerContext, who: &str, work: u8, item: &str, qty: u64) -
     if wk::done(work, r.stage, &r.given) {
         r.stage += 1;
         r.given = Vec::new();
-        tracing::info!("VILLAGE-WORK {} {} stage {}", v.name, work.name(), r.stage);
+        spacetimedb::log::info!("VILLAGE-WORK {} {} stage {}", v.name, work.name(), r.stage);
     }
     if old.is_some() {
         ctx.db.village_work().key().update(r);

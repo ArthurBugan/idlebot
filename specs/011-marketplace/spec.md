@@ -42,7 +42,7 @@ Purchases and sales are written to the private ledger `gain_log` as `market_buy`
 
 ### 2. Template market in USDT (removed)
 
-The original market for GitHub links, paid in USDT, was removed on 2026-12-23 with the rest of the crypto part. Only the empty `market_listing` table remains.
+The original market for GitHub links, paid in USDT, was removed on 2026-12-23 with the rest of the crypto part. The empty `market_listing` table was dropped in the 2026-12-26 schema cleanup.
 
 ## Where it lives
 
@@ -51,7 +51,7 @@ The original market for GitHub links, paid in USDT, was removed on 2026-12-23 wi
 - Expiry call: `tick` in `crates/idlecore-server/src/combat/tick.rs`
 - Window: `MarketUiPlugin` in `crates/idlecore-client/src/market_ui.rs`; village board: `Spot::Market` in `crates/idlecore-client/src/places/mod.rs`
 - Gear listings: `crates/idlecore-core/src/gear_market.rs`; reducers `market_list_gear`, `market_buy_gear`, `market_cancel_gear` (see [048](../048-letters-and-gear-trade/spec.md))
-- Tables `scroll_listing`, `gear_listing` and the empty `market_listing`: `crates/idlecore-server/src/types/economy_tables.rs`. The template market code and `MarketplaceManager` were deleted.
+- Tables `scroll_listing`, `gear_listing`: `crates/idlecore-server/src/types/economy_tables.rs`. The template market code and `MarketplaceManager` were deleted.
 
 ## Differences from the original spec
 

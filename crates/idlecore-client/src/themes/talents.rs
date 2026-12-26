@@ -3,14 +3,13 @@ use idlecore_core::crafting as cr;
 use idlecore_core::powers::Power;
 use idlecore_core::talents as tl;
 
-use super::stars::button;
 use super::Themes;
 use crate::net::gen::*;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::{Net, NetEvent};
 use crate::ui::kit;
 use crate::ui::panel::{self, CommandPanel, Tab};
-use crate::ui::theme::{self, ButtonKind};
+use crate::ui::theme::{self, spawn_button, ButtonKind};
 
 const CONFIRM_SECS: f64 = 4.0;
 const LIST_W: f32 = 250.0;
@@ -107,13 +106,13 @@ fn path_heads(col: &mut ChildSpawnerCommands, t: &Themes, phone: bool) {
             .with_children(|c| {
                 c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|h| {
                     h.spawn(theme::text(path.label(), if phone { theme::FONT_LABEL } else { theme::FONT_TITLE }, tint));
-                    h.spawn(theme::text(format!("{walked}/{}", tl::TIERS), theme::FONT_LABEL, panel::HEAD_TEXT));
+                    h.spawn(theme::text(format!("{walked}/{}", tl::TIERS), theme::FONT_LABEL, theme::TEXT_TITLE));
                 });
                 if !phone {
                     c.spawn(theme::text(path.about(), theme::FONT_CAPTION, theme::TEXT_MUTED));
                 }
                 c.spawn(theme::bar_track(6.0)).with_child(theme::bar_fill(tint, tint.with_alpha(0.7), walked as f32 / tl::STEPS[2] as f32));
-                c.spawn((theme::text(path_line(path, &t.picks), theme::FONT_CAPTION, if path.bonus(&t.picks).is_some() { panel::GOOD } else { panel::BODY_TEXT }), TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary)));
+                c.spawn((theme::text(path_line(path, &t.picks), theme::FONT_CAPTION, if path.bonus(&t.picks).is_some() { theme::GOOD } else { theme::TEXT_BODY }), TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary)));
             });
         }
     });
@@ -148,7 +147,7 @@ pub fn show(choice: Res<Choice>, mut sides: Query<(&Side, &mut Node)>, mut tabs:
         return;
     }
     for (side, mut node) in &mut sides {
-        node.display = if side.0 == choice.stars { Display::Flex } else { Display::None };
+        theme::show(&mut node, side.0 == choice.stars);
     }
     for (click, mut paint, mut edge) in &mut tabs {
         if let Click::Show(stars) = click {
@@ -160,7 +159,7 @@ pub fn show(choice: Res<Choice>, mut sides: Query<(&Side, &mut Node)>, mut tabs:
     }
 }
 
-pub fn nudge(t: Res<Themes>, mut net: ResMut<Net>, mut told: Local<Option<usize>>) {
+pub fn nudge(t: Res<Themes>, net: ResMut<Net>, mut told: Local<Option<usize>>) {
     if t.player_level == 0 {
         return;
     }
@@ -191,7 +190,7 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, cho
     commands.entity(body).despawn_children().with_children(|col| {
         col.spawn(Node { flex_direction: if phone { FlexDirection::Column } else { FlexDirection::Row }, row_gap: Val::Px(theme::SPACE_3), ..kit::pane_row() }).with_children(|row| {
             row.spawn((if phone { kit::pane_node(0.0) } else { kit::fixed_pane(LIST_W) }, kit::pane_paint())).with_children(|list| {
-                list.spawn(theme::text(waiting_line(tl::waiting(t.player_level, &t.picks), tl::open_tiers(t.player_level)), theme::FONT_LABEL, panel::GOLD_TEXT));
+                list.spawn(theme::text(waiting_line(tl::waiting(t.player_level, &t.picks), tl::open_tiers(t.player_level)), theme::FONT_LABEL, theme::TEXT_GOLD));
                 if phone {
                     list.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|chips| {
                         for n in 0..tl::TIERS {
@@ -247,7 +246,7 @@ fn tier_row(list: &mut ChildSpawnerCommands, n: usize, on: usize, t: &Themes) {
         Click::Tier(n),
     ))
     .with_children(|r| {
-        r.spawn((Node { width: Val::Px(58.0), ..default() }, children![theme::text(format!("Nível {}", tl::level_of(n)), theme::FONT_CAPTION, if open { panel::HEAD_TEXT } else { theme::TEXT_MUTED })]));
+        r.spawn((Node { width: Val::Px(58.0), ..default() }, children![theme::text(format!("Nível {}", tl::level_of(n)), theme::FONT_CAPTION, if open { theme::TEXT_TITLE } else { theme::TEXT_MUTED })]));
         r.spawn(theme::text(text, theme::FONT_LABEL, color));
     });
 }
@@ -263,8 +262,8 @@ fn card(cards: &mut ChildSpawnerCommands, tier: usize, i: usize, t: &Themes, ico
         c.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|top| {
             let size = if crate::touch::is_touch_device() { 56.0 } else { 64.0 };
             top.spawn(kit::well(size)).with_children(|w| kit::icon(w, icons, power_art(talent.power), if size > 60.0 { 46.0 } else { 40.0 }, lit));
-            top.spawn(theme::text(talent.name, theme::FONT_TITLE, if lit { panel::HEAD_TEXT } else { theme::TEXT_MUTED }));
-            top.spawn((theme::text(talent.power.describe(talent.amount), theme::FONT_BODY, if lit { panel::BODY_TEXT } else { theme::TEXT_MUTED }), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
+            top.spawn(theme::text(talent.name, theme::FONT_TITLE, if lit { theme::TEXT_TITLE } else { theme::TEXT_MUTED }));
+            top.spawn((theme::text(talent.power.describe(talent.amount), theme::FONT_BODY, if lit { theme::TEXT_BODY } else { theme::TEXT_MUTED }), TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary)));
         });
         match pick {
             Some(p) if p == i => {
@@ -273,7 +272,7 @@ fn card(cards: &mut ChildSpawnerCommands, tier: usize, i: usize, t: &Themes, ico
             Some(_) => {
                 c.spawn(theme::text("Outro caminho escolhido", theme::FONT_CAPTION, theme::TEXT_MUTED));
             }
-            None if open => button(c, "Escolher", ButtonKind::Primary, true, Click::Pick(tier as u8, i as u8)),
+            None if open => spawn_button(c, "Escolher", ButtonKind::Primary, true, Click::Pick(tier as u8, i as u8)),
             None => {
                 c.spawn(theme::text(format!("Abre no nível {}", tl::level_of(tier)), theme::FONT_LABEL, theme::TEXT_MUTED));
             }
@@ -283,9 +282,9 @@ fn card(cards: &mut ChildSpawnerCommands, tier: usize, i: usize, t: &Themes, ico
 
 fn active(b: &mut ChildSpawnerCommands, t: &Themes, cost: u64, icons: Option<&crate::inventory::ItemIcons>) {
     b.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, flex_shrink: 0.0, ..default() }).with_children(|h| {
-        h.spawn(theme::text("Efeitos ativos", theme::FONT_HEADING, panel::HEAD_TEXT));
+        h.spawn(theme::text("Efeitos ativos", theme::FONT_HEADING, theme::TEXT_TITLE));
         if tl::count(&t.picks) > 0 {
-            button(h, &format!("Refazer talentos · {cost} ouro"), ButtonKind::Danger, t.gold >= cost, Click::Reset(cost));
+            spawn_button(h, &format!("Refazer talentos · {cost} ouro"), ButtonKind::Danger, t.gold >= cost, Click::Reset(cost));
         }
     });
     let all = t.powers.list();
@@ -297,7 +296,7 @@ fn active(b: &mut ChildSpawnerCommands, t: &Themes, cost: u64, icons: Option<&cr
         for (power, n) in all {
             l.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }).with_children(|r| {
                 kit::icon(r, icons, power_art(power), 22.0, true);
-                r.spawn(theme::text(power.describe(n), theme::FONT_LABEL, panel::BODY_TEXT));
+                r.spawn(theme::text(power.describe(n), theme::FONT_LABEL, theme::TEXT_BODY));
             });
         }
     });

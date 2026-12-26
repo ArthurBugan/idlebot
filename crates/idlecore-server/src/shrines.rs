@@ -82,7 +82,7 @@ pub fn tick(ctx: &ReducerContext, now: u64) {
         if first {
             let xp = lm::discovery_xp(p.level);
             add_xp(ctx, &mut p, xp, "discover");
-            tracing::info!("VILLAGE-OPEN {} {}", p.address, v.name);
+            spacetimedb::log::info!("VILLAGE-OPEN {} {}", p.address, v.name);
         }
     }
 }
@@ -121,7 +121,7 @@ pub fn sail(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     log.sailing_to = v.id;
     log.updated_at = now;
     ctx.db.village_log().player().update(log);
-    tracing::info!("SAIL {address} -> {}", v.name);
+    spacetimedb::log::info!("SAIL {address} -> {}", v.name);
     jump(ctx, p, at, now);
     Ok(())
 }
@@ -145,7 +145,7 @@ pub fn read_return(ctx: &ReducerContext, address: &str) -> Result<(), String> {
     if !remove_item(ctx, &p.address, RETURN_SCROLL, 1) {
         return Err(nt::NO_TEM_PERGAMINHO_B.wire());
     }
-    tracing::info!("RETURN {address} -> {}", v.name);
+    spacetimedb::log::info!("RETURN {address} -> {}", v.name);
     jump(ctx, p, at, now);
     Ok(())
 }
@@ -212,7 +212,7 @@ pub fn travel(ctx: &ReducerContext, address: &str, id: u64) -> Result<(), String
     let at = landing(ctx, goal.landings(), &p.address).ok_or(nt::SANTUARIO_BLOQUEADO)?;
     spend_gold(ctx, &mut p, price, "shrine_travel")?;
     jump(ctx, p, at, now);
-    tracing::info!("SHRINE {address} -> {} {km:.1}km {price}G", goal.title());
+    spacetimedb::log::info!("SHRINE {address} -> {} {km:.1}km {price}G", goal.title());
     Ok(())
 }
 

@@ -1,16 +1,27 @@
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::time::Time;
-use idlecore_core::assets::CosmeticAssetType;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::plugins::player::PhysicsBody;
 
-pub fn load_all_assets(mut commands: Commands) {
-    commands.init_resource::<BurstFx>();
-    commands.init_resource::<CosmeticLayers>();
+pub fn pixel_image(width: u32, height: u32, data: Vec<u8>) -> Image {
+    Image::new(Extent3d { width, height, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default())
 }
 
-fn vfx_depth(y: f32, offset: f32) -> f32 {
-    crate::world_floor::prop_depth(y) + offset
+pub fn radial_image(n: u32, rgb: u8, alpha: impl Fn(f32) -> f32) -> Image {
+    let c = n as f32 / 2.0;
+    let mut px = vec![rgb; (n * n * 4) as usize];
+    for y in 0..n {
+        for x in 0..n {
+            let r = (x as f32 + 0.5 - c).hypot(y as f32 + 0.5 - c) / c;
+            px[((y * n + x) * 4 + 3) as usize] = (alpha(r).clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    }
+    pixel_image(n, n, px)
+}
+
+pub fn load_all_assets(mut commands: Commands) {
+    commands.init_resource::<CosmeticLayers>();
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -34,6 +45,12 @@ pub fn next_cosmetic_mode(mode: CosmeticMode) -> CosmeticMode {
 #[derive(Resource, Default)]
 pub struct CosmeticLayers {
     pub mode: CosmeticMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CosmeticAssetType {
+    Hat,
+    Aura,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
@@ -104,7 +121,6 @@ pub fn toggle_cosmetic_layers(
 #[cfg(test)]
 mod cosmetic_tests {
     use super::*;
-    use bevy::app::App;
 
     #[test]
     fn mode_cycles_through_all_states() {
@@ -160,142 +176,5 @@ mod cosmetic_tests {
         app.world_mut().spawn((CosmeticLayerKind(CosmeticAssetType::Hat), Visibility::Hidden));
         app.add_systems(Update, sync_cosmetic_layers);
         app.update();
-    }
-}
-
-#[derive(Component)]
-pub struct ExpandingParticle {
-    pub t: f32,
-    pub life: f32,
-    pub dir: Vec3,
-}
-
-pub fn burst_step(t: f32, life: f32) -> f32 {
-    (t / life).clamp(0.0, 1.0)
-}
-
-pub fn burst_scale(progress: f32) -> f32 {
-    1.0 + 2.0 * progress
-}
-
-#[derive(Resource, Default)]
-pub struct BurstFx {
-    pub pending: Vec<Vec3>,
-}
-
-impl BurstFx {
-    pub fn request(&mut self, at: Vec3) {
-        self.pending.push(at);
-    }
-}
-
-const BURST_PARTICLES: usize = 8;
-const BURST_LIFE: f32 = 0.6;
-const BURST_SPREAD: f32 = 1.2;
-
-pub fn update_burst_vfx(
-    mut burst: ResMut<BurstFx>,
-    time: Res<Time>,
-    mut commands: Commands,
-) {
-    for at in burst.pending.drain(..) {
-        for k in 0..BURST_PARTICLES {
-            let angle = k as f32 * std::f32::consts::TAU / BURST_PARTICLES as f32;
-            let dir = Vec3::new(angle.cos(), angle.sin(), 0.0);
-            commands.spawn((
-                Name::new("burst-particle"),
-                Sprite {
-                    color: Color::srgb(1.0, 0.8, 0.2),
-                    custom_size: Some(Vec2::splat(0.9)),
-                    ..default()
-                },
-                Transform::from_xyz(at.x, at.y, vfx_depth(at.y, 20.0))
-                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
-                ExpandingParticle { t: 0.0, life: BURST_LIFE, dir },
-            ));
-        }
-    }
-    let _ = time;
-}
-
-pub fn expire_burst_particles(
-    mut commands: Commands,
-    mut particles: Query<(Entity, &mut ExpandingParticle)>,
-    time: Res<Time>,
-) {
-    let dt = time.delta_secs();
-    for (entity, mut p) in &mut particles {
-        p.t += dt;
-        if p.t >= p.life {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-pub fn apply_burst_expansion(
-    mut particles: Query<(&ExpandingParticle, &mut Transform)>,
-) {
-    for (p, mut t) in &mut particles {
-        let progress = burst_step(p.t, p.life);
-        let scale = burst_scale(progress);
-        t.translation.x += p.dir.x * BURST_SPREAD * progress;
-        t.translation.y += p.dir.y * BURST_SPREAD * progress;
-        t.scale = Vec3::splat(scale);
-    }
-}
-
-#[cfg(test)]
-mod burst_tests {
-    use super::*;
-    use bevy::app::App;
-    use bevy::time::TimePlugin;
-
-    #[test]
-    fn burst_math_is_monotonic() {
-        for i in 0..10u32 {
-            let t = i as f32;
-            let p = i as f32 / 10.0;
-            assert!((burst_step(t, 10.0) - p).abs() < 1e-6);
-            assert!(burst_scale(0.0) >= 1.0);
-        }
-        assert!((burst_scale(1.0) - 3.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn requests_accumulate_until_drained() {
-        let mut fx = BurstFx::default();
-        assert!(fx.pending.is_empty());
-        fx.request(Vec3::new(1.0, 2.0, 3.0));
-        fx.request(Vec3::new(4.0, 5.0, 6.0));
-        assert_eq!(fx.pending.len(), 2);
-    }
-
-    #[test]
-    fn update_spawns_ring_and_consumes_requests() {
-        let mut app = App::new();
-        app.add_plugins(TimePlugin);
-        app.init_resource::<BurstFx>();
-        app.world_mut().resource_mut::<BurstFx>().request(Vec3::ZERO);
-        app.add_systems(Update, update_burst_vfx);
-        app.update();
-        assert!(app.world_mut().resource::<BurstFx>().pending.is_empty());
-        let count = app.world_mut().query::<&ExpandingParticle>().iter(app.world()).count();
-        assert_eq!(count, BURST_PARTICLES);
-    }
-
-    #[test]
-    fn expire_removes_old_particles() {
-        let mut app = App::new();
-        app.add_plugins(TimePlugin);
-        app.insert_resource(Assets::<Mesh>::default());
-        app.insert_resource(Assets::<StandardMaterial>::default());
-        app.world_mut().spawn((
-            ExpandingParticle { t: 5.0, life: 1.0, dir: Vec3::Y },
-            Transform::default(),
-        ));
-        app.add_systems(Update, expire_burst_particles);
-        app.update();
-        let count = app.world_mut().query::<&ExpandingParticle>().iter(app.world()).count();
-        assert_eq!(count, 0);
     }
 }

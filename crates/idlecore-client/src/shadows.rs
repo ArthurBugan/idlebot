@@ -1,6 +1,5 @@
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use bevy::sprite::Anchor;
 use idlecore_core::daylight::{self as dl, ShadowCast};
 
@@ -55,13 +54,7 @@ pub(crate) fn blob_image(n: u32) -> Image {
             px[((y * n + x) * 4 + 3) as usize] = (a * 255.0) as u8;
         }
     }
-    Image::new(
-        Extent3d { width: n, height: n, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        px,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(n, n, px)
 }
 
 #[derive(Component)]
@@ -180,9 +173,7 @@ fn update_sun_shadows(
             continue;
         }
         let want = if on { Visibility::Inherited } else { Visibility::Hidden };
-        if *vis != want {
-            *vis = want;
-        }
+        vis.set_if_neq(want);
         if on {
             *xf = sun_shadow_transform(shadow.base_y, parent_xf.translation.z, cast);
             sprite.color = Color::srgba(0.02, 0.03, 0.08, cast.alpha);

@@ -1,13 +1,13 @@
-use bevy::asset::RenderAssetUsages;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use std::collections::HashMap;
 
 use crate::fps_counter::FpsText;
 use crate::nature_art::TreeStyle;
 use crate::player::Player;
 use crate::plugins::world::StreamingWorldResource;
+use crate::ui::theme;
 use idlecore_core::grid::TileCoord;
 use idlecore_core::slots::{slot_center, slot_tile, world_pos_to_slot};
 use idlecore_core::terrain::TerrainType;
@@ -97,17 +97,10 @@ pub fn shift_origin_caches(
 }
 
 fn blank_image(size: u32) -> Image {
-    Image::new(
-        Extent3d { width: size, height: size, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        vec![0u8; (size * size * 4) as usize],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(size, size, vec![0u8; (size * size * 4) as usize])
 }
 
 pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
-    let font: Handle<Font> = crate::ui::panel::ui_font();
     let state = MinimapState::default();
     let size = state.image_size();
     let handle = images.add(blank_image(size));
@@ -127,12 +120,12 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                 height: Val::Px(COMPACT_SIZE),
                 overflow: Overflow::clip(),
                 border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(crate::ui::theme::RADIUS_LG)),
+                border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                 ..default()
             },
             BackgroundColor(Color::srgb(VOID[0], VOID[1], VOID[2])),
-            BorderColor::all(crate::ui::theme::GOLD),
-            Outline::new(Val::Px(2.0), Val::ZERO, crate::ui::theme::INK),
+            BorderColor::all(theme::GOLD),
+            Outline::new(Val::Px(2.0), Val::ZERO, theme::INK),
             BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0), Val::Px(14.0)),
         ))
         .with_children(|parent| {
@@ -163,31 +156,31 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                         border: UiRect::bottom(Val::Px(1.0)),
                         ..default()
                     },
-                    crate::ui::theme::vgrad(Color::srgba(0.12, 0.085, 0.065, 0.94), Color::srgba(0.06, 0.04, 0.03, 0.88)),
-                    BorderColor::all(crate::ui::theme::GOLD.with_alpha(0.5)),
+                    theme::vgrad(Color::srgba(0.12, 0.085, 0.065, 0.94), Color::srgba(0.06, 0.04, 0.03, 0.88)),
+                    BorderColor::all(theme::GOLD.with_alpha(0.5)),
                 ))
                 .with_children(|h| {
                     h.spawn((
                         MinimapZoneText,
                         Node { max_width: Val::Px(HEADER_TEXT_WIDTH), flex_shrink: 1.0, ..default() },
                         Text::new(""),
-                        TextFont { font: FontSource::Handle(font.clone()), font_size: crate::ui::theme::FONT_LABEL.into(), ..default() },
+                        theme::font(theme::FONT_LABEL),
                         TextColor(Color::WHITE),
-                        crate::ui::panel::text_shadow(),
+                        theme::shadow(),
                     ));
                     h.spawn(crate::sky::sky_icon(&asset_server));
                     h.spawn((
                         Text::new("N"),
-                        TextFont { font: FontSource::Handle(font.clone()), font_size: 13.0.into(), ..default() },
-                        TextColor(crate::ui::panel::GOLD_TEXT),
-                        crate::ui::panel::text_shadow(),
+                        theme::font(13.0),
+                        TextColor(theme::TEXT_GOLD),
+                        theme::shadow(),
                     ));
                 });
             parent.spawn((
                 crate::themes::CorruptionPlate,
                 Node { position_type: PositionType::Absolute, top: Val::Px(24.0), left: Val::Px(6.0), ..default() },
                 Text::new(""),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                theme::font(11.0),
                 TextColor(Color::srgb(0.93, 0.74, 1.0)),
                 TextShadow { color: Color::srgb(0.12, 0.02, 0.18), offset: Vec2::new(1.0, 1.0) },
                 Visibility::Hidden,
@@ -209,7 +202,7 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                     p.spawn((
                         FpsText,
                         Text::new("FPS: 0"),
-                        TextFont { font: FontSource::Handle(font.clone()), font_size: 11.0.into(), ..default() },
+                        theme::font(11.0),
                         TextColor(Color::srgb(0.8, 1.0, 0.8)),
                     ));
                 });
@@ -230,7 +223,7 @@ pub fn spawn_minimap_ui(mut commands: Commands, asset_server: Res<AssetServer>, 
                     p.spawn((
                         crate::ping::PingText,
                         Text::new(crate::ping::ping_label(None)),
-                        TextFont { font: FontSource::Handle(font), font_size: 11.0.into(), ..default() },
+                        theme::font(11.0),
                         TextColor(crate::ping::ping_color(None)),
                     ));
                 });

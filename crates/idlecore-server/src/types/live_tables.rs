@@ -39,7 +39,6 @@ pub struct LiveRally {
     pub mob_id: u64,
     pub started_ms: u64,
     pub until_ms: u64,
-    pub next_ms: u64,
 }
 
 #[derive(Clone, Debug)]

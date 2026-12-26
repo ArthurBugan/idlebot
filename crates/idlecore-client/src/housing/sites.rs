@@ -88,7 +88,7 @@ pub fn is_news(at: u64, now: u64) -> bool {
     now.saturating_sub(at) < NEWS_SECS
 }
 
-pub fn read_sites(time: Res<Time>, me: Res<crate::player::PlayerTransform>, mut net: ResMut<Net>, mut log: ResMut<SiteLog>) {
+pub fn read_sites(time: Res<Time>, me: Res<crate::player::PlayerTransform>, net: ResMut<Net>, mut log: ResMut<SiteLog>) {
     log.wait -= time.delta_secs();
     if log.wait > 0.0 {
         return;

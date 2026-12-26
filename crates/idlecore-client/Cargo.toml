@@ -11,14 +11,10 @@ bevy_kira_audio = { version = "0.27", default-features = false, features = ["wav
 serde = { workspace = true }
 serde_json = { workspace = true }
 spacetimedb-sdk = { workspace = true }
-anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-image = "0.25"
 web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Performance", "HtmlInputElement", "Event", "KeyboardEvent", "HtmlElement", "Navigator", "Location", "History"] }
 
-
-# On web, the SpacetimeDB SDK must use its browser (wasm) transport.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 arboard = { version = "3.7", default-features = false }
 

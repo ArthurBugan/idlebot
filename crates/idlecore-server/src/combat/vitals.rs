@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::{respawn_point, RespawnPoint};
 
 pub fn offline_regen(cur: u32, max: u32, last_seen: u64, hostile_until: u64, now: u64) -> u32 {
     let gained = now.saturating_sub(last_seen.max(hostile_until)).saturating_mul(combat::PLAYER_REGEN_PER_TICK as u64);
@@ -15,24 +16,13 @@ pub(super) fn player_pass(ctx: &ReducerContext, now: u64) {
                 continue;
             }
             if let Some((x, y)) = crate::housing::home_spawn(ctx, &p.address) {
-                wake_at_home(ctx, &p, x, y, now);
+                revive_at(ctx, &p, (x, y), "home ", now);
                 continue;
             }
             let camp = crate::crafting::bound_campfire(ctx, &p.address);
-            let mut s = p.clone();
             let (rq, rr) = respawn_tile(ctx, &p);
             let spot = if camp.is_none() { crate::villages::respawn_spot(ctx, &p, (rq, rr)) } else { None };
-            crate::villages::put(&mut s, spot.unwrap_or_else(|| tile_center(rq, rr)));
-            let (rq, rr) = (s.hex_q, s.hex_r);
-            s.player_hp = max_hp_of(&p);
-            s.grace_until = now + combat::RESPAWN_GRACE_SECS;
-            s.death_until = 0;
-            s.dash_until = 0;
-            s.hostile_until = 0;
-            ctx.db.player().address().update(s);
-            crate::world::ensure_tiles_around(ctx, rq, rr);
-            crate::world::ensure_deco_around(ctx, rq, rr);
-            tracing::info!("PLAYER-RESPAWN {} at ({rq},{rr})", p.address);
+            revive_at(ctx, &p, spot.unwrap_or_else(|| tile_center(rq, rr)), "", now);
             continue;
         }
         remember_safe_spot(ctx, &p, now);
@@ -53,9 +43,9 @@ pub(super) fn player_pass(ctx: &ReducerContext, now: u64) {
     }
 }
 
-fn wake_at_home(ctx: &ReducerContext, p: &Player, x: f64, y: f64, now: u64) {
+fn revive_at(ctx: &ReducerContext, p: &Player, spot: (f64, f64), place: &str, now: u64) {
     let mut s = p.clone();
-    crate::villages::put(&mut s, (x, y));
+    crate::villages::put(&mut s, spot);
     let (q, r) = (s.hex_q, s.hex_r);
     s.player_hp = max_hp_of(p);
     s.grace_until = now + combat::RESPAWN_GRACE_SECS;
@@ -65,13 +55,12 @@ fn wake_at_home(ctx: &ReducerContext, p: &Player, x: f64, y: f64, now: u64) {
     ctx.db.player().address().update(s);
     crate::world::ensure_tiles_around(ctx, q, r);
     crate::world::ensure_deco_around(ctx, q, r);
-    tracing::info!("PLAYER-RESPAWN {} at home ({q},{r})", p.address);
+    spacetimedb::log::info!("PLAYER-RESPAWN {} at {place}({q},{r})", p.address);
 }
 
 pub(super) const SAFE_SPOT_CALM_SECS: u64 = 8;
 
 pub(super) fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
-    use crate::types::{respawn_point, RespawnPoint};
     if p.status != STATUS_ONLINE || p.hostile_until + SAFE_SPOT_CALM_SECS > now {
         return;
     }
@@ -95,7 +84,6 @@ pub(super) fn remember_safe_spot(ctx: &ReducerContext, p: &Player, now: u64) {
 }
 
 pub fn respawn_tile(ctx: &ReducerContext, p: &Player) -> (i32, i32) {
-    use crate::types::respawn_point;
     if let Some(r) = ctx.db.respawn_point().player().find(&p.address) {
         if r.campfire_id == 0 || crate::crafting::bound_campfire(ctx, &p.address).is_some() {
             return (r.hex_q, r.hex_r);
@@ -111,15 +99,12 @@ pub(crate) fn emit_player_event(
     ctx: &ReducerContext,
     kind: &str,
     target_hex_id: u64,
-    wave_id: u64,
     attacker_mob: u64,
     detail: &str,
     now: u64,
 ) {
     ctx.db.combat_event().insert(crate::types::CombatEvent {
         event_id: 0,
-        capital_id: 0,
-        wave_id,
         tick_at: now,
         kind: kind.to_string(),
         attacker_mob,
@@ -130,6 +115,3 @@ pub(crate) fn emit_player_event(
     });
 }
 
-pub fn player_defense(ctx: &ReducerContext, address: &str) -> u32 {
-    crate::economy::find_player(ctx, address).map(|p| p.gear_def).unwrap_or(0)
-}

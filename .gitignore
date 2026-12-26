@@ -4,7 +4,7 @@
 target/
 Cargo.lock
 .DS_Store
-._DS_Store
+._*
 
 # SpacetimeDB
 stdb_*

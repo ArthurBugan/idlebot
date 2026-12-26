@@ -6,7 +6,8 @@ use idlecore_core::weather::{self, Sky};
 use crate::floating_origin::local_to_server;
 use crate::net::plugin::{Net, NetEvent};
 use crate::player::PlayerTransform;
-use crate::world_floor::pixel_image;
+use crate::assets::pixel_image;
+use crate::ui::theme;
 
 const SIDE: usize = 96;
 const TILE: f32 = SIDE as f32 * SLOT_SIZE / 25.0;
@@ -165,7 +166,7 @@ fn repeating(mut img: Image) -> Image {
 }
 
 fn hang_veils(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let mut add = |px: Vec<u8>, w: usize| images.add(repeating(pixel_image(w, SIDE, px)));
+    let mut add = |px: Vec<u8>, w: usize| images.add(repeating(pixel_image(w as u32, SIDE as u32, px)));
     let splash = splash_pixels(77, 13);
     let frames: Vec<Handle<Image>> = (0..SPLASH_FRAMES)
         .map(|f| {
@@ -253,10 +254,7 @@ pub fn icon_rect(sky: Sky) -> Option<Rect> {
 fn show_icon(w: Res<Weather>, mut q: Query<(&mut Node, &mut ImageNode), With<SkyIcon>>) {
     for (mut n, mut i) in &mut q {
         let rect = icon_rect(w.sky);
-        let want = if rect.is_some() { Display::Flex } else { Display::None };
-        if n.display != want {
-            n.display = want;
-        }
+        theme::show(&mut n, rect.is_some());
         if rect.is_some() && i.rect != rect {
             i.rect = rect;
         }

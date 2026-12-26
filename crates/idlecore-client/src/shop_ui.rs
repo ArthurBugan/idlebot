@@ -10,7 +10,7 @@ use spacetimedb_sdk::Table;
 
 use crate::inventory::ItemIcons;
 use crate::folk_art::{self, Mood};
-use crate::market_ui::{button_with, label, price_pill, row_node};
+use crate::market_ui::{button_with, price_pill, row_node};
 use crate::net::gen::buy_vehicle_reducer::buy_vehicle;
 use crate::net::gen::care_vehicle_reducer::care_vehicle;
 use crate::net::gen::accept_tale_reducer::accept_tale;
@@ -91,12 +91,12 @@ fn spawn_shop_tab(mut commands: Commands) {
             c.spawn(Node { column_gap: Val::Px(theme::SPACE_3), align_items: AlignItems::Center, ..default() }).with_children(|r| {
                 r.spawn((Face, Node { width: Val::Px(88.0), height: Val::Px(88.0), flex_shrink: 0.0, ..default() }, ImageNode::default()));
                 r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_1), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
-                    t.spawn((WhoName, theme::text("", theme::FONT_TITLE, panel::HEAD_TEXT)));
+                    t.spawn((WhoName, theme::text("", theme::FONT_TITLE, theme::TEXT_TITLE)));
                     t.spawn((
                         Node { padding: UiRect::axes(Val::Px(theme::SPACE_3), Val::Px(theme::SPACE_2)), align_self: AlignSelf::Start, max_width: Val::Percent(100.0), border_radius: BorderRadius::new(Val::Px(2.0), Val::Px(10.0), Val::Px(10.0), Val::Px(10.0)), ..default() },
                         BackgroundColor(Color::srgb(0.96, 0.87, 0.70)),
                     ))
-                    .with_child((WhoLine, label(&panel::ui_font(), String::new(), theme::FONT_BODY, Color::srgb(0.22, 0.12, 0.10))));
+                    .with_child((WhoLine, theme::label(String::new(), theme::FONT_BODY, Color::srgb(0.22, 0.12, 0.10))));
                 });
             });
             c.spawn((kit::pane_node(1.0), kit::pane_paint())).with_child((
@@ -186,17 +186,16 @@ fn icon(icons: Option<&ItemIcons>, item: &str) -> impl Bundle {
 }
 
 fn row(col: &mut ChildSpawnerCommands, icons: Option<&ItemIcons>, item: &str, name: String, line: String, ok: bool, price: Option<u64>, buttons: &[(String, ShopBtn, bool)]) {
-    let font = panel::ui_font();
     col.spawn(row_node()).entry::<Node>().and_modify(|mut n| n.width = Val::Percent(49.6)).entity().with_children(|r| {
         r.spawn(kit::well(32.0)).with_children(|w| {
             w.spawn(icon(icons, item));
         });
         r.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|t| {
-            t.spawn(label(&font, name, theme::FONT_BODY, panel::HEAD_TEXT));
-            t.spawn(label(&font, line, 11.0, if ok { panel::MUTED_TEXT } else { theme::BAD }));
+            t.spawn(theme::label(name, theme::FONT_BODY, theme::TEXT_TITLE));
+            t.spawn(theme::label(line, 11.0, if ok { theme::TEXT_MUTED } else { theme::BAD }));
         });
         if let Some(p) = price {
-            r.spawn(price_pill(&font, p));
+            r.spawn(price_pill(p));
         }
         for (text, btn, on) in buttons {
             let kind = theme::ButtonKind::Primary;
@@ -267,7 +266,6 @@ fn story_card(col: &mut ChildSpawnerCommands, s: &TaleState, who: Folk, level: u
     });
 }
 
-#[allow(clippy::too_many_arguments)]
 fn rebuild_shop(
     mut commands: Commands,
     state: Res<CommandPanel>,

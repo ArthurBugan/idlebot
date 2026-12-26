@@ -48,10 +48,6 @@ fn spot_at(x: f64, y: f64) -> Option<Spot> {
     }
 }
 
-pub fn quest_board_near(me: Vec2) -> bool {
-    spot_near(me) == Some(Spot::Quests)
-}
-
 pub fn open_quest_board(panel: &mut CommandPanel) {
     crate::quests::open_journal(panel);
 }
@@ -118,7 +114,12 @@ pub fn minimap_pixels(places: &Places, to_img: impl Fn(f64, f64) -> (i64, i64), 
 
 impl Places {
     pub fn interact(&mut self, me: Vec2, panel: &mut CommandPanel) -> bool {
-        let Some(spot) = spot_near(me) else { return false };
+        let (x, y) = local_to_server(me);
+        self.interact_at(x, y, panel)
+    }
+
+    fn interact_at(&mut self, x: f64, y: f64, panel: &mut CommandPanel) -> bool {
+        let Some(spot) = spot_at(x, y) else { return false };
         let open = |panel: &mut CommandPanel, tab| {
             panel.open = true;
             panel.tab = tab;
@@ -129,7 +130,6 @@ impl Places {
             Spot::Bench | Spot::Fire => open(panel, Tab::Forge),
             Spot::Shrine => self.open_map = true,
             Spot::Folk(f) => {
-                let (x, y) = local_to_server(me);
                 let slot = idlecore_core::housing::slot_at_global(x, y);
                 self.talk = Some((f, vl::at(slot.0, slot.1, vl::SAFE_GROW).map_or(0, |v| v.id)));
                 self.chats = self.chats.wrapping_add(1);
@@ -208,11 +208,9 @@ mod tests {
         let (x, y) = slot_center_global(s.0, s.1 - 1);
         let mut places = Places::default();
         let mut panel = CommandPanel::default();
-        let me = crate::floating_origin::server_to_local(x, y);
-        if me.length() < 1.0e6 {
-            assert!(places.interact(me, &mut panel));
-            assert!(panel.is_open(Tab::Market));
-        }
+        assert_eq!(spot_at(x, y), Some(Spot::Market));
+        assert!(places.interact_at(x, y, &mut panel));
+        assert!(panel.is_open(Tab::Market));
         assert_eq!(stations_near(x, y), vec![]);
     }
 

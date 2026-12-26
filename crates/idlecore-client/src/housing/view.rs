@@ -156,7 +156,6 @@ fn light_of(piece: &Piece, frame: u8) -> Option<GameLight> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sync_sprites(
     mut commands: Commands,
     time: Res<Time>,
@@ -299,12 +298,12 @@ pub fn fade_roofs(time: Res<Time>, reveal: Res<Reveal>, build: Res<HouseBuild>, 
 
 pub fn flicker_lamps(time: Res<Time>, mut art: ResMut<HouseArt>, mut images: ResMut<Assets<Image>>, me: Res<crate::player::PlayerTransform>, mut lamps: Query<(&LampFlame, &Transform, &mut Sprite)>) {
     for (flame, at, mut sprite) in &mut lamps {
-        let Some(piece) = hs::get(flame.1) else { return };
+        let Some(piece) = hs::get(flame.1) else { continue };
         let folk = Folk::of_spot(flame.1).is_some();
         let (fps, frames) = if folk { (4.0, u32::from(crate::folk_art::FRAMES)) } else { (8.0, u32::from(LAMP_FRAMES)) };
         let turned = if folk { crate::folk_art::turn((me.translation - at.translation).truncate()) * crate::folk_art::FRAMES } else { 0 };
         let frame = ((time.elapsed_secs() + flame.0) * fps) as u32 % frames + u32::from(turned);
-        let Some((image, _)) = art.get(ArtKey { frame: frame as u8, mask: flame.2, ..ArtKey::plain(piece) }, &mut images) else { return };
+        let Some((image, _)) = art.get(ArtKey { frame: frame as u8, mask: flame.2, ..ArtKey::plain(piece) }, &mut images) else { continue };
         if sprite.image != image {
             sprite.image = image;
         }

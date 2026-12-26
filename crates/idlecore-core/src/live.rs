@@ -220,12 +220,27 @@ pub fn is_live(address: &str) -> bool {
     address.starts_with(ADDRESS_PREFIX)
 }
 
-fn blocked(text: &str) -> bool {
-    let squashed: String = fold(text).chars().filter(|c| c.is_alphanumeric()).collect();
-    BLOCKED.iter().any(|w| squashed.contains(w))
+fn unleet(c: char) -> Option<char> {
+    match c {
+        '0' => Some('o'),
+        '3' => Some('e'),
+        '4' => Some('a'),
+        '5' | '$' => Some('s'),
+        '7' => Some('t'),
+        c if c.is_alphanumeric() || c == '@' => Some(c),
+        _ => None,
+    }
 }
 
-fn stamp(seed: &str) -> u64 {
+fn blocked(text: &str) -> bool {
+    let squashed: String = fold(text).split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).flat_map(|w| w.chars().filter_map(unleet)).collect();
+    [("i", "a"), ("i", "o"), ("l", "a"), ("l", "o")]
+        .iter()
+        .map(|(one, at)| squashed.replace('1', one).replace('@', at))
+        .any(|s| BLOCKED.iter().any(|w| s.contains(w)))
+}
+
+pub(crate) fn stamp(seed: &str) -> u64 {
     seed.bytes().fold(1469598103934665603u64, |h, b| (h ^ u64::from(b)).wrapping_mul(1099511628211))
 }
 
@@ -238,7 +253,7 @@ pub fn clean_nick(raw: &str, tiktok_id: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     let kept: String = kept.chars().take(NICK_MAX).collect();
-    if kept.chars().filter(|c| !c.is_whitespace()).count() < 2 || blocked(&kept) {
+    if kept.chars().filter(|c| !c.is_whitespace()).count() < 2 || blocked(raw) || blocked(&kept) {
         return format!("Viajante {}", stamp(tiktok_id) % 9000 + 1000);
     }
     kept
@@ -266,12 +281,7 @@ pub fn ring_spot(host: (f64, f64), tiktok_id: &str) -> (f64, f64) {
 }
 
 pub fn leash(host: (f64, f64), spot: (f64, f64)) -> (f64, f64) {
-    let (dx, dy) = (spot.0 - host.0, spot.1 - host.1);
-    let d = dx.hypot(dy);
-    if d <= LEASH {
-        return spot;
-    }
-    (host.0 + dx / d * LEASH, host.1 + dy / d * LEASH)
+    crate::live_mind::keep_in(host, spot, LEASH)
 }
 
 pub fn order_live(until: u64, now: u64) -> bool {
@@ -649,7 +659,6 @@ mod tests {
         assert_eq!(address_of("Maria.Silva_9").as_deref(), Some("tt-maria.silva_9"));
         assert_eq!(address_of("ﾟ✿ﾟ"), None);
         assert!(is_live("tt-ana") && !is_live("ana"));
-        assert_eq!(skin_of("ana"), skin_of("ana"));
     }
 
     #[test]
@@ -657,9 +666,24 @@ mod tests {
         assert_eq!(clean_nick("  Ana   Lu  ", "x"), "Ana Lu");
         assert_eq!(clean_nick("✨Bia✨", "x"), "✨Bia✨");
         assert_eq!(clean_nick("UmNomeMuitoMuitoComprido", "x").chars().count(), NICK_MAX);
-        assert!(clean_nick("P0rra", "x").starts_with("Viajante") || clean_nick("porra", "x").starts_with("Viajante"));
-        assert!(clean_nick("porra", "x").starts_with("Viajante"));
+        for rude in ["porra", "PoRRa", "Pórra"] {
+            assert!(clean_nick(rude, "x").starts_with("Viajante"), "{rude}");
+        }
         assert_eq!(clean_nick("✨", "abc"), clean_nick("", "abc"));
+    }
+
+    #[test]
+    fn look_alike_spellings_of_bad_words_are_blocked() {
+        assert_eq!(clean_text("5 hits seguidos").as_deref(), Some("5 hits seguidos"));
+        assert_eq!(clean_text("tenho 70 pontos").as_deref(), Some("tenho 70 pontos"));
+        for rude in ["P0rra", "p@rr4", "PORR4", "pu7a", "$hit", "5hit", "f0da-se fdp", "h1tler", "cara1ho", "n4z1"] {
+            assert!(clean_nick(rude, "x").starts_with("Viajante"), "{rude}");
+        }
+        assert_eq!(clean_text("vai t0m4r, p0rra"), None);
+        for fine in ["Ana2024", "Lia_07", "Bia 3000", "Rafa1", "Leo 45", "Zé1990"] {
+            assert_eq!(clean_nick(fine, "x"), fine, "{fine}");
+        }
+        assert_eq!(clean_nick("p@ul0", "x"), "pul0");
         assert_eq!(clean_text("oi\n\tgente"), Some("oi gente".into()));
         assert_eq!(clean_text("vai se fuder fdp"), None);
         assert_eq!(clean_text("   "), None);

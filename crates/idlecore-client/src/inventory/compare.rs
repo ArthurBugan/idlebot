@@ -133,12 +133,9 @@ pub(super) fn fill_card(
             None if row.0 == 0 => ("Mesmos atributos".to_string(), theme::TEXT_MUTED),
             None => (String::new(), theme::TEXT_MUTED),
         };
-        let display = if want.is_empty() { Display::None } else { Display::Flex };
+        theme::show(&mut node, !want.is_empty());
         text.set_if_neq(Text(want));
         color.set_if_neq(TextColor(paint));
-        if node.display != display {
-            node.display = display;
-        }
     }
 }
 
@@ -147,7 +144,7 @@ mod tests {
     use super::*;
 
     fn piece(slot: u8, dmg: u32, def: u32) -> GearInfo {
-        GearInfo { id: 1, slot, weapon_id: 0, base: "x".into(), name: "x".into(), rarity: 0, item_level: 1, dmg, def, hp: 0, crit_pct: 0, equipped: false, plus: 0, progress: 0 }
+        GearInfo { id: 1, slot, base: "x".into(), name: "x".into(), item_level: 1, dmg, def, ..default() }
     }
 
     #[test]

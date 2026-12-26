@@ -1,7 +1,6 @@
-use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 use idlecore_core::stamina as st;
 
 use crate::player::ClientPlayer;
@@ -82,7 +81,6 @@ impl HudView {
     }
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn hide_hud_until_login(
     net: Res<crate::net::plugin::Net>,
     panel: Res<panel::CommandPanel>,
@@ -101,33 +99,6 @@ pub fn hide_hud_until_login(
         let shown = if is_bar { bar } else { now.hud() };
         let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         v.set_if_neq(want);
-    }
-}
-
-#[cfg(test)]
-mod view_tests {
-    use super::*;
-
-    #[test]
-    fn notices_stay_readable_over_a_panel_but_nothing_covers_the_map() {
-        let play = HudView { playing: true, ..default() };
-        assert!(play.hud() && play.talk());
-        assert!(!HudView { panel: true, ..play }.hud() && HudView { panel: true, ..play }.talk());
-        assert!(!HudView { covered: true, ..play }.hud() && !HudView { covered: true, ..play }.talk());
-        assert!(!HudView::default().talk());
-    }
-
-    #[test]
-    fn on_a_phone_the_tip_gives_its_place_to_a_boss_or_the_party() {
-        assert!(tip_fits(false, true, true) && tip_fits(true, false, false));
-        assert!(!tip_fits(true, true, false) && !tip_fits(true, false, true));
-        assert_eq!((plate_top(false, false), plate_top(true, false), plate_top(true, true)), (64.0, 8.0, 64.0));
-    }
-
-    #[test]
-    fn the_action_bar_makes_room_for_building_on_a_phone() {
-        assert!(!bar_shown(true, true, true) && bar_shown(true, true, false) && bar_shown(true, false, true));
-        assert!(!bar_shown(false, false, false));
     }
 }
 
@@ -194,13 +165,7 @@ fn pixel_icon(rows: &[&str], paint: [[u8; 3]; 4]) -> Image {
             None => [0, 0, 0, 0],
         })
         .collect();
-    let mut img = Image::new(
-        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
+    let mut img = pixel_image(w, h, data);
     img.sampler = ImageSampler::nearest();
     img
 }
@@ -297,7 +262,7 @@ pub fn spawn_chip(row: &mut ChildSpawnerCommands, kind: ChipKind) {
                 theme::glow(Color::srgba(1.0, 0.6, 0.2, 0.8), 0.0, 5.0),
             ));
         }
-        chip.spawn((ActionChipLabel(kind), theme::text("", theme::FONT_LABEL, panel::BODY_TEXT), TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap)));
+        chip.spawn((ActionChipLabel(kind), theme::text("", theme::FONT_LABEL, theme::TEXT_BODY), TextLayout::new(Justify::Left, bevy::text::LineBreak::NoWrap)));
     });
 }
 
@@ -331,7 +296,7 @@ pub fn heart_beat(t: f32, low: bool) -> f32 {
     1.0 + 0.2 * beat
 }
 
-pub fn announce_rest(player: Query<&ClientPlayer>, mut net: ResMut<crate::net::plugin::Net>, mut last: Local<Option<u64>>) {
+pub fn announce_rest(player: Query<&ClientPlayer>, net: ResMut<crate::net::plugin::Net>, mut last: Local<Option<u64>>) {
     let Ok(p) = player.single() else { return };
     let prev = last.replace(p.rested_until_utc);
     if prev.is_some_and(|v| p.rested_until_utc > v + 5) {
@@ -341,7 +306,6 @@ pub fn announce_rest(player: Query<&ClientPlayer>, mut net: ResMut<crate::net::p
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub fn update_life(
     time: Res<Time>,
     player: Query<&ClientPlayer>,
@@ -381,7 +345,6 @@ pub fn update_life(
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub fn update_dodge(
     player: Query<&ClientPlayer>,
     stamina: Res<StaminaPrediction>,
@@ -409,11 +372,8 @@ pub fn update_dodge(
             n.height = veil;
         }
     }
-    let tip = if hovered { Display::Flex } else { Display::None };
     if let Ok(mut n) = nodes.p1().single_mut() {
-        if n.display != tip {
-            n.display = tip;
-        }
+        theme::show(&mut n, hovered);
     }
     if let Ok(mut t) = texts.p0().single_mut() {
         t.set_if_neq(Text(if left > 0 { format!("{:.1}", left as f32 / 1000.0) } else { String::new() }));
@@ -442,10 +402,7 @@ pub fn update_chips(
             ChipKind::Rested => (rested > 0, true),
             ChipKind::Meal => (meal.is_some(), true),
         };
-        let want = if show { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, show);
         border.set_if_neq(BorderColor::all(chip_style(ready).0));
     }
     for (label, mut text, mut color) in &mut labels {
@@ -466,6 +423,28 @@ pub fn update_chips(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notices_stay_readable_over_a_panel_but_nothing_covers_the_map() {
+        let play = HudView { playing: true, ..default() };
+        assert!(play.hud() && play.talk());
+        assert!(!HudView { panel: true, ..play }.hud() && HudView { panel: true, ..play }.talk());
+        assert!(!HudView { covered: true, ..play }.hud() && !HudView { covered: true, ..play }.talk());
+        assert!(!HudView::default().talk());
+    }
+
+    #[test]
+    fn on_a_phone_the_tip_gives_its_place_to_a_boss_or_the_party() {
+        assert!(tip_fits(false, true, true) && tip_fits(true, false, false));
+        assert!(!tip_fits(true, true, false) && !tip_fits(true, false, true));
+        assert_eq!((plate_top(false, false), plate_top(true, false), plate_top(true, true)), (64.0, 8.0, 64.0));
+    }
+
+    #[test]
+    fn the_action_bar_makes_room_for_building_on_a_phone() {
+        assert!(!bar_shown(true, true, true) && bar_shown(true, true, false) && bar_shown(true, false, true));
+        assert!(!bar_shown(false, false, false));
+    }
 
     #[test]
     fn the_life_bar_never_looks_empty_while_you_are_alive() {

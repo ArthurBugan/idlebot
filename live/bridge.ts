@@ -302,8 +302,7 @@ function pump() {
 }
 
 async function open(platform: number): Promise<boolean> {
-  if (await call({ reducer: "live_open", args: [host, platform] }).catch(() => false)) return true;
-  return platform === PLATFORM.tiktok && (await call({ reducer: "live_start", args: [host] }).catch(() => false));
+  return call({ reducer: "live_open", args: [host, platform] }).catch(() => false);
 }
 
 async function begin() {
@@ -321,8 +320,7 @@ async function begin() {
 
 async function end() {
   for (const p of stages) {
-    const closed = await call({ reducer: "live_close", args: [p] }).catch(() => false);
-    if (!closed && p === PLATFORM.tiktok) await call({ reducer: "live_stop", args: [] }).catch(() => false);
+    await call({ reducer: "live_close", args: [p] }).catch(() => false);
   }
   console.log("Live desligada");
   process.exit(0);

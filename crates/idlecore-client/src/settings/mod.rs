@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::RwLock;
 
 use bevy::prelude::*;
+use crate::ui::theme;
 
 mod farewell;
 mod jobs;
@@ -156,18 +157,14 @@ fn apply_scale(settings: Res<Settings>, windows: Query<&Window>, mut scale: ResM
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn show_meters(
     settings: Res<Settings>,
     texts: Query<&ChildOf, Or<(With<crate::fps_counter::FpsText>, With<crate::ping::PingText>)>>,
     mut nodes: Query<&mut Node>,
 ) {
-    let want = if settings.meters { Display::Flex } else { Display::None };
     for parent in &texts {
         if let Ok(mut n) = nodes.get_mut(parent.parent()) {
-            if n.display != want {
-                n.display = want;
-            }
+            theme::show(&mut n, settings.meters);
         }
     }
 }

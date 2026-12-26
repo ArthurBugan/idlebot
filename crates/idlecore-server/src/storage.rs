@@ -79,7 +79,7 @@ fn held(items: &[&'static str], count: impl Fn(&str) -> u64) -> BTreeMap<String,
     items.iter().map(|i| (i.to_string(), count(i))).filter(|(_, n)| *n > 0).collect()
 }
 
-fn chest_row(ctx: &ReducerContext, chest_id: u64, item: &str) -> Option<ChestItem> {
+pub(crate) fn chest_row(ctx: &ReducerContext, chest_id: u64, item: &str) -> Option<ChestItem> {
     ctx.db.chest_item().key().find(format!("{chest_id}|{item}"))
 }
 
@@ -121,7 +121,7 @@ pub fn missing_text(missing: &[Need]) -> String {
     format!("Faltam: {}", list.join(", "))
 }
 
-fn take_from_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> bool {
+pub(crate) fn take_from_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> bool {
     let Some(mut row) = chest_row(ctx, chest_id, item) else { return false };
     let Some(left) = row.count.checked_sub(count) else { return false };
     if left == 0 {
@@ -133,7 +133,7 @@ fn take_from_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) 
     true
 }
 
-fn put_in_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> Result<(), String> {
+pub(crate) fn put_in_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> Result<(), String> {
     match chest_row(ctx, chest_id, item) {
         Some(mut row) => {
             row.count = row.count.checked_add(count).ok_or(nt::NO_BAU_AGUENTA_TANTO)?;
@@ -146,7 +146,7 @@ fn put_in_chest(ctx: &ReducerContext, chest_id: u64, item: &str, count: u64) -> 
     Ok(())
 }
 
-pub fn stash(ctx: &ReducerContext, address: &str, chest_id: u64, mode: Stash) -> Result<(), String> {
+pub fn reach_chest(ctx: &ReducerContext, address: &str, chest_id: u64) -> Result<(), String> {
     let p = find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
     if !crate::combat::is_alive(&p, crate::types::now_secs(ctx)) {
         return Err(nt::DEAD.wire());
@@ -158,6 +158,11 @@ pub fn stash(ctx: &ReducerContext, address: &str, chest_id: u64, mode: Stash) ->
     if !gather::chest_in_reach((p.position_x, p.position_y), chest_pos(&s)) {
         return Err(nt::LONGE_DEMAIS_BAU.wire());
     }
+    Ok(())
+}
+
+pub fn stash(ctx: &ReducerContext, address: &str, chest_id: u64, mode: Stash) -> Result<(), String> {
+    reach_chest(ctx, address, chest_id)?;
     let mine: Vec<(String, u64)> = ctx.db.player_item().items_by_player().filter(address).map(|i| (i.item, i.count)).collect();
     let kinds: Vec<String> = ctx.db.chest_item().chest_by_structure().filter(chest_id).map(|i| i.item).collect();
     let locked: HashSet<String> = ctx.db.item_lock().locks_by_player().filter(address).map(|l| l.item).collect();

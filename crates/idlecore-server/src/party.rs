@@ -76,11 +76,7 @@ pub fn invite(ctx: &ReducerContext, from: &str, to: &str) -> Result<(), String> 
     }
     let key = format!("{to}|{from}");
     let row = PartyInvite { key: key.clone(), from: from.to_string(), to, sent_at: now_secs(ctx), from_name: Some(crate::social::shown(ctx, from)) };
-    if ctx.db.party_invitation().key().find(&key).is_some() {
-        ctx.db.party_invitation().key().update(row);
-    } else {
-        ctx.db.party_invitation().insert(row);
-    }
+    upsert!(ctx, party_invitation.key, row);
     Ok(())
 }
 

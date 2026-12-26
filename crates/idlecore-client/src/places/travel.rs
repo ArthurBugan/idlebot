@@ -46,7 +46,6 @@ pub fn wait_before_snap(woke: bool) -> f32 {
     if woke { 0.0 } else { GLOW_FIRST_SECS }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn snap_after_jump(time: Res<Time>, mut waiting: Local<Option<f32>>, mut net: ResMut<Net>, me: Res<crate::player::PlayerTransform>, mut last: Local<Option<((f64, f64), u64)>>, mut places: ResMut<super::Places>, mut players: Query<&mut ClientPlayer>) {
     let row = {
         let guard = net.conn.lock().unwrap();

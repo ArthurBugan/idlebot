@@ -15,15 +15,8 @@ const FRAME_TOP: f32 = 40.0;
 pub fn frame_bottom(screen: f32) -> f32 {
     if crate::touch::is_touch_device() { screen } else { FRAME_TOP + FRAME_H.min(screen * FRAME_VH / 100.0) }
 }
-pub const GOLD_TEXT: Color = theme::TEXT_GOLD;
-pub const MUTED_TEXT: Color = theme::TEXT_MUTED;
 pub const TAB_TEXT: Color = Color::srgb(0.80, 0.70, 0.55);
 pub const TAB_TEXT_HOT: Color = Color::srgb(1.0, 0.93, 0.66);
-pub const HEAD_TEXT: Color = theme::TEXT_TITLE;
-pub const BODY_TEXT: Color = theme::TEXT_BODY;
-pub const GOOD: Color = theme::GOOD;
-pub const FRAME_RADIUS: f32 = theme::RADIUS_LG;
-pub const ROW_RADIUS: f32 = theme::RADIUS_MD;
 
 pub const UI_FONT_BYTES: &[u8] = include_bytes!("../../assets/fonts/Inter-SemiBold.ttf");
 
@@ -35,11 +28,7 @@ pub fn install_ui_font(mut fonts: ResMut<Assets<Font>>) {
     let _ = fonts.insert(AssetId::<Font>::default(), Font::from_bytes(UI_FONT_BYTES.to_vec()));
 }
 
-pub fn text_shadow() -> TextShadow {
-    theme::shadow()
-}
-
-pub fn key_badge(font: &Handle<Font>, key: &str) -> impl Bundle {
+pub fn key_badge(key: &str) -> impl Bundle {
     (
         Node {
             min_width: Val::Px(17.0),
@@ -56,7 +45,7 @@ pub fn key_badge(font: &Handle<Font>, key: &str) -> impl Bundle {
         children![(
             crate::settings::KeyHint::named(key),
             Text::new(key.to_string()),
-            TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_CAPTION.into(), ..default() },
+            theme::font(theme::FONT_CAPTION),
             TextColor(theme::TEXT_TITLE),
         )],
     )
@@ -193,7 +182,6 @@ impl Plugin for PanelPlugin {
 }
 
 fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = ui_font();
 
     let wrapper = commands
         .spawn((
@@ -225,7 +213,7 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 height: if phone { Val::Percent(100.0) } else { Val::Px(FRAME_H) },
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(Val::Px(1.0)),
-                border_radius: BorderRadius::all(Val::Px(FRAME_RADIUS)),
+                border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                 display: Display::None,
                 overflow: Overflow::clip_y(),
                 max_height: Val::Vh(if phone { 100.0 } else { FRAME_VH }),
@@ -235,7 +223,7 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             UiTransform::default(),
         ))
         .id();
-    let rim = commands.spawn(theme::inner_rim(3.0, FRAME_RADIUS - 3.0)).id();
+    let rim = commands.spawn(theme::inner_rim(3.0, theme::RADIUS_LG - 3.0)).id();
 
     let rail = commands
         .spawn((
@@ -272,7 +260,7 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                     width: Val::Px(TAB_W),
                     height: Val::Px(TAB_H),
                     border: UiRect::new(Val::Px(1.0), Val::Px(1.0), Val::Px(1.0), Val::Px(0.0)),
-                    border_radius: BorderRadius::top(Val::Px(ROW_RADIUS)),
+                    border_radius: BorderRadius::top(Val::Px(theme::RADIUS_MD)),
                     position_type: PositionType::Relative,
                     ..default()
                 },
@@ -284,10 +272,10 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             .spawn((
                 TabChipLabel(tab),
                 Text::new(label),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_CAPTION.into(), ..default() },
+                theme::font(theme::FONT_CAPTION),
                 TextLayout::new(Justify::Center, bevy::text::LineBreak::NoWrap),
                 TextColor(TAB_TEXT),
-                text_shadow(),
+                theme::shadow(),
             ))
             .id();
         let icon_e = commands
@@ -297,9 +285,9 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             .spawn((
                 crate::settings::KeyHint::named(key),
                 Text::new(key),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: 10.0.into(), ..default() },
+                theme::font(10.0),
                 TextColor(TAB_TEXT.with_alpha(0.75)),
-                text_shadow(),
+                theme::shadow(),
                 Node { position_type: PositionType::Absolute, top: Val::Px(2.0), right: Val::Px(5.0), ..default() },
                 Pickable::IGNORE,
             ))
@@ -341,9 +329,9 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
                 .spawn((
                     super::mobile::ShellTitle,
                     Text::new(""),
-                    TextFont { font: FontSource::Handle(font.clone()), font_size: 20.0.into(), ..default() },
+                    theme::font(20.0),
                     TextColor(theme::TEXT_TITLE),
-                    text_shadow(),
+                    theme::shadow(),
                     Node { margin: UiRect::left(Val::Px(theme::SPACE_4)), ..default() },
                 ))
                 .id(),
@@ -406,9 +394,9 @@ fn spawn_panel_frame(mut commands: Commands, asset_server: Res<AssetServer>) {
             g.spawn((
                 PanelGoldText,
                 Text::new("0"),
-                TextFont { font: FontSource::Handle(font.clone()), font_size: theme::FONT_HEADING.into(), ..default() },
-                TextColor(GOLD_TEXT),
-                text_shadow(),
+                theme::font(theme::FONT_HEADING),
+                TextColor(theme::TEXT_GOLD),
+                theme::shadow(),
             ));
         })
         .id();
@@ -451,9 +439,7 @@ fn animate_panel(
     if let Ok(mut t) = frame.single_mut() {
         let k = theme::open_scale(motion.since_open);
         let want = UiTransform { scale: Vec2::splat(k), translation: Val2::px(0.0, (1.0 - k) * -60.0), ..default() };
-        if *t != want {
-            *t = want;
-        }
+        t.set_if_neq(want);
     }
 }
 
@@ -481,7 +467,6 @@ pub fn thumb(at: f32, seen: f32, all: f32) -> Option<(f32, f32)> {
     Some(((at / (all - seen)).clamp(0.0, 1.0) * (seen - size), size))
 }
 
-#[allow(clippy::type_complexity)]
 fn scroll_cues(
     mut commands: Commands,
     areas: Query<(Entity, &ScrollPosition, &ComputedNode, &Node, &InheritedVisibility), (With<WheelScroll>, Without<ScrollThumb>)>,
@@ -577,20 +562,14 @@ fn sync_panel_tabs(
     contents: Query<(&TabContent, &mut Node), Without<PanelFrame>>,
 ) {
     if let Ok(mut node) = frame.single_mut() {
-        let want = if panel.open { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, panel.open);
     }
     for (tab, mut node) in contents {
         if node.width != Val::Percent(100.0) {
             node.width = Val::Percent(100.0);
             node.min_width = Val::Px(452.0);
         }
-        let want = if panel.is_open(tab.0) { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
+        theme::show(&mut node, panel.is_open(tab.0));
     }
 }
 
@@ -604,9 +583,7 @@ fn update_panel_gold(
     }
     let (Ok(p), Ok(mut t)) = (player.single(), text.single_mut()) else { return };
     let want = p.gold.to_string();
-    if t.0 != want {
-        t.0 = want;
-    }
+    t.set_if_neq(Text(want));
 }
 
 fn panel_button_clicks(
@@ -653,9 +630,7 @@ fn update_panel_chrome(
         } else {
             Color::NONE
         };
-        if bg.0 != want_bg {
-            bg.0 = want_bg;
-        }
+        bg.set_if_neq(BackgroundColor(want_bg));
         let want_border = if active {
             theme::GOLD
         } else if hovered {
@@ -669,15 +644,11 @@ fn update_panel_chrome(
     }
     for (label, mut color) in labels {
         let want = if panel.is_open(label.0) { TAB_TEXT_HOT } else { TAB_TEXT };
-        if color.0 != want {
-            color.0 = want;
-        }
+        color.set_if_neq(TextColor(want));
     }
     for (underline, mut vis) in underlines {
         let want = if panel.is_open(underline.0) { Visibility::Visible } else { Visibility::Hidden };
-        if *vis != want {
-            *vis = want;
-        }
+        vis.set_if_neq(want);
     }
 }
 

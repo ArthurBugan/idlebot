@@ -1,6 +1,3 @@
-// Static file server for the IdleBot wasm client.
-// Run with: bun run server.ts  (expects files in ./public)
-
 import { steamRoutes } from "./steam";
 
 const PORT = Number(Bun.env.PORT ?? 3012);
@@ -39,7 +36,6 @@ const server = Bun.serve({
     let path = decodeURIComponent(url.pathname);
     if (path === "/") path = "/index.html";
 
-    // COOP/COEP headers enable SharedArrayBuffer. Harmless for regular files.
     const baseHeaders: Record<string, string> = {
       "cross-origin-opener-policy": "same-origin",
       "cross-origin-embedder-policy": "require-corp",
@@ -61,7 +57,6 @@ const server = Bun.serve({
         ...baseHeaders,
         "content-type": MIME[ext] ?? "application/octet-stream",
       };
-      // Serve a precompressed sibling (brotli first, gzip fallback).
       if (file.name.endsWith(".br")) {
         headers["content-encoding"] = "br";
       } else if (file.name.endsWith(".gz")) {

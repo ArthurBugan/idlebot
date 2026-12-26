@@ -83,7 +83,7 @@ fn spread(ctx: &ReducerContext, people: &[Player], now: u64) {
             cleansed_until: 0,
             cleansed_at: 0,
         });
-        tracing::info!("CORRUPTION-SEED {a:?}");
+        spacetimedb::log::info!("CORRUPTION-SEED {a:?}");
     }
 }
 
@@ -169,7 +169,7 @@ fn wake_boss(ctx: &ReducerContext, p: &Player, now: u64) {
     let Some(m) = spawn_boss(ctx, region, at, level, co::boss_pack(a), now) else { return };
     c.boss_mob = m;
     c.boss_at = now;
-    tracing::info!("CORRUPTION-BOSS {a:?} {} lvl {level}", region.boss_name);
+    spacetimedb::log::info!("CORRUPTION-BOSS {a:?} {} lvl {level}", region.boss_name);
     save(ctx, c);
 }
 
@@ -244,7 +244,7 @@ fn cleanse(ctx: &ReducerContext, mut c: Corruption, mult: u32, now: u64) {
         }
         bless(ctx, &h.player, co::BLESSING_SECS, now);
     }
-    tracing::info!("CORRUPTION-CLEANSED {:?} by {}", area(&c), helpers.len());
+    spacetimedb::log::info!("CORRUPTION-CLEANSED {:?} by {}", area(&c), helpers.len());
     wipe(ctx, c.key);
     c.level = 0;
     c.boss_mob = 0;
@@ -288,7 +288,7 @@ pub fn purify(ctx: &ReducerContext, address: &str, spot_id: u64) -> Result<(), S
     let now = now_secs(ctx);
     let mut p = find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
     let s = ctx.db.corruption_spot().spot_id().find(spot_id).ok_or(nt::FENDA_FOI_FECHADA)?;
-    let guards = ctx.db.mob().iter().filter(|m| m.pack_id == co::spot_pack(spot_id)).count() as u32;
+    let guards = ctx.db.mob().mob_by_pack().filter(co::spot_pack(spot_id)).count() as u32;
     let away = dist((p.position_x, p.position_y), (s.x, s.y));
     if let Some(why) = purify_refusal(crate::combat::is_alive(&p, now), away, guards) {
         return Err(why.to_string());

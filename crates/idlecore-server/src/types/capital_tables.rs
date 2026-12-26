@@ -8,7 +8,6 @@ pub struct DefenseStructure {
     #[primary_key]
     #[auto_inc]
     pub structure_id: u64,
-    pub capital_id: u64,
     pub owner: String,
     pub hex_id: u64,
     pub slot: u8,
@@ -47,14 +46,12 @@ pub struct ChestItem {
 #[spacetimedb::table(
     accessor = mob,
     public,
-    index(accessor = mob_by_capital, btree(columns = [capital_id]))
+    index(accessor = mob_by_pack, btree(columns = [pack_id]))
 )]
 pub struct Mob {
     #[primary_key]
     #[auto_inc]
     pub mob_id: u64,
-    pub capital_id: u64,
-    pub wave_id: u64,
     pub kind: String,
     pub hex_id: u64,
     pub hex_q: i32,
@@ -126,7 +123,7 @@ pub fn mob_is_active(m: &Mob, now: u64) -> bool {
 
 pub use idlecore_core::combat_event::{
     CE_BOMB, CE_MELEE, CE_MOB_FELL, CE_MOB_WIND, CE_PICKUP, CE_SHOVE, CE_PLAYER_DODGE, CE_PLAYER_HIT,
-    CE_PLAYER_HURT, CE_SHOT, CE_SPLASH, 
+    CE_PLAYER_HURT, CE_SHOT, CE_SPLASH,
 };
 
 #[derive(Clone, Debug)]
@@ -138,8 +135,6 @@ pub struct CombatEvent {
     #[primary_key]
     #[auto_inc]
     pub event_id: u64,
-    pub capital_id: u64,
-    pub wave_id: u64,
     pub tick_at: u64,
     pub kind: String,
     pub attacker_mob: u64,

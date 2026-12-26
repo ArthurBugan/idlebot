@@ -3,25 +3,13 @@ name = "idlecore-core"
 version = "0.1.0"
 edition = "2021"
 
-[features]
-default = ["bevy"]
-bevy = ["dep:bevy"]
-
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
-rand = { workspace = true }
-tracing = { workspace = true }
-bevy = { workspace = true, optional = true }
 miniz_oxide = "0.9"
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rand = { workspace = true, features = ["std", "thread_rng"] }
 
 [build-dependencies]
 miniz_oxide = "0.9"
 
 [dev-dependencies]
-# Offline Earth-map generator (`examples/earthgen.rs`): decodes NASA Blue
-# Marble JPEGs into the embedded biome raster.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

@@ -69,13 +69,13 @@ pub fn enter(ctx: &ReducerContext, who: &str, from_checkpoint: bool) -> Result<(
     let nth = divers(ctx, run.run_id).len();
     ctx.db.depth_diver().insert(DepthDiver { player: who.to_string(), run_id: run.run_id, return_x: here.0, return_y: here.1 });
     arrive(ctx, who, Arena::of_floor(run.place, run.floor).entry(nth), now);
-    tracing::info!("DEPTHS-ENTER {who} run {} floor {}", run.run_id, run.floor);
+    spacetimedb::log::info!("DEPTHS-ENTER {who} run {} floor {}", run.run_id, run.floor);
     Ok(())
 }
 
 fn clear_mobs(ctx: &ReducerContext, run: u64) {
     let pack = dp::pack(run);
-    let ids: Vec<u64> = ctx.db.mob().iter().filter(|m| m.pack_id == pack).map(|m| m.mob_id).collect();
+    let ids: Vec<u64> = ctx.db.mob().mob_by_pack().filter(pack).map(|m| m.mob_id).collect();
     for id in ids {
         crate::sites::forget_boss(ctx, id);
         ctx.db.mob().mob_id().delete(id);
@@ -228,17 +228,12 @@ fn pay(ctx: &ReducerContext, who: &str, floor: u32, now: u64) {
     add_gold(ctx, &mut p, r.gold, "depths");
     let old = best_of(ctx, who);
     let next = DepthBest { player: who.to_string(), best: old.best.max(floor), checkpoint: dp::checkpoint_after(floor, old.checkpoint) };
-    if ctx.db.depth_best().player().find(who.to_string()).is_some() {
-        ctx.db.depth_best().player().update(next);
-    } else {
-        ctx.db.depth_best().insert(next);
-    }
+    upsert!(ctx, depth_best.player, next);
     record(ctx, who, floor, now);
 }
 
-pub fn overflow(mut rows: Vec<(String, u32, u64)>, keep: usize) -> Vec<String> {
-    rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
-    rows.into_iter().skip(keep).map(|r| r.0).collect()
+pub fn overflow(rows: Vec<(String, u32, u64)>, keep: usize) -> Vec<String> {
+    ranking(rows).into_iter().skip(keep).map(|r| r.0).collect()
 }
 
 pub fn ranking(mut rows: Vec<(String, u32, u64)>) -> Vec<(String, u32)> {

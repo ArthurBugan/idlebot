@@ -13,19 +13,17 @@ pub const COMBAT: &str = "combat_tick";
 pub const WORLD: &str = "mob_tick";
 pub const PLANTS: &str = "plant_growth_tick";
 pub const EVENTS: &str = "combat_cleanup_tick";
-pub const RAIN: &str = "voice_cleanup_tick";
+pub const RAIN: &str = "rain_tick";
 pub const IDLE: &str = "idle_gains_tick";
-pub const HISTORY: &str = "market_cleanup_tick";
 pub const UPKEEP: &str = "eco_maintenance_tick";
 
-pub const JOBS: [Job; 8] = [
+pub const JOBS: [Job; 7] = [
     job(COMBAT, "Combate", crate::combat_clock::COMBAT_TICK_MS),
     job(WORLD, "Mundo e inimigos", 1_000),
     job(PLANTS, "Árvores e plantas", 10_000),
     job(EVENTS, "Limpeza do combate e do chat", 30_000),
-    job(RAIN, "Chuva nas plantações", 60_000),
+    job(RAIN, "Chuva nas plantações e limpeza dos ganhos", 60_000),
     job(IDLE, "Ganhos fora do jogo", 300_000),
-    job(HISTORY, "Limpeza do histórico", 3_600_000),
     job(UPKEEP, "Terrenos e casas abandonadas", 3_600_000),
 ];
 
@@ -93,7 +91,7 @@ mod tests {
 
     #[test]
     fn a_job_is_late_only_after_a_fair_wait() {
-        let (fast, slow) = (find(COMBAT).unwrap(), find(HISTORY).unwrap());
+        let (fast, slow) = (find(COMBAT).unwrap(), find(UPKEEP).unwrap());
         assert!(!late(fast, 1000, 1, 1000 + STAMP_SECS + 5));
         assert!(late(fast, 1000, 1, 1062));
         assert!(!late(slow, 1000, 1, 1000 + 3_600 + 1_800));
@@ -103,9 +101,17 @@ mod tests {
 
     #[test]
     fn a_new_job_gets_its_first_turn_before_it_is_late() {
-        let slow = find(HISTORY).unwrap();
+        let slow = find(UPKEEP).unwrap();
         assert!(!late(slow, 0, 1000, 1000 + 3_600));
         assert!(late(slow, 0, 1000, 1000 + 5_401));
+    }
+
+    #[test]
+    fn renamed_and_retired_jobs_are_no_longer_known() {
+        for old in ["voice_cleanup_tick", "market_cleanup_tick"] {
+            assert!(find(old).is_none(), "{old}");
+        }
+        assert_eq!(find(RAIN).map(|j| j.every_ms), Some(60_000));
     }
 
     #[test]

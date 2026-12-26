@@ -1,4 +1,3 @@
-use idlecore_core::notices as nt;
 use super::*;
 
 #[reducer]
@@ -8,9 +7,7 @@ pub fn till(
     slot_x: i32,
     slot_y: i32,
 ) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     let result = crate::interactions::till(ctx, &address, hex_id, slot_x, slot_y);
     crate::player::log_outcome(ctx, &address, "till", result.clone());
     result.into_result()?;
@@ -25,9 +22,7 @@ pub fn plant_plot(
     slot_y: i32,
     kind: Option<String>,
 ) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     let result = crate::interactions::plant_plot(ctx, &address, hex_id, slot_x, slot_y, kind);
     crate::player::log_outcome(ctx, &address, "plant", result.clone());
     result.into_result()?;
@@ -41,9 +36,7 @@ pub fn water_plot(
     slot_x: i32,
     slot_y: i32,
 ) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     let result = crate::interactions::water_plot(ctx, &address, hex_id, slot_x, slot_y);
     crate::player::log_outcome(ctx, &address, "water", result.clone());
     result.into_result()
@@ -56,9 +49,7 @@ pub fn harvest_plot(
     slot_x: i32,
     slot_y: i32,
 ) -> Result<(), String> {
-    let Some(address) = address_of(ctx) else {
-        return Err(nt::ENTER_FIRST.wire());
-    };
+    let address = address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     let result = crate::interactions::harvest_plot(ctx, &address, hex_id, slot_x, slot_y);
     crate::player::log_outcome(ctx, &address, "harvest", result.clone());
     result.into_result()

@@ -1,7 +1,6 @@
 use idlecore_core::combat_event::{detail_actor, detail_damage, detail_is_crit, CE_PLAYER_HIT, CE_PLAYER_HURT};
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::{pixel_image, radial_image};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -129,19 +128,13 @@ fn shape_image(half_deg: Option<f32>) -> Image {
             px[i + 3] = (alpha * 255.0) as u8;
         }
     }
-    Image::new(
-        Extent3d { width: TEX, height: TEX, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        px,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(TEX, TEX, px)
 }
 
-fn init_textures(mut state: ResMut<TelegraphState>, mut images: ResMut<Assets<Image>>, assets: Res<AssetServer>) {
+fn init_textures(mut state: ResMut<TelegraphState>, mut images: ResMut<Assets<Image>>) {
     state.font = crate::ui::panel::ui_font();
     state.disc = images.add(shape_image(None));
-    state.shadow = images.add(soft_shadow_image());
+    state.shadow = images.add(radial_image(64, 0, |d| (1.0 - d).clamp(0.0, 1.0).powf(0.7)));
     state.ball = images.add(ball_image());
 }
 
@@ -151,26 +144,6 @@ fn ball_image() -> Image {
         px.chunks_exact_mut(4).filter(|p| p[3] > 0).for_each(|p| p[3] = 255);
     }
     ball
-}
-
-fn soft_shadow_image() -> Image {
-    const N: u32 = 64;
-    let mut px = vec![0u8; (N * N * 4) as usize];
-    let c = N as f32 / 2.0;
-    for y in 0..N {
-        for x in 0..N {
-            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt() / c;
-            let a = (1.0 - d).clamp(0.0, 1.0).powf(0.7);
-            px[((y * N + x) * 4 + 3) as usize] = (a * 255.0) as u8;
-        }
-    }
-    Image::new(
-        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        px,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
 }
 
 fn mask_image(inside: impl Fn(f32, f32) -> f32) -> Image {
@@ -186,13 +159,7 @@ fn mask_image(inside: impl Fn(f32, f32) -> f32) -> Image {
             px[i..i + 4].copy_from_slice(&[255, 255, 255, if rim < 2.5 { 255 } else { 128 }]);
         }
     }
-    Image::new(
-        Extent3d { width: TEX, height: TEX, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        px,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    pixel_image(TEX, TEX, px)
 }
 
 pub fn donut_depth(x: f32, y: f32, hole: f32) -> f32 {
@@ -779,7 +746,6 @@ fn hit_indicators(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn spawn_number(
     commands: &mut Commands,
     font: Handle<Font>,

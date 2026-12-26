@@ -116,14 +116,6 @@ pub fn kind_label(kind: Kind) -> &'static str {
     }
 }
 
-pub fn ready(ready_at_ms: u64, now_ms: u64) -> bool {
-    ready_at_ms <= now_ms
-}
-
-pub fn remaining_ms(ready_at_ms: u64, now_ms: u64) -> u64 {
-    ready_at_ms.saturating_sub(now_ms)
-}
-
 pub fn cooldown_label(ms: u64) -> String {
     if ms % 1000 == 0 {
         format!("{}s", ms / 1000)
@@ -179,7 +171,7 @@ pub fn aim_reach(skill: &Skill) -> f32 {
     if skill.shape == Shape::Circle && !skill.weapon_special {
         skill.reach
     } else {
-        10.0
+        BASE.reach
     }
 }
 
@@ -269,8 +261,8 @@ pub fn check_use(loadout: &Loadout, slot: Slot, weapon_type: u8, levels: &Levels
         return Err(Block::WrongWeapon(skill.weapon));
     }
     let ready_at = loadout.ready_ms[slot as usize];
-    if !ready(ready_at, now_ms) {
-        return Err(Block::Cooldown(remaining_ms(ready_at, now_ms)));
+    if ready_at > now_ms {
+        return Err(Block::Cooldown(ready_at - now_ms));
     }
     Ok(skill)
 }

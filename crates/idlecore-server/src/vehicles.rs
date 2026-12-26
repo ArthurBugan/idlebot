@@ -4,11 +4,10 @@ use spacetimedb::{ReducerContext, Table};
 use idlecore_core::mounts::{self as mt, Mount};
 use idlecore_core::villages as vl;
 
-use crate::economy::{add_gold, find_player, spend_gold};
-use crate::objects::{add_item, remove_item};
+use crate::economy::{find_player, spend_gold};
+use crate::objects::add_item;
 use crate::types::{now_ms, now_secs, player, player_vehicle, Player, VehicleOwned};
 
-const NEW_RULES: u32 = u32::MAX;
 const ON_FOOT: &str = "None";
 
 fn garage<'a>(ctx: &'a ReducerContext, who: &'a str) -> impl Iterator<Item = VehicleOwned> + 'a {
@@ -42,7 +41,6 @@ pub fn buy_vehicle(ctx: &ReducerContext, address: &str, name: &str) -> Result<()
         purchased_at: now_secs(ctx),
         equipped: false,
         durability: mt::FULL,
-        last_maintenance_day: NEW_RULES,
         ready_at_ms: 0,
     });
     add_item(ctx, &p.address, m.name, 1);
@@ -154,25 +152,6 @@ pub fn after_move(ctx: &ReducerContext, address: &str, distance: f64) {
     if sailing(&p) && idlecore_core::earth::is_land_tile(p.hex_q, p.hex_r) {
         p.vehicle = ON_FOOT.to_string();
         ctx.db.player().address().update(p);
-    }
-}
-
-pub fn retire_old(ctx: &ReducerContext) {
-    for mut v in ctx.db.player_vehicle().iter().collect::<Vec<_>>() {
-        if let Some(price) = mt::retired_price(&v.vehicle_type) {
-            ctx.db.player_vehicle().vehicle_id().delete(v.vehicle_id);
-            remove_item(ctx, &v.player, &v.vehicle_type, 1);
-            if let Some(mut p) = find_player(ctx, &v.player) {
-                if p.vehicle == v.vehicle_type {
-                    p.vehicle = ON_FOOT.to_string();
-                }
-                add_gold(ctx, &mut p, price, "vehicle_refund");
-            }
-        } else if v.last_maintenance_day != NEW_RULES {
-            v.last_maintenance_day = NEW_RULES;
-            v.durability = mt::FULL;
-            ctx.db.player_vehicle().vehicle_id().update(v);
-        }
     }
 }
 

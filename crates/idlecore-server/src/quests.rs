@@ -196,7 +196,7 @@ pub fn claim_chapter(ctx: &ReducerContext, player: &str, chapter: u8) -> Result<
     pay(ctx, player, &c.reward(), "quest_chapter")?;
     let next = line_at(ctx, player, chapter + 1);
     ctx.db.quest_line().player().update(next);
-    tracing::info!("QUEST-CHAPTER {player} finished {chapter}");
+    spacetimedb::log::info!("QUEST-CHAPTER {player} finished {chapter}");
     Ok(())
 }
 

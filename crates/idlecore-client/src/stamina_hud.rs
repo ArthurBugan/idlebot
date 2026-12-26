@@ -135,14 +135,6 @@ pub fn vigor_level_up(prev: Option<u32>, next: u32) -> Option<String> {
     }
 }
 
-pub fn vigor_row_title(level: u32) -> String {
-    if level >= st::MAX_LEVEL {
-        "Vigor · Nv máx".to_string()
-    } else {
-        format!("Vigor · Nv {level}")
-    }
-}
-
 #[derive(Component)]
 pub struct StaminaFill;
 
@@ -333,11 +325,5 @@ mod tests {
         assert_eq!(vigor_level_up(Some(3), 3), None);
         assert_eq!(vigor_level_up(Some(3), 2), None);
         assert_eq!(vigor_level_up(Some(3), 4), Some("Vigor subiu para nível 4!".to_string()));
-    }
-
-    #[test]
-    fn vigor_row_title_caps() {
-        assert_eq!(vigor_row_title(7), "Vigor · Nv 7");
-        assert_eq!(vigor_row_title(st::MAX_LEVEL), "Vigor · Nv máx");
     }
 }

@@ -81,13 +81,11 @@ pub(super) fn interact_key_press(
         Press::Nothing => return,
         Press::Quick => {}
         Press::PickUp(id) if id & crate::beasts::TAKE_FLAG != 0 => {
-            use crate::net::gen::take_animal_reducer::take_animal;
             let tx = net.sender();
             send_reducer(&mut net, |r| r.take_animal_then(id & !crate::beasts::TAKE_FLAG, reducer_report("farm", tx, 0)));
             return;
         }
         Press::PickUp(id) => {
-            use crate::net::gen::pick_up_station_reducer::pick_up_station;
             let tx = net.sender();
             send_reducer(&mut net, |r| r.pick_up_station_then(id, reducer_report("pickup_bench", tx, 0)));
             return;
@@ -106,13 +104,11 @@ pub(super) fn interact_key_press(
         let now = now_unix_secs();
         if let Some(mate) = crate::party_hud::revive_target(&net, me.position.truncate()) {
             net.push(NetEvent::Notice(format!("Revivendo {mate}")));
-            use crate::net::gen::revive_ally_reducer::revive_ally;
-            crate::net::hud::send_reducer(&mut net, |r| r.revive_ally_then(mate, crate::net::hud::reducer_report("revive", tx.clone(), 0)));
+            send_reducer(&mut net, |r| r.revive_ally_then(mate, reducer_report("revive", tx.clone(), 0)));
             return;
         }
         if crate::housing::sites::chest_near(me.position.truncate()) {
-            use crate::net::gen::open_site_chest_reducer::open_site_chest;
-            crate::net::hud::send_reducer(&mut net, |r| r.open_site_chest_then(crate::net::hud::reducer_report("site_chest", tx.clone(), 0)));
+            send_reducer(&mut net, |r| r.open_site_chest_then(reducer_report("site_chest", tx.clone(), 0)));
             return;
         }
         if crate::themes::interact(&themes, me.position.truncate(), &mut net, &mut panel) {
@@ -122,23 +118,19 @@ pub(super) fn interact_key_press(
             return;
         }
         if let Some(breed) = inventory.active_item().and_then(|i| idlecore_core::livestock::breed(i)) {
-            use crate::net::gen::place_animal_reducer::place_animal;
             send_reducer(&mut net, |r| r.place_animal_then(breed.item.to_string(), target.slot_x, target.slot_y, reducer_report("farm", tx.clone(), 0)));
             return;
         }
         if let Some(id) = herd.near {
-            use crate::net::gen::tend_animal_reducer::tend_animal;
             send_reducer(&mut net, |r| r.tend_animal_then(id, reducer_report("farm", tx.clone(), 0)));
             return;
         }
         if let Some((sx, sy)) = workshop.near {
-            use crate::net::gen::tend_maker_reducer::tend_maker;
             send_reducer(&mut net, |r| r.tend_maker_then(sx, sy, reducer_report("farm", tx.clone(), 0)));
             return;
         }
         if let Some((sx, sy)) = crate::housing::bed_near(&net, me.position.truncate()) {
-            use crate::net::gen::rest_in_bed_reducer::rest_in_bed;
-            crate::net::hud::send_reducer(&mut net, |r| r.rest_in_bed_then(sx, sy, crate::net::hud::reducer_report("rest", tx.clone(), 0)));
+            send_reducer(&mut net, |r| r.rest_in_bed_then(sx, sy, reducer_report("rest", tx.clone(), 0)));
             return;
         }
 
@@ -186,9 +178,9 @@ pub(super) fn interact_key_press(
             let item = item.to_string();
             let cue = crate::audio::use_cue(&item);
             crate::places::travel::hold_for(&item);
-            crate::net::hud::send_reducer(&mut net, |r| {
+            send_reducer(&mut net, |r| {
                 crate::audio::expect_ok("use", cue);
-                r.use_item_then(item.clone(), crate::net::hud::reducer_report("use", tx.clone(), hex_id))
+                r.use_item_then(item.clone(), reducer_report("use", tx.clone(), hex_id))
             });
             return;
         }
@@ -198,8 +190,8 @@ pub(super) fn interact_key_press(
         }
         if let Some(scroll) = held.as_deref().filter(|h| idlecore_core::blueprints::scroll_of(h).is_some()) {
             let item = scroll.to_string();
-            crate::net::hud::send_reducer(&mut net, |r| {
-                r.read_scroll_then(item.clone(), crate::net::hud::reducer_report("read_scroll", tx.clone(), hex_id))
+            send_reducer(&mut net, |r| {
+                r.read_scroll_then(item.clone(), reducer_report("read_scroll", tx.clone(), hex_id))
             });
             return;
         }
@@ -209,12 +201,12 @@ pub(super) fn interact_key_press(
             match crate::net::fishing::rod_action(&net, &fishing, mine, prefer, time.elapsed_secs_f64()) {
                 crate::net::fishing::RodAction::Reel(bit) => {
                     crate::skins::queue_action(if bit { crate::skins::AttackAnim::Caught } else { crate::skins::AttackAnim::Missed });
-                    crate::net::hud::send_reducer(&mut net, |r| {
-                        r.fish_reel_then(crate::net::hud::reducer_report("fish", tx.clone(), hex_id))
+                    send_reducer(&mut net, |r| {
+                        r.fish_reel_then(reducer_report("fish", tx.clone(), hex_id))
                     })
                 }
-                crate::net::fishing::RodAction::Cast(x, y) => crate::net::hud::send_reducer(&mut net, |r| {
-                    r.fish_cast_then(x, y, crate::net::hud::reducer_report("cast", tx.clone(), hex_id))
+                crate::net::fishing::RodAction::Cast(x, y) => send_reducer(&mut net, |r| {
+                    r.fish_cast_then(x, y, reducer_report("cast", tx.clone(), hex_id))
                 }),
                 crate::net::fishing::RodAction::NoWater => {
                     net.push(NetEvent::ServerMessage("Nenhuma água ao alcance para pescar".to_string()))
@@ -227,10 +219,10 @@ pub(super) fn interact_key_press(
                 match nearest(OBJ_ROCK) {
                     Some((object_id, _)) => {
                         crate::audio::watch_object(object_id, crate::audio::Cue::RockBreak);
-                        crate::net::hud::send_reducer(&mut net, |r| {
+                        send_reducer(&mut net, |r| {
                             r.gather_object_then(
                                 object_id,
-                                crate::net::hud::reducer_report("mine", tx.clone(), hex_id),
+                                reducer_report("mine", tx.clone(), hex_id),
                             )
                         })
                     }
@@ -240,18 +232,18 @@ pub(super) fn interact_key_press(
             }
             Some(AXE) => {
                 match nearest(OBJ_TREE) {
-                    Some((object_id, true)) => crate::net::hud::send_reducer(&mut net, |r| {
+                    Some((object_id, true)) => send_reducer(&mut net, |r| {
                         r.gather_object_then(
                             object_id,
-                            crate::net::hud::reducer_report("harvest_tree", tx.clone(), hex_id),
+                            reducer_report("harvest_tree", tx.clone(), hex_id),
                         )
                     }),
                     Some((_, false)) => {
                         net.push(NetEvent::ServerMessage("Essa árvore ainda está crescendo".to_string()))
                     }
                     None => match nearest_scenery_tree(&net, Vec2::new(me.position.x, me.position.y)) {
-                        Some((sx, sy)) => crate::net::hud::send_reducer(&mut net, |r| {
-                            r.chop_scenery_then(sx, sy, crate::net::hud::reducer_report("chop", tx.clone(), hex_id))
+                        Some((sx, sy)) => send_reducer(&mut net, |r| {
+                            r.chop_scenery_then(sx, sy, reducer_report("chop", tx.clone(), hex_id))
                         }),
                         None => net.push(NetEvent::ServerMessage("Nenhuma árvore aqui para cortar".to_string())),
                     },
@@ -260,10 +252,10 @@ pub(super) fn interact_key_press(
             }
             Some(SHOVEL) => {
                 match nearest(OBJ_GRASS) {
-                    Some((object_id, true)) => crate::net::hud::send_reducer(&mut net, |r| {
+                    Some((object_id, true)) => send_reducer(&mut net, |r| {
                         r.gather_object_then(
                             object_id,
-                            crate::net::hud::reducer_report("gather", tx.clone(), hex_id),
+                            reducer_report("gather", tx.clone(), hex_id),
                         )
                     }),
                     Some((_, false)) => {
@@ -276,12 +268,12 @@ pub(super) fn interact_key_press(
             Some(HOE) => {
                 let cell_free = !nodes.iter().any(|(d, _, _, _)| *d < half_slot * half_slot);
                 if cell_free {
-                    crate::net::hud::send_reducer(&mut net, |r| {
+                    send_reducer(&mut net, |r| {
                         r.till_then(
                             hex_id,
                             target.slot_x,
                             target.slot_y,
-                            crate::net::hud::reducer_report("till", tx.clone(), hex_id),
+                            reducer_report("till", tx.clone(), hex_id),
                         )
                     });
                 } else {
@@ -290,12 +282,12 @@ pub(super) fn interact_key_press(
                 return;
             }
             Some(WATERING_CAN) => {
-                crate::net::hud::send_reducer(&mut net, |r| {
+                send_reducer(&mut net, |r| {
                     r.water_plot_then(
                         hex_id,
                         target.slot_x,
                         target.slot_y,
-                        crate::net::hud::reducer_report("water", tx.clone(), hex_id),
+                        reducer_report("water", tx.clone(), hex_id),
                     )
                 });
                 return;
@@ -339,17 +331,16 @@ pub(super) fn interact_key_press(
             if action == "mine" {
                 crate::audio::watch_object(object_id, crate::audio::Cue::RockBreak);
             }
-            crate::net::hud::send_reducer(&mut net, |r| {
+            send_reducer(&mut net, |r| {
                 r.gather_object_then(
                     object_id,
-                    crate::net::hud::reducer_report(action, tx.clone(), hex_id),
+                    reducer_report(action, tx.clone(), hex_id),
                 )
             });
             return;
         }
         if crate::world_floor::dig_spot_near(&net, me.position.truncate()).is_some() {
             if owns_shovel(&inventory) {
-                use crate::net::gen::dig_reducer::dig;
                 send_reducer(&mut net, |r| r.dig_then(reducer_report("dig", tx.clone(), hex_id)));
                 return;
             }
@@ -366,7 +357,6 @@ pub(super) fn interact_key_press(
         let deco = {
             let guard = net.conn.lock().unwrap();
             guard.as_ref().and_then(|conn| {
-                use crate::net::gen::GroundDecoTableAccess;
                 let mine = Vec2::new(me.position.x, me.position.y);
                 conn.db
                     .ground_deco()
@@ -384,14 +374,14 @@ pub(super) fn interact_key_press(
             })
         };
         if let Some(deco_id) = deco {
-            crate::net::hud::send_reducer(&mut net, |r| {
-                r.gather_deco_then(deco_id, crate::net::hud::reducer_report("forage", tx.clone(), hex_id))
+            send_reducer(&mut net, |r| {
+                r.gather_deco_then(deco_id, reducer_report("forage", tx.clone(), hex_id))
             });
             return;
         }
         if let Some((sx, sy)) = nearest_scenery_tree(&net, Vec2::new(me.position.x, me.position.y)) {
-            crate::net::hud::send_reducer(&mut net, |r| {
-                r.chop_scenery_then(sx, sy, crate::net::hud::reducer_report("chop", tx.clone(), hex_id))
+            send_reducer(&mut net, |r| {
+                r.chop_scenery_then(sx, sy, reducer_report("chop", tx.clone(), hex_id))
             });
             return;
         }
@@ -412,12 +402,12 @@ pub(super) fn interact_key_press(
             if let Some(kind) = &plot.kind {
                 if let Some(wa) = plot.watered_at {
                     if now >= plot.mature_at(wa) {
-                        crate::net::hud::send_reducer(&mut net, |r| {
+                        send_reducer(&mut net, |r| {
                             r.harvest_plot_then(
                                 hex_id,
                                 target.slot_x,
                                 target.slot_y,
-                                crate::net::hud::reducer_report("harvest", tx.clone(), hex_id),
+                                reducer_report("harvest", tx.clone(), hex_id),
                             )
                         });
                         return;
@@ -444,13 +434,13 @@ pub(super) fn interact_key_press(
                 let tilled = plots.get(&slot_key).map(|p| p.tilled).unwrap_or(false);
                 let seed = seed.to_string();
                 if tilled {
-                    crate::net::hud::send_reducer(&mut net, |r| {
+                    send_reducer(&mut net, |r| {
                         r.plant_plot_then(
                             hex_id,
                             slot_x,
                             slot_y,
                             Some(seed.clone()),
-                            crate::net::hud::reducer_report("plant", tx.clone(), hex_id),
+                            reducer_report("plant", tx.clone(), hex_id),
                         )
                     });
                 } else if seed == idlecore_core::crafting::SEED {
@@ -459,28 +449,27 @@ pub(super) fn interact_key_press(
                     net.push(NetEvent::Notice("Are a terra com uma enxada antes de plantar".to_string()));
                 }
             }
-            Some("Fiber") => crate::net::hud::send_reducer(&mut net, |r| {
+            Some("Fiber") => send_reducer(&mut net, |r| {
                 r.plant_grass_then(
                     hex_id,
                     slot_x,
                     slot_y,
-                    crate::net::hud::reducer_report("plant_grass", tx.clone(), hex_id),
+                    reducer_report("plant_grass", tx.clone(), hex_id),
                 )
             }),
             Some(item) if idlecore_core::crafting::Station::of_item(item).is_some() => {
                 let item = item.to_string();
-                crate::net::hud::send_reducer(&mut net, |r| {
+                send_reducer(&mut net, |r| {
                     r.place_station_then(
                         hex_id,
                         slot_x,
                         slot_y,
                         item.clone(),
-                        crate::net::hud::reducer_report("place_station", tx.clone(), hex_id),
+                        reducer_report("place_station", tx.clone(), hex_id),
                     )
                 });
             }
             _ if company.near => {
-                use crate::net::gen::cuddle_pet_reducer::cuddle_pet;
                 company.cuddled = true;
                 send_reducer(&mut net, |r| r.cuddle_pet_then(reducer_report("pet", tx.clone(), hex_id)));
             }
@@ -510,7 +499,6 @@ fn tillable_slot(net: &Net, hex_id: u64, sx: i32, sy: i32) -> bool {
 }
 
 pub fn stump_blocks(net: &Net, sx: i32, sy: i32) -> bool {
-    use crate::net::gen::SceneryStumpTableAccess;
     let now = crate::time_ext::now_unix_secs();
     let guard = net.conn.lock().unwrap();
     guard
@@ -591,10 +579,7 @@ mod tests {
         assert!(!is_hoe("Shoe") && !is_hoe("Wood Sword") && !is_hoe(""));
         let mut inv = crate::inventory::Inventory::default();
         assert!(!hoe_in_hand(&inv));
-        inv.gear.insert("gear:1".into(), crate::inventory::GearInfo {
-            id: 1, slot: idlecore_core::action_combat::SLOT_WEAPON, weapon_id: 0, base: "Wood Hoe".into(), name: "Wood Hoe".into(),
-            rarity: 0, item_level: 1, dmg: 0, def: 0, hp: 0, crit_pct: 0, equipped: true, plus: 0, progress: 0,
-        });
+        inv.gear.insert("gear:1".into(), crate::inventory::GearInfo { id: 1, slot: idlecore_core::action_combat::SLOT_WEAPON, base: "Wood Hoe".into(), name: "Wood Hoe".into(), item_level: 1, equipped: true, ..default() });
         assert!(hoe_in_hand(&inv));
         assert!(!owns_shovel(&inv));
         inv.gear.get_mut("gear:1").unwrap().base = "Iron Shovel".into();

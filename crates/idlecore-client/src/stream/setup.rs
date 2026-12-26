@@ -121,6 +121,7 @@ pub fn wants_live(env: Option<&str>, args: &[String], exe: Option<&str>) -> bool
     env.is_some_and(|v| !v.is_empty() && v != "0") || args.iter().any(|a| a == "--live") || exe.is_some_and(|e| e.to_lowercase().contains("live"))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn status_line(line: &str) -> Option<String> {
     let t = line.trim();
     if t.is_empty() || t.starts_with("enviados ") {
@@ -129,16 +130,19 @@ pub fn status_line(line: &str) -> Option<String> {
     Some(if t.chars().count() > 80 { format!("{}…", t.chars().take(79).collect::<String>()) } else { t.to_string() })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn bridge_name(windows: bool) -> &'static str {
     if windows { "idlebot-live-bridge.exe" } else { "idlebot-live-bridge" }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug, PartialEq)]
 pub enum BridgeRun {
     Program(std::path::PathBuf),
     Script(std::path::PathBuf),
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn pick_bridge(beside: Option<std::path::PathBuf>, scripts: &[std::path::PathBuf]) -> Option<BridgeRun> {
     if let Some(p) = beside.filter(|p| p.is_file()) {
         return Some(BridgeRun::Program(p));

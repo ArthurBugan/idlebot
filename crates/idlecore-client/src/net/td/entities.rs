@@ -17,7 +17,6 @@ pub(super) fn sync_td_entities(
         let guard = net.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };
         let lairs: std::collections::HashSet<u64> = {
-            use crate::net::gen::SiteBossTableAccess;
             conn.db.site_boss().iter().map(|b| b.mob_id).collect()
         };
         let mobs: Vec<MobRow> = conn
@@ -52,7 +51,6 @@ pub(super) fn sync_td_entities(
             })
             .collect();
         let blasts: Vec<(u64, Vec2, f32, u64, u32)> = {
-            use crate::net::gen::MobBlastTableAccess;
             conn.db
                 .mob_blast()
                 .iter()
@@ -214,7 +212,7 @@ pub(super) fn mob_should_snap(jump_wu: f32) -> bool {
 }
 
 #[cfg(test)]
-mod tests_rev5_glide {
+mod tests {
     use super::*;
 
     #[test]
@@ -224,11 +222,5 @@ mod tests_rev5_glide {
         assert!(!mob_should_snap(t * 1.5), "sub-2-hex gaps keep gliding");
         assert!(mob_should_snap(t * 2.1), "> 2 hexes is a desync, snap it");
         assert!(mob_should_snap(500.0));
-    }
-
-    #[test]
-    fn walk_gate_threshold_distinguishes_standing_from_gliding() {
-        assert!(Vec2::new(0.2, 0.0).length() > 0.05);
-        assert!(Vec2::new(0.01, 0.0).length() <= 0.05);
     }
 }

@@ -77,12 +77,16 @@ pub fn clean_text(raw: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-pub fn pace(window: u64, count: u32, now_ms: u64) -> Option<(u64, u32)> {
-    if now_ms >= window + CHAT_WINDOW_MS {
-        Some((now_ms, 1))
+pub fn windowed(window: u64, count: u32, now: u64, span: u64, max: u32) -> Option<(u64, u32)> {
+    if now >= window + span {
+        Some((now, 1))
     } else {
-        (count < CHAT_PER_WINDOW).then_some((window, count + 1))
+        (count < max).then_some((window, count + 1))
     }
+}
+
+pub fn pace(window: u64, count: u32, now_ms: u64) -> Option<(u64, u32)> {
+    windowed(window, count, now_ms, CHAT_WINDOW_MS, CHAT_PER_WINDOW)
 }
 
 pub fn played(last_seen: u64, now: u64) -> u64 {

@@ -11,11 +11,9 @@ pub const WEAK_ATTACK_MULT: f32 = 0.6;
 pub const SPRINT_MULT: f32 = 2.0;
 pub const SPRINT_SPEED_FACTOR: f32 = 1.3;
 pub const MAX_SPRINT_STEP_MS: u64 = 250;
-pub const FOOD_STAMINA_PER_HEAL: f32 = 1.0;
 
 pub const MAX_LEVEL: u32 = 50;
 pub const XP_PER_LEVEL_SQ: u64 = 200;
-pub const XP_PER_POINT: f32 = 1.0;
 
 pub const EMPTY_MSG: &str = "Sem fôlego — descanse um pouco";
 
@@ -60,27 +58,18 @@ impl Use {
     }
 }
 
+const CURVE: crate::xp_curve::SquareCurve = crate::xp_curve::SquareCurve::new(MAX_LEVEL, XP_PER_LEVEL_SQ);
+
 pub fn xp_for_level(level: u32) -> u64 {
-    let l = level.min(MAX_LEVEL) as u64;
-    XP_PER_LEVEL_SQ * l * l
+    CURVE.xp_for_level(level)
 }
 
 pub fn level_for(xp: u64) -> u32 {
-    let mut level = 0;
-    while level < MAX_LEVEL && xp >= xp_for_level(level + 1) {
-        level += 1;
-    }
-    level
+    CURVE.level_for(xp)
 }
 
 pub fn progress(xp: u64) -> f32 {
-    let level = level_for(xp);
-    if level >= MAX_LEVEL {
-        return 1.0;
-    }
-    let lo = xp_for_level(level);
-    let hi = xp_for_level(level + 1);
-    ((xp - lo) as f32 / (hi - lo) as f32).clamp(0.0, 1.0)
+    CURVE.progress(xp)
 }
 
 pub fn bumped_xp(current: u64, gain: u64) -> u64 {
@@ -91,7 +80,7 @@ pub fn xp_for_spent(spent: f32) -> u64 {
     if spent <= 0.0 {
         return 0;
     }
-    ((spent * XP_PER_POINT).round() as u64).max(1)
+    (spent.round() as u64).max(1)
 }
 
 pub fn max_stamina(level: u32) -> f32 {
@@ -146,7 +135,7 @@ pub fn is_sprinting(intended_speed: f32, walk_speed: f32) -> bool {
 }
 
 pub fn food_stamina(heal: u32) -> f32 {
-    heal as f32 * FOOD_STAMINA_PER_HEAL
+    heal as f32
 }
 
 pub fn bonus_line(level: u32) -> String {
@@ -232,10 +221,6 @@ impl Stamina {
         let value = (self.current(now_ms, level, rested) + amount.max(0.0)).min(max);
         Stamina { value, updated_ms: self.updated_ms.min(now_ms.saturating_sub(REGEN_DELAY_MS)), exhausted: self.exhausted && value < max * EXHAUST_RECOVER_FRAC, extra: self.extra }
     }
-}
-
-pub fn weak_damage(dmg: u32) -> u32 {
-    ((dmg as f32 * WEAK_ATTACK_MULT).round() as u32).max(1)
 }
 
 #[cfg(test)]
@@ -367,7 +352,6 @@ mod tests {
             assert_eq!(s.try_spend(k, 1.0, T, 0, false), Err(EMPTY_MSG), "{k:?}");
         }
         assert_eq!(s.spend_or_weaken(6.0, T, 0, false), Strike::Weak);
-        assert_eq!(EMPTY_MSG, "Sem fôlego — descanse um pouco");
     }
 
     #[test]
@@ -405,9 +389,6 @@ mod tests {
             }
             Strike::Weak => panic!("should spend"),
         }
-        assert_eq!(weak_damage(100), 60);
-        assert_eq!(weak_damage(1), 1);
-        assert_eq!(weak_damage(7), 4);
     }
 
     #[test]

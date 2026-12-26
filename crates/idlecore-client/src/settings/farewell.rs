@@ -45,7 +45,6 @@ pub(super) fn field_text(typed: &str, writing: bool) -> String {
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub(super) fn sync(
     menu: Res<super::SettingsMenu>,
     net: Res<Net>,

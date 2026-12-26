@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::thread::LocalKey;
 
 use crate::earth::{biome_at_tile, Biome};
 use crate::scenery::slot_noise;
@@ -58,20 +59,26 @@ fn find(area: (i32, i32), wet: impl Fn(i32, i32) -> bool) -> Option<Bridge> {
     })
 }
 
-pub fn in_area(area: (i32, i32)) -> Option<Bridge> {
-    thread_local!(static KNOWN: RefCell<HashMap<(i32, i32), Option<Bridge>>> = RefCell::new(HashMap::new()));
-    if let Some(b) = KNOWN.with(|k| k.borrow().get(&area).copied()) {
-        return b;
+pub(crate) type Memo<T> = LocalKey<RefCell<HashMap<(i32, i32), T>>>;
+
+pub(crate) fn remembered<T: Copy>(known: &'static Memo<T>, area: (i32, i32), make: impl FnOnce() -> T) -> T {
+    if let Some(v) = known.with(|k| k.borrow().get(&area).copied()) {
+        return v;
     }
-    let b = find(area, wet);
-    KNOWN.with(|k| {
+    let v = make();
+    known.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() >= REMEMBERED {
             k.clear();
         }
-        k.insert(area, b);
+        k.insert(area, v);
     });
-    b
+    v
+}
+
+pub fn in_area(area: (i32, i32)) -> Option<Bridge> {
+    thread_local!(static KNOWN: RefCell<HashMap<(i32, i32), Option<Bridge>>> = RefCell::new(HashMap::new()));
+    remembered(&KNOWN, area, || find(area, wet))
 }
 
 pub fn at_tile(q: i32, r: i32) -> Option<Bridge> {

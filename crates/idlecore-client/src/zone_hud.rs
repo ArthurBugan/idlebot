@@ -3,6 +3,7 @@ use idlecore_core::zones;
 
 use crate::net::gen::player_table::PlayerTableAccess;
 use crate::net::plugin::Net;
+use crate::ui::theme;
 
 pub struct ZoneHudPlugin;
 
@@ -63,7 +64,7 @@ pub const HEADER_MIN_FONT: f32 = 9.0;
 
 pub fn header_font_size(line: &str) -> f32 {
     let n = line.chars().count();
-    let base = crate::ui::theme::FONT_LABEL;
+    let base = theme::FONT_LABEL;
     if n <= HEADER_FIT_CHARS {
         base
     } else {
@@ -91,9 +92,7 @@ fn danger_word(level: u32, player_level: u32) -> &'static str {
     }
 }
 
-fn spawn_zone_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: Handle<Font> = crate::ui::panel::ui_font();
-    let tf = |size: f32| TextFont { font: FontSource::Handle(font.clone()), font_size: size.into(), ..default() };
+fn spawn_zone_hud(mut commands: Commands) {
     commands
         .spawn((
             Name::new("zone-banner"),
@@ -125,18 +124,17 @@ fn spawn_zone_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 BackgroundColor(Color::srgba(0.06, 0.04, 0.03, 0.0)),
             ))
             .with_children(|c| {
-                c.spawn((ZoneBannerTitle, Text::new(""), tf(crate::ui::theme::FONT_DISPLAY + 4.0), TextColor(Color::WHITE), TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 0.9), offset: Vec2::new(2.0, 3.0) }));
-                c.spawn(Node { width: Val::Px(360.0), align_items: AlignItems::Center, column_gap: Val::Px(crate::ui::theme::SPACE_3), ..default() }).with_children(|o| {
+                c.spawn((ZoneBannerTitle, Text::new(""), theme::font(theme::FONT_DISPLAY + 4.0), TextColor(Color::WHITE), TextShadow { color: Color::srgba(0.0, 0.0, 0.0, 0.9), offset: Vec2::new(2.0, 3.0) }));
+                c.spawn(Node { width: Val::Px(360.0), align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|o| {
                     o.spawn((ZoneOrnament(0), Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, BackgroundColor(Color::NONE)));
                     o.spawn((ZoneOrnament(1), Node { width: Val::Px(6.0), height: Val::Px(6.0), ..default() }, BackgroundColor(Color::NONE), UiTransform::from_rotation(Rot2::degrees(45.0))));
                     o.spawn((ZoneOrnament(0), Node { flex_grow: 1.0, height: Val::Px(1.0), ..default() }, BackgroundColor(Color::NONE)));
                 });
-                c.spawn((ZoneBannerSub, Text::new(""), tf(15.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }));
+                c.spawn((ZoneBannerSub, Text::new(""), theme::font(15.0), TextColor(Color::WHITE), TextShadow { color: Color::BLACK, offset: Vec2::new(1.0, 1.0) }));
             });
         });
 }
 
-#[allow(clippy::type_complexity)]
 fn update_zone_hud(
     time: Res<Time>,
     net: Res<Net>,
@@ -225,7 +223,7 @@ fn update_zone_hud(
             bg.0 = Color::srgba(0.06, 0.04, 0.03, 0.5 * alpha);
         }
         for (o, mut bg) in &mut ornaments {
-            let base = if o.0 == 1 { crate::ui::theme::GOLD_BRIGHT } else { crate::ui::theme::GOLD.with_alpha(0.75) };
+            let base = if o.0 == 1 { theme::GOLD_BRIGHT } else { theme::GOLD.with_alpha(0.75) };
             bg.0 = base.with_alpha(base.alpha() * alpha);
         }
         banner_vis.set_if_neq(Visibility::Inherited);
@@ -277,9 +275,9 @@ mod tests {
 
     #[test]
     fn header_font_shrinks_only_for_long_lines() {
-        assert_eq!(header_font_size("Campos · Nv 3"), crate::ui::theme::FONT_LABEL);
+        assert_eq!(header_font_size("Campos · Nv 3"), theme::FONT_LABEL);
         let long = "Gelo Eterno Distante · Nv 60 !";
-        assert!(header_font_size(long) < crate::ui::theme::FONT_LABEL);
+        assert!(header_font_size(long) < theme::FONT_LABEL);
         assert!(header_font_size(&"x".repeat(200)) >= HEADER_MIN_FONT);
     }
 }

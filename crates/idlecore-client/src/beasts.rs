@@ -8,6 +8,7 @@ use idlecore_core::scenery::slot_noise;
 use idlecore_core::slots::SLOT_SIZE;
 use spacetimedb_sdk::Table;
 
+use crate::assets::pixel_image;
 use crate::floating_origin::{local_to_server, server_to_local};
 use crate::net::gen::{HouseBlockTableAccess, FarmAnimalTableAccess, GroundItemTableAccess, PetTableAccess, PlayerTableAccess};
 use crate::net::plugin::Net;
@@ -425,7 +426,6 @@ pub struct Herd {
 #[derive(Component)]
 struct Kept(u64);
 
-#[allow(clippy::too_many_arguments)]
 fn tend_herd(
     mut commands: Commands,
     time: Res<Time>,
@@ -516,7 +516,6 @@ fn float_bubbles(time: Res<Time>, mut q: Query<(&mut Sprite, &Transform), With<B
 #[derive(Component)]
 struct Follows {
     owner: String,
-    look: u8,
     pos: (f64, f64),
     idle: f32,
 }
@@ -558,7 +557,7 @@ fn call_pets(mut commands: Commands, time: Res<Time>, net: Res<Net>, assets: Res
         let art = pet_look(*look);
         let id = i32::from(*look) + owner.len() as i32;
         let e = commands
-            .spawn((body(assets.load(art.path), art, server_to_local(at.0, at.1)), Beast::new(art, id, *at, 0.0), Follows { owner: owner.clone(), look: *look, pos: *at, idle: 0.0 }))
+            .spawn((body(assets.load(art.path), art, server_to_local(at.0, at.1)), Beast::new(art, id, *at, 0.0), Follows { owner: owner.clone(), pos: *at, idle: 0.0 }))
             .id();
         company.pets.insert(owner.clone(), (e, *look));
     }
@@ -650,7 +649,6 @@ pub fn heart_pixels() -> Vec<u8> {
 }
 
 fn hearts(mut commands: Commands, time: Res<Time>, net: Res<Net>, mut company: ResMut<Company>, mut images: ResMut<Assets<Image>>, mut art: Local<Option<Handle<Image>>>, mut q: Query<(Entity, &mut Heart, &mut Transform, &mut Sprite)>, pets: Query<(&Follows, &Transform), Without<Heart>>) {
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     for (e, mut h, mut t, mut s) in &mut q {
         h.0 -= time.delta_secs();
         t.translation.y += time.delta_secs() * 2.2;
@@ -664,11 +662,10 @@ fn hearts(mut commands: Commands, time: Res<Time>, net: Res<Net>, mut company: R
     }
     let image = art
         .get_or_insert_with(|| {
-            images.add(Image::new(Extent3d { width: 10, height: 10, depth_or_array_layers: 1 }, TextureDimension::D2, heart_pixels(), TextureFormat::Rgba8UnormSrgb, bevy::asset::RenderAssetUsages::default()))
+            images.add(pixel_image(10, 10, heart_pixels()))
         })
         .clone();
-    if let Some((f, t)) = pets.iter().find(|(f, _)| Some(&f.owner) == net.address.as_ref()) {
-        let _ = f.look;
+    if let Some((_, t)) = pets.iter().find(|(f, _)| Some(&f.owner) == net.address.as_ref()) {
         for dx in [-1.2, 0.0, 1.2] {
             let at = t.translation + Vec3::new(dx, 4.2 + (1.2 - f32::abs(dx)) * 0.7, 1.0);
             commands.spawn((Name::new("heart"), Heart(HEART_SECS), Sprite { image: image.clone(), custom_size: Some(Vec2::splat(1.5)), ..default() }, Transform::from_translation(at)));

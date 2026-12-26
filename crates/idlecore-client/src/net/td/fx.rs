@@ -1,5 +1,5 @@
 use super::*;
-use idlecore_core::combat_event::{detail_actor, detail_body, detail_damage, detail_is_crit, CE_MOB_FELL, CE_MOB_WIND, CE_PLAYER_HIT, CE_PLAYER_HURT, CE_SHOVE};
+use idlecore_core::combat_event::{detail_actor, detail_body, detail_damage, detail_is_crit, CE_MOB_FELL, CE_PLAYER_HIT, CE_PLAYER_HURT, CE_SHOVE};
 
 pub(super) fn glide_td_markers(time: Res<Time>, mut markers: Query<(&mut Transform, &mut TdMove)>) {
     let dt = time.delta_secs();
@@ -311,44 +311,12 @@ pub(super) fn process_combat_events(
                     ));
                 } else {
                     impact_sprite(commands, color, tx, ty, 0.9);
-                    if let Some(dmg) = detail_damage(&row.detail) {
-                        let jitter = dmg_jitter(fx.dmg_salt);
-                        fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
-                        spawn_float_number(
-                            commands,
-                            zelda_font(fx),
-                            tx,
-                            ty,
-                            &dmg.to_string(),
-                            Color::srgba(1.0, 0.85, 0.7, 0.95),
-                            jitter,
-                            0.72,
-                            0.6,
-                            0.02,
-                            Color::srgba(0.12, 0.07, 0.04, 0.9),
-                        );
-                    }
+                    mob_damage_number(commands, fx, &row.detail, tx, ty);
                 }
             }
             FxBirth::Impact(color) => {
                 impact_sprite(commands, color, tx, ty, 1.0);
-                if let Some(dmg) = detail_damage(&row.detail) {
-                    let jitter = dmg_jitter(fx.dmg_salt);
-                    fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
-                    spawn_float_number(
-                        commands,
-                        zelda_font(fx),
-                        tx,
-                        ty,
-                        &dmg.to_string(),
-                        Color::srgba(1.0, 0.85, 0.7, 0.95),
-                        jitter,
-                        0.72,
-                        0.6,
-                        0.02,
-                        Color::srgba(0.12, 0.07, 0.04, 0.9),
-                    );
-                }
+                mob_damage_number(commands, fx, &row.detail, tx, ty);
             }
             FxBirth::PlayerHurt => {
                 impact_sprite(commands, [1.0, 0.2, 0.15], tx, ty, 1.0);
@@ -468,6 +436,13 @@ pub(crate) struct TdFloatText {
     pub(super) rise: f32,
 }
 
+fn mob_damage_number(commands: &mut Commands, fx: &mut TdFx, detail: &str, tx: f32, ty: f32) {
+    let Some(dmg) = detail_damage(detail) else { return };
+    let jitter = dmg_jitter(fx.dmg_salt);
+    fx.dmg_salt = fx.dmg_salt.wrapping_add(1);
+    spawn_float_number(commands, zelda_font(fx), tx, ty, &dmg.to_string(), Color::srgba(1.0, 0.85, 0.7, 0.95), jitter, 0.72, 0.6, 0.02, Color::srgba(0.12, 0.07, 0.04, 0.9));
+}
+
 pub(super) fn dmg_jitter(salt: u32) -> f32 {
     let h = salt.wrapping_mul(0x9E37_79B9).wrapping_mul(0x9E37_79B9);
     let tap = (h >> 16) % 9;
@@ -498,7 +473,6 @@ pub(super) fn spawn_zelda_number(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_float_number(
     commands: &mut Commands,
     font: Option<&Handle<Font>>,
@@ -531,7 +505,7 @@ pub(super) fn spawn_float_number(
     ));
 }
 
-pub(super) fn load_dmg_font(mut fx: ResMut<TdFx>, asset: Res<AssetServer>) {
+pub(super) fn load_dmg_font(mut fx: ResMut<TdFx>) {
     if fx.font_dmg.is_none() {
         fx.font_dmg = Some(crate::ui::panel::ui_font());
     }
@@ -550,7 +524,6 @@ pub(super) fn fx_target_pos(row: &FxEventRow) -> (f32, f32) {
     WorldGrid::tile_center_local(c.x, c.y)
 }
 
-#[allow(clippy::type_complexity)]
 pub(super) fn combat_fx_tick(
     (time, real): (Res<Time>, Res<Time<Real>>),
     mut ftime: ResMut<Time<Virtual>>,
@@ -604,9 +577,7 @@ pub(super) fn combat_fx_tick(
         }
         let k = (impact.t / impact.ttl).clamp(0.0, 1.0);
         sprite.custom_size = Some(Vec2::splat(impact.size * (0.5 + k)));
-        let base = sprite.color.to_srgba();
         sprite.color.set_alpha(0.85 * (1.0 - k));
-        let _ = base;
     }
 
     for (entity, mut float, mut transform, mut text_color) in floats.iter_mut() {
@@ -636,7 +607,7 @@ pub(super) fn combat_fx_tick(
 #[cfg(test)]
 mod own_fight_tests {
     use super::*;
-    use idlecore_core::combat_event::{dodge_detail, strike_detail, CE_PLAYER_DODGE};
+    use idlecore_core::combat_event::{dodge_detail, strike_detail};
 
     #[test]
     fn only_my_own_fight_moves_my_screen() {

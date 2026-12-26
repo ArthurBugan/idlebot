@@ -30,11 +30,7 @@ pub fn cast(ctx: &ReducerContext, address: &str, x: f64, y: f64) -> Result<(), S
     let wait = idlecore_core::weather::bite_ms(fi::bite_delay_ms(ctx.random::<u64>()), idlecore_core::weather::at(q, r, now / 1_000));
     let wait = idlecore_core::constellation::cut(wait, crate::powers::of(ctx, &address).of(Power::QuickBite));
     let row = FishingCast { address: address.clone(), x, y, cast_at_ms: now, bite_at_ms: now + wait, baited };
-    if ctx.db.fishing_cast().address().find(&address).is_some() {
-        ctx.db.fishing_cast().address().update(row);
-    } else {
-        ctx.db.fishing_cast().insert(row);
-    }
+    upsert!(ctx, fishing_cast.address, row);
     Ok(())
 }
 

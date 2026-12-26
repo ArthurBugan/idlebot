@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::pixel_image;
 use bevy::platform::collections::HashSet;
 
 const PX: usize = crate::ground_art::GROUND_PX as usize;
@@ -106,10 +107,6 @@ pub fn shore_pixels(mask: u8, bank: Bank, variant: u32) -> Vec<u8> {
     out
 }
 
-pub fn pixel_image(w: usize, h: usize, data: Vec<u8>) -> Image {
-    Image::new(Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default())
-}
-
 #[derive(Component)]
 pub struct Shore;
 
@@ -128,7 +125,7 @@ impl Shores {
         let mask = land_mask(|dx, dy| land(dx, dy).is_some());
         let near = AROUND.iter().find_map(|(dx, dy)| land(*dx, *dy))?;
         let key = (mask, Bank::of(near), slot_hash(slot.0, slot.1, 0x54) % VARIANTS);
-        let image = self.made.entry(key).or_insert_with(|| images.add(pixel_image(CELL * FRAMES, PX, shore_pixels(key.0, key.1, key.2)))).clone();
+        let image = self.made.entry(key).or_insert_with(|| images.add(pixel_image((CELL * FRAMES) as u32, PX as u32, shore_pixels(key.0, key.1, key.2)))).clone();
         Some((
             Name::new("shore"),
             Shore,

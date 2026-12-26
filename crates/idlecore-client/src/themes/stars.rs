@@ -5,9 +5,9 @@ use super::Themes;
 use crate::net::gen::*;
 use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::{Net, NetEvent};
-use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
+use crate::ui::panel::{CommandPanel, Tab, TabContent};
 use crate::ui::kit;
-use crate::ui::theme::{self, ButtonKind};
+use crate::ui::theme::{self, spawn_button, ButtonKind};
 
 const CONFIRM_SECS: f64 = 4.0;
 
@@ -26,13 +26,6 @@ pub fn spawn_tab(mut commands: Commands) {
         tab.spawn((super::talents::Side(false), super::talents::Body, kit::fill_column(theme::SPACE_3)));
         tab.spawn((super::talents::Side(true), Body, Node { display: Display::None, ..kit::fill_column(theme::SPACE_3) }));
     });
-}
-
-pub fn button(parent: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, enabled: bool, click: impl Bundle) {
-    let mut b = parent.spawn((theme::button_node(), theme::button_paint(kind, enabled), children![theme::button_label(label, kind, enabled)]));
-    if enabled {
-        b.insert((Interaction::default(), click));
-    }
 }
 
 pub fn branch_color(b: Branch) -> Color {
@@ -73,17 +66,17 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, bod
             h.spawn(kit::well(56.0)).with_children(|w| kit::icon(w, icons, crate::food_art::ARCANE_ICON, 40.0, true));
             h.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|c| {
                 c.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
-                    r.spawn(theme::text("Constelação", theme::FONT_TITLE, panel::HEAD_TEXT));
+                    r.spawn(theme::text("Constelação", theme::FONT_TITLE, theme::TEXT_TITLE));
                     r.spawn(kit::pill(if stars == 0 { format!("Nível {} de {}", t.player_level, idlecore_core::zones::LEVEL_CAP) } else { format!("{} de {stars} estrelas acesas", cs::spent(&t.chart)) }, theme::ARCANE));
                 });
                 c.spawn(theme::bar_track(9.0)).with_child(theme::bar_fill(Color::srgb(0.86, 0.70, 1.0), Color::srgb(0.46, 0.26, 0.78), level));
-                c.spawn(theme::text(headline(t.total_xp, &t.chart), theme::FONT_LABEL, panel::GOLD_TEXT));
+                c.spawn(theme::text(headline(t.total_xp, &t.chart), theme::FONT_LABEL, theme::TEXT_GOLD));
             });
             if cs::spent(&t.chart) > 0 {
                 let cost = cs::reset_cost(&t.chart);
                 h.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|r| {
-                    button(r, &format!("Apagar tudo · {cost} ouro"), ButtonKind::Danger, t.gold >= cost, Click::Reset(cost));
-                    r.spawn(theme::text("Devolve todas as estrelas", theme::FONT_CAPTION, panel::MUTED_TEXT));
+                    spawn_button(r, &format!("Apagar tudo · {cost} ouro"), ButtonKind::Danger, t.gold >= cost, Click::Reset(cost));
+                    r.spawn(theme::text("Devolve todas as estrelas", theme::FONT_CAPTION, theme::TEXT_MUTED));
                 });
             }
         });
@@ -101,14 +94,14 @@ pub fn rebuild(mut commands: Commands, p: Res<CommandPanel>, t: Res<Themes>, bod
                         let blocked = cs::blocked(t.total_xp, &t.chart, n);
                         c.spawn((Node { row_gap: Val::Px(theme::SPACE_2 + 1.0), justify_content: JustifyContent::Center, align_items: AlignItems::FlexStart, flex_grow: 1.0, flex_basis: Val::Px(0.0), ..theme::card_node() }, theme::vgrad(theme::CARD_TOP, theme::CARD_BOTTOM), BorderColor::all(if rank > 0 { color.with_alpha(0.7) } else { theme::CARD_BORDER }))).with_children(|k| {
                             k.spawn(Node { width: Val::Percent(100.0), justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|r| {
-                                r.spawn(theme::text(node.name, theme::FONT_HEADING, if rank > 0 { color } else { panel::HEAD_TEXT }));
+                                r.spawn(theme::text(node.name, theme::FONT_HEADING, if rank > 0 { color } else { theme::TEXT_TITLE }));
                                 kit::pips(r, rank, u32::from(node.ranks), color);
                             });
-                            k.spawn(theme::text(cs::effect(&t.chart, n), theme::FONT_LABEL, if rank > 0 { panel::GOOD } else { panel::BODY_TEXT }));
+                            k.spawn(theme::text(cs::effect(&t.chart, n), theme::FONT_LABEL, if rank > 0 { theme::GOOD } else { theme::TEXT_BODY }));
                             match &blocked {
-                                None => button(k, "Acender", ButtonKind::Primary, true, Click::Light(n as u8)),
+                                None => spawn_button(k, "Acender", ButtonKind::Primary, true, Click::Light(n as u8)),
                                 Some(why) => {
-                                    k.spawn(theme::text(why.clone(), theme::FONT_CAPTION, panel::MUTED_TEXT));
+                                    k.spawn(theme::text(why.clone(), theme::FONT_CAPTION, theme::TEXT_MUTED));
                                 }
                             }
                         });

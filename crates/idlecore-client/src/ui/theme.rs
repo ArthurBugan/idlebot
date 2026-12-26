@@ -52,6 +52,13 @@ pub const TOAST_IN_SECS: f32 = 0.18;
 pub const TOAST_OUT_SECS: f32 = 0.5;
 pub const TOAST_RISE_PX: f32 = 12.0;
 
+pub fn show(node: &mut Mut<Node>, on: bool) {
+    let want = if on { Display::Flex } else { Display::None };
+    if node.display != want {
+        node.display = want;
+    }
+}
+
 pub fn vgrad(top: Color, bottom: Color) -> BackgroundGradient {
     BackgroundGradient::from(LinearGradient::to_bottom(vec![ColorStop::auto(top), ColorStop::auto(bottom)]))
 }
@@ -70,6 +77,10 @@ pub fn deep_shadow() -> TextShadow {
 
 pub fn font(size: f32) -> TextFont {
     TextFont { font: crate::ui::panel::ui_font().into(), font_size: size.into(), ..default() }
+}
+
+pub fn label(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    (Text::new(s.into()), font(size), TextColor(color))
 }
 
 pub fn text(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
@@ -265,7 +276,13 @@ pub fn button(label: impl Into<String>, kind: ButtonKind, enabled: bool) -> impl
     (button_node(), button_paint(kind, enabled), children![button_label(label, kind, enabled)])
 }
 
-#[allow(clippy::type_complexity)]
+pub fn spawn_button(parent: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, enabled: bool, click: impl Bundle) {
+    let mut b = parent.spawn((button_node(), button_paint(kind, enabled), children![button_label(label, kind, enabled)]));
+    if enabled {
+        b.insert((Interaction::default(), click));
+    }
+}
+
 fn style_buttons(
     buttons: Query<(&ThemedButton, Option<&Hovered>, Has<Pressed>, &mut BackgroundGradient, &mut BorderColor, Option<&Children>)>,
     mut labels: Query<&mut TextColor, With<ThemedButtonLabel>>,
@@ -273,13 +290,9 @@ fn style_buttons(
     for (b, hovered, pressed, mut grad, mut border, children) in buttons {
         let look = button_look(b.kind, button_state(hovered.is_some_and(|h| h.get()), pressed, b.enabled));
         let want = vgrad(look.top, look.bottom);
-        if *grad != want {
-            *grad = want;
-        }
+        grad.set_if_neq(want);
         let want_border = BorderColor::all(look.border);
-        if *border != want_border {
-            *border = want_border;
-        }
+        border.set_if_neq(want_border);
         for child in children.into_iter().flat_map(|c| c.iter()) {
             if let Ok(mut c) = labels.get_mut(child) {
                 c.set_if_neq(TextColor(look.text));

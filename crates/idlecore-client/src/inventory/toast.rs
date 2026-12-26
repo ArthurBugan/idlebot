@@ -20,8 +20,7 @@ pub fn friendly_toast(line: &str) -> Option<String> {
         "Slot is outside the selected hex" => "Fora da área selecionada",
         "The chest does not hold that item" => "O baú não tem esse item",
         "Only the owner withdraws from a chest" | "Only the owner stores items here" => "Só o dono pode usar este baú",
-        "Not your cosmetic" | "Cosmetic not found" | "Unknown cosmetic" | "No such item" => "Esse item não existe mais",
-        "Cosmetic already owned" => "Você já tem isso",
+        "No such item" => "Esse item não existe mais",
         "Chest not found" | "That structure is not a chest" => "Esse baú não existe mais",
         "Object not found" => "Isso já foi levado",
         "Hex not found" | "Destination hex does not exist" => "Esse lugar não existe",
@@ -96,18 +95,12 @@ pub(super) fn update_toast(
     let (alpha, dy) = theme::toast_motion(age, ERROR_TOAST_SECS);
     color.set_if_neq(TextColor(Color::srgb(1.0, 0.86, 0.66).with_alpha(alpha)));
     let want_grad = theme::vgrad(Color::srgba(0.16, 0.10, 0.07, 0.94 * alpha), Color::srgba(0.08, 0.05, 0.04, 0.94 * alpha));
-    if *grad != want_grad {
-        *grad = want_grad;
-    }
+    grad.set_if_neq(want_grad);
     let edge = Color::srgba(1.0, 0.6, 0.4, 0.3 * alpha);
     let want_border = BorderColor { left: Color::srgb(1.0, 0.55, 0.35).with_alpha(alpha), top: edge, right: edge, bottom: edge };
-    if *border != want_border {
-        *border = want_border;
-    }
+    border.set_if_neq(want_border);
     let want_xf = UiTransform { translation: Val2::px(0.0, dy), ..default() };
-    if *xf != want_xf {
-        *xf = want_xf;
-    }
+    xf.set_if_neq(want_xf);
     vis.set_if_neq(Visibility::Inherited);
 }
 

@@ -132,7 +132,6 @@ pub(super) fn auto_equip_weapon_on_select(
     );
 }
 
-#[allow(clippy::type_complexity)]
 pub(super) fn equip_placeholder(slot: u8) -> &'static str {
     match slot {
         ac::SLOT_WEAPON => "wae_0_0",
@@ -144,7 +143,6 @@ pub(super) fn equip_placeholder(slot: u8) -> &'static str {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn update_equip_slots(
     asset_server: Res<AssetServer>,
     mut primed: Local<bool>,

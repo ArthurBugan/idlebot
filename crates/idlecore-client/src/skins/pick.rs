@@ -12,7 +12,7 @@ use crate::net::plugin::Net;
 use crate::settings::PhysicalKeys;
 use crate::social::TextEntry;
 use crate::ui::theme::{self, ButtonKind};
-use crate::ui::{kit, panel};
+use crate::ui::kit;
 
 const WAIT_SECS: f32 = 3.0;
 const CARD: f32 = 112.0;
@@ -183,7 +183,6 @@ fn keys(real: Res<PhysicalKeys>, pad: Res<crate::pad::Pad>, mut pick: ResMut<Her
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn clicks(cards: Query<(&Interaction, &HeroCard), Changed<Interaction>>, buttons: Query<(&Interaction, &Btn), Changed<Interaction>>, mut pick: ResMut<HeroPick>, mut net: ResMut<Net>) {
     for (_, card) in cards.iter().filter(|c| *c.0 == Interaction::Pressed) {
         pick.choice = card.0;
@@ -217,13 +216,13 @@ fn build(commands: &mut Commands, first: bool) {
                     row_gap: Val::Px(theme::SPACE_4),
                     padding: UiRect::axes(Val::Px(26.0), Val::Px(20.0)),
                     border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(panel::FRAME_RADIUS)),
+                    border_radius: BorderRadius::all(Val::Px(theme::RADIUS_LG)),
                     ..default()
                 },
                 theme::surface(),
             ))
             .with_children(|c| {
-                c.spawn(theme::inner_rim(4.0, panel::FRAME_RADIUS - 4.0));
+                c.spawn(theme::inner_rim(4.0, theme::RADIUS_LG - 4.0));
                 c.spawn(theme::text(if first { "Quem é você nesta história?" } else { "Trocar de personagem" }, 22.0, theme::GOLD_BRIGHT));
                 c.spawn(Node { flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::Center, column_gap: Val::Px(theme::SPACE_3), row_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|r| {
                     for (i, hero) in HEROES.iter().enumerate() {

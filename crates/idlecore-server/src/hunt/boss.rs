@@ -52,7 +52,7 @@ impl World<'_> {
             row.ai_state = ai::AI_ROAR;
             row.attack_shape = 0;
             row.state_until_ms = now + bk::ROAR_MS;
-            emit_player_event(self.ctx, crate::types::CE_SPLASH, row.hex_id, 0, row.mob_id, "roar", now / 1000);
+            emit_player_event(self.ctx, crate::types::CE_SPLASH, row.hex_id, row.mob_id, "roar", now / 1000);
             return;
         }
         if now % SCALE_EVERY_MS < ai::TICK_MS && row.hp < row.max_hp {

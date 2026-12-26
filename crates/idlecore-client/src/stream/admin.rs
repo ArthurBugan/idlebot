@@ -204,7 +204,6 @@ fn type_keys(mut keys: MessageReader<KeyboardInput>, held: Res<ButtonInput<KeyCo
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn click_page(
     fields: Query<(&Interaction, &FieldBox), Changed<Interaction>>,
     toggle: Query<&Interaction, (Changed<Interaction>, With<FakeToggle>)>,
@@ -243,7 +242,6 @@ pub fn page_status(page: &AdminPage, net: &Net) -> (String, bool) {
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn show_page(
     time: Res<Time<Real>>,
     net: Res<Net>,

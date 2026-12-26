@@ -15,11 +15,9 @@ pub fn fresh_tile(q: i32, r: i32) -> Option<HexTile> {
         terrain: earth::terrain_name(terrain).to_string(),
         elevation: biome.elevation(),
         eco_rating: earth::eco_rating_for(terrain),
-        is_polluted: false,
         plant: None,
         planted_by: None,
         plots: None,
-        cleaned_at: None,
         last_interaction: 0,
     })
 }
@@ -32,11 +30,7 @@ pub fn tile(ctx: &ReducerContext, hex_id: u64) -> Option<HexTile> {
 }
 
 pub fn keep_tile(ctx: &ReducerContext, tile: HexTile) {
-    if ctx.db.hex_tile().hex_id().find(tile.hex_id).is_some() {
-        ctx.db.hex_tile().hex_id().update(tile);
-    } else {
-        ctx.db.hex_tile().insert(tile);
-    }
+    upsert!(ctx, hex_tile.hex_id, tile);
 }
 
 pub fn ensure_hex(ctx: &ReducerContext, q: i32, r: i32) -> bool {

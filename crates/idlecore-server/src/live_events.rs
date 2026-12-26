@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use idlecore_core::live as lv;
 use idlecore_core::live_mind as lm;
 use spacetimedb::{ReducerContext, Table};
+use idlecore_core::action_combat::dist;
 
 use crate::bots::Crowd;
 use crate::types::{bot_mind, gear, live_duel, live_goal, live_rally, live_viewer, mob, player, LiveDuel, LiveGoal, LiveRally, Mob};
@@ -15,20 +16,13 @@ thread_local! {
     static DUEL_CLOCK: RefCell<HashMap<String, (u64, u32)>> = RefCell::new(HashMap::new());
 }
 
-fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
-}
-
 pub fn nick(ctx: &ReducerContext, address: &str) -> String {
     ctx.db.live_viewer().address().find(address.to_string()).map_or_else(|| address.trim_start_matches(lv::ADDRESS_PREFIX).to_string(), |v| v.nickname)
 }
 
 fn set_state(ctx: &ReducerContext, address: &str, state: u8, now_ms: u64) {
-    let Some(mut row) = ctx.db.bot_mind().address().find(address.to_string()) else { return };
-    let m = crate::minds::mind_of(&row);
-    let m = if state == lm::STATE_CELEBRATE { lm::celebrate(&m, now_ms) } else { lm::enter(&m, state, now_ms) };
-    crate::minds::put(&mut row, &m);
-    ctx.db.bot_mind().address().update(row);
+    let Some(row) = ctx.db.bot_mind().address().find(address.to_string()) else { return };
+    crate::minds::change(ctx, row, |m| if state == lm::STATE_CELEBRATE { lm::celebrate(&m, now_ms) } else { lm::enter(&m, state, now_ms) });
 }
 
 fn reward(ctx: &ReducerContext, address: &str, xp: u64, heal: bool) {
@@ -268,7 +262,7 @@ fn spawn_rally(ctx: &ReducerContext, now_ms: u64, crowd: &Crowd) -> bool {
         m.max_hp = lm::rally_hp(row.max_hp, near.len());
         m.hp = m.max_hp;
         ctx.db.mob().mob_id().update(m);
-        ctx.db.live_rally().insert(LiveRally { id: 0, x: at.0, y: at.1, mob_id: row.mob_id, started_ms: now_ms, until_ms: now_ms + lm::RALLY_MS, next_ms: now_ms + lm::RALLY_GAP_MS });
+        ctx.db.live_rally().insert(LiveRally { id: 0, x: at.0, y: at.1, mob_id: row.mob_id, started_ms: now_ms, until_ms: now_ms + lm::RALLY_MS });
         RALLY_HITS.with(|h| *h.borrow_mut() = (row.mob_id, HashMap::new()));
         crate::live::event(ctx, lv::EVENT_RALLY, "Chefão", "", level);
         if let Some((addr, _)) = crowd.mates.iter().min_by(|x, y| dist(x.1.at, at).total_cmp(&dist(y.1.at, at))) {

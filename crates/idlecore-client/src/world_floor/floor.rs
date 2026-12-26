@@ -69,15 +69,6 @@ pub(super) fn terrains_iter() -> impl Iterator<Item = TerrainType> {
     .into_iter()
 }
 
-#[cfg(test)]
-pub(super) fn cell_variant(q: i32, r: i32, n: usize) -> usize {
-    let mut x = (q as u32).wrapping_mul(0x9E37_79B9) ^ (r as u32).wrapping_mul(0x85EB_CA6B);
-    x ^= x >> 13;
-    x = x.wrapping_mul(0xC2B2_AE35);
-    x ^= x >> 16;
-    (x % n as u32) as usize
-}
-
 #[derive(Resource, Default)]
 pub struct FloorTiles {
     pub live: HashMap<(i32, i32), Entity>,
@@ -220,12 +211,7 @@ pub fn update_world_floor(
         let (cx, cy) = slot_center(*sx, *sy);
         let (image, tint) = if *terrain == TerrainType::Water {
             let Some(white) = water.white.clone() else { continue };
-            let base = water
-                .by_class
-                .get(&wat)
-                .or_else(|| water.by_class.values().next())
-                .copied()
-                .unwrap_or([0.15, 0.36, 0.58]);
+            let base = water_color(*wat);
             let tile = slot_tile(*sx, *sy);
             let kind = |q: i32, r: i32| terrain_of.get(&idlecore_core::grid::TileCoord::new(q, r).to_id()).map(|t| t.0).filter(|t| *t != TerrainType::Water);
             let pale = if shallow.contains(&idlecore_core::grid::TileCoord::new(tile.0, tile.1).to_id()) { shallow_share(*sx, *sy, |q, r| kind(q, r).is_some()) } else { 0.0 };
@@ -425,17 +411,5 @@ mod tests_floor_variants {
         }
         assert_eq!(trail_mask(0, 0), None);
         assert!(TRAIL_Z > FLOOR_TILE_Z + 4096.0 * 0.05 && TRAIL_Z < -39_000.0);
-    }
-
-    #[test]
-    fn cell_variant_is_deterministic_and_in_range() {
-        for q in -50..50 {
-            for r in -50..50 {
-                let v = cell_variant(q, r, 3);
-                assert!(v < 3);
-                assert_eq!(v, cell_variant(q, r, 3));
-            }
-        }
-        assert_ne!(cell_variant(0, 0, 3), cell_variant(1, 0, 3));
     }
 }

@@ -62,9 +62,7 @@ pub fn center_tile(a: Area) -> (i32, i32) {
     (a.0 * AREA_TILES + AREA_TILES / 2, a.1 * AREA_TILES + AREA_TILES / 2)
 }
 
-pub fn gap(a: Area, b: Area) -> i32 {
-    (a.0 - b.0).abs().max((a.1 - b.1).abs())
-}
+pub use crate::grid::chebyshev as gap;
 
 pub fn neighbours(a: Area, reach: i32) -> impl Iterator<Item = Area> {
     (-reach..=reach).flat_map(move |x| (-reach..=reach).map(move |y| (a.0 + x, a.1 + y)))

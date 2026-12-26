@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
-use bevy::ui::{UiGlobalTransform, UiSystems};
+use bevy::ui::UiSystems;
 
-use crate::inventory::{HotbarSlot, Inventory, ItemIcons, HOTBAR_BASE};
+use crate::inventory::{HotbarSlot, Inventory, ItemIcons};
 use crate::skills_ui::Tone;
 use crate::ui::panel::{CommandPanel, Tab};
 use crate::plugins::camera::{globe_fit_zoom, push_map, CameraZoom, MapPan};
@@ -290,10 +290,7 @@ fn spawn_turn_notice(mut commands: Commands, assets: Res<AssetServer>) {
 
 fn turn_notice(windows: Query<&Window>, mut notice: Query<&mut Node, With<TurnNotice>>) {
     let (Ok(w), Ok(mut node)) = (windows.single(), notice.single_mut()) else { return };
-    let want = if sideways(Vec2::new(w.width(), w.height())) { Display::None } else { Display::Flex };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, !(sideways(Vec2::new(w.width(), w.height()))));
 }
 
 type Boxes<'w, 's, T> = Query<'w, 's, (&'static T, &'static ComputedNode, &'static UiGlobalTransform, &'static InheritedVisibility)>;
@@ -302,7 +299,6 @@ fn covers(node: &ComputedNode, xf: &UiGlobalTransform, at: Vec2) -> bool {
     Rect::from_center_size(xf.translation, node.size).contains(at)
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn read_fingers(
     time: Res<Time>,
     touches: Res<Touches>,
@@ -439,7 +435,6 @@ struct MapHand {
     last: Option<Vec2>,
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn map_fingers(
     touches: Res<Touches>,
     windows: Query<&Window>,
@@ -537,7 +532,6 @@ fn tap_on_release(touches: Res<Touches>, mut widgets: Query<(Entity, &mut Intera
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn drag_scroll(touches: Res<Touches>, windows: Query<&Window>, mut lists: Query<(&mut ScrollPosition, &ComputedNode, &UiGlobalTransform, &Node, &InheritedVisibility)>) {
     let Ok(density) = windows.single().map(|w| w.scale_factor()) else { return };
     for t in touches.iter().filter(|t| t.delta().y != 0.0 && t.position().distance(t.start_position()) > DRAG_PX) {
@@ -552,7 +546,6 @@ fn drag_scroll(touches: Res<Touches>, windows: Query<&Window>, mut lists: Query<
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_stick(
     windows: Query<&Window>,
     touches: Res<Touches>,
@@ -579,7 +572,6 @@ fn draw_stick(
     put(&mut knob, start + Vec2::new(out.move_vec.x, -out.move_vec.y) * STICK_RADIUS, 27.0);
 }
 
-#[allow(clippy::type_complexity)]
 fn touch_visibility(
     net: Res<crate::net::plugin::Net>,
     panel: Res<CommandPanel>,
@@ -589,22 +581,16 @@ fn touch_visibility(
     mut root: Query<&mut Node, (With<TouchRoot>, Without<FightButton>)>,
     mut fight: Query<&mut Node, (With<FightButton>, Without<TouchRoot>)>,
 ) {
-    let show = |on: bool| if on { Display::Flex } else { Display::None };
-    let visible = show(net.address.is_some() && !panel.open && !menu.open && !entry.held && !welcome.is_open() && zoom.scale >= SHOW_BELOW_ZOOM);
+    let visible = net.address.is_some() && !panel.open && !menu.open && !entry.held && !welcome.is_open() && zoom.scale >= SHOW_BELOW_ZOOM;
     for mut node in &mut root {
-        if node.display != visible {
-            node.display = visible;
-        }
+        theme::show(&mut node, visible);
     }
-    let fighting = show(!house.active && !view.covered);
+    let fighting = !house.active && !view.covered;
     for mut node in &mut fight {
-        if node.display != fighting {
-            node.display = fighting;
-        }
+        theme::show(&mut node, fighting);
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn touch_faces(
     inv: Res<Inventory>,
     icons: Option<Res<ItemIcons>>,
@@ -627,9 +613,7 @@ fn touch_faces(
     for (face, mut text, mut color) in &mut names {
         let view = crate::skills_ui::slot_view(&state, face.0, p.weapon);
         let want = if view.tone == Tone::Cooling { view.sub } else { view.name };
-        if text.0 != want {
-            text.0 = want;
-        }
+        text.set_if_neq(Text(want));
         color.set_if_neq(TextColor(if view.tone == Tone::Ready || view.tone == Tone::Cooling { theme::TEXT_TITLE } else { theme::TEXT_MUTED }));
     }
     for (veil, mut node) in &mut veils {

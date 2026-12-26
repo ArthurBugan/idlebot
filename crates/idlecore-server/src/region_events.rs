@@ -11,11 +11,7 @@ const OPEN_LAND_TRIES: usize = 14;
 
 fn set_next(ctx: &ReducerContext, at: u64) {
     let row = EventClock { id: 0, next_at: at };
-    if ctx.db.event_clock().id().find(0).is_some() {
-        ctx.db.event_clock().id().update(row);
-    } else {
-        ctx.db.event_clock().insert(row);
-    }
+    upsert!(ctx, event_clock.id, row);
 }
 
 fn present(ctx: &ReducerContext, at: (f64, f64), now: u64) -> Vec<Player> {
@@ -78,7 +74,7 @@ fn open(ctx: &ReducerContext, now: u64) -> bool {
             done: 0,
             ends_at: now + ev::LIFETIME_SECS,
         });
-        tracing::info!("EVENT-OPEN {} {} lvl {}", row.event_id, row.title, row.level);
+        spacetimedb::log::info!("EVENT-OPEN {} {} lvl {}", row.event_id, row.title, row.level);
         refill(ctx, &row, now);
         return true;
     }
@@ -96,7 +92,7 @@ fn refill(ctx: &ReducerContext, e: &RegionEvent, now: u64) {
     }
     let kind = Kind::from_u8(e.kind);
     let pack = ev::pack(e.event_id);
-    let alive = ctx.db.mob().iter().filter(|m| m.pack_id == pack).count();
+    let alive = ctx.db.mob().mob_by_pack().filter(pack).count();
     let mut rng = ctx.rng();
     for _ in 0..missing(alive, kind.at_once(here.len()), e.need, e.done) {
         let (a, d): (f64, f64) = (rng.gen_range(0.0..std::f64::consts::TAU), rng.gen_range(6.0..ev::RADIUS));
@@ -111,7 +107,7 @@ fn refill(ctx: &ReducerContext, e: &RegionEvent, now: u64) {
 
 fn close(ctx: &ReducerContext, e: &RegionEvent) {
     let pack = ev::pack(e.event_id);
-    let left: Vec<u64> = ctx.db.mob().iter().filter(|m| m.pack_id == pack).map(|m| m.mob_id).collect();
+    let left: Vec<u64> = ctx.db.mob().mob_by_pack().filter(pack).map(|m| m.mob_id).collect();
     for id in left {
         ctx.db.mob().mob_id().delete(id);
     }
@@ -155,7 +151,7 @@ pub fn on_kill(ctx: &ReducerContext, m: &Mob, helpers: &[String], now: u64) {
         crate::objects::add_item(ctx, &d.player, &grade.item(), u64::from(prize.stones));
         crate::letters::send(ctx, &d.player, format!("{} vencido! Você derrotou {} e ganhou {} de ouro, {} XP e {} × Aprimoramento Arcano", e.title, d.deeds, prize.gold, prize.xp, prize.stones));
     }
-    tracing::info!("EVENT-WON {}", e.event_id);
+    spacetimedb::log::info!("EVENT-WON {}", e.event_id);
     close(ctx, &e);
     set_next(ctx, ev::next_at(now));
 }

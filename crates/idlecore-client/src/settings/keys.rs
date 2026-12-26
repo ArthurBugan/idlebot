@@ -372,7 +372,6 @@ fn is_digit(key: KeyCode) -> bool {
 #[derive(Component, Clone, Copy)]
 pub struct HintText(pub &'static str);
 
-#[allow(clippy::type_complexity)]
 pub fn refresh_hints(
     settings: Res<super::Settings>,
     pad: Res<crate::pad::Pad>,

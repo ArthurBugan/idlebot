@@ -1,11 +1,10 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-#![allow(clippy::type_complexity)]
+#![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
 use bevy::prelude::*;
 use bevy::diagnostic::{
     EntityCountDiagnosticsPlugin, FrameTimeDiagnosticsPlugin, LogDiagnosticsPlugin,
 };
-use bevy::window::{Window, WindowPlugin};
 use crate::player::{Player, PlayerTransform, PLAYER_SIZE};
 use plugins::camera::CameraZoom;
 
@@ -148,7 +147,6 @@ fn main() {
         .add_plugins(plugins::player::PlayerPlugin)
         .add_plugins(plugins::camera::CameraPlugin)
         .add_plugins(stream::StreamPlugin)
-        .add_plugins(plugins::world::WorldPlugin)
         .add_plugins(skins::SkinsPlugin)
         .add_systems(Startup, world_floor::enqueue_model_slices)
         .add_systems(Update, slice::pump_slices)
@@ -173,7 +171,6 @@ fn main() {
         .add_plugins(touch::TouchPlugin)
         .add_plugins(pad::PadPlugin)
         .insert_resource(PlayerTransform::default())
-        .insert_resource(world_floor::FloorPlantState::default())
         .insert_resource(world_floor::PlotFloorState::default())
         .insert_resource(world_floor::WorldObjectState::default())
         .init_resource::<world_floor::ActionTarget>()
@@ -192,7 +189,6 @@ fn main() {
                 .after(minimap::sync_player_state),
             minimap::redraw_minimap
                 .after(minimap::load_nearby_chunks),
-            world_floor::update_plant_visuals,
             world_floor::update_plot_visuals,
             (world_floor::update_world_object_visuals, world_floor::shake_hit_objects),
             world_floor::update_ground_deco,
@@ -213,11 +209,6 @@ fn main() {
             assets::spawn_cosmetic_layers,
             assets::sync_cosmetic_layers,
             assets::toggle_cosmetic_layers,
-        ))
-        .add_systems(Update, (
-            assets::update_burst_vfx,
-            assets::apply_burst_expansion,
-            assets::expire_burst_particles,
         ));
     #[cfg(not(target_arch = "wasm32"))]
     app.add_plugins(devshot::DevShotPlugin);
@@ -259,45 +250,9 @@ fn setup(mut commands: Commands) {
         GlobalTransform::default(),
         player::ClientPlayer {
             position: Vec3::new(wx, wy, 0.0),
-            velocity: Vec2::ZERO,
-            current_hex: None,
-            gold: 0,
-            xp: 0,
             level: 1,
-            eco_points: 0,
-            owned_vehicle: None,
-            swimming: false,
             avatar: "alienA".to_string(),
-            position_restored: false,
-            last_action_seen: 0,
-            action_cd_until_utc: 0,
-            hp: 0,
-            weapon: 0,
-            weapons_owned: 0,
-            attack_cd_until_utc: 0,
-            dash_cd_until_utc: 0,
-            dash_until_utc: 0,
-            hostile_until_utc: 0,
-            death_until_utc: 0,
-            grace_until_utc: 0,
-            rested_until_utc: 0,
-            poisoned_until_utc: 0,
-            move_lock_until_ms: 0,
-            dodge_until_ms: 0,
-            attack_cd_until_ms: 0,
-            dash_burst_secs: 0.0,
-            dash_dir: Vec2::ZERO,
-            combo_step: 0,
-            combo_until_ms: 0,
-            special_cd_until_ms: 0,
-            dodge_cd_until_ms: 0,
-            empowered_until_ms: 0,
-            shove_dir: Vec2::ZERO,
-            shove_until: 0.0,
-            gear_dmg: 0,
-            gear_def: 0,
-            gear_hp: 0,
-            gear_crit: 0,
+            ..default()
         },
     ));
 }

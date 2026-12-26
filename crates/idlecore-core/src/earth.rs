@@ -121,22 +121,6 @@ impl Biome {
             Self::City => 0.4,
         }
     }
-
-    pub fn moisture(self) -> f32 {
-        match self {
-            Self::Water | Self::Lake => 1.0,
-            Self::PolarIce => 0.15,
-            Self::Tundra => 0.25,
-            Self::Taiga => 0.6,
-            Self::Forest => 0.75,
-            Self::Rainforest => 0.95,
-            Self::Grassland => 0.4,
-            Self::Desert => 0.05,
-            Self::Mountain => 0.35,
-            Self::Grass => 0.6,
-            Self::City => 0.5,
-        }
-    }
 }
 
 pub fn global_to_lonlat(gx: f64, gy: f64) -> (f64, f64) {
@@ -183,10 +167,6 @@ pub fn spawn_tile() -> (i32, i32) {
     lonlat_to_tile(SPAWN_LON, SPAWN_LAT)
 }
 
-pub fn is_land_at(x: f32, y: f32) -> bool {
-    biome_at(x, y).is_some_and(Biome::is_land)
-}
-
 pub fn is_land_tile(q: i32, r: i32) -> bool {
     biome_at_tile(q, r).map_or_else(|| crate::depths::inside_tile(q, r), |b| b.is_land() || crate::bridges::at_tile(q, r).is_some())
 }
@@ -221,19 +201,6 @@ pub fn is_land_global(gx: f64, gy: f64) -> bool {
 
 pub fn is_spawnable_tile(q: i32, r: i32) -> bool {
     matches!(biome_at_tile(q, r), Some(b) if b.is_land() && b != Biome::PolarIce)
-}
-
-pub fn random_land_tile(mut next_u64: impl FnMut() -> u64, attempts: u32) -> (i32, i32) {
-    let mut unit = || (next_u64() >> 11) as f64 / (1u64 << 53) as f64;
-    for _ in 0..attempts {
-        let lon = unit() * 360.0 - 180.0;
-        let lat = (unit() * 2.0 - 1.0).asin().to_degrees();
-        let (q, r) = lonlat_to_tile(lon, lat);
-        if is_spawnable_tile(q, r) {
-            return (q, r);
-        }
-    }
-    resolve_spawn_tile()
 }
 
 pub fn in_world_bounds(x: f32, y: f32) -> bool {
@@ -650,12 +617,7 @@ mod tests {
     #[test]
     fn resolve_spawn_tile_is_land() {
         let (sq, sr) = resolve_spawn_tile();
-        let (wx, wy) = crate::grid::WorldGrid::tile_center(
-            sq,
-            sr,
-            crate::world_gen::WorldGenConfig::TILE_SIZE,
-        );
-        assert!(is_land_at(wx, wy));
+        assert!(biome_at_tile(sq, sr).is_some_and(Biome::is_land));
     }
 
     #[test]
@@ -698,25 +660,6 @@ mod tests {
                 .filter_map(|(i, j)| biome_at_tile(q0 + i, r0 + j))
                 .collect();
         assert!(kinds.len() >= 2, "only {kinds:?}");
-    }
-
-    #[test]
-    fn random_spawns_land_anywhere() {
-        let mut state = 0x1234_5678_9abc_def0u64;
-        let mut rng = move || {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state
-        };
-        let mut lons = Vec::new();
-        for _ in 0..40 {
-            let (q, r) = random_land_tile(&mut rng, 64);
-            assert!(is_spawnable_tile(q, r));
-            lons.push(tile_lonlat(q, r).0);
-        }
-        let (min, max) = lons.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-        assert!(max - min > 90.0, "lon spread {min}..{max}");
     }
 
     #[test]

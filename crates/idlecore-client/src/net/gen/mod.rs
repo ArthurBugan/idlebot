@@ -19,7 +19,6 @@ pub mod boss_hit_type;
 pub mod bot_mind_table;
 pub mod bot_mind_type;
 pub mod bot_type;
-pub mod buy_cosmetic_reducer;
 pub mod buy_land_reducer;
 pub mod buy_vehicle_reducer;
 pub mod call_pet_reducer;
@@ -50,9 +49,7 @@ pub mod corruption_spot_table;
 pub mod corruption_spot_type;
 pub mod corruption_table;
 pub mod corruption_type;
-pub mod cosmetic_owned_type;
 pub mod craft_batch_reducer;
-pub mod craft_recipe_reducer;
 pub mod cuddle_pet_reducer;
 pub mod deco_hex_type;
 pub mod deco_regrow_type;
@@ -74,8 +71,6 @@ pub mod dig_log_table;
 pub mod dig_log_type;
 pub mod dig_reducer;
 pub mod donate_reducer;
-pub mod eco_transaction_type;
-pub mod equip_cosmetic_reducer;
 pub mod equip_gear_reducer;
 pub mod equip_skill_reducer;
 pub mod equip_vehicle_reducer;
@@ -129,7 +124,6 @@ pub mod job_run_type;
 pub mod keeper_type;
 pub mod land_plot_table;
 pub mod land_plot_type;
-pub mod land_setup_type;
 pub mod letter_table;
 pub mod letter_type;
 pub mod light_star_reducer;
@@ -161,8 +155,6 @@ pub mod live_speech_table;
 pub mod live_speech_type;
 pub mod live_stage_table;
 pub mod live_stage_type;
-pub mod live_start_reducer;
-pub mod live_stop_reducer;
 pub mod live_viewer_table;
 pub mod live_viewer_type;
 pub mod login_reducer;
@@ -176,7 +168,6 @@ pub mod market_cancel_gear_reducer;
 pub mod market_cancel_scroll_reducer;
 pub mod market_list_gear_reducer;
 pub mod market_list_scroll_reducer;
-pub mod market_listing_type;
 pub mod mob_blast_table;
 pub mod mob_blast_type;
 pub mod mob_brain_type;
@@ -218,7 +209,6 @@ pub mod place_station_reducer;
 pub mod plant_grass_reducer;
 pub mod plant_plot_reducer;
 pub mod plant_tree_reducer;
-pub mod player_cosmetic_table;
 pub mod player_dash_reducer;
 pub mod player_home_table;
 pub mod player_home_type;
@@ -269,11 +259,9 @@ pub mod scheduled_combat_cleanup_type;
 pub mod scheduled_combat_tick_type;
 pub mod scheduled_eco_maintenance_type;
 pub mod scheduled_idle_gains_type;
-pub mod scheduled_log_type;
-pub mod scheduled_market_cleanup_type;
 pub mod scheduled_mob_tick_type;
 pub mod scheduled_plant_growth_type;
-pub mod scheduled_voice_cleanup_type;
+pub mod scheduled_rain_type;
 pub mod scroll_listing_table;
 pub mod scroll_listing_type;
 pub mod sell_land_reducer;
@@ -306,7 +294,6 @@ pub mod thirsty_hex_type;
 pub mod tidy_mark_type;
 pub mod till_reducer;
 pub mod toss_item_reducer;
-pub mod transaction_type;
 pub mod travel_glow_table;
 pub mod travel_glow_type;
 pub mod travel_to_shrine_reducer;
@@ -321,10 +308,6 @@ pub mod village_log_table;
 pub mod village_log_type;
 pub mod village_work_table;
 pub mod village_work_type;
-pub mod voice_channel_table;
-pub mod voice_channel_type;
-pub mod voice_join_reducer;
-pub mod voice_leave_reducer;
 pub mod water_plot_reducer;
 pub mod weapon_mastery_table;
 pub mod weapon_mastery_type;
@@ -349,7 +332,6 @@ pub use boss_hit_type::BossHit;
 pub use bot_mind_table::*;
 pub use bot_mind_type::BotMind;
 pub use bot_type::Bot;
-pub use buy_cosmetic_reducer::buy_cosmetic;
 pub use buy_land_reducer::buy_land;
 pub use buy_vehicle_reducer::buy_vehicle;
 pub use call_pet_reducer::call_pet;
@@ -380,9 +362,7 @@ pub use corruption_spot_table::*;
 pub use corruption_spot_type::CorruptionSpot;
 pub use corruption_table::*;
 pub use corruption_type::Corruption;
-pub use cosmetic_owned_type::CosmeticOwned;
 pub use craft_batch_reducer::craft_batch;
-pub use craft_recipe_reducer::craft_recipe;
 pub use cuddle_pet_reducer::cuddle_pet;
 pub use deco_hex_type::DecoHex;
 pub use deco_regrow_type::DecoRegrow;
@@ -404,8 +384,6 @@ pub use dig_log_table::*;
 pub use dig_log_type::DigLog;
 pub use dig_reducer::dig;
 pub use donate_reducer::donate;
-pub use eco_transaction_type::EcoTransaction;
-pub use equip_cosmetic_reducer::equip_cosmetic;
 pub use equip_gear_reducer::equip_gear;
 pub use equip_skill_reducer::equip_skill;
 pub use equip_vehicle_reducer::equip_vehicle;
@@ -459,7 +437,6 @@ pub use job_run_type::JobRun;
 pub use keeper_type::Keeper;
 pub use land_plot_table::*;
 pub use land_plot_type::LandPlot;
-pub use land_setup_type::LandSetup;
 pub use letter_table::*;
 pub use letter_type::Letter;
 pub use light_star_reducer::light_star;
@@ -491,8 +468,6 @@ pub use live_speech_table::*;
 pub use live_speech_type::LiveSpeech;
 pub use live_stage_table::*;
 pub use live_stage_type::LiveStage;
-pub use live_start_reducer::live_start;
-pub use live_stop_reducer::live_stop;
 pub use live_viewer_table::*;
 pub use live_viewer_type::LiveViewer;
 pub use login_reducer::login;
@@ -506,7 +481,6 @@ pub use market_cancel_gear_reducer::market_cancel_gear;
 pub use market_cancel_scroll_reducer::market_cancel_scroll;
 pub use market_list_gear_reducer::market_list_gear;
 pub use market_list_scroll_reducer::market_list_scroll;
-pub use market_listing_type::MarketListing;
 pub use mob_blast_table::*;
 pub use mob_blast_type::MobBlast;
 pub use mob_brain_type::MobBrain;
@@ -548,7 +522,6 @@ pub use place_station_reducer::place_station;
 pub use plant_grass_reducer::plant_grass;
 pub use plant_plot_reducer::plant_plot;
 pub use plant_tree_reducer::plant_tree;
-pub use player_cosmetic_table::*;
 pub use player_dash_reducer::player_dash;
 pub use player_home_table::*;
 pub use player_home_type::PlayerHome;
@@ -599,11 +572,9 @@ pub use scheduled_combat_cleanup_type::ScheduledCombatCleanup;
 pub use scheduled_combat_tick_type::ScheduledCombatTick;
 pub use scheduled_eco_maintenance_type::ScheduledEcoMaintenance;
 pub use scheduled_idle_gains_type::ScheduledIdleGains;
-pub use scheduled_log_type::ScheduledLog;
-pub use scheduled_market_cleanup_type::ScheduledMarketCleanup;
 pub use scheduled_mob_tick_type::ScheduledMobTick;
 pub use scheduled_plant_growth_type::ScheduledPlantGrowth;
-pub use scheduled_voice_cleanup_type::ScheduledVoiceCleanup;
+pub use scheduled_rain_type::ScheduledRain;
 pub use scroll_listing_table::*;
 pub use scroll_listing_type::ScrollListing;
 pub use sell_land_reducer::sell_land;
@@ -636,7 +607,6 @@ pub use thirsty_hex_type::ThirstyHex;
 pub use tidy_mark_type::TidyMark;
 pub use till_reducer::till;
 pub use toss_item_reducer::toss_item;
-pub use transaction_type::Transaction;
 pub use travel_glow_table::*;
 pub use travel_glow_type::TravelGlow;
 pub use travel_to_shrine_reducer::travel_to_shrine;
@@ -651,10 +621,6 @@ pub use village_log_table::*;
 pub use village_log_type::VillageLog;
 pub use village_work_table::*;
 pub use village_work_type::VillageWork;
-pub use voice_channel_table::*;
-pub use voice_channel_type::VoiceChannel;
-pub use voice_join_reducer::voice_join;
-pub use voice_leave_reducer::voice_leave;
 pub use water_plot_reducer::water_plot;
 pub use weapon_mastery_table::*;
 pub use weapon_mastery_type::WeaponMastery;
@@ -681,10 +647,6 @@ pub enum Reducer {
     },
     Befriend {
         name: String,
-    },
-    BuyCosmetic {
-        category: String,
-        tier: String,
     },
     BuyLand {
         qs: Vec<i32>,
@@ -743,10 +705,6 @@ pub enum Reducer {
         recipe_id: String,
         times: u32,
     },
-    CraftRecipe {
-        recipe_id: String,
-        times: u32,
-    },
     CuddlePet,
     DeleteAccount {
         typed: String,
@@ -761,9 +719,6 @@ pub enum Reducer {
         work: u8,
         item: String,
         qty: u64,
-    },
-    EquipCosmetic {
-        cosmetic_id: u32,
     },
     EquipGear {
         gear_id: u64,
@@ -825,10 +780,6 @@ pub enum Reducer {
         nickname: String,
         text: String,
     },
-    LiveStart {
-        host: String,
-    },
-    LiveStop,
     Login {
         name: String,
     },
@@ -1021,12 +972,6 @@ pub enum Reducer {
         dir_x: f32,
         dir_y: f32,
     },
-    VoiceJoin {
-        hex_id: u64,
-    },
-    VoiceLeave {
-        hex_id: u64,
-    },
     WaterPlot {
         hex_id: u64,
         slot_x: i32,
@@ -1047,7 +992,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::AcceptTale => "accept_tale",
             Reducer::AdoptPet { .. } => "adopt_pet",
             Reducer::Befriend { .. } => "befriend",
-            Reducer::BuyCosmetic { .. } => "buy_cosmetic",
             Reducer::BuyLand { .. } => "buy_land",
             Reducer::BuyVehicle { .. } => "buy_vehicle",
             Reducer::CallPet { .. } => "call_pet",
@@ -1065,7 +1009,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::ClaimIdleGains => "claim_idle_gains",
             Reducer::CombineArcane { .. } => "combine_arcane",
             Reducer::CraftBatch { .. } => "craft_batch",
-            Reducer::CraftRecipe { .. } => "craft_recipe",
             Reducer::CuddlePet => "cuddle_pet",
             Reducer::DeleteAccount { .. } => "delete_account",
             Reducer::DepthEnter { .. } => "depth_enter",
@@ -1073,7 +1016,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::DepthNext => "depth_next",
             Reducer::Dig => "dig",
             Reducer::Donate { .. } => "donate",
-            Reducer::EquipCosmetic { .. } => "equip_cosmetic",
             Reducer::EquipGear { .. } => "equip_gear",
             Reducer::EquipSkill { .. } => "equip_skill",
             Reducer::EquipVehicle { .. } => "equip_vehicle",
@@ -1092,8 +1034,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::LiveJoin { .. } => "live_join",
             Reducer::LiveOpen { .. } => "live_open",
             Reducer::LiveSay { .. } => "live_say",
-            Reducer::LiveStart { .. } => "live_start",
-            Reducer::LiveStop => "live_stop",
             Reducer::Login { .. } => "login",
             Reducer::LoginSteam { .. } => "login_steam",
             Reducer::Logout => "logout",
@@ -1152,8 +1092,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::UpgradeGear { .. } => "upgrade_gear",
             Reducer::UseItem { .. } => "use_item",
             Reducer::UseSkill { .. } => "use_skill",
-            Reducer::VoiceJoin { .. } => "voice_join",
-            Reducer::VoiceLeave { .. } => "voice_leave",
             Reducer::WaterPlot { .. } => "water_plot",
             Reducer::WriteScroll { .. } => "write_scroll",
             _ => unreachable!(),
@@ -1171,12 +1109,6 @@ impl __sdk::Reducer for Reducer {
             }
             Reducer::Befriend { name } => {
                 __sats::bsatn::to_vec(&befriend_reducer::BefriendArgs { name: name.clone() })
-            }
-            Reducer::BuyCosmetic { category, tier } => {
-                __sats::bsatn::to_vec(&buy_cosmetic_reducer::BuyCosmeticArgs {
-                    category: category.clone(),
-                    tier: tier.clone(),
-                })
             }
             Reducer::BuyLand { qs, rs, price } => {
                 __sats::bsatn::to_vec(&buy_land_reducer::BuyLandArgs {
@@ -1265,12 +1197,6 @@ impl __sdk::Reducer for Reducer {
                     times: times.clone(),
                 })
             }
-            Reducer::CraftRecipe { recipe_id, times } => {
-                __sats::bsatn::to_vec(&craft_recipe_reducer::CraftRecipeArgs {
-                    recipe_id: recipe_id.clone(),
-                    times: times.clone(),
-                })
-            }
             Reducer::CuddlePet => __sats::bsatn::to_vec(&cuddle_pet_reducer::CuddlePetArgs {}),
             Reducer::DeleteAccount { typed } => {
                 __sats::bsatn::to_vec(&delete_account_reducer::DeleteAccountArgs {
@@ -1290,11 +1216,6 @@ impl __sdk::Reducer for Reducer {
                     work: work.clone(),
                     item: item.clone(),
                     qty: qty.clone(),
-                })
-            }
-            Reducer::EquipCosmetic { cosmetic_id } => {
-                __sats::bsatn::to_vec(&equip_cosmetic_reducer::EquipCosmeticArgs {
-                    cosmetic_id: cosmetic_id.clone(),
                 })
             }
             Reducer::EquipGear { gear_id } => {
@@ -1389,10 +1310,6 @@ impl __sdk::Reducer for Reducer {
                 nickname: nickname.clone(),
                 text: text.clone(),
             }),
-            Reducer::LiveStart { host } => {
-                __sats::bsatn::to_vec(&live_start_reducer::LiveStartArgs { host: host.clone() })
-            }
-            Reducer::LiveStop => __sats::bsatn::to_vec(&live_stop_reducer::LiveStopArgs {}),
             Reducer::Login { name } => {
                 __sats::bsatn::to_vec(&login_reducer::LoginArgs { name: name.clone() })
             }
@@ -1694,16 +1611,6 @@ impl __sdk::Reducer for Reducer {
                     dir_y: dir_y.clone(),
                 })
             }
-            Reducer::VoiceJoin { hex_id } => {
-                __sats::bsatn::to_vec(&voice_join_reducer::VoiceJoinArgs {
-                    hex_id: hex_id.clone(),
-                })
-            }
-            Reducer::VoiceLeave { hex_id } => {
-                __sats::bsatn::to_vec(&voice_leave_reducer::VoiceLeaveArgs {
-                    hex_id: hex_id.clone(),
-                })
-            }
             Reducer::WaterPlot {
                 hex_id,
                 slot_x,
@@ -1785,7 +1692,6 @@ pub struct DbUpdate {
     party_member: __sdk::TableUpdate<PartyMember>,
     pet: __sdk::TableUpdate<Pet>,
     player: __sdk::TableUpdate<Player>,
-    player_cosmetic: __sdk::TableUpdate<CosmeticOwned>,
     player_home: __sdk::TableUpdate<PlayerHome>,
     player_item: __sdk::TableUpdate<PlayerItem>,
     player_meal: __sdk::TableUpdate<PlayerMeal>,
@@ -1810,7 +1716,6 @@ pub struct DbUpdate {
     travel_glow: __sdk::TableUpdate<TravelGlow>,
     village_log: __sdk::TableUpdate<VillageLog>,
     village_work: __sdk::TableUpdate<VillageWork>,
-    voice_channel: __sdk::TableUpdate<VoiceChannel>,
     weapon_mastery: __sdk::TableUpdate<WeaponMastery>,
     work_donor: __sdk::TableUpdate<WorkDonor>,
     world_boss: __sdk::TableUpdate<WorldBoss>,
@@ -1997,9 +1902,6 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "player" => db_update
                     .player
                     .append(player_table::parse_table_update(table_update)?),
-                "player_cosmetic" => db_update
-                    .player_cosmetic
-                    .append(player_cosmetic_table::parse_table_update(table_update)?),
                 "player_home" => db_update
                     .player_home
                     .append(player_home_table::parse_table_update(table_update)?),
@@ -2072,9 +1974,6 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "village_work" => db_update
                     .village_work
                     .append(village_work_table::parse_table_update(table_update)?),
-                "voice_channel" => db_update
-                    .voice_channel
-                    .append(voice_channel_table::parse_table_update(table_update)?),
                 "weapon_mastery" => db_update
                     .weapon_mastery
                     .append(weapon_mastery_table::parse_table_update(table_update)?),
@@ -2269,9 +2168,6 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.player = cache
             .apply_diff_to_table::<Player>("player", &self.player)
             .with_updates_by_pk(|row| &row.address);
-        diff.player_cosmetic = cache
-            .apply_diff_to_table::<CosmeticOwned>("player_cosmetic", &self.player_cosmetic)
-            .with_updates_by_pk(|row| &row.cosmetic_id);
         diff.player_home = cache
             .apply_diff_to_table::<PlayerHome>("player_home", &self.player_home)
             .with_updates_by_pk(|row| &row.player);
@@ -2344,9 +2240,6 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.village_work = cache
             .apply_diff_to_table::<VillageWork>("village_work", &self.village_work)
             .with_updates_by_pk(|row| &row.key);
-        diff.voice_channel = cache
-            .apply_diff_to_table::<VoiceChannel>("voice_channel", &self.voice_channel)
-            .with_updates_by_pk(|row| &row.hex_id);
         diff.weapon_mastery = cache
             .apply_diff_to_table::<WeaponMastery>("weapon_mastery", &self.weapon_mastery)
             .with_updates_by_pk(|row| &row.key);
@@ -2547,9 +2440,6 @@ impl __sdk::DbUpdate for DbUpdate {
                 "player" => db_update
                     .player
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "player_cosmetic" => db_update
-                    .player_cosmetic
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "player_home" => db_update
                     .player_home
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2621,9 +2511,6 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "village_work" => db_update
                     .village_work
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "voice_channel" => db_update
-                    .voice_channel
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "weapon_mastery" => db_update
                     .weapon_mastery
@@ -2824,9 +2711,6 @@ impl __sdk::DbUpdate for DbUpdate {
                 "player" => db_update
                     .player
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "player_cosmetic" => db_update
-                    .player_cosmetic
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "player_home" => db_update
                     .player_home
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2898,9 +2782,6 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "village_work" => db_update
                     .village_work
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "voice_channel" => db_update
-                    .voice_channel
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "weapon_mastery" => db_update
                     .weapon_mastery
@@ -2987,7 +2868,6 @@ pub struct AppliedDiff<'r> {
     party_member: __sdk::TableAppliedDiff<'r, PartyMember>,
     pet: __sdk::TableAppliedDiff<'r, Pet>,
     player: __sdk::TableAppliedDiff<'r, Player>,
-    player_cosmetic: __sdk::TableAppliedDiff<'r, CosmeticOwned>,
     player_home: __sdk::TableAppliedDiff<'r, PlayerHome>,
     player_item: __sdk::TableAppliedDiff<'r, PlayerItem>,
     player_meal: __sdk::TableAppliedDiff<'r, PlayerMeal>,
@@ -3012,7 +2892,6 @@ pub struct AppliedDiff<'r> {
     travel_glow: __sdk::TableAppliedDiff<'r, TravelGlow>,
     village_log: __sdk::TableAppliedDiff<'r, VillageLog>,
     village_work: __sdk::TableAppliedDiff<'r, VillageWork>,
-    voice_channel: __sdk::TableAppliedDiff<'r, VoiceChannel>,
     weapon_mastery: __sdk::TableAppliedDiff<'r, WeaponMastery>,
     work_donor: __sdk::TableAppliedDiff<'r, WorkDonor>,
     world_boss: __sdk::TableAppliedDiff<'r, WorldBoss>,
@@ -3136,11 +3015,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<Pet>("pet", &self.pet, event);
         callbacks.invoke_table_row_callbacks::<Player>("player", &self.player, event);
-        callbacks.invoke_table_row_callbacks::<CosmeticOwned>(
-            "player_cosmetic",
-            &self.player_cosmetic,
-            event,
-        );
         callbacks.invoke_table_row_callbacks::<PlayerHome>("player_home", &self.player_home, event);
         callbacks.invoke_table_row_callbacks::<PlayerItem>("player_item", &self.player_item, event);
         callbacks.invoke_table_row_callbacks::<PlayerMeal>("player_meal", &self.player_meal, event);
@@ -3203,11 +3077,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<VillageWork>(
             "village_work",
             &self.village_work,
-            event,
-        );
-        callbacks.invoke_table_row_callbacks::<VoiceChannel>(
-            "voice_channel",
-            &self.voice_channel,
             event,
         );
         callbacks.invoke_table_row_callbacks::<WeaponMastery>(
@@ -4004,7 +3873,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         party_member_table::register_table(client_cache);
         pet_table::register_table(client_cache);
         player_table::register_table(client_cache);
-        player_cosmetic_table::register_table(client_cache);
         player_home_table::register_table(client_cache);
         player_item_table::register_table(client_cache);
         player_meal_table::register_table(client_cache);
@@ -4029,7 +3897,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         travel_glow_table::register_table(client_cache);
         village_log_table::register_table(client_cache);
         village_work_table::register_table(client_cache);
-        voice_channel_table::register_table(client_cache);
         weapon_mastery_table::register_table(client_cache);
         work_donor_table::register_table(client_cache);
         world_boss_table::register_table(client_cache);
@@ -4094,7 +3961,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "party_member",
         "pet",
         "player",
-        "player_cosmetic",
         "player_home",
         "player_item",
         "player_meal",
@@ -4119,7 +3985,6 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "travel_glow",
         "village_log",
         "village_work",
-        "voice_channel",
         "weapon_mastery",
         "work_donor",
         "world_boss",

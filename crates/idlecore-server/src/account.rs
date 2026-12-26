@@ -35,7 +35,7 @@ pub fn ask(ctx: &ReducerContext, address: &str, typed: &str) -> Result<(), Strin
     p.identity = String::new();
     p.status = STATUS_OFFLINE.to_string();
     ctx.db.player().address().update(p);
-    tracing::info!("ACCOUNT-CLOSING asked");
+    spacetimedb::log::info!("ACCOUNT-CLOSING asked");
     Ok(())
 }
 
@@ -86,7 +86,6 @@ fn wipe_rows(ctx: &ReducerContext, who: &str, budget: &mut Budget) {
         letter.letters_by_player by letter_id,
         scroll_listing.listings_by_seller by listing_id,
         gear_listing.gear_listings_by_seller by gear_id,
-        market_listing.listing_by_seller by listing_id,
         player_item.items_by_player by key,
         item_lock.locks_by_player by key,
         item_known.known_by_player by key,
@@ -94,7 +93,6 @@ fn wipe_rows(ctx: &ReducerContext, who: &str, budget: &mut Budget) {
         gear.gear_by_owner by gear_id,
         gear_upgrade.upgrade_by_owner by gear_id,
         player_vehicle.vehicle_by_player by vehicle_id,
-        player_cosmetic.cosmetic_by_player by cosmetic_id,
         farm_animal.farm_animal_by_owner by animal_id,
         profession_xp.professions_by_player by key,
         weapon_mastery.mastery_by_player by key,
@@ -103,7 +101,6 @@ fn wipe_rows(ctx: &ReducerContext, who: &str, budget: &mut Budget) {
         site_visit.visits_by_player by key,
         dig_log.digs_by_player by key,
         explored.explored_by_player by key,
-        eco_transaction.eco_tx_by_player by tx_id,
         gain_log.gains_by_player by key,
     }
     wipe_one! { ctx, who, budget;
@@ -152,7 +149,6 @@ fn wipe_mentions(ctx: &ReducerContext, who: &str) {
         work_donor by key if |r: &WorkDonor| r.player == who,
         maker by key if |r: &Maker| r.owner == who,
         hero_fire by fire_id if |r: &HeroFire| r.owner == who,
-        transaction by tx_id if |r: &Transaction| r.player == who,
         steam_account by steam_id if |r: &SteamAccount| r.address == who,
     }
     for mut o in ctx.db.world_object().iter().filter(|o| o.planted_by.as_deref() == Some(who)).collect::<Vec<_>>() {
@@ -216,7 +212,7 @@ pub fn tick(ctx: &ReducerContext) {
     ctx.db.hero_name().player().delete(who.clone());
     ctx.db.player().address().delete(who.clone());
     ctx.db.farewell().player().delete(who);
-    tracing::info!("ACCOUNT-DELETED");
+    spacetimedb::log::info!("ACCOUNT-DELETED");
 }
 
 fn holds_ground(ctx: &ReducerContext, who: &str) -> bool {
@@ -234,7 +230,7 @@ pub fn retire_homes(ctx: &ReducerContext) {
             crate::economy::add_gold(ctx, &mut p, land, "land_lapsed");
         }
         crate::letters::send(ctx, &who, ac::left_home(pieces, land));
-        tracing::info!("HOME-RETIRED {pieces} pieces, {land} gold of land");
+        spacetimedb::log::info!("HOME-RETIRED {pieces} pieces, {land} gold of land");
     }
 }
 
@@ -281,7 +277,7 @@ mod tests {
     }
 
     fn tile(planted_by: Option<&str>, plots: Option<String>) -> HexTile {
-        HexTile { hex_id: 1, hex_q: 0, hex_r: 0, terrain: "Grass".into(), elevation: 0.0, eco_rating: 0, is_polluted: false, plant: None, planted_by: planted_by.map(str::to_string), plots, cleaned_at: None, last_interaction: 5 }
+        HexTile { hex_id: 1, hex_q: 0, hex_r: 0, terrain: "Grass".into(), elevation: 0.0, eco_rating: 0, plant: None, planted_by: planted_by.map(str::to_string), plots, last_interaction: 5 }
     }
 
     fn plots(who: &[&str]) -> Option<String> {

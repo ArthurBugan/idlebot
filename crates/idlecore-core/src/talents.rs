@@ -90,36 +90,6 @@ impl Path {
     }
 }
 
-pub const BOARD: u8 = 1;
-const KEPT: [[u8; OPTIONS]; TIERS] = [
-    [1, 2, 3],
-    [2, 0, 3],
-    [1, 2, 0],
-    [1, 0, 2],
-    [1, 2, 0],
-    [1, 2, 0],
-    [1, 0, 0],
-    [1, 2, 0],
-    [0, 2, 0],
-    [0, 0, 0],
-    [0, 0, 0],
-    [0, 0, 0],
-];
-
-pub fn on_board(picks: &[u8], board: u8) -> (Vec<u8>, usize) {
-    if board >= BOARD {
-        return (picks.to_vec(), 0);
-    }
-    let next: Vec<u8> = (0..picks.len().min(TIERS)).map(|t| picked(picks, t).map_or(0, |i| KEPT[t][i])).collect();
-    let back = count(picks) - count(&next);
-    (next, back)
-}
-
-pub fn moved_letter(back: usize) -> String {
-    let choices = if back == 1 { "1 escolha sua voltou".to_string() } else { format!("{back} escolhas suas voltaram") };
-    format!("Os talentos mudaram e agora formam três caminhos: {choices} de graça. Abra Talentos e escolha de novo.")
-}
-
 pub fn level_of(tier: usize) -> u32 {
     (tier as u32 + 1) * EVERY
 }
@@ -236,44 +206,6 @@ mod tests {
         for path in PATHS {
             assert!(path.amounts().windows(2).all(|w| w[0] < w[1]) && path.amounts()[2] <= path.power().cap());
         }
-    }
-
-    const FIRST_BOARD: [[(Power, u32); OPTIONS]; TIERS] = [
-        [(Power::Opener, 25), (Power::Thorns, 30), (Power::DoubleGather, 10)],
-        [(Power::HealOnKill, 4), (Power::BreathOnKill, 12), (Power::GoldFind, 15)],
-        [(Power::Execute, 20), (Power::LowGuard, 10), (Power::LightStep, 25)],
-        [(Power::FireTrail, 40), (Power::SkillEmpower, 30), (Power::SafePack, 50)],
-        [(Power::Ricochet, 40), (Power::Frost, 20), (Power::Vitality, 8)],
-        [(Power::Berserk, 25), (Power::SkillHeal, 4), (Power::DoubleGather, 15)],
-        [(Power::KillBlast, 50), (Power::HasteOnKill, 8), (Power::GoldFind, 25)],
-        [(Power::Storm, 40), (Power::LastStand, 40), (Power::LightStep, 30)],
-        [(Power::Opener, 35), (Power::LeechCrit, 3), (Power::Vitality, 10)],
-        [(Power::Execute, 30), (Power::LowGuard, 12), (Power::FireTrail, 50)],
-        [(Power::Ricochet, 50), (Power::Thorns, 60), (Power::SafePack, 50)],
-        [(Power::Storm, 60), (Power::LastStand, 60), (Power::Berserk, 40)],
-    ];
-
-    #[test]
-    fn old_picks_keep_their_meaning_or_come_back() {
-        for tier in 0..TIERS {
-            for i in 0..OPTIONS {
-                let mut old = vec![0; TIERS];
-                old[tier] = i as u8 + 1;
-                let (new, back) = on_board(&old, 0);
-                let same = TALENTS[tier].iter().position(|t| (t.power, t.amount) == FIRST_BOARD[tier][i]);
-                assert_eq!(picked(&new, tier), same, "{tier} {i}");
-                assert_eq!(back, usize::from(same.is_none()));
-            }
-        }
-    }
-
-    #[test]
-    fn choices_come_back_only_once() {
-        let (new, back) = on_board(&[3; TIERS], 0);
-        assert_eq!((count(&new), back), (3, 9));
-        assert_eq!(on_board(&new, BOARD), (new.clone(), 0));
-        assert_eq!(on_board(&[], 0), (Vec::new(), 0));
-        assert!(moved_letter(1).contains("1 escolha sua") && moved_letter(9).contains("9 escolhas suas"));
     }
 
     #[test]

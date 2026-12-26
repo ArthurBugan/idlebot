@@ -51,27 +51,18 @@ pub fn row_key(player: &str, weapon_type: u8) -> String {
     format!("{player}|{weapon_type}")
 }
 
+const CURVE: crate::xp_curve::SquareCurve = crate::xp_curve::SquareCurve::new(MAX_LEVEL, XP_PER_LEVEL_SQ);
+
 pub fn xp_for_level(level: u32) -> u64 {
-    let l = level.min(MAX_LEVEL) as u64;
-    XP_PER_LEVEL_SQ * l * l
+    CURVE.xp_for_level(level)
 }
 
 pub fn level_for(xp: u64) -> u32 {
-    let mut level = 0;
-    while level < MAX_LEVEL && xp >= xp_for_level(level + 1) {
-        level += 1;
-    }
-    level
+    CURVE.level_for(xp)
 }
 
 pub fn progress(xp: u64) -> f32 {
-    let level = level_for(xp);
-    if level >= MAX_LEVEL {
-        return 1.0;
-    }
-    let lo = xp_for_level(level);
-    let hi = xp_for_level(level + 1);
-    ((xp - lo) as f32 / (hi - lo) as f32).clamp(0.0, 1.0)
+    CURVE.progress(xp)
 }
 
 pub fn xp_for_hit(killed: bool) -> u64 {

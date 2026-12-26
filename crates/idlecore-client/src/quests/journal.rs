@@ -7,7 +7,7 @@ use crate::net::hud::{reducer_report, send_reducer};
 use crate::net::plugin::Net;
 use crate::ui::kit;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
-use crate::ui::theme::{self, ButtonKind};
+use crate::ui::theme::{self, spawn_button, ButtonKind};
 
 #[derive(Component)]
 pub(super) struct Body;
@@ -23,13 +23,6 @@ pub(super) enum Click {
 
 pub(super) fn spawn_tab(mut commands: Commands) {
     commands.spawn((Name::new("journal_tab"), TabContent(Tab::Journal), kit::tab_root())).with_child((Body, kit::pane_row()));
-}
-
-pub(super) fn button(parent: &mut ChildSpawnerCommands, label: &str, kind: ButtonKind, enabled: bool, click: impl Bundle) {
-    let mut b = parent.spawn((theme::button_node(), theme::button_paint(kind, enabled), children![theme::button_label(label, kind, enabled)]));
-    if enabled {
-        b.insert((Interaction::default(), click));
-    }
 }
 
 fn meter(parent: &mut ChildSpawnerCommands, have: u32, need: u32) {
@@ -146,7 +139,7 @@ fn story(parent: &mut ChildSpawnerCommands, log: &QuestLog, line: &Line) {
             t.spawn(theme::text("Recompensa do capítulo", theme::FONT_CAPTION, theme::TEXT_MUTED));
             t.spawn(theme::text(reward_line(&c.reward()), theme::FONT_LABEL, theme::TEXT_GOLD));
         });
-        button(r, if ready { "Receber" } else { "Em andamento" }, ButtonKind::Primary, ready, Click::Chapter(line.chapter));
+        spawn_button(r, if ready { "Receber" } else { "Em andamento" }, ButtonKind::Primary, ready, Click::Chapter(line.chapter));
     });
 }
 
@@ -169,9 +162,9 @@ fn dailies(parent: &mut ChildSpawnerCommands, log: &QuestLog, d: &Daily, reset: 
             }
             c.spawn(Node { column_gap: Val::Px(theme::SPACE_3), margin: UiRect::top(Val::Px(theme::SPACE_1)), ..default() }).with_children(|r| {
                 if d.ready(i) {
-                    button(r, "Receber", ButtonKind::Primary, true, Click::Daily(i as u8));
+                    spawn_button(r, "Receber", ButtonKind::Primary, true, Click::Daily(i as u8));
                 } else if !d.rerolled {
-                    button(r, "Trocar tarefa", ButtonKind::Secondary, true, Click::Swap(i as u8));
+                    spawn_button(r, "Trocar tarefa", ButtonKind::Secondary, true, Click::Swap(i as u8));
                 }
             });
         });
@@ -180,7 +173,7 @@ fn dailies(parent: &mut ChildSpawnerCommands, log: &QuestLog, d: &Daily, reset: 
     let label = if log.hidden { "Mostrar objetivos na tela" } else { "Esconder objetivos da tela" };
     parent.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), flex_shrink: 0.0, ..default() }).with_children(|r| {
         r.spawn((theme::text("Clique num objetivo para fixar (até 3).", theme::FONT_CAPTION, theme::TEXT_MUTED), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }));
-        button(r, label, ButtonKind::Secondary, true, Click::Tracker);
+        spawn_button(r, label, ButtonKind::Secondary, true, Click::Tracker);
     });
 }
 

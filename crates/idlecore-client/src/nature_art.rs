@@ -36,7 +36,6 @@ pub const TREES: [(TreeStyle, &str); 17] = [
     (TreeStyle::Palm, "scn_palm_1"),
 ];
 
-pub const TREE_HIT_FRAMES: u32 = 4;
 pub const LOGS_KEY: &str = "scn_logs";
 
 pub fn hit_key(key: &str, frame: u32) -> String {
@@ -129,7 +128,7 @@ mod tests {
     fn hit_frames_match_the_tree_and_stumps_are_lower() {
         for (_, key) in TREES {
             let full = drawn_size(key);
-            for f in 0..TREE_HIT_FRAMES {
+            for f in 0..crate::world_floor::HIT_FRAME_SECS.len() as u32 {
                 assert_eq!(drawn_size(&hit_key(key, f)), full, "{key} {f}");
             }
             let stump = drawn_size(&stump_key(key));

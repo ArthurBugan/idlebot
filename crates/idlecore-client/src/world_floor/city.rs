@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::pixel_image;
 
 #[derive(Resource, Default)]
 pub struct CityTextures {
@@ -17,13 +18,7 @@ pub(super) fn make_solid_image(
         pixels[i * 4..i * 4 + 3].copy_from_slice(&color);
         pixels[i * 4 + 3] = 255;
     }
-    images.add(Image::new(
-        Extent3d { width: size, height: size, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    ))
+    images.add(pixel_image(size, size, pixels))
 }
 
 pub(super) fn city_kind_at(x: i32, y: i32) -> CityCellKind {

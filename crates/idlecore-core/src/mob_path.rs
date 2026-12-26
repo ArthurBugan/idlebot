@@ -146,11 +146,10 @@ mod tests {
         let mut tried = 0;
         for s in sites.iter().filter(|s| s.kind != SiteKind::Lair) {
             let b = |x: i32, y: i32| crate::landmarks::piece_at(x, y, crate::housing::Layer::Solid).is_some_and(|p| p.blocks_mob());
-            let (w, h) = s.kind.size();
+            let (w, _) = s.kind.size();
             let chest = s.chest();
             let r = search((s.origin.0 + w / 2 + 3, s.origin.1 - 3), (chest.0, chest.1 - 1), MAX_NODES, b);
             assert!(r.reached, "{s:?} {} nodes", r.visited);
-            let _ = h;
             tried += 1;
         }
         assert!(tried > 10);

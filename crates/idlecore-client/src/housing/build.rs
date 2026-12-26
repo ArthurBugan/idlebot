@@ -170,10 +170,6 @@ pub enum HouseClick {
 #[derive(Component)]
 pub struct HintFor(bool);
 
-fn text(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(s.into()), TextFont { font: panel::ui_font().into(), font_size: FontSize::Px(size), ..default() }, TextColor(color))
-}
-
 pub const PANEL_SPAN: f32 = 342.0;
 pub const BUILD_HINT: &str = "Clique ou arraste para colocar. Botão direito remove e devolve o material. [Q] e [E] trocam a aba, [R] troca a cor.";
 const CHIP_TOP: f32 = 62.0;
@@ -213,7 +209,7 @@ pub fn spawn_house_ui(mut commands: Commands) {
         ))
         .with_children(|p| {
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() }).with_children(|h| {
-                h.spawn((text("Construir casa", theme::FONT_TITLE, theme::TEXT_TITLE), theme::shadow()));
+                h.spawn((theme::label("Construir casa", theme::FONT_TITLE, theme::TEXT_TITLE), theme::shadow()));
                 h.spawn((
                     Interaction::default(),
                     HouseClick::Close,
@@ -224,9 +220,9 @@ pub fn spawn_house_ui(mut commands: Commands) {
             });
             p.spawn((HouseTabs, Node { column_gap: Val::Px(theme::SPACE_2), row_gap: Val::Px(theme::SPACE_2), flex_wrap: FlexWrap::Wrap, flex_shrink: 0.0, ..default() }));
             p.spawn((HouseBody, panel::scroll_area(), Node { flex_grow: 1.0, overflow: Overflow::scroll_y(), min_height: Val::Px(0.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), ..default() }));
-            p.spawn((HouseStatus, text("", theme::FONT_BODY, theme::TEXT_GOLD)));
+            p.spawn((HouseStatus, theme::label("", theme::FONT_BODY, theme::TEXT_GOLD)));
             for (land, hint) in [(false, BUILD_HINT), (true, LAND_HINT)] {
-                p.spawn((HintFor(land), crate::settings::HintText(hint), text(hint, theme::FONT_LABEL, theme::TEXT_MUTED), Node { display: if land { Display::None } else { Display::Flex }, ..default() }));
+                p.spawn((HintFor(land), crate::settings::HintText(hint), theme::label(hint, theme::FONT_LABEL, theme::TEXT_MUTED), Node { display: if land { Display::None } else { Display::Flex }, ..default() }));
             }
         });
     commands.spawn((
@@ -246,7 +242,7 @@ pub fn spawn_house_ui(mut commands: Commands) {
             Node { padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)), border_radius: BorderRadius::all(Val::Px(theme::RADIUS_MD)), ..default() },
             theme::vgrad(theme::HUD_PLATE_TOP, theme::HUD_PLATE_BOTTOM),
             Pickable::IGNORE,
-            children![(RoomChipText, text("", theme::FONT_BODY, theme::TEXT_TITLE))],
+            children![(RoomChipText, theme::label("", theme::FONT_BODY, theme::TEXT_TITLE))],
         )],
     ));
 }
@@ -291,7 +287,6 @@ pub fn house_clicks(clicks: Query<(&Interaction, &HouseClick), Changed<Interacti
 
 type Checked = (Slot, &'static str, u8, u64);
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn house_cursor(
     mut commands: Commands,
     time: Res<Time>,
@@ -433,10 +428,7 @@ pub fn rebuild_house_ui(
     mut shown: Local<Option<UiKey>>,
 ) {
     let Ok(mut node) = root.single_mut() else { return };
-    let want = if build.active { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, build.active);
     if !build.active {
         return;
     }
@@ -452,10 +444,7 @@ pub fn rebuild_house_ui(
         }
     }
     for (hint, mut n) in &mut hints {
-        let want = if hint.0 == build.land { Display::Flex } else { Display::None };
-        if n.display != want {
-            n.display = want;
-        }
+        theme::show(&mut n, hint.0 == build.land);
     }
     let face = key.5.clone();
     *shown = Some(key);
@@ -517,15 +506,15 @@ pub fn rebuild_house_ui(
                 });
                 row.spawn((Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_shrink: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }, Pickable::IGNORE)).with_children(|t| {
                     t.spawn((Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }, Pickable::IGNORE)).with_children(|top| {
-                        top.spawn((text(if picked { full_name(p, chosen) } else { p.label.to_string() }, theme::FONT_BODY, theme::TEXT_TITLE), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }, Pickable::IGNORE));
+                        top.spawn((theme::label(if picked { full_name(p, chosen) } else { p.label.to_string() }, theme::FONT_BODY, theme::TEXT_TITLE), Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }, Pickable::IGNORE));
                         if p.comfort > 0 {
-                            top.spawn((text(format!("conforto +{}", p.comfort), theme::FONT_LABEL, theme::TEXT_GOLD), Node { flex_shrink: 0.0, ..default() }, Pickable::IGNORE));
+                            top.spawn((theme::label(format!("conforto +{}", p.comfort), theme::FONT_LABEL, theme::TEXT_GOLD), Node { flex_shrink: 0.0, ..default() }, Pickable::IGNORE));
                         }
                     });
                     let line = cost_line(p, &inv, &near);
-                    t.spawn((text(line, theme::FONT_LABEL, if can(p) { theme::GOOD } else { theme::BAD }), Pickable::IGNORE));
+                    t.spawn((theme::label(line, theme::FONT_LABEL, if can(p) { theme::GOOD } else { theme::BAD }), Pickable::IGNORE));
                     if let Some(note) = note_of(p).filter(|_| picked || p.shelf == Some(Group::Farm)) {
-                        t.spawn((text(note, theme::FONT_LABEL, theme::TEXT_MUTED), Pickable::IGNORE));
+                        t.spawn((theme::label(note, theme::FONT_LABEL, theme::TEXT_MUTED), Pickable::IGNORE));
                     }
                 });
             });
@@ -609,10 +598,7 @@ pub fn update_house_status(
 ) {
     let line = crate::places::hint(me.translation.truncate()).or_else(|| herd.line.clone()).or_else(|| workshop.line.clone()).or_else(|| rivers.near.map(|f| f.name().to_string())).or_else(|| themes.line.clone()).or_else(|| sites.line.clone()).or_else(|| room_line(&map, &reveal, build.active)).filter(|_| view.hud()).map(|l| crate::settings::hint(&l));
     if let Ok(mut n) = chip.single_mut() {
-        let want = if line.is_some() { Display::Flex } else { Display::None };
-        if n.display != want {
-            n.display = want;
-        }
+        theme::show(&mut n, line.is_some());
         let shown = boss.iter().find(|(b, _)| b.display != Display::None);
         let top = Val::Px(chip_top(shown.map(|(b, c)| (if let Val::Px(t) = b.top { t } else { 0.0 }, c.size().y * c.inverse_scale_factor()))));
         if n.top != top {
@@ -620,9 +606,7 @@ pub fn update_house_status(
         }
     }
     if let (Ok(mut t), Some(line)) = (label.single_mut(), line) {
-        if t.0 != line {
-            t.0 = line;
-        }
+        t.set_if_neq(Text(line));
     }
 }
 

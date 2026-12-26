@@ -8,48 +8,46 @@ use crate::types::*;
 
 const INFO: u8 = 1;
 
-fn every_ms(at: &ScheduleAt) -> Option<u64> {
+pub(crate) fn every_ms(at: &ScheduleAt) -> Option<u64> {
     match at {
         ScheduleAt::Interval(d) => Some(d.to_micros().max(0) as u64 / 1000),
         _ => None,
     }
 }
 
-macro_rules! arm {
-    ($ctx:ident; $($job:expr => $table:ident, $row:ident;)*) => {
-        $({
-            let every = jb::find($job).map_or(1_000, |j| j.every_ms);
-            let rows: Vec<(u64, Option<u64>)> = $ctx.db.$table().iter().map(|r| (r.scheduled_id, every_ms(&r.scheduled_at))).collect();
-            let fix = jb::repair(&rows, every);
-            for id in &fix.extra {
-                $ctx.db.$table().scheduled_id().delete(id);
-            }
-            if fix.arm {
-                $ctx.db.$table().insert($row { scheduled_id: 0, scheduled_at: ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_millis(every))), payload: 0 });
-            }
-            if fix != jb::Repair::default() {
-                tracing::warn!("JOB-REPAIR {}: armed {}, removed {}", $job, fix.arm, fix.extra.len());
-            }
-        })*
-    };
+pub(crate) fn interval(every_ms: u64) -> ScheduleAt {
+    ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_millis(every_ms)))
 }
 
+macro_rules! arm {
+    ($ctx:ident, $job:expr, $table:ident, $row:ident) => {{
+        use spacetimedb::Table;
+        let every = idlecore_core::jobs::find($job).map_or(1_000, |j| j.every_ms);
+        let rows: Vec<(u64, Option<u64>)> = $ctx.db.$table().iter().map(|r| (r.scheduled_id, crate::jobs::every_ms(&r.scheduled_at))).collect();
+        let fix = idlecore_core::jobs::repair(&rows, every);
+        for id in &fix.extra {
+            $ctx.db.$table().scheduled_id().delete(id);
+        }
+        if fix.arm {
+            $ctx.db.$table().insert($row { scheduled_id: 0, scheduled_at: crate::jobs::interval(every), payload: 0 });
+        }
+        if fix != idlecore_core::jobs::Repair::default() {
+            spacetimedb::log::warn!("JOB-REPAIR {}: armed {}, removed {}", $job, fix.arm, fix.extra.len());
+        }
+    }};
+}
+pub(crate) use arm;
+
 pub fn ensure(ctx: &ReducerContext) {
-    arm! { ctx;
-        jb::COMBAT => scheduled_combat_tick, ScheduledCombatTick;
-        jb::WORLD => scheduled_mob_tick, ScheduledMobTick;
-        jb::PLANTS => scheduled_plant_growth, ScheduledPlantGrowth;
-        jb::EVENTS => scheduled_combat_cleanup, ScheduledCombatCleanup;
-        jb::RAIN => scheduled_voice_cleanup, ScheduledVoiceCleanup;
-        jb::IDLE => scheduled_idle_gains, ScheduledIdleGains;
-        jb::HISTORY => scheduled_market_cleanup, ScheduledMarketCleanup;
-        jb::UPKEEP => scheduled_eco_maintenance, ScheduledEcoMaintenance;
-    }
+    arm_jobs(ctx);
     let now = now_secs(ctx);
     for j in jb::JOBS {
         if ctx.db.job_run().job().find(j.id.to_string()).is_none() {
             ctx.db.job_run().insert(JobRun { job: j.id.to_string(), last_run: 0, since: now });
         }
+    }
+    for gone in ctx.db.job_run().iter().filter(|r| jb::find(&r.job).is_none()).map(|r| r.job).collect::<Vec<_>>() {
+        ctx.db.job_run().job().delete(gone);
     }
     introduce(ctx);
 }
@@ -86,7 +84,6 @@ pub fn trusted(proven_login: bool, listed: bool) -> bool {
     listed && (proven_login || cfg!(feature = "dev_tools"))
 }
 
-#[allow(dead_code)]
 pub fn admin(ctx: &ReducerContext) -> Result<String, String> {
     let me = crate::address_of(ctx).ok_or(nt::ENTER_FIRST)?;
     let listed = ctx.db.keeper().player().find(&me).is_some();
@@ -120,7 +117,7 @@ mod tests {
 
     #[test]
     fn intervals_are_read_back_in_milliseconds() {
-        let at = |ms| ScheduleAt::Interval(TimeDuration::from_duration(Duration::from_millis(ms)));
+        let at = interval;
         assert_eq!(every_ms(&at(250)), Some(250));
         assert_eq!(every_ms(&ScheduleAt::Time(spacetimedb::Timestamp::UNIX_EPOCH)), None);
         for j in jb::JOBS {
@@ -130,12 +127,12 @@ mod tests {
 
     #[test]
     fn every_job_of_the_list_is_armed_and_noted() {
-        let types = include_str!("types/mod.rs");
         let clock = include_str!("scheduler.rs");
-        assert_eq!(types.matches("scheduled(").count(), jb::JOBS.len());
+        let mut armed = SCHEDULED.to_vec();
+        let mut listed: Vec<&str> = jb::JOBS.iter().map(|j| j.id).collect();
+        armed.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(armed, listed);
         assert_eq!(clock.matches("jobs::ran(ctx, jb::").count(), jb::JOBS.len());
-        for j in jb::JOBS {
-            assert!(types.contains(&format!("scheduled({})", j.id)), "{}", j.id);
-        }
     }
 }

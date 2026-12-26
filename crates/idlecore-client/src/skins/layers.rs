@@ -1,5 +1,4 @@
-use bevy::asset::RenderAssetUsages;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use crate::assets::pixel_image;
 
 use super::*;
 use crate::armor_look::{shade, ArmorLook, Ramp, MATERIALS};
@@ -102,13 +101,7 @@ fn clip_frames(images: &mut Assets<Image>, layers: &[Layer], clip: &str, size: U
             (0..count)
                 .map(|col| {
                     let data = frame_pixels(layers, UVec2::new(col, row * VIEWS + view), size, flip);
-                    images.add(Image::new(
-                        Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
-                        TextureDimension::D2,
-                        data,
-                        TextureFormat::Rgba8UnormSrgb,
-                        RenderAssetUsages::default(),
-                    ))
+                    images.add(pixel_image(size.x, size.y, data))
                 })
                 .collect()
         })

@@ -51,29 +51,24 @@ pub(crate) fn kill_or_wound(
     damage: u32,
     credit_fallback: Option<&str>,
 ) {
-    if ctx.db.mob().mob_id().find(mob_row.mob_id).is_none() {
-        return;
-    }
-    let damage = idlecore_core::affixes::taken_damage(mob_row.affixes, mob_row.hp, mob_row.max_hp.max(1), damage);
+    let Some(stored) = ctx.db.mob().mob_id().find(mob_row.mob_id) else { return };
+    let damage = idlecore_core::affixes::taken_damage(mob_row.affixes, stored.hp, mob_row.max_hp.max(1), damage);
     if let Some(who) = credit_fallback {
-        crate::world_boss::record_hit(ctx, mob_row.mob_id, who, damage.min(mob_row.hp));
+        crate::world_boss::record_hit(ctx, mob_row.mob_id, who, damage.min(stored.hp));
     }
-    if mob_row.hp > damage {
-        let mut m = mob_row.clone();
-        m.hp -= damage;
-        ctx.db.mob().mob_id().update(m);
+    if stored.hp > damage {
+        ctx.db.mob().mob_id().update(Mob { hp: stored.hp - damage, ..mob_row.clone() });
         return;
     }
     emit_player_event(
         ctx,
         crate::types::CE_MOB_FELL,
         mob_row.hex_id,
-        0,
         mob_row.mob_id,
         &mob_row.kind,
         now_secs(ctx),
     );
-    let casting = ctx.db.mob().mob_id().find(mob_row.mob_id).is_some_and(|m| m.ai_state == ac::AI_WINDUP);
+    let casting = stored.ai_state == ac::AI_WINDUP;
     ctx.db.mob().mob_id().delete(mob_row.mob_id);
     if crate::hunt::on_death(ctx, mob_row.mob_id) {
         return;
@@ -99,7 +94,7 @@ pub(crate) fn kill_or_wound(
     if let Some(credit) = credit_fallback {
         crate::loot::on_roamer_kill(ctx, mob_row, kind, credit, now);
     }
-    tracing::info!("ROAMER-KILL kind={}", kind.name);
+    spacetimedb::log::info!("ROAMER-KILL kind={}", kind.name);
 }
 
 #[cfg(test)]

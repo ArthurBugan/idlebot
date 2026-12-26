@@ -1,18 +1,18 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use bevy::text::{TextBounds, TextLayoutInfo};
+use bevy::text::TextBounds;
 use idlecore_core::live as lv;
 use spacetimedb_sdk::Table;
 use std::collections::HashMap;
 
 use crate::net::gen::live_speech_table::LiveSpeechTableAccess;
 use crate::net::plugin::RemotePlayerMarker;
-use crate::ui::panel;
+use crate::social::{fit_plates, INK};
+use crate::ui::{panel, theme};
 
 pub const SPEECH_CAP: usize = 12;
 pub const FADE_IN_MS: u64 = 180;
 pub const FADE_OUT_MS: u64 = 700;
-const INK: f32 = 0.034;
 const BUBBLE_WIDTH: f32 = 440.0;
 const OVER_ALL: f32 = 40.0;
 const PLATE: Color = Color::srgba(0.08, 0.055, 0.045, 0.88);
@@ -77,7 +77,7 @@ struct Speech {
 }
 
 pub fn register(app: &mut App) {
-    app.init_resource::<Speech>().add_systems(Update, (read_speech, place_bubbles, shape_bubbles).chain());
+    app.init_resource::<Speech>().add_systems(Update, (read_speech, place_bubbles, fit_plates::<SpeechText, SpeechBubble>).chain());
 }
 
 fn read_speech(time: Res<Time>, net: Res<crate::net::plugin::Net>, mut speech: ResMut<Speech>, mut next: Local<f64>) {
@@ -95,7 +95,6 @@ fn read_speech(time: Res<Time>, net: Res<crate::net::plugin::Net>, mut speech: R
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn place_bubbles(
     mut commands: Commands,
     speech: Res<Speech>,
@@ -138,7 +137,7 @@ fn place_bubbles(
                     if renew && text.0 != s.text {
                         text.0.clone_from(&s.text);
                     }
-                    ink.0 = panel::HEAD_TEXT.with_alpha(alpha);
+                    ink.0 = theme::TEXT_TITLE.with_alpha(alpha);
                 }
             }
         }
@@ -156,7 +155,7 @@ fn place_bubbles(
                 SpeechText,
                 Text2d::new(s.text.clone()),
                 TextFont { font: panel::ui_font().into(), font_size: 28.0.into(), ..default() },
-                TextColor(panel::HEAD_TEXT.with_alpha(alpha)),
+                TextColor(theme::TEXT_TITLE.with_alpha(alpha)),
                 TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
                 TextBounds::new_horizontal(BUBBLE_WIDTH),
                 Anchor::BOTTOM_CENTER,
@@ -164,17 +163,6 @@ fn place_bubbles(
             ))
             .id();
         commands.entity(body).add_child(bubble);
-    }
-}
-
-fn shape_bubbles(texts: Query<(&TextLayoutInfo, &ChildOf), With<SpeechText>>, mut plates: Query<&mut Sprite, With<SpeechBubble>>) {
-    for (info, parent) in &texts {
-        let want = Some(info.size * INK + Vec2::new(0.9, 0.6));
-        if let Ok(mut s) = plates.get_mut(parent.parent()) {
-            if info.size.x > 0.0 && s.custom_size != want {
-                s.custom_size = want;
-            }
-        }
     }
 }
 

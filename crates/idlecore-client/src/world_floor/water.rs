@@ -2,7 +2,6 @@ use super::*;
 
 #[derive(Resource, Default)]
 pub struct WaterTextures {
-    pub by_class: HashMap<WaterClass, [f32; 3]>,
     pub white: Option<Handle<Image>>,
 }
 
@@ -26,16 +25,6 @@ pub fn init_water_textures(
         return;
     }
     let tile = images.add(crate::ground_art::water_image());
-    for class in [
-        WaterClass::Ocean,
-        WaterClass::Sea,
-        WaterClass::Coast,
-        WaterClass::Lake,
-        WaterClass::River,
-        WaterClass::Wetland,
-    ] {
-        water.by_class.insert(class, water_color(class));
-    }
     water.white = Some(tile);
 }
 

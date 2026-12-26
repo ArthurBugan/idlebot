@@ -10,8 +10,8 @@ use idlecore_core::player_combat as combat;
 use idlecore_core::powers::{self as pw, Power};
 
 use crate::combat::{emit_player_event, is_alive};
-use crate::objects::{add_item, put_back};
-use crate::types::{gear, ground_item, player, Gear, GroundItem, Mob, Player, CE_PICKUP};
+use crate::objects::{add_item, count_item, put_back, remove_item};
+use crate::types::{gear, ground_item, player, player_item, Gear, GroundItem, Mob, Player, CE_PICKUP};
 
 const BOW_DROP_ARROWS: u64 = 20;
 
@@ -76,7 +76,6 @@ pub const DEATH_DROP_LOCK_SECS: u64 = 120;
 pub const DEATH_DROP_LIFETIME_SECS: u64 = 600;
 
 pub fn drop_on_death(ctx: &ReducerContext, address: &str, x: f64, y: f64, now_s: u64, guard_secs: u64) {
-    use crate::types::player_item;
     let items: Vec<(String, u64)> = ctx
         .db
         .player_item()
@@ -297,7 +296,6 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
                 CE_PICKUP,
                 p.hex_id,
                 0,
-                0,
                 &idlecore_core::combat_event::pickup_detail(&d.name, d.rarity, d.qty, &p.address, better),
                 now_s,
             );
@@ -313,7 +311,6 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
             ctx,
             CE_PICKUP,
             p.hex_id,
-            0,
             0,
             &idlecore_core::combat_event::pickup_detail(&d.name, d.rarity, d.qty, &p.address, false),
             now_s,
@@ -407,7 +404,6 @@ pub fn current_defense(g: &Gear) -> u32 {
 }
 
 pub fn migrate_legacy(ctx: &ReducerContext, owner: &str) {
-    use crate::objects::{count_item, remove_item};
     let Some(p) = ctx.db.player().address().find(owner.to_string()) else { return };
 
     for mut g in ctx.db.gear().gear_by_owner().filter(owner).collect::<Vec<_>>() {

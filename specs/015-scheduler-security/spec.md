@@ -26,10 +26,9 @@ The reducer names are older than some of the work they do now. The administrator
 | `mob_tick` ("Mundo e inimigos") | 1 s | See the list below | several |
 | `plant_growth_tick` ("Árvores e plantas") | 10 s | Removes regrown tree stumps (and stump rows with no hits), brings back gathered decoration whose time has come, and checks a batch of 120 map squares far from players, deleting rows that match the generated world (`tidy.rs`). It does **not** change crops | [022](../022-crafting/spec.md), [004](../004-interactions/spec.md) |
 | `combat_cleanup_tick` ("Limpeza do combate e do chat") | 30 s | Deletes `combat_event` rows more than 30 s old, chat lines past their time, old chat pacing and news pacing rows | this spec, [018](../018-multiplayer/spec.md) |
-| `voice_cleanup_tick` ("Chuva nas plantações") | 60 s | Deletes voice channels with no participants and no activity for 300 s; waters dry farm plots where it is raining; deletes old `gain_log` rows | [018](../018-multiplayer/spec.md), [004](../004-interactions/spec.md), [010](../010-economy/spec.md) |
+| `rain_tick` ("Chuva nas plantações e limpeza dos ganhos") | 60 s | Waters dry farm plots where it is raining; deletes old `gain_log` rows | [018](../018-multiplayer/spec.md), [004](../004-interactions/spec.md), [010](../010-economy/spec.md) |
 | `idle_gains_tick` ("Ganhos fora do jogo") | 300 s | Adds pending XP and gold to every player whose status is offline | [001](../001-idle-gains/spec.md) |
-| `market_cleanup_tick` ("Limpeza do histórico") | 3,600 s | Deletes `scheduled_log` rows older than 7 days and old `transaction` rows, and writes one `scheduled_log` row when something was removed. The template market it was named after is gone | this spec |
-| `eco_maintenance_tick` ("Terrenos e casas abandonadas") | 3,600 s | Refunds and removes mounts that left the catalogue; refunds and clears the old whole-square plants; clears farm plots left untended; forgets chat readers who left; takes down up to three homes unused for 183 days ([019](../019-database-schema/spec.md)) | [006](../006-vehicles/spec.md), [004](../004-interactions/spec.md), [043](../043-housing/spec.md) |
+| `eco_maintenance_tick` ("Terrenos e casas abandonadas") | 3,600 s | Clears farm plots left untended; forgets chat readers who left; takes down up to three homes unused for 183 days ([019](../019-database-schema/spec.md)) | [006](../006-vehicles/spec.md), [004](../004-interactions/spec.md), [043](../043-housing/spec.md) |
 
 `mob_tick`, every second, in this order:
 
@@ -58,14 +57,13 @@ Crop maturity is calculated from the planting time whenever it is needed, so gro
 
 - The private table `job_run` keeps the last run of each job, written at most every 10 s, and when the job was first known.
 - A job is late after 1.5 times its interval, with at least 60 s of slack (`jobs::late`). A job that never ran is late only after its first turn should have come.
-- The view `my_jobs` returns the eight jobs to an administrator and nothing to anyone else. In the game, Options shows a "Servidor" page only when that view has rows.
+- The view `my_jobs` returns the seven jobs to an administrator and nothing to anyone else. In the game, Options shows a "Servidor" page only when that view has rows.
 - An administrator is a player listed in the private table `keeper`. Only the database owner can write there, by SQL. The list counts only when the server requires the Steam login, because a typed name proves nothing; a `dev_tools` build used on test servers accepts it without Steam.
-- `spawn_bots`, `remove_bots`, `backfill_hex_coords` and `run_job` exist only in the `dev_tools` build and need the same administrator.
+- `spawn_bots`, `remove_bots` and `run_job` exist only in the `dev_tools` build and need the same administrator.
 
 ### Records
 
 - `gain_log` (private) says what each player gained or lost: gold, XP, purification points, stackable items and gear. There is one row per player, hour, thing and reason, with the totals and the number of times, so steady play does not flood it. Kept 30 days ([010](../010-economy/spec.md)).
-- `scheduled_log` gets a row only when the history cleanup removed something. Kept 7 days.
 
 ## Where it lives
 
@@ -119,7 +117,7 @@ Confirmed by reading the code. Unless a test is named, there is no automated tes
 - [ ] Idle gains are correct for the whole absence (open question on the total in spec 001)
 - [ ] The plant job updates crop state (replaced by calculation on demand)
 - [ ] Every job is recorded in the log
-- [x] The logs have an age limit (`scheduled_log` 7 days, `gain_log` 30 days)
+- [x] The logs have an age limit (`gain_log` 30 days)
 - [ ] Failures are counted and reported
 - [ ] Each job runs in under 100 ms (not measured)
 - [ ] Automated tests of the jobs running on their schedule

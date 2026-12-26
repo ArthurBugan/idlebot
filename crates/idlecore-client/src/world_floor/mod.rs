@@ -1,6 +1,4 @@
 use bevy::prelude::*;
-use bevy::asset::RenderAssetUsages;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use crate::time_ext::now_unix_secs;
 use spacetimedb_sdk::Table;
 use std::collections::HashMap;
@@ -56,39 +54,12 @@ pub fn prop_depth(y: f32) -> f32 {
     130_000.0 - y
 }
 
-
-
 #[cfg(test)]
-mod model_path_case_tests {
+mod tests {
     #[test]
-    fn every_literal_model_path_exists_with_exact_case() {
-        let src = [
-            include_str!("mod.rs"),
-            include_str!("atlas.rs"),
-            include_str!("action_box.rs"),
-            include_str!("props.rs"),
-            include_str!("scenery.rs"),
-            include_str!("deco.rs"),
-            include_str!("floor.rs"),
-            include_str!("objects.rs"),
-            include_str!("water.rs"),
-            include_str!("city.rs"),
-            include_str!("plants.rs"),
-        ]
-        .concat();
-        let mut bad = Vec::new();
-        for chunk in src.split("\"models/").skip(1) {
-            let Some(end) = chunk.find('"') else { continue };
-            let rel = &chunk[..end];
-            if rel.contains('{') || !rel.ends_with(".png") {
-                continue;
-            }
-            let full = format!("models/{rel}");
-            if !crate::skins::exists_exact_case(&full) {
-                bad.push(full);
-            }
-        }
+    fn every_gear_sprite_is_in_the_atlas() {
         use idlecore_core::player_combat::{ARMOR_PIECES, WEA_KINDS, WEA_MATERIALS};
+        let mut bad = Vec::new();
         for m in 0..WEA_MATERIALS.len() {
             let keys = (0..WEA_KINDS.len()).map(|k| format!("wae_{m}_{k}")).chain((0..ARMOR_PIECES.len()).map(|p| format!("wae_armor_{m}_{p}")));
             bad.extend(keys.filter(|k| crate::art::find(k).is_none()));

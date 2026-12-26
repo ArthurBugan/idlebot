@@ -119,10 +119,10 @@ pub(super) fn animate_player_sprite(
     };
 
     if skins.mount {
-        let run_frames: Vec<Handle<Image>> =
-            character.horse_run[d * HORSE_RUN_FRAMES..(d + 1) * HORSE_RUN_FRAMES].to_vec();
-        let idle_frames: Vec<Handle<Image>> =
-            character.horse_idle[d * HORSE_IDLE_FRAMES..(d + 1) * HORSE_IDLE_FRAMES].to_vec();
+        let run_frames: &[Handle<Image>] =
+            &character.horse_run[d * HORSE_RUN_FRAMES..(d + 1) * HORSE_RUN_FRAMES];
+        let idle_frames: &[Handle<Image>] =
+            &character.horse_idle[d * HORSE_IDLE_FRAMES..(d + 1) * HORSE_IDLE_FRAMES];
         if let Some(anim) = skins.attack {
             let t = skins.attack_time + time.delta_secs();
             if (t / anim.pace(skins.attack_span, anim.per_dir(character))) as usize >= anim.per_dir(character).max(1) {
@@ -180,12 +180,12 @@ pub(super) fn animate_player_sprite(
         return;
     }
 
-    let idle_frames: Vec<Handle<Image>> =
-        character.idle[d * IDLE_FRAMES..(d + 1) * IDLE_FRAMES].to_vec();
-    let walk_frames: Vec<Handle<Image>> =
-        character.walk[d * WALK_FRAMES..(d + 1) * WALK_FRAMES].to_vec();
-    let run_frames: Vec<Handle<Image>> =
-        character.run[d * RUN_FRAMES..(d + 1) * RUN_FRAMES].to_vec();
+    let idle_frames: &[Handle<Image>] =
+        &character.idle[d * IDLE_FRAMES..(d + 1) * IDLE_FRAMES];
+    let walk_frames: &[Handle<Image>] =
+        &character.walk[d * WALK_FRAMES..(d + 1) * WALK_FRAMES];
+    let run_frames: &[Handle<Image>] =
+        &character.run[d * RUN_FRAMES..(d + 1) * RUN_FRAMES];
 
     if let Some(anim) = skins.attack {
         let frames = anim.frames_of(character);
@@ -401,19 +401,10 @@ mod tests {
     }
 
     #[test]
-    fn run_frame_wraps_at_six() {
-        assert_eq!(step_run_frame(0), 1);
-        assert_eq!(step_run_frame(5), 0);
-    }
-
-    #[test]
-    fn movement_locks_while_a_swing_plays() {
-        let mut skins = PlayerSkins::default();
-        assert!(!movement_locked(&skins));
-        skins.attack = Some(AttackAnim::Sword);
-        assert!(movement_locked(&skins));
-        skins.attack = None;
-        assert!(!movement_locked(&skins));
+    fn frame_steps_wrap_at_six() {
+        assert_eq!((step_run_frame(0), step_run_frame(5)), (1, 0));
+        assert_eq!((step_walk_frame(0), step_walk_frame(5)), (1, 0));
+        assert_eq!((step_idle_frame(0), step_idle_frame(5)), (1, 0));
     }
 
     #[test]
@@ -421,11 +412,5 @@ mod tests {
         let size = mount_sprite_size();
         assert_eq!(size.x, TINY_FIGURE_HEIGHT * 1.5);
         assert_eq!(size.y, TINY_FIGURE_HEIGHT * 1.5);
-    }
-
-    #[test]
-    fn idle_frame_wraps_at_six() {
-        assert_eq!(step_idle_frame(0), 1);
-        assert_eq!(step_idle_frame(5), 0);
     }
 }

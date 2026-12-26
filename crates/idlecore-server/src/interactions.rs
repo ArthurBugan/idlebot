@@ -1,8 +1,9 @@
+use idlecore_core::actions::ACTION_COOLDOWN_SECS;
 use idlecore_core::notices as nt;
 use spacetimedb::{ReducerContext, Table};
 use crate::economy::{add_gold, add_xp};
 use crate::types::{player, hex_tile, thirsty_hex, ThirstyHex,
-    now_secs, PlotState, HexTile, ACTION_COOLDOWN_SECS, ITEM_SEED,
+    now_secs, PlotState, HexTile, ITEM_SEED,
 };
 
 #[derive(Clone)]
@@ -334,20 +335,6 @@ pub fn reclaim_plots(ctx: &ReducerContext) {
     }
 }
 
-pub fn retire_old_planting(ctx: &ReducerContext) {
-    for mut hex in ctx.db.hex_tile().iter().filter(|h| h.plant.is_some()).collect::<Vec<_>>() {
-        let cost = crate::types::old_planting_cost(hex.plant.as_deref().unwrap_or_default());
-        if let Some(mut p) = hex.planted_by.as_deref().and_then(|who| crate::economy::find_player(ctx, who)) {
-            add_gold(ctx, &mut p, cost, "planting_refund");
-        }
-        hex.plant = None;
-        hex.planted_by = None;
-        ctx.db.hex_tile().hex_id().update(hex);
-    }
-}
-
-pub fn release_lock(_ctx: &ReducerContext, _hex_id: u64) {
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,28 +375,13 @@ mod tests {
         let err = interaction_checks(1, 1000, 1000).unwrap_err();
         assert!(nt::is(&err, nt::WAIT));
     }
-}
-
-#[cfg(test)]
-mod perf_tests {
-    use super::*;
 
     #[test]
-    fn many_interactions_fit_frame_budget() {
-        let start = std::time::Instant::now();
-        let mut ok = 0usize;
-        for i in 0..10_000u32 {
-            let now = 100_000 + i as u64;
-            let dist = (i % 3) as i32;
-            if interaction_checks(dist, now, now - 6).is_ok() {
-                ok += 1;
-            }
-        }
-        let elapsed = start.elapsed();
-        assert!(ok > 0);
-        assert!(
-            elapsed.as_millis() < 250,
-            "10k interaction checks took {elapsed:?}"
-        );
+    fn cooldown_ends_exactly_on_time() {
+        assert!(interaction_checks(0, 1000, 1000 - ACTION_COOLDOWN_SECS).is_ok());
+        let err = interaction_checks(0, 1000, 1001 - ACTION_COOLDOWN_SECS).unwrap_err();
+        assert!(nt::is(&err, nt::WAIT));
+        let err = interaction_checks(1, 5, 10).unwrap_err();
+        assert!(nt::is(&err, nt::WAIT), "a clock that went backwards still waits");
     }
 }

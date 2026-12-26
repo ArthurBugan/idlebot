@@ -128,7 +128,6 @@ fn press(q: Query<(&Interaction, &Press), Changed<Interaction>>, assets: Res<Ass
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn follow(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -160,10 +159,7 @@ fn follow(
     }
     for (press, mut n) in &mut nodes.p1() {
         let on = now == Stage::Broken || (now == Stage::Loading { slow: true } && *press == Press::Skip);
-        let want = if on { Display::Flex } else { Display::None };
-        if n.display != want {
-            n.display = want;
-        }
+        theme::show(&mut n, on);
     }
     text.iter_mut().for_each(|mut t| { t.set_if_neq(Text(line(now, &broken))); });
 }

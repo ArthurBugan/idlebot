@@ -2,67 +2,28 @@ use super::*;
 use spacetimedb::Table;
 use crate::types::{player, *};
 
-#[reducer]
-pub fn restore_player(ctx: &ReducerContext, rows: Vec<Player>) {
-    for row in rows {
-        let _ = ctx.db.player().try_insert(row);
-    }
+macro_rules! restore {
+    ($($name:ident: $table:ident, $row:ident;)+) => {$(
+        #[reducer]
+        pub fn $name(ctx: &ReducerContext, rows: Vec<$row>) {
+            for row in rows {
+                let _ = ctx.db.$table().try_insert(row);
+            }
+        }
+    )+};
 }
 
-#[reducer]
-pub fn restore_quest_line(ctx: &ReducerContext, rows: Vec<QuestLine>) {
-    for row in rows {
-        let _ = ctx.db.quest_line().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_quest_daily(ctx: &ReducerContext, rows: Vec<QuestDaily>) {
-    for row in rows {
-        let _ = ctx.db.quest_daily().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_talent_pick(ctx: &ReducerContext, rows: Vec<TalentPick>) {
-    for row in rows {
-        let _ = ctx.db.talent_pick().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_star_chart(ctx: &ReducerContext, rows: Vec<StarChart>) {
-    for row in rows {
-        let _ = ctx.db.star_chart().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_village_work(ctx: &ReducerContext, rows: Vec<VillageWork>) {
-    for row in rows {
-        let _ = ctx.db.village_work().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_world_object(ctx: &ReducerContext, rows: Vec<WorldObject>) {
-    for row in rows {
-        let _ = ctx.db.world_object().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_hex_tile(ctx: &ReducerContext, rows: Vec<HexTile>) {
-    for row in rows {
-        let _ = ctx.db.hex_tile().try_insert(row);
-    }
-}
-
-#[reducer]
-pub fn restore_idle_gain(ctx: &ReducerContext, rows: Vec<IdleGain>) {
-    for row in rows {
-        let _ = ctx.db.idle_gain().try_insert(row);
-    }
+restore! {
+    restore_player: player, Player;
+    restore_quest_line: quest_line, QuestLine;
+    restore_quest_daily: quest_daily, QuestDaily;
+    restore_talent_pick: talent_pick, TalentPick;
+    restore_star_chart: star_chart, StarChart;
+    restore_village_work: village_work, VillageWork;
+    restore_world_object: world_object, WorldObject;
+    restore_hex_tile: hex_tile, HexTile;
+    restore_idle_gain: idle_gain, IdleGain;
+    restore_village_log: village_log, VillageLog;
 }
 
 macro_rules! bump {
@@ -91,13 +52,9 @@ pub fn restore_counters(ctx: &ReducerContext) {
         deco_regrow.id: DecoRegrow,
         defense_structure.structure_id: DefenseStructure,
         resting_ground.rest_id: RestingGround,
-        market_listing.listing_id: MarketListing,
-        transaction.tx_id: Transaction,
-        eco_transaction.tx_id: EcoTransaction,
         corruption_spot.spot_id: CorruptionSpot,
         farm_animal.animal_id: FarmAnimal,
         letter.letter_id: Letter,
         player_vehicle.vehicle_id: VehicleOwned,
-        player_cosmetic.cosmetic_id: CosmeticOwned,
     }
 }

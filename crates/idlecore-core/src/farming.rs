@@ -55,8 +55,6 @@ pub fn reclaimed(planted: bool, since: u64, now: u64) -> bool {
     now.saturating_sub(since) >= if planted { FORGOTTEN_SECS } else { FALLOW_SECS }
 }
 
-pub const WILD_SEED: &str = "Seed";
-
 pub fn crop(name: &str) -> Option<&'static Crop> {
     CROPS.iter().find(|c| c.name == name)
 }

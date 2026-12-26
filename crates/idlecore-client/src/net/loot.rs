@@ -8,6 +8,7 @@ use spacetimedb_sdk::Table;
 use super::gen::combat_event_table::CombatEventTableAccess;
 use super::gen::ground_item_table::GroundItemTableAccess;
 use super::plugin::Net;
+use crate::assets::radial_image;
 use crate::ui::theme;
 use crate::world_floor::prop_depth;
 
@@ -34,32 +35,6 @@ struct LootState {
     drops: HashMap<u64, Entity>,
     last_event: u64,
     glow: Handle<Image>,
-}
-
-fn glow_image() -> Image {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    const N: u32 = 64;
-    let mut px = vec![0u8; (N * N * 4) as usize];
-    let c = N as f32 / 2.0;
-    for y in 0..N {
-        for x in 0..N {
-            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt() / c;
-            let a = (1.0 - d).clamp(0.0, 1.0).powf(1.6);
-            let i = ((y * N + x) * 4) as usize;
-            px[i] = 255;
-            px[i + 1] = 255;
-            px[i + 2] = 255;
-            px[i + 3] = (a * 255.0) as u8;
-        }
-    }
-    Image::new(
-        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        px,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
 }
 
 #[derive(Component)]
@@ -260,11 +235,10 @@ fn bob_ground_items(time: Res<Time>, mut q: Query<(&GroundDrop, &mut Transform)>
 
 fn spawn_loot_ui(
     mut commands: Commands,
-    asset_server: Res<AssetServer>,
     mut state: ResMut<LootState>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    state.glow = images.add(glow_image());
+    state.glow = images.add(radial_image(64, 255, |d| (1.0 - d).clamp(0.0, 1.0).powf(1.6)));
     commands.spawn((
         Name::new("loot-toasts"),
         ToastColumn,
@@ -307,16 +281,10 @@ fn pickup_toasts(
         }
         let (alpha, dy) = theme::toast_motion(t.age, t.life);
         let (g, b) = toast_paint(t.color, alpha);
-        if *grad != g {
-            *grad = g;
-        }
-        if *border != b {
-            *border = b;
-        }
+        grad.set_if_neq(g);
+        border.set_if_neq(b);
         let want = UiTransform { translation: Val2::px(0.0, dy), ..*xf };
-        if *xf != want {
-            *xf = want;
-        }
+        xf.set_if_neq(want);
         for child in children.iter() {
             if let Ok((mut c, mut sh)) = labels.get_mut(child) {
                 c.0 = t.color.with_alpha(alpha);

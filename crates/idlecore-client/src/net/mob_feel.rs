@@ -8,6 +8,7 @@ use spacetimedb_sdk::Table;
 
 use super::gen::{HeroFireTableAccess, MobHazardTableAccess};
 use super::plugin::Net;
+use crate::assets::radial_image;
 use super::td::{mob_body_scale, roamer_states, TdMobAnim, TdMobMarker, TdMove};
 
 const CLOUD_Z: f32 = 49_900.0;
@@ -90,31 +91,13 @@ pub fn cloud_color(kind: &str) -> [f32; 3] {
     }
 }
 
-fn texture(alpha: impl Fn(f32) -> f32) -> Image {
-    let c = TEX as f32 / 2.0;
-    let mut px = vec![255u8; (TEX * TEX * 4) as usize];
-    for y in 0..TEX {
-        for x in 0..TEX {
-            let r = (x as f32 + 0.5 - c).hypot(y as f32 + 0.5 - c) / c;
-            px[((y * TEX + x) * 4 + 3) as usize] = (alpha(r).clamp(0.0, 1.0) * 255.0) as u8;
-        }
-    }
-    Image::new(
-        bevy::render::render_resource::Extent3d { width: TEX, height: TEX, depth_or_array_layers: 1 },
-        bevy::render::render_resource::TextureDimension::D2,
-        px,
-        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
-        bevy::asset::RenderAssetUsages::default(),
-    )
-}
-
 fn init_art(mut art: ResMut<FeelArt>, mut images: ResMut<Assets<Image>>) {
-    art.cloud = images.add(texture(|r| match r {
+    art.cloud = images.add(radial_image(TEX, 255, |r| match r {
         r if r > 1.0 => 0.0,
         r if r > 0.94 => 1.0,
         r => 0.45 + 0.3 * (1.0 - r),
     }));
-    art.wave = images.add(texture(|r| if r > 1.0 { 0.0 } else { ((r - 0.7) / 0.3).max(0.0).powi(2) }));
+    art.wave = images.add(radial_image(TEX, 255, |r| if r > 1.0 { 0.0 } else { ((r - 0.7) / 0.3).max(0.0).powi(2) }));
 }
 
 fn add_hops(mut commands: Commands, mobs: Query<(Entity, &TdMobAnim), (With<TdMobMarker>, Without<Hop>)>) {

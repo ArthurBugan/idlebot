@@ -1,6 +1,3 @@
-use crate::grid::world_pos_to_tile;
-use crate::world_gen::WorldGenConfig;
-
 pub const SLOTS_PER_TILE: i32 = 4;
 
 pub const SLOT_SIZE: f32 = crate::grid::TILE_SIZE / SLOTS_PER_TILE as f32;
@@ -48,20 +45,16 @@ pub fn slot_tile(sx: i32, sy: i32) -> (i32, i32) {
     )
 }
 
-pub fn pos_slot_tile(x: f32, y: f32) -> (i32, i32) {
-    let (sx, sy) = world_pos_to_slot(x, y);
-    slot_tile(sx, sy)
-}
-
-pub fn slot_tile_via_world(sx: i32, sy: i32) -> (i32, i32) {
-    let (cx, cy) = slot_center(sx, sy);
-    world_pos_to_tile(cx, cy, WorldGenConfig::TILE_SIZE)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::TileCoord;
+    use crate::grid::world_pos_to_tile;
+    use crate::world_gen::WorldGenConfig;
+
+    fn slot_tile_via_world(sx: i32, sy: i32) -> (i32, i32) {
+        let (cx, cy) = slot_center(sx, sy);
+        world_pos_to_tile(cx, cy, WorldGenConfig::TILE_SIZE)
+    }
 
     #[test]
     fn world_slot_roundtrip_hits_slot_centers() {
@@ -99,19 +92,6 @@ mod tests {
             }
         }
         assert_eq!(count, (SLOTS_PER_TILE * SLOTS_PER_TILE) as usize);
-    }
-
-    #[test]
-    fn slot_tile_agrees_with_tile_coord() {
-        for sx in -20..=20 {
-            for sy in -20..=20 {
-                let (tx, ty) = slot_tile(sx, sy);
-                let t = TileCoord::new(tx, ty);
-                assert_eq!(t.x, tx);
-                assert_eq!(t.y, ty);
-                assert_eq!(t.distance(&TileCoord::new(tx, ty)), 0);
-            }
-        }
     }
 
     #[test]

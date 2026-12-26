@@ -8,23 +8,10 @@ pub struct HexTile {
     pub terrain: String,
     pub elevation: f32,
     pub eco_rating: i32,
-    pub is_polluted: bool,
     pub plant: Option<String>,
     pub planted_by: Option<String>,
     pub plots: Option<String>,
-    pub cleaned_at: Option<u64>,
     pub last_interaction: u64,
-}
-
-pub fn old_planting_cost(json: &str) -> u64 {
-    let kind = serde_json::from_str::<serde_json::Value>(json).ok().and_then(|v| v.get("plant_type")?.as_str().map(str::to_string));
-    match kind.as_deref() {
-        Some("Corn") => 15,
-        Some("Sunflower") => 20,
-        Some("Tree") => 50,
-        Some("RareHerb") => 100,
-        _ => 10,
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -173,14 +173,14 @@ impl Arena {
         let mut open: Vec<(u32, (i32, i32))> = (2..W - 2)
             .flat_map(|x| (ENTRY_CLEAR + 2..H - 4).map(move |y| (x, y)))
             .filter(|&(x, y)| carved(self.layout, x, y) && solid(self.layout, x, y).is_none())
-            .filter(|&(x, y)| (x - e.0).abs().max((y - e.1).abs()) >= ENTRY_CLEAR)
+            .filter(|&(x, y)| crate::grid::chebyshev((x, y), e) >= ENTRY_CLEAR)
             .map(|s| (slot_noise(s.0, s.1, salt), s))
             .collect();
         open.sort();
         let mut out: Vec<(i32, i32)> = Vec::new();
         for gap in [4, 2, 0] {
             for (_, s) in &open {
-                if out.len() < n && !out.contains(s) && out.iter().all(|o| (o.0 - s.0).abs().max((o.1 - s.1).abs()) >= gap) {
+                if out.len() < n && !out.contains(s) && out.iter().all(|o| crate::grid::chebyshev(*o, *s) >= gap) {
                     out.push(*s);
                 }
             }

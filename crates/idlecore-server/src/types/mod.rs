@@ -43,58 +43,8 @@ pub fn now_ms(ctx: &ReducerContext) -> u64 {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(idle_gains_tick), accessor = scheduled_idle_gains)]
-pub struct ScheduledIdleGains {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub payload: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(plant_growth_tick), accessor = scheduled_plant_growth)]
-pub struct ScheduledPlantGrowth {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub payload: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(voice_cleanup_tick), accessor = scheduled_voice_cleanup)]
-pub struct ScheduledVoiceCleanup {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub payload: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(combat_cleanup_tick), accessor = scheduled_combat_cleanup)]
-pub struct ScheduledCombatCleanup {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub payload: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(market_cleanup_tick), accessor = scheduled_market_cleanup)]
-pub struct ScheduledMarketCleanup {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub payload: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(eco_maintenance_tick), accessor = scheduled_eco_maintenance)]
-pub struct ScheduledEcoMaintenance {
+#[spacetimedb::table(scheduled(combat_tick), accessor = scheduled_combat_tick)]
+pub struct ScheduledCombatTick {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
@@ -113,8 +63,8 @@ pub struct ScheduledMobTick {
 }
 
 #[derive(Clone, Debug)]
-#[spacetimedb::table(scheduled(combat_tick), accessor = scheduled_combat_tick)]
-pub struct ScheduledCombatTick {
+#[spacetimedb::table(scheduled(plant_growth_tick), accessor = scheduled_plant_growth)]
+pub struct ScheduledPlantGrowth {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
@@ -122,27 +72,84 @@ pub struct ScheduledCombatTick {
     pub payload: u64,
 }
 
+#[derive(Clone, Debug)]
+#[spacetimedb::table(scheduled(combat_cleanup_tick), accessor = scheduled_combat_cleanup)]
+pub struct ScheduledCombatCleanup {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub payload: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(scheduled(rain_tick), accessor = scheduled_rain)]
+pub struct ScheduledRain {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub payload: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(scheduled(idle_gains_tick), accessor = scheduled_idle_gains)]
+pub struct ScheduledIdleGains {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub payload: u64,
+}
+
+#[derive(Clone, Debug)]
+#[spacetimedb::table(scheduled(eco_maintenance_tick), accessor = scheduled_eco_maintenance)]
+pub struct ScheduledEcoMaintenance {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub payload: u64,
+}
+
+macro_rules! scheduled_jobs {
+    ($($tick:ident: $table:ident, $row:ident;)*) => {
+        $(
+            #[spacetimedb::reducer]
+            pub fn $tick(ctx: &ReducerContext, _row: $row) {
+                crate::scheduler::$tick(ctx);
+            }
+        )*
+
+        pub const SCHEDULED: &[&str] = &[$(stringify!($tick)),*];
+
+        pub fn arm_jobs(ctx: &ReducerContext) {
+            $(crate::jobs::arm!(ctx, stringify!($tick), $table, $row);)*
+        }
+    };
+}
+
+scheduled_jobs! {
+    combat_tick: scheduled_combat_tick, ScheduledCombatTick;
+    mob_tick: scheduled_mob_tick, ScheduledMobTick;
+    plant_growth_tick: scheduled_plant_growth, ScheduledPlantGrowth;
+    combat_cleanup_tick: scheduled_combat_cleanup, ScheduledCombatCleanup;
+    rain_tick: scheduled_rain, ScheduledRain;
+    idle_gains_tick: scheduled_idle_gains, ScheduledIdleGains;
+    eco_maintenance_tick: scheduled_eco_maintenance, ScheduledEcoMaintenance;
+}
+
 pub const RESPAWN_MIN_SECS: u64 = 10 * 60;
 pub const RESPAWN_MAX_SECS: u64 = 60 * 60;
-pub const HARVEST_CONFLICT_COOLDOWN: u64 = 3;
-pub const ACTION_COOLDOWN_SECS: u64 = 1;
 pub const STARTING_GOLD: u64 = 100;
 
 pub const MAX_OBJECTS_PER_HEX: u8 = 6;
 pub use idlecore_core::world_object::{OBJ_CRAFT_BENCH, OBJ_GRASS, OBJ_LOG, OBJ_ROCK, OBJ_TREE};
-pub use idlecore_core::crafting::{
-    AXE as ITEM_AXE, GRASS as ITEM_GRASS, HOE as ITEM_HOE, LOG as ITEM_LOG, PICKAXE as ITEM_PICKAXE,
-    SEED as ITEM_SEED, SHOVEL as ITEM_SHOVEL, STONE as ITEM_STONE, WATERING_CAN as ITEM_WATERING_CAN,
-    WOOD as ITEM_WOOD, WORKBENCH as ITEM_WORKBENCH,
-};
+pub use idlecore_core::crafting::{SEED as ITEM_SEED, WOOD as ITEM_WOOD, WORKBENCH as ITEM_WORKBENCH};
 pub const GRASS_PER_TUFT: u64 = 2;
-pub const STONE_PER_ROCK: u64 = 2;
-pub const SEEDS_PER_GRASS: u64 = 2;
 pub const WOOD_PER_TREE: u64 = 3;
-pub const SEEDS_PER_TREE: u64 = 2;
 pub const TREE_GROWTH_SECS: u64 = 600;
 pub const GRASS_GROWTH_SECS: u64 = 75;
-pub const BENCH_LOG_COST: u64 = 4;
 pub const CRAFT_XP: u64 = 3;
 pub const GATHER_XP: u64 = 2;
 pub const HARVEST_TREE_XP: u64 = 5;
@@ -162,48 +169,6 @@ pub use idlecore_core::grid::tile_distance;
 
 pub fn tile_center(q: i32, r: i32) -> (f64, f64) {
     idlecore_core::grid::tile_center_global(q, r)
-}
-
-use spacetimedb::reducer;
-
-#[reducer]
-pub fn idle_gains_tick(ctx: &ReducerContext, _row: ScheduledIdleGains) {
-    crate::scheduler::idle_gains_tick_body(ctx);
-}
-
-#[reducer]
-pub fn plant_growth_tick(ctx: &ReducerContext, _row: ScheduledPlantGrowth) {
-    crate::scheduler::plant_growth_tick_body(ctx);
-}
-
-#[reducer]
-pub fn combat_cleanup_tick(ctx: &ReducerContext, _row: ScheduledCombatCleanup) {
-    crate::scheduler::combat_cleanup_tick_body(ctx);
-}
-
-#[reducer]
-pub fn voice_cleanup_tick(ctx: &ReducerContext, _row: ScheduledVoiceCleanup) {
-    crate::scheduler::voice_cleanup_tick_body(ctx);
-}
-
-#[reducer]
-pub fn market_cleanup_tick(ctx: &ReducerContext, _row: ScheduledMarketCleanup) {
-    crate::scheduler::market_cleanup_tick_body(ctx);
-}
-
-#[reducer]
-pub fn eco_maintenance_tick(ctx: &ReducerContext, _row: ScheduledEcoMaintenance) {
-    crate::scheduler::eco_maintenance_tick_body(ctx);
-}
-
-#[reducer]
-pub fn mob_tick(ctx: &ReducerContext, _row: ScheduledMobTick) {
-    crate::scheduler::mob_tick_body(ctx);
-}
-
-#[reducer]
-pub fn combat_tick(ctx: &ReducerContext, _row: ScheduledCombatTick) {
-    crate::scheduler::combat_tick_body(ctx);
 }
 
 #[cfg(test)]

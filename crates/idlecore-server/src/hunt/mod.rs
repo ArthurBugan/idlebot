@@ -153,7 +153,7 @@ pub fn summon(ctx: &ReducerContext, owner: &Mob, kind: &str, at: (f64, f64), lev
 pub fn tick_ms(ctx: &ReducerContext, now_ms: u64) {
     let now_s = now_ms / 1000;
     crate::powers::tick(ctx, now_ms);
-    let mobs: Vec<Mob> = ctx.db.mob().mob_by_capital().filter(0u64).filter(|m| crate::types::mob_is_active(m, now_s)).collect();
+    let mobs: Vec<Mob> = ctx.db.mob().iter().filter(|m| crate::types::mob_is_active(m, now_s)).collect();
     if mobs.is_empty() && ctx.db.mob_brain().count() == 0 && ctx.db.mob_hazard().count() == 0 {
         return;
     }
@@ -691,7 +691,7 @@ impl World<'_> {
             let a = f64::from(row.beat_count) * 2.1;
             let at = self.grid.throw(origin, (origin.0 + a.cos() * 4.0, origin.1 + a.sin() * 4.0));
             summon(self.ctx, row, what, at, level, now);
-            emit_player_event(self.ctx, crate::types::CE_SPLASH, row.hex_id, 0, row.mob_id, "summon", now / 1000);
+            emit_player_event(self.ctx, crate::types::CE_SPLASH, row.hex_id, row.mob_id, "summon", now / 1000);
         }
         let recover = if row.elite { atk.recover_ms * ac::ELITE_RECOVER_PCT / 100 } else { atk.recover_ms };
         let recover = if fx::has(row.affixes, fx::SWIFT) { recover * fx::SWIFT_RECOVER_PCT / 100 } else { recover };

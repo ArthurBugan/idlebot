@@ -153,10 +153,6 @@ pub fn recipe(id: &str) -> Option<&'static Recipe> {
     RECIPES.iter().find(|r| r.id == id)
 }
 
-pub fn discovered(recipe: &Recipe, known: impl Fn(&str) -> bool) -> bool {
-    recipe.inputs.iter().any(|(i, _)| known(i)) || known(recipe.name)
-}
-
 pub fn input_items(item: &'static str) -> Vec<&'static str> {
     if item == ANY_FISH {
         crate::fishing::FISH.iter().map(|f| f.name).collect()
@@ -167,22 +163,6 @@ pub fn input_items(item: &'static str) -> Vec<&'static str> {
 
 pub fn have_input(item: &'static str, have: impl Fn(&str) -> u64) -> u64 {
     input_items(item).into_iter().map(have).sum()
-}
-
-pub fn take_plan(item: &'static str, need: u64, have: impl Fn(&str) -> u64) -> Vec<(&'static str, u64)> {
-    let mut left = need;
-    let mut plan = Vec::new();
-    for i in input_items(item) {
-        if left == 0 {
-            break;
-        }
-        let take = have(i).min(left);
-        if take > 0 {
-            plan.push((i, take));
-            left -= take;
-        }
-    }
-    plan
 }
 
 pub fn missing(recipe: &Recipe, have: impl Fn(&str) -> u64, times: u32) -> Vec<(&'static str, u64)> {

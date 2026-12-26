@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
-use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
+use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, RenderPipelineDescriptor,
@@ -287,14 +287,29 @@ fn empty_mesh() -> Mesh {
 }
 
 fn write_mesh(mesh: &mut Mesh, buf: &MeshBuf) {
-    let (pos, col, idx) = if buf.idx.is_empty() {
-        (vec![[0.0; 3]; 3], vec![[0.0; 4]; 3], vec![0, 1, 2])
-    } else {
-        (buf.pos.clone(), buf.col.clone(), buf.idx.clone())
-    };
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
-    mesh.insert_indices(Indices::U32(idx));
+    let (pos, col, idx): (&[[f32; 3]], &[[f32; 4]], &[u32]) =
+        if buf.idx.is_empty() { (&[[0.0; 3]; 3], &[[0.0; 4]; 3], &[0, 1, 2]) } else { (&buf.pos, &buf.col, &buf.idx) };
+    match mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
+        Some(VertexAttributeValues::Float32x3(v)) => {
+            v.clear();
+            v.extend_from_slice(pos);
+        }
+        _ => mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos.to_vec()),
+    }
+    match mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR) {
+        Some(VertexAttributeValues::Float32x4(v)) => {
+            v.clear();
+            v.extend_from_slice(col);
+        }
+        _ => mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, col.to_vec()),
+    }
+    match mesh.indices_mut() {
+        Some(Indices::U32(v)) => {
+            v.clear();
+            v.extend_from_slice(idx);
+        }
+        _ => mesh.insert_indices(Indices::U32(idx.to_vec())),
+    }
 }
 
 pub struct ParticlesPlugin;
@@ -442,6 +457,23 @@ mod tests {
             shape,
             anchor,
         }
+    }
+
+    #[test]
+    fn a_mesh_rewritten_in_place_holds_only_the_new_batch() {
+        let mut m = empty_mesh();
+        let mut b = MeshBuf::default();
+        b.shape(Shape::Pixel, Vec2::ZERO, 1.0, 1.0, Vec2::ZERO, [1.0; 4]);
+        b.shape(Shape::Pixel, Vec2::X * 5.0, 1.0, 1.0, Vec2::ZERO, [0.5; 4]);
+        write_mesh(&mut m, &b);
+        assert_eq!(m.count_vertices(), 8);
+        let Some(Indices::U32(idx)) = m.indices() else { panic!("u32 indices") };
+        assert_eq!(idx, &b.idx);
+        write_mesh(&mut m, &MeshBuf::default());
+        assert_eq!(m.count_vertices(), 3);
+        assert_eq!(m.indices().map(Indices::len), Some(3));
+        let Some(VertexAttributeValues::Float32x4(col)) = m.attribute(Mesh::ATTRIBUTE_COLOR) else { panic!("colours") };
+        assert_eq!(col.len(), 3);
     }
 
     #[test]

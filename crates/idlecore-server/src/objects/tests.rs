@@ -144,7 +144,6 @@ fn respawn_delay_is_between_10_and_60_minutes() {
             );
         }
     }
-    assert_eq!(respawn_delay(42, 3), respawn_delay(42, 3));
 }
 
 #[test]
@@ -183,19 +182,6 @@ fn natural_nodes_keep_distance_from_each_other() {
         }
     }
     assert!(winners > 20, "spacing gate rejected everything ({winners} winners)");
-}
-
-#[test]
-fn spacing_gate_is_pure_and_stable() {
-    use idlecore_core::grid::TileCoord;
-
-    let ids: Vec<u64> = [(-13, 7), (0, 0), (512, -1024), (i32::MAX, i32::MIN)]
-        .iter()
-        .map(|&(q, r)| TileCoord::new(q, r).to_id())
-        .collect();
-    for id in ids {
-        assert_eq!(hex_wins_spacing(id), hex_wins_spacing(id));
-    }
 }
 
 #[test]

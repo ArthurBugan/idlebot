@@ -447,7 +447,6 @@ pub fn is_heavy(anim: WeaponAnim) -> bool {
     matches!(anim, WeaponAnim::Axe | WeaponAnim::Pickaxe | WeaponAnim::Shovel)
 }
 
-#[allow(clippy::too_many_arguments)]
 const fn hit(shape: Shape, size: f32, width: f32, dmg_mult: f32, knockback: f32, recovery_ms: u64, commit_ms: u64) -> Swing {
     Swing { shape, size, width, dmg_mult, knockback, recovery_ms, commit_ms, staggers: false, single_target: false }
 }
@@ -583,15 +582,6 @@ pub const RARITY_COMMON: u8 = 0;
 pub const RARITY_RARE: u8 = 1;
 pub const RARITY_EPIC: u8 = 2;
 pub const RARITY_LEGENDARY: u8 = 3;
-
-pub fn rarity_name(r: u8) -> &'static str {
-    match r {
-        RARITY_RARE => "Rare",
-        RARITY_EPIC => "Epic",
-        RARITY_LEGENDARY => "Legendary",
-        _ => "Common",
-    }
-}
 
 pub fn rarity_color(r: u8) -> [f32; 3] {
     match r {
@@ -729,7 +719,6 @@ pub fn gear_score(dmg: u32, def: u32, hp: u32, crit_pct: u32) -> u32 {
     dmg * 10 + def * 8 + hp * 2 + crit_pct * 6
 }
 
-pub const GEAR_DROP_PCT: u64 = 30;
 pub const DROP_LOCK_SECS: u64 = 20;
 pub const DROP_LIFETIME_SECS: u64 = 180;
 pub const PICKUP_RADIUS: f64 = 2.5;

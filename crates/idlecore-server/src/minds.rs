@@ -26,12 +26,14 @@ pub fn put(r: &mut BotMind, m: &Mind) {
     r.social_ms = m.social_ms;
 }
 
+pub fn change(ctx: &ReducerContext, mut r: BotMind, f: impl FnOnce(Mind) -> Mind) {
+    let m = f(mind_of(&r));
+    put(&mut r, &m);
+    ctx.db.bot_mind().address().update(r);
+}
+
 pub fn save(ctx: &ReducerContext, r: BotMind) {
-    if ctx.db.bot_mind().address().find(&r.address).is_some() {
-        ctx.db.bot_mind().address().update(r);
-    } else {
-        ctx.db.bot_mind().insert(r);
-    }
+    upsert!(ctx, bot_mind.address, r);
 }
 
 pub fn credit(ctx: &ReducerContext, address: &str, purpose: u8, amount: u32) {

@@ -27,20 +27,7 @@ The server can sell and equip hats, auras and trails, but no client screen calls
 
 ### What exists only on the server
 
-The reducers `buy_cosmetic(category, tier)` and `equip_cosmetic(cosmetic_id)` are registered, but no client calls them.
-
-| Category | Basic | Premium |
-|---|---|---|
-| Hat | 200 gold | 800 gold and 100 purification points |
-| Aura | 500 gold | 2,000 gold and 1,000 purification points |
-| Trail | 300 gold | 1,200 gold and 500 purification points |
-
-- Purification points come from the corruption ([039](../039-corruption/spec.md)) and are not spent.
-- Each category and tier can be owned once per player. The purchase is stored in `player_cosmetic`, unequipped.
-- Equipping requires ownership and turns off the other item of the same category in `player_cosmetic`. It also adds `Category/Tier` to the `player.cosmetics` list, without removing the category's previous entry.
-- There is no unequip reducer.
-- Errors are not returned to the caller: purchase errors are logged, equip errors are discarded.
-- No cosmetic changes any stat.
+The server part (`player_cosmetic`, `buy_cosmetic`, `equip_cosmetic`) was removed in the 2026-12-26 schema cleanup; nothing called it.
 
 ### Rules in core, not wired
 
@@ -48,10 +35,9 @@ The reducers `buy_cosmetic(category, tier)` and `equip_cosmetic(cosmetic_id)` ar
 
 ## Where it lives
 
-- Server: `crates/idlecore-server/src/cosmetics.rs` (`catalog`, `buy_cosmetic`, `equip_cosmetic`); reducers in `src/reducers/economy.rs`; `CosmeticOwned` and `Player` in `src/types/player_tables.rs` (tables: spec 019); `choose_hero` in `src/social.rs`, behind the reducers `choose_hero` (first, free) and `change_hero` (paid); `player.hero_set` records the first choice.
+- Server: `choose_hero` in `src/social.rs`, behind the reducers `choose_hero` (first, free) and `change_hero` (paid); `player.hero_set` records the first choice.
 - Client, characters: `crates/idlecore-client/src/skins/` (`CHARACTERS`, `set_skin_by_name`, `RemoteSkin::for_player`); `src/skins/pick.rs` (the window); `src/social/tab.rs` (the button). Rules and price: `HERO_PRICE` and `hero_refusal` in `crates/idlecore-core/src/social.rs`.
 - Client, effects: `src/armor_look.rs`, `src/gear_glow.rs`, `src/plugins/player.rs` (`aura_config`, `update_aura_light`), `src/assets.rs` (`CosmeticLayers`, `toggle_cosmetic_layers`).
-- Client subscription to the player's own `player_cosmetic` rows: `src/net/region.rs`. The rows are received but not used.
 - Core: `crates/idlecore-core/src/glow.rs` (used); `src/cosmetic.rs`, and `cosmetic_paths` and `cosmetic_shape` in `src/assets.rs` (not wired).
 
 ## Differences from the original spec

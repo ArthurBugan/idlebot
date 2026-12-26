@@ -3,7 +3,6 @@ use crate::landmarks::SiteKind;
 use crate::zones;
 
 pub const DAY_OFFSET_SECS: u64 = 3 * 3600;
-pub const DAY_LABEL: &str = "horário de Brasília";
 pub const DAILY_COUNT: usize = 3;
 pub const DAILY_KILLS_WORTH: u64 = 12;
 pub const CHAPTER_LEVEL_PCT: u64 = 25;

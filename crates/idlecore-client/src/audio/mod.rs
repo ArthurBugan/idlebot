@@ -316,7 +316,6 @@ mod tests {
         let dir = assets_root().join(SFX_DIR);
         let total: u64 = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum();
         let mb = total as f64 / (1024.0 * 1024.0);
-        println!("sfx total {mb:.2} MB");
         assert!(mb < 4.0, "sfx folder is {mb:.2} MB");
         for cue in ALL_CUES {
             for p in cue.paths() {

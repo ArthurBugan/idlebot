@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(test)]
 pub fn exists_exact_case(rel: &str) -> bool {
     let mut dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"));
     for part in rel.split('/') {
@@ -13,7 +12,6 @@ pub fn exists_exact_case(rel: &str) -> bool {
     !tracked_assets().is_some_and(|t| tracked_with_other_case(rel, t))
 }
 
-#[cfg(test)]
 pub fn tracked_assets() -> Option<&'static std::collections::HashSet<String>> {
     static INDEX: std::sync::OnceLock<Option<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
     INDEX
@@ -37,12 +35,10 @@ pub fn tracked_assets() -> Option<&'static std::collections::HashSet<String>> {
         .as_ref()
 }
 
-#[cfg(test)]
 pub fn tracked_with_other_case(rel: &str, tracked: &std::collections::HashSet<String>) -> bool {
     !tracked.contains(rel) && tracked.iter().any(|t| t.eq_ignore_ascii_case(rel))
 }
 
-#[cfg(test)]
 pub fn web_safe_asset_path(rel: &str) -> bool {
     !rel.is_empty()
         && !rel.starts_with('/')
@@ -51,8 +47,9 @@ pub fn web_safe_asset_path(rel: &str) -> bool {
 }
 
 #[cfg(test)]
-mod sheet_path_tests {
+mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn every_hero_layer_exists_with_exact_case_and_the_full_grid() {
@@ -78,12 +75,6 @@ mod sheet_path_tests {
         assert_eq!(seen(6.0), SWIM_FRAMES);
         assert_eq!(seen(0.0), 2);
     }
-}
-
-#[cfg(test)]
-mod web_asset_path_tests {
-    use super::*;
-    use std::collections::HashSet;
 
     #[test]
     fn tracked_with_other_case_flags_only_case_variants() {

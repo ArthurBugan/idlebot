@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
+use bevy::text::TextLayoutInfo;
 use idlecore_core::news as nw;
 use idlecore_core::social as so;
 use spacetimedb_sdk::Table;
@@ -23,9 +24,21 @@ pub use entry::{Field, TextEntry};
 
 pub const CHAT_KEY: KeyCode = KeyCode::Enter;
 pub const FRIENDS_KEY: KeyCode = KeyCode::KeyV;
+pub const INK: f32 = 0.034;
 const KEEP: usize = 40;
 const BUBBLE_MS: u64 = 7_000;
 const REPEAT_SECS: f64 = 4.0;
+
+pub fn fit_plates<T: Component, P: Component>(texts: Query<(&TextLayoutInfo, &ChildOf), With<T>>, mut plates: Query<&mut Sprite, With<P>>) {
+    for (info, parent) in &texts {
+        let want = Some(info.size * INK + Vec2::new(0.9, 0.6));
+        if let Ok(mut s) = plates.get_mut(parent.parent()) {
+            if info.size.x > 0.0 && s.custom_size != want {
+                s.custom_size = want;
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Voice {
@@ -59,14 +72,6 @@ pub struct Social {
 }
 
 impl Social {
-    pub fn friend(&self, address: &str) -> Option<&FriendCard> {
-        self.friends.iter().find(|f| f.player == address)
-    }
-
-    pub fn is_muted(&self, address: &str) -> bool {
-        self.muted.iter().any(|m| m.player == address)
-    }
-
     pub fn note(&mut self, text: impl Into<String>, now: f64) {
         let text = text.into();
         if self.lines.back().is_some_and(|l| l.voice == Voice::Note && l.text == text && now - l.born < REPEAT_SECS) {

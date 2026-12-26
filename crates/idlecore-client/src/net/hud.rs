@@ -6,6 +6,7 @@ use spacetimedb_sdk::Table;
 use super::gen::*;
 use super::plugin::{Net, NetEvent, NetStatus};
 use crate::time_ext::Instant;
+use crate::ui::theme;
 
 #[derive(Debug, Clone, Copy, Component)]
 enum HudAction {
@@ -75,8 +76,7 @@ struct LogScroll {
 #[derive(Component)]
 struct HudButton;
 
-fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font: bevy::text::FontSource = crate::ui::panel::ui_font().into();
+fn spawn_hud(mut commands: Commands) {
     commands.insert_resource(DebugHudVisible(false));
     let mut root = commands.spawn((
         Name::new("debug-hud"),
@@ -101,11 +101,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     root.with_children(|parent| {
         parent.spawn(((
             Text::new("DEBUG (F1 to hide)"),
-            TextFont {
-                font: font.clone(),
-                font_size: FontSize::Px(14.0),
-                ..default()
-            },
+            theme::font(14.0),
             TextColor(Color::srgb(0.45, 0.82, 1.0)),
             TextShadow {
                 color: Color::BLACK,
@@ -114,11 +110,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         ),));
         parent.spawn((
             Text::new("Connecting..."),
-            TextFont {
-                font: font.clone(),
-                font_size: FontSize::Px(13.0),
-                ..default()
-            },
+            theme::font(13.0),
             TextColor(TEXT_COLOR),
             TextShadow {
                 color: Color::BLACK,
@@ -128,11 +120,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         ));
         parent.spawn((
             Text::new(""),
-            TextFont {
-                font: font.clone(),
-                font_size: FontSize::Px(13.0),
-                ..default()
-            },
+            theme::font(13.0),
             TextColor(TEXT_COLOR),
             TextShadow {
                 color: Color::BLACK,
@@ -165,11 +153,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ))
                 .with_child((
                     Text::new(label),
-                    TextFont {
-                        font: font.clone(),
-                        font_size: FontSize::Px(14.0),
-                        ..default()
-                    },
+                    theme::font(14.0),
                     TextColor(TEXT_COLOR),
                     TextShadow {
                         color: Color::BLACK,
@@ -179,7 +163,7 @@ fn spawn_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         }
         parent.spawn((
             Text::new("Histórico"),
-            TextFont { font: font.clone(), font_size: FontSize::Px(13.0), ..default() },
+            theme::font(13.0),
             TextColor(Color::srgb(0.45, 0.82, 1.0)),
             Node { align_self: AlignSelf::Start, margin: UiRect::top(Val::Px(4.0)), ..default() },
         ));
@@ -323,7 +307,6 @@ fn update_hud_text(
             }
         }
         if let Some(conn) = &*net.conn.lock().unwrap() {
-            use spacetimedb_sdk::Table;
             if let Some(item) = conn
                 .db
                 .player_item()
@@ -356,9 +339,7 @@ fn update_hud_text(
 
     if let Ok(mut t) = log_q.single_mut() {
         let want = format_log(&net.log, &net.log_times);
-        if t.0 != want {
-            t.0 = want;
-        }
+        t.set_if_neq(Text(want));
     }
 }
 
@@ -449,10 +430,7 @@ pub(crate) fn send_reducer(
     };
     let tx = net.sender();
     match result {
-        Ok(()) => {
-            net.mark_players_dirty();
-            net.mark_td_dirty();
-        }
+        Ok(()) => net.mark_td_dirty(),
         Err(e) => {
             let _ = tx.send(NetEvent::ServerMessage(format!("Não deu para enviar: {e}")));
         }
@@ -501,8 +479,7 @@ pub(super) fn toggle_debug_hud(
         return;
     }
     state.0 = !state.0;
-    let want = if state.0 { Display::Flex } else { Display::None };
     if let Ok(mut node) = panel.single_mut() {
-        node.display = want;
+        theme::show(&mut node, state.0);
     }
 }

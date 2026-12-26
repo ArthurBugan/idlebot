@@ -74,7 +74,6 @@ pub struct AskRoot;
 #[derive(Component, Clone, Copy, PartialEq)]
 pub struct Answer(bool);
 
-#[allow(clippy::too_many_arguments)]
 pub fn answer(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,

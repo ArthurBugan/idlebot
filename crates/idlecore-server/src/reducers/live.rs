@@ -1,16 +1,6 @@
 use super::*;
 
 #[reducer]
-pub fn live_start(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    crate::live::start(ctx, &host)
-}
-
-#[reducer]
-pub fn live_stop(ctx: &ReducerContext) -> Result<(), String> {
-    crate::live::stop(ctx)
-}
-
-#[reducer]
 pub fn live_open(ctx: &ReducerContext, host: String, platform: u8) -> Result<(), String> {
     crate::live::open(ctx, &host, platform)
 }

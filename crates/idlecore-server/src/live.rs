@@ -20,25 +20,24 @@ pub fn host_spot(ctx: &ReducerContext) -> Option<(f64, f64)> {
     Some((p.position_x, p.position_y))
 }
 
+fn oldest_beyond(mut ids: Vec<u64>, keep: usize) -> Vec<u64> {
+    ids.sort_unstable();
+    let extra = ids.len().saturating_sub(keep);
+    ids.truncate(extra);
+    ids
+}
+
 fn feed(ctx: &ReducerContext, nickname: &str, text: &str) {
     ctx.db.live_feed().insert(LiveFeed { feed_id: 0, at: now_secs(ctx), nickname: nickname.to_string(), text: text.to_string() });
-    let mut ids: Vec<u64> = ctx.db.live_feed().iter().map(|f| f.feed_id).collect();
-    if ids.len() > lv::FEED_KEEP {
-        ids.sort_unstable();
-        for id in &ids[..ids.len() - lv::FEED_KEEP] {
-            ctx.db.live_feed().feed_id().delete(id);
-        }
+    for id in oldest_beyond(ctx.db.live_feed().iter().map(|f| f.feed_id).collect(), lv::FEED_KEEP) {
+        ctx.db.live_feed().feed_id().delete(id);
     }
 }
 
 pub fn event(ctx: &ReducerContext, kind: u8, nickname: &str, address: &str, amount: u32) {
     ctx.db.live_event().insert(LiveEvent { event_id: 0, at: now_secs(ctx), kind, nickname: nickname.to_string(), address: address.to_string(), amount });
-    let mut ids: Vec<u64> = ctx.db.live_event().iter().map(|e| e.event_id).collect();
-    if ids.len() > lv::EVENT_KEEP {
-        ids.sort_unstable();
-        for id in &ids[..ids.len() - lv::EVENT_KEEP] {
-            ctx.db.live_event().event_id().delete(id);
-        }
+    for id in oldest_beyond(ctx.db.live_event().iter().map(|e| e.event_id).collect(), lv::EVENT_KEEP) {
+        ctx.db.live_event().event_id().delete(id);
     }
 }
 
@@ -46,10 +45,8 @@ pub fn leveled(ctx: &ReducerContext, address: &str, level: u32) {
     let Some(v) = ctx.db.live_viewer().address().find(address.to_string()) else { return };
     event(ctx, lv::EVENT_LEVEL, &v.nickname, address, level);
     feed(ctx, &v.nickname, &format!("subiu para o nível {level}!"));
-    if let Some(mut row) = ctx.db.bot_mind().address().find(address.to_string()) {
-        let m = idlecore_core::live_mind::celebrate(&crate::minds::mind_of(&row), now_ms(ctx));
-        crate::minds::put(&mut row, &m);
-        ctx.db.bot_mind().address().update(row);
+    if let Some(row) = ctx.db.bot_mind().address().find(address.to_string()) {
+        crate::minds::change(ctx, row, |m| idlecore_core::live_mind::celebrate(&m, now_ms(ctx)));
     }
 }
 
@@ -88,12 +85,8 @@ pub fn say_as(ctx: &ReducerContext, address: &str, text: &str) {
 
 pub fn speak(ctx: &ReducerContext, address: &str, text: &str) {
     ctx.db.live_speech().insert(LiveSpeech { say_id: 0, address: address.to_string(), text: lv::bubble_text(text), at_ms: now_ms(ctx) });
-    let mut ids: Vec<u64> = ctx.db.live_speech().iter().map(|s| s.say_id).collect();
-    if ids.len() > lv::SPEECH_KEEP {
-        ids.sort_unstable();
-        for id in &ids[..ids.len() - lv::SPEECH_KEEP] {
-            ctx.db.live_speech().say_id().delete(id);
-        }
+    for id in oldest_beyond(ctx.db.live_speech().iter().map(|s| s.say_id).collect(), lv::SPEECH_KEEP) {
+        ctx.db.live_speech().say_id().delete(id);
     }
 }
 
@@ -150,20 +143,13 @@ pub fn cheer(ctx: &ReducerContext, tiktok_id: &str, nickname: &str, kind: u8, am
     let until = aura_of(ctx, &v.address, now).map_or(now, |a| a.until.max(now)) + g.aura_secs;
     let kind_now = aura_of(ctx, &v.address, now).map_or(kind, |a| if a.kind == lv::CHEER_GIFT { a.kind } else { kind });
     let row = LiveAura { address: v.address.clone(), kind: kind_now, until: until.min(now + 900) };
-    match ctx.db.live_aura().address().find(&v.address) {
-        Some(_) => ctx.db.live_aura().address().update(row),
-        None => ctx.db.live_aura().insert(row),
-    };
+    upsert!(ctx, live_aura.address, row);
     let last_same = ctx.db.live_event().iter().filter(|e| e.address == v.address && e.kind == kind).map(|e| e.at).max();
     if lv::loud(kind, last_same, now) {
         event(ctx, kind, &v.nickname, &v.address, amount);
         feed(ctx, &v.nickname, lv::cheer_text(kind));
     }
     Ok(())
-}
-
-pub fn start(ctx: &ReducerContext, host: &str) -> Result<(), String> {
-    open(ctx, host, lv::PLATFORM_TIKTOK)
 }
 
 pub fn open(ctx: &ReducerContext, host: &str, platform: u8) -> Result<(), String> {
@@ -179,10 +165,7 @@ pub fn open(ctx: &ReducerContext, host: &str, platform: u8) -> Result<(), String
     }
     let now = now_secs(ctx);
     let stage = LiveStage { platform, host: host.clone(), on: true, started_at: now };
-    match ctx.db.live_stage().platform().find(platform) {
-        Some(_) => ctx.db.live_stage().platform().update(stage),
-        None => ctx.db.live_stage().insert(stage),
-    };
+    upsert!(ctx, live_stage.platform, stage);
     match ctx.db.live_show().id().find(0) {
         Some(s) if s.on => {
             feed(ctx, "", &format!("A live da {} entrou", lv::platform_name(platform)));
@@ -197,10 +180,6 @@ pub fn open(ctx: &ReducerContext, host: &str, platform: u8) -> Result<(), String
         }
     }
     Ok(())
-}
-
-pub fn stop(ctx: &ReducerContext) -> Result<(), String> {
-    close(ctx, lv::PLATFORM_TIKTOK)
 }
 
 pub fn close(ctx: &ReducerContext, platform: u8) -> Result<(), String> {
@@ -235,11 +214,7 @@ fn score_of(ctx: &ReducerContext, address: &str) -> LiveScore {
 }
 
 fn put_score(ctx: &ReducerContext, s: LiveScore) {
-    if ctx.db.live_score().address().find(&s.address).is_some() {
-        ctx.db.live_score().address().update(s);
-    } else {
-        ctx.db.live_score().insert(s);
-    }
+    upsert!(ctx, live_score.address, s);
 }
 
 fn clock_in(ctx: &ReducerContext, address: &str) {
@@ -318,10 +293,7 @@ fn wake(ctx: &ReducerContext, address: &str, tiktok_id: &str, nickname: &str, ho
     crate::world::ensure_tiles_around(ctx, q, r);
     crate::world::ensure_deco_around(ctx, q, r);
     let row = Bot { address: address.to_string(), home_x: home.0, home_y: home.1, goal_x: home.0, goal_y: home.1, task: 0, target_id: 0, next_think_ms: 0 };
-    match ctx.db.bot().address().find(address.to_string()) {
-        Some(_) => ctx.db.bot().address().update(row),
-        None => ctx.db.bot().insert(row),
-    };
+    upsert!(ctx, bot.address, row);
     Ok(())
 }
 
@@ -450,13 +422,8 @@ pub fn order_of(ctx: &ReducerContext, address: &str, now_s: u64) -> Option<(u8, 
 
 pub fn find_mate(ctx: &ReducerContext, name: &str) -> Option<(f64, f64)> {
     let want = name.to_lowercase();
-    let address = ctx
-        .db
-        .live_viewer()
-        .iter()
-        .find(|v| v.active && (v.nickname.to_lowercase() == want || v.address == format!("{}{}", lv::ADDRESS_PREFIX, lv::tag(&want))))
-        .map(|v| v.address)
-        .unwrap_or(want);
+    let tagged = format!("{}{}", lv::ADDRESS_PREFIX, lv::tag(&want));
+    let address = ctx.db.live_viewer().iter().find(|v| v.active && (v.nickname.to_lowercase() == want || v.address == tagged)).map(|v| v.address).unwrap_or(want);
     let p = crate::economy::find_player(ctx, &address)?;
     Some((p.position_x, p.position_y))
 }

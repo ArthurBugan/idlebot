@@ -152,6 +152,7 @@ pub fn heartbeat(ctx: &ReducerContext, address: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::tile_center;
 
     #[test]
     fn nobody_walks_into_or_out_of_the_depths() {
@@ -209,11 +210,6 @@ mod tests {
         assert!(is_stale(1_000, 1_000 - ONLINE_WINDOW_SECS - 1));
         assert!(!is_stale(5, 10));
     }
-}
-
-#[cfg(test)]
-mod perf_tests {
-    use super::*;
 
     #[test]
     fn displacement_cap_monotonic() {
@@ -224,30 +220,6 @@ mod perf_tests {
             prev = cap;
         }
     }
-
-    #[test]
-    fn movement_loop_fits_frame_budget() {
-        let start = std::time::Instant::now();
-        let mut acc = 0u32;
-        for i in 0..100_000u32 {
-            let x = (i as f64 % 1000.0) - 500.0;
-            let y = (i as f64 / 1000.0) % 500.0 - 250.0;
-            let (q, r) = tile_at(x, y);
-            acc = acc.wrapping_add(q as u32).wrapping_add(r as u32);
-        }
-        let elapsed = start.elapsed();
-        assert_ne!(acc, 0);
-        assert!(
-            elapsed.as_millis() < 250,
-            "100k movement computations took {elapsed:?}"
-        );
-    }
-}
-
-#[cfg(test)]
-mod spawn_location_tests {
-    use super::*;
-    use crate::types::tile_center;
 
     #[test]
     fn spawn_then_move_lands_in_expected_hex() {

@@ -74,7 +74,6 @@ pub fn place_label(at: Vec2, size: Vec2, screen: Vec2) -> Vec2 {
     Vec2::new(x, at.y - size.y * 0.5).clamp(Vec2::splat(6.0), (screen - size - 6.0).max(Vec2::splat(6.0)))
 }
 
-#[allow(clippy::type_complexity)]
 pub fn draw_label(
     time: Res<Time>,
     build: Res<HouseBuild>,
@@ -88,10 +87,7 @@ pub fn draw_label(
     let (Ok((mut node, size)), Ok(window)) = (root.single_mut(), windows.single()) else { return };
     let hold = if crate::touch::is_touch_device() { LINGER } else { FADE };
     let show = build.active && ask.0.is_none() && !pointed.lines.is_empty() && time.elapsed_secs() - pointed.at < hold;
-    let want = if show { Display::Flex } else { Display::None };
-    if node.display != want {
-        node.display = want;
-    }
+    theme::show(&mut node, show);
     if !show {
         return;
     }

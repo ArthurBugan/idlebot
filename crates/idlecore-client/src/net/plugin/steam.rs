@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const WAIT_SECS: u64 = 5 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,7 +201,6 @@ impl Net {
     }
 
     pub(super) fn ask_auth_mode(&self) {
-        use crate::net::gen::auth_key_table::AuthKeyTableAccess;
         let guard = self.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };
         let (tx, tx_err) = (self.tx.clone(), self.tx.clone());
@@ -282,7 +282,6 @@ impl Net {
     }
 
     fn find_my_hero(&self) {
-        use crate::net::gen::player_table::PlayerTableAccess;
         let me = crate::net::region::safe_address(&self.identity);
         let guard = self.conn.lock().unwrap();
         let Some(conn) = guard.as_ref() else { return };

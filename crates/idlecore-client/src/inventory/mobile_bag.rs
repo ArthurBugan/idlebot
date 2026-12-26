@@ -113,8 +113,7 @@ fn swap_side(slots: &mut [Option<String>; TOTAL_SLOTS], from: usize, active: usi
 }
 
 pub(super) fn spawn_mobile_bag(mut commands: Commands) {
-    let font: Handle<Font> = crate::ui::panel::ui_font();
-    let text = |size: f32, color: Color| (Text::new(""), TextFont { font: FontSource::Handle(font.clone()), font_size: size.into(), ..default() }, TextColor(color), theme::shadow());
+    let text = |size: f32, color: Color| (Text::new(""), theme::font(size), TextColor(color), theme::shadow());
     commands
         .spawn((Name::new("mobile-bag"), TabContent(Tab::Inventory), Node { column_gap: Val::Px(theme::SPACE_5), align_items: AlignItems::FlexStart, display: Display::None, ..default() }))
         .with_children(|bag| {
@@ -126,7 +125,7 @@ pub(super) fn spawn_mobile_bag(mut commands: Commands) {
                 let line = |left: &mut ChildSpawnerCommands, slots: std::ops::Range<usize>, size: f32| {
                     left.spawn(Node::default()).with_children(|r| {
                         for idx in slots {
-                            r.spawn(slot_bundle(InvSlot(idx), size)).with_children(|cell| spawn_texts(cell, &font, idx));
+                            r.spawn(slot_bundle(InvSlot(idx), size)).with_children(|cell| spawn_texts(cell));
                         }
                     });
                 };
@@ -139,7 +138,7 @@ pub(super) fn spawn_mobile_bag(mut commands: Commands) {
             bag.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_3), flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), ..default() }).with_children(|right| {
                 right.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|row| {
                     for slot in ac::EQUIP_SLOTS {
-                        row.spawn(slot_bundle(EquipSlot(slot), CELL)).with_children(|cell| spawn_texts(cell, &font, 0));
+                        row.spawn(slot_bundle(EquipSlot(slot), CELL)).with_children(|cell| spawn_texts(cell));
                     }
                 });
                 right.spawn((GearStatsText(GEAR_STATS.len()), text(theme::FONT_LABEL, theme::TEXT_GOLD)));
@@ -177,7 +176,6 @@ pub(super) fn mobile_picks(slots: Query<(&Interaction, &InvSlot), Changed<Intera
     inv.picked = if let Pick::Slot(i) = tap { inv.slots[i].is_some().then_some(i) } else { None };
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn mobile_acts(
     buttons: Query<(&Interaction, &BagAct), Changed<Interaction>>,
     player: Query<&ClientPlayer, With<PhysicsBody>>,
@@ -232,7 +230,6 @@ pub(super) fn mobile_acts(
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub(super) fn mobile_details(
     mut commands: Commands,
     inv: Res<Inventory>,
@@ -265,9 +262,7 @@ pub(super) fn mobile_details(
             n => hint_text(BagMode::Normal, n),
         },
     };
-    if text.0 != want {
-        text.0 = want;
-    }
+    text.set_if_neq(Text(want));
     let acts = focus.pick.map(|p| actions(&inv, p, chest.0.is_some())).unwrap_or_default();
     let now = (acts, focus.sure);
     if shown.as_ref() == Some(&now) {
@@ -296,7 +291,7 @@ mod tests {
             inv.slots[i] = Some(k.into());
             inv.counts.insert(k.into(), 1);
         }
-        let g = GearInfo { id: 4, slot: ac::SLOT_WEAPON, weapon_id: 1, base: "Wood Sword".into(), name: "Wood Sword".into(), rarity: 0, item_level: 1, dmg: 1, def: 0, hp: 0, crit_pct: 0, equipped: false, plus: 0, progress: 0 };
+        let g = GearInfo { id: 4, slot: ac::SLOT_WEAPON, weapon_id: 1, base: "Wood Sword".into(), name: "Wood Sword".into(), item_level: 1, dmg: 1, ..default() };
         inv.counts.insert("gear:5".into(), 1);
         inv.gear.insert("gear:5".into(), GearInfo { id: 5, slot: ac::SLOT_HELMET, equipped: true, ..g.clone() });
         inv.gear.insert("gear:4".into(), g);

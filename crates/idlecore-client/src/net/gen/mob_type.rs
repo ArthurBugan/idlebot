@@ -8,8 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct Mob {
     pub mob_id: u64,
-    pub capital_id: u64,
-    pub wave_id: u64,
     pub kind: String,
     pub hex_id: u64,
     pub hex_q: i32,
@@ -56,8 +54,6 @@ impl __sdk::InModule for Mob {
 /// Provides typed access to columns for query building.
 pub struct MobCols {
     pub mob_id: __sdk::__query_builder::Col<Mob, u64>,
-    pub capital_id: __sdk::__query_builder::Col<Mob, u64>,
-    pub wave_id: __sdk::__query_builder::Col<Mob, u64>,
     pub kind: __sdk::__query_builder::Col<Mob, String>,
     pub hex_id: __sdk::__query_builder::Col<Mob, u64>,
     pub hex_q: __sdk::__query_builder::Col<Mob, i32>,
@@ -100,8 +96,6 @@ impl __sdk::__query_builder::HasCols for Mob {
     fn cols(table_name: &'static str) -> Self::Cols {
         MobCols {
             mob_id: __sdk::__query_builder::Col::new(table_name, "mob_id"),
-            capital_id: __sdk::__query_builder::Col::new(table_name, "capital_id"),
-            wave_id: __sdk::__query_builder::Col::new(table_name, "wave_id"),
             kind: __sdk::__query_builder::Col::new(table_name, "kind"),
             hex_id: __sdk::__query_builder::Col::new(table_name, "hex_id"),
             hex_q: __sdk::__query_builder::Col::new(table_name, "hex_q"),
@@ -145,16 +139,16 @@ impl __sdk::__query_builder::HasCols for Mob {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct MobIxCols {
-    pub capital_id: __sdk::__query_builder::IxCol<Mob, u64>,
     pub mob_id: __sdk::__query_builder::IxCol<Mob, u64>,
+    pub pack_id: __sdk::__query_builder::IxCol<Mob, u64>,
 }
 
 impl __sdk::__query_builder::HasIxCols for Mob {
     type IxCols = MobIxCols;
     fn ix_cols(table_name: &'static str) -> Self::IxCols {
         MobIxCols {
-            capital_id: __sdk::__query_builder::IxCol::new(table_name, "capital_id"),
             mob_id: __sdk::__query_builder::IxCol::new(table_name, "mob_id"),
+            pack_id: __sdk::__query_builder::IxCol::new(table_name, "pack_id"),
         }
     }
 }

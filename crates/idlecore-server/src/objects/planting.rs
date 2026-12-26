@@ -1,8 +1,8 @@
 use idlecore_core::notices as nt;
 use super::*;
+use crate::types::{deco_hex, deco_regrow, ground_deco, hex_coords_of, hex_tile, now_secs, tile_distance, DecoHex, DecoRegrow, GroundDeco, PlotState};
 
 pub fn ensure_deco(ctx: &ReducerContext, hex_id: u64, q: i32, r: i32, terrain: TerrainType) {
-    use crate::types::{deco_hex, ground_deco, DecoHex};
     let known = ctx.db.deco_hex().hex_id().find(hex_id);
     match &known {
         Some(row) if row.regrown => return,
@@ -42,7 +42,6 @@ pub fn rolled_deco(hex_id: u64, q: i32, r: i32, terrain: TerrainType) -> Vec<cra
 }
 
 pub fn deco_fits(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32) -> bool {
-    use crate::types::{ground_deco, hex_tile, PlotState};
     let tilled = ctx.db.hex_tile().hex_id().find(hex_id).and_then(|h| h.plots).is_some_and(|p| crate::types::plot_map_from_json(&p).contains_key(&PlotState::key(slot_x, slot_y)));
     !tilled
         && slot_open(ctx, hex_id, slot_x, slot_y)
@@ -69,7 +68,6 @@ pub fn deco_back_in(roll: u64) -> u64 {
 }
 
 pub fn pick_deco(ctx: &ReducerContext, d: crate::types::GroundDeco) {
-    use crate::types::{deco_regrow, ground_deco, DecoRegrow};
     ctx.db.ground_deco().deco_id().delete(d.deco_id);
     ctx.db.deco_regrow().insert(DecoRegrow {
         id: 0,
@@ -86,7 +84,6 @@ pub fn pick_deco(ctx: &ReducerContext, d: crate::types::GroundDeco) {
 }
 
 pub fn regrow_deco(ctx: &ReducerContext) {
-    use crate::types::{deco_regrow, ground_deco, GroundDeco};
     let due: Vec<_> = ctx.db.deco_regrow().regrow_by_time().filter(0..=crate::types::now_secs(ctx)).collect();
     for d in due {
         ctx.db.deco_regrow().id().delete(d.id);
@@ -107,7 +104,6 @@ pub fn regrow_deco(ctx: &ReducerContext) {
 }
 
 pub fn clear_deco_at(ctx: &ReducerContext, hex_id: u64, slot_x: i32, slot_y: i32) {
-    use crate::types::ground_deco;
     let ids: Vec<u64> = ctx
         .db
         .ground_deco()
@@ -164,89 +160,34 @@ pub(super) fn free_slot(ctx: &ReducerContext, hex_id: u64) -> Option<u8> {
     (0..MAX_OBJECTS_PER_HEX).find(|s| !used.contains(s))
 }
 
-pub fn plant_tree(
-    ctx: &ReducerContext,
-    address: &str,
-    hex_id: u64,
-    slot_x: i32,
-    slot_y: i32,
-) -> Result<(), String> {
-    use crate::types::{hex_coords_of, tile_distance, now_secs};
-    let now = now_secs(ctx);
-    let mut p = find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| nt::NO_PLAYER.wire())?;
-    cooldown_left(&p, now)?;
-
-    let (hq, hr) = hex_coords_of(hex_id);
-    ensure_hex(ctx, hq, hr);
-    let tile = crate::world::tile(ctx, hex_id)
-        .ok_or_else(|| nt::NO_PLACE.wire())?;
-    if tile_distance(p.hex_q, p.hex_r, hq, hr) > 1 {
-        return Err(nt::TOO_FAR.wire());
-    }
-    crate::land::guest(ctx, &p.address, (hq, hr))?;
-    let plantable = matches!(
-        tile.terrain.as_str(),
-        "Grass" | "Forest" | "Grassland" | "Taiga" | "TropicalRainforest" | "Tundra" | "Desert"
-    );
-    if !plantable {
-        return Err(nt::NO_GROW.wire());
-    }
-    if idlecore_core::villages::covers(slot_x, slot_y) {
-        return Err(nt::NO_PLANTAR_DENTRO_VILA.wire());
-    }
-    let plots = tile.plots.as_deref().map(crate::types::plot_map_from_json).unwrap_or_default();
-    if plots.contains_key(&crate::types::PlotState::key(slot_x, slot_y)) {
-        return Err(nt::TERRA_ARADA_SEMENTES.wire());
-    }
-    if crate::housing::built_at(ctx, slot_x, slot_y) {
-        return Err(nt::EXISTE_CONSTRUCAO_AQUI.wire());
-    }
-    let (offset_x, offset_y) = require_empty_cell(ctx, hex_id, hq, hr, slot_x, slot_y)?;
-    let Some(slot) = free_slot(ctx, hex_id) else {
-        return Err(nt::PLACE_FULL.wire());
-    };
-
-    remove_item(ctx, &p.address, ITEM_SEED, 1)
-        .then_some(())
-        .ok_or_else(|| nt::NO_SEEDS.wire())?;
-
-    ctx.db.world_object().insert(WorldObjectRow {
-        object_id: 0,
-        hex_id,
-        slot,
-        kind: OBJ_TREE.to_string(),
-        offset_x,
-        offset_y,
-        mature_at: now + TREE_GROWTH_SECS,
-        planted_by: Some(p.address.clone()),
-        hits: 0,
-        hex_q: crate::types::hex_coords_of(hex_id).0,
-        hex_r: crate::types::hex_coords_of(hex_id).1,
-    });
-    add_xp(ctx, &mut p, 1, "plant_tree");
-    touch(ctx, &p.address, now);
-    tracing::info!("PLANT-TREE {address} @hex {hex_id} slot {slot} cell ({slot_x},{slot_y})");
-    Ok(())
+struct Sow {
+    item: &'static str,
+    lacking: nt::Notice,
+    kind: &'static str,
+    grow_secs: u64,
+    tag: &'static str,
+    log: &'static str,
+    guarded: bool,
 }
 
-pub fn plant_grass(
-    ctx: &ReducerContext,
-    address: &str,
-    hex_id: u64,
-    slot_x: i32,
-    slot_y: i32,
-) -> Result<(), String> {
-    use crate::types::{hex_coords_of, tile_distance, now_secs};
+pub fn plant_tree(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32) -> Result<(), String> {
+    let sow = Sow { item: ITEM_SEED, lacking: nt::NO_SEEDS, kind: OBJ_TREE, grow_secs: TREE_GROWTH_SECS, tag: "plant_tree", log: "PLANT-TREE", guarded: true };
+    plant(ctx, address, hex_id, slot_x, slot_y, sow)
+}
+
+pub fn plant_grass(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32) -> Result<(), String> {
+    let sow = Sow { item: idlecore_core::crafting::FIBER, lacking: nt::SEM_FIBRA_COLETE_GRAMA, kind: OBJ_GRASS, grow_secs: GRASS_GROWTH_SECS, tag: "plant_grass", log: "PLANT-GRASS", guarded: false };
+    plant(ctx, address, hex_id, slot_x, slot_y, sow)
+}
+
+fn plant(ctx: &ReducerContext, address: &str, hex_id: u64, slot_x: i32, slot_y: i32, sow: Sow) -> Result<(), String> {
     let now = now_secs(ctx);
-    let mut p = find_player(ctx, &address.to_lowercase())
-        .ok_or_else(|| nt::NO_PLAYER.wire())?;
+    let mut p = find_player(ctx, &address.to_lowercase()).ok_or_else(|| nt::NO_PLAYER.wire())?;
     cooldown_left(&p, now)?;
 
     let (hq, hr) = hex_coords_of(hex_id);
     ensure_hex(ctx, hq, hr);
-    let tile = crate::world::tile(ctx, hex_id)
-        .ok_or_else(|| nt::NO_PLACE.wire())?;
+    let tile = crate::world::tile(ctx, hex_id).ok_or_else(|| nt::NO_PLACE.wire())?;
     if tile_distance(p.hex_q, p.hex_r, hq, hr) > 1 {
         return Err(nt::TOO_FAR.wire());
     }
@@ -258,31 +199,41 @@ pub fn plant_grass(
     if !plantable {
         return Err(nt::NO_GROW.wire());
     }
+    if sow.guarded {
+        if idlecore_core::villages::covers(slot_x, slot_y) {
+            return Err(nt::NO_PLANTAR_DENTRO_VILA.wire());
+        }
+        let plots = tile.plots.as_deref().map(crate::types::plot_map_from_json).unwrap_or_default();
+        if plots.contains_key(&PlotState::key(slot_x, slot_y)) {
+            return Err(nt::TERRA_ARADA_SEMENTES.wire());
+        }
+        if crate::housing::built_at(ctx, slot_x, slot_y) {
+            return Err(nt::EXISTE_CONSTRUCAO_AQUI.wire());
+        }
+    }
     let (offset_x, offset_y) = require_empty_cell(ctx, hex_id, hq, hr, slot_x, slot_y)?;
     let Some(slot) = free_slot(ctx, hex_id) else {
         return Err(nt::PLACE_FULL.wire());
     };
 
-    remove_item(ctx, &p.address, idlecore_core::crafting::FIBER, 1)
-        .then_some(())
-        .ok_or_else(|| nt::SEM_FIBRA_COLETE_GRAMA.wire())?;
+    remove_item(ctx, &p.address, sow.item, 1).then_some(()).ok_or_else(|| sow.lacking.wire())?;
 
     ctx.db.world_object().insert(WorldObjectRow {
         object_id: 0,
         hex_id,
         slot,
-        kind: OBJ_GRASS.to_string(),
+        kind: sow.kind.to_string(),
         offset_x,
         offset_y,
-        mature_at: now + GRASS_GROWTH_SECS,
+        mature_at: now + sow.grow_secs,
         planted_by: Some(p.address.clone()),
         hits: 0,
-        hex_q: crate::types::hex_coords_of(hex_id).0,
-        hex_r: crate::types::hex_coords_of(hex_id).1,
+        hex_q: hq,
+        hex_r: hr,
     });
-    add_xp(ctx, &mut p, 1, "plant_grass");
+    add_xp(ctx, &mut p, 1, sow.tag);
     touch(ctx, &p.address, now);
-    tracing::info!("PLANT-GRASS {address} @hex {hex_id} slot {slot} cell ({slot_x},{slot_y})");
+    spacetimedb::log::info!("{} {address} @hex {hex_id} slot {slot} cell ({slot_x},{slot_y})", sow.log);
     Ok(())
 }
 
@@ -295,7 +246,6 @@ pub fn place_object_from_item(
     item: &str,
     kind: &str,
 ) -> Result<u64, String> {
-    use crate::types::{hex_coords_of, tile_distance, now_secs};
     let now = now_secs(ctx);
     let mut p = find_player(ctx, &address.to_lowercase())
         .ok_or_else(|| nt::NO_PLAYER.wire())?;

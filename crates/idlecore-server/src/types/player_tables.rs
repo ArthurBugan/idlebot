@@ -9,12 +9,10 @@ pub struct Player {
     pub status: String,
     pub display_name: Option<String>,
     pub avatar: String,
-    pub bio: Option<String>,
 
     pub level: u32,
     pub total_xp: u64,
     pub gold: u64,
-    pub usdt: u64,
     pub eco_points: u32,
     pub lifetime_gold_earned: u64,
     pub lifetime_gold_spent: u64,
@@ -25,8 +23,6 @@ pub struct Player {
     pub hex_r: i32,
     pub hex_id: u64,
     pub vehicle: String,
-    pub cosmetics: String,
-    pub templates: String,
 
     pub last_login: u64,
     pub last_seen: u64,
@@ -38,11 +34,6 @@ pub struct Player {
     pub idle_gains_blocked_until: u64,
 
     pub total_play_time: u64,
-    pub plants_planted: u64,
-    pub plants_harvested: u64,
-    pub pollution_cleaned: u64,
-    pub templates_published: u64,
-    pub templates_purchased: u64,
 
     #[default(0)]
     pub player_hp: u32,
@@ -96,8 +87,6 @@ pub struct Player {
     pub strike_angle: f32,
     #[default(false)]
     pub hero_set: bool,
-    #[default(0)]
-    pub xp_curve: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -115,26 +104,8 @@ pub struct VehicleOwned {
     pub purchased_at: u64,
     pub equipped: bool,
     pub durability: u32,
-    pub last_maintenance_day: u32,
     #[default(0)]
     pub ready_at_ms: u64,
-}
-
-#[derive(Clone, Debug)]
-#[spacetimedb::table(
-    accessor = player_cosmetic,
-    public,
-    index(accessor = cosmetic_by_player, btree(columns = [player]))
-)]
-pub struct CosmeticOwned {
-    #[primary_key]
-    #[auto_inc]
-    pub cosmetic_id: u32,
-    pub player: String,
-    pub category: String,
-    pub tier: String,
-    pub purchased_at: u64,
-    pub equipped: bool,
 }
 
 #[derive(Clone, Debug)]

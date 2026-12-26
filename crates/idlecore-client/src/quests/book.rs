@@ -1,10 +1,9 @@
 use bevy::prelude::*;
 use idlecore_core::blueprints as bp;
-use idlecore_core::collection::{Entry, Page, Seen, Set};
+use idlecore_core::collection::{Entry, Page, Seen};
 use idlecore_core::crafting as cr;
 use idlecore_core::housing as hs;
 
-use super::journal::button;
 use super::{sets, QuestLog};
 use crate::housing::art::{ArtKey, HouseArt};
 use crate::inventory::ItemIcons;
@@ -14,7 +13,7 @@ use crate::net::plugin::Net;
 use crate::net::td::TdTextures;
 use crate::ui::kit;
 use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
-use crate::ui::theme::{self, ButtonKind};
+use crate::ui::theme::{self, spawn_button, ButtonKind};
 
 const ICON: f32 = 38.0;
 const MOB_ZOOM: f32 = 1.6;
@@ -200,7 +199,7 @@ fn side(parent: &mut ChildSpawnerCommands, at: usize, log: &QuestLog) {
                         Node { position_type: PositionType::Absolute, left: Val::ZERO, bottom: Val::ZERO, height: Val::Px(2.0), width: Val::Percent(100.0 * have as f32 / need.max(1) as f32), ..default() },
                         BackgroundColor(if have == need { theme::GOOD } else { theme::GOLD }),
                     ));
-                    r.spawn(theme::text(s.label.clone(), theme::FONT_LABEL, if on { panel::TAB_TEXT_HOT } else { theme::TEXT_BODY }));
+                    r.spawn(theme::text(s.label, theme::FONT_LABEL, if on { panel::TAB_TEXT_HOT } else { theme::TEXT_BODY }));
                     r.spawn(theme::text(format!("{have}/{need}"), theme::FONT_CAPTION, if have == need { theme::GOOD } else { theme::TEXT_MUTED }));
                 });
         }
@@ -218,7 +217,7 @@ fn head(parent: &mut ChildSpawnerCommands, at: usize, log: &QuestLog) {
         if log.perks.contains(&s.id) {
             r.spawn(kit::pill("Bônus ativo", theme::GOOD));
         } else {
-            button(r, "Receber bônus", ButtonKind::Primary, have == need, Click::Claim(at));
+            spawn_button(r, "Receber bônus", ButtonKind::Primary, have == need, Click::Claim(at));
         }
     });
     parent.spawn(theme::bar_track(7.0)).with_child(theme::bar_fill(theme::GOLD_BRIGHT, Color::srgb(0.70, 0.46, 0.16), have as f32 / need.max(1) as f32));
@@ -226,7 +225,6 @@ fn head(parent: &mut ChildSpawnerCommands, at: usize, log: &QuestLog) {
 
 type Shown = (usize, Seen, std::collections::HashSet<String>, [bool; 3]);
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn rebuild(
     mut commands: Commands,
     panel: Res<CommandPanel>,

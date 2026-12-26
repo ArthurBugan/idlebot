@@ -10,7 +10,6 @@ use crate::ui::panel::{self, CommandPanel, Tab, TabContent};
 use crate::inventory::ItemIcons;
 use crate::ui::{kit, theme};
 
-pub const REQ_UNMET: Color = Color::srgb(1.0, 0.42, 0.36);
 pub const PRIME_AFTER_SECS: f64 = 6.0;
 
 #[derive(Resource, Default, Debug, Clone, PartialEq)]
@@ -93,14 +92,6 @@ pub fn requirement_line(recipe: &Recipe, levels: &ProfLevels) -> Option<(String,
 
 pub fn requirement_met(recipe: &Recipe, levels: &ProfLevels) -> bool {
     requirement_line(recipe, levels).is_none_or(|(_, ok)| ok)
-}
-
-pub fn requirement_color(met: bool) -> Color {
-    if met {
-        panel::MUTED_TEXT
-    } else {
-        REQ_UNMET
-    }
 }
 
 pub fn xp_from_rows(me: &str, rows: impl Iterator<Item = (String, u8, u64)>) -> [u64; 6] {
@@ -223,9 +214,9 @@ fn spawn_prof(row: &mut ChildSpawnerCommands, prof: Prof, xp: u64, icons: Option
     row.spawn((Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), ..kit::pane_node(1.0) }, theme::card_paint())).with_children(|c| {
         c.spawn(kit::well(64.0)).with_children(|w| kit::icon(w, icons, picture, 44.0, true));
         c.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_2 + 1.0), ..default() }).with_children(|t| {
-            split(t, theme::text(prof.label(), theme::FONT_TITLE, panel::HEAD_TEXT), kit::pill(level_text(level), theme::GOLD_BRIGHT));
+            split(t, theme::text(prof.label(), theme::FONT_TITLE, theme::TEXT_TITLE), kit::pill(level_text(level), theme::GOLD_BRIGHT));
             t.spawn(theme::bar_track(9.0)).with_child(theme::bar_fill(Color::srgb(0.70, 0.95, 0.40), Color::srgb(0.30, 0.62, 0.16), bar_fraction(xp)));
-            split(t, theme::text(perk_line(prof, level), theme::FONT_BODY, panel::GOOD), theme::text(xp_caption(xp), theme::FONT_CAPTION, panel::MUTED_TEXT));
+            split(t, theme::text(perk_line(prof, level), theme::FONT_BODY, theme::GOOD), theme::text(xp_caption(xp), theme::FONT_CAPTION, theme::TEXT_MUTED));
             let mut next = Vec::new();
             if let Some((at, pct)) = next_perk(prof, level) {
                 next.push(format!("Nível {at}: +{pct}%"));
@@ -233,7 +224,7 @@ fn spawn_prof(row: &mut ChildSpawnerCommands, prof: Prof, xp: u64, icons: Option
             if let Some((at, n)) = next_recipes(prof, level) {
                 next.push(format!("nível {at}: {n} receita{}", if n == 1 { "" } else { "s" }));
             }
-            t.spawn(theme::text(if next.is_empty() { how.to_string() } else { format!("{how} · {}", next.join(" · ")) }, theme::FONT_CAPTION, panel::MUTED_TEXT));
+            t.spawn(theme::text(if next.is_empty() { how.to_string() } else { format!("{how} · {}", next.join(" · ")) }, theme::FONT_CAPTION, theme::TEXT_MUTED));
         });
     });
 }
@@ -257,9 +248,9 @@ fn spawn_vigor(col: &mut ChildSpawnerCommands, xp: u64, icons: Option<&ItemIcons
     .with_children(|c| {
         c.spawn(kit::well(56.0)).with_children(|w| kit::icon(w, icons, idlecore_core::crafting::TONIC, 40.0, true));
         c.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), row_gap: Val::Px(theme::SPACE_2), ..default() }).with_children(|t| {
-            split(t, theme::text("Vigor", theme::FONT_TITLE, panel::HEAD_TEXT), kit::pill(level_text(level), crate::stamina_hud::VIGOR_COLOR));
+            split(t, theme::text("Vigor", theme::FONT_TITLE, theme::TEXT_TITLE), kit::pill(level_text(level), crate::stamina_hud::VIGOR_COLOR));
             t.spawn(theme::bar_track(9.0)).with_child(theme::bar_fill(crate::stamina_hud::VIGOR_COLOR, Color::srgb(0.40, 0.55, 0.12), st::progress(xp)));
-            split(t, theme::text(st::bonus_line(level), theme::FONT_BODY, panel::GOOD), theme::text(format!("{} · sobe quando você gasta fôlego", vigor_caption(xp)), theme::FONT_CAPTION, panel::MUTED_TEXT));
+            split(t, theme::text(st::bonus_line(level), theme::FONT_BODY, theme::GOOD), theme::text(format!("{} · sobe quando você gasta fôlego", vigor_caption(xp)), theme::FONT_CAPTION, theme::TEXT_MUTED));
         });
     });
 }
@@ -351,7 +342,5 @@ mod tests {
         let rope = cr::recipe("rope").unwrap();
         assert_eq!(requirement_line(rope, &low), None);
         assert!(requirement_met(rope, &low));
-        assert_eq!(requirement_color(false), REQ_UNMET);
-        assert_eq!(requirement_color(true), panel::MUTED_TEXT);
     }
 }

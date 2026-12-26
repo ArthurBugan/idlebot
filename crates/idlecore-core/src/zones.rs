@@ -68,23 +68,6 @@ pub fn is_starter_tile(q: i32, r: i32) -> bool {
     crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= STARTER_MAX_LEVEL && !crate::slots::tile_slots(q, r).any(|(x, y)| crate::landmarks::covers(x, y))
 }
 
-pub fn random_starter_tile(mut next_u64: impl FnMut() -> u64, attempts: u32) -> (i32, i32) {
-    let mut unit = || (next_u64() >> 11) as f64 / (1u64 << 53) as f64;
-    let mut fallback = None;
-    for _ in 0..attempts {
-        let lon = unit() * 360.0 - 180.0;
-        let lat = (unit() * 2.0 - 1.0).asin().to_degrees();
-        let (q, r) = crate::earth::lonlat_to_tile(lon, lat);
-        if is_starter_tile(q, r) {
-            return (q, r);
-        }
-        if fallback.is_none() && crate::earth::is_spawnable_tile(q, r) && zone_level(q, r) <= 12 {
-            fallback = Some((q, r));
-        }
-    }
-    fallback.unwrap_or_else(crate::earth::resolve_spawn_tile)
-}
-
 pub fn mob_dmg_for_level(base: u32, level: u32, elite: bool) -> u32 {
     let scaled = base as f32 * (1.0 + 0.14 * level.saturating_sub(1) as f32);
     let d = if elite { scaled * 1.4 } else { scaled };
@@ -195,17 +178,28 @@ mod tests {
         assert!(windup_scale(60) < windup_scale(1));
     }
 
-    #[test]
-    fn safe_respawn_avoids_dangerous_zones() {
-        let mut seed = 0x1234_5678_9abc_def0u64;
-        let mut next = || {
+    fn starter_tiles(mut seed: u64, n: usize) -> Vec<(i32, i32)> {
+        let mut unit = || {
             seed ^= seed << 13;
             seed ^= seed >> 7;
             seed ^= seed << 17;
-            seed
+            (seed >> 11) as f64 / (1u64 << 53) as f64
         };
-        for _ in 0..20 {
-            let (q, r) = random_starter_tile(&mut next, 512);
+        let mut out = Vec::new();
+        while out.len() < n {
+            let lon = unit() * 360.0 - 180.0;
+            let lat = (unit() * 2.0 - 1.0).asin().to_degrees();
+            let (q, r) = crate::earth::lonlat_to_tile(lon, lat);
+            if is_starter_tile(q, r) {
+                out.push((q, r));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn safe_respawn_avoids_dangerous_zones() {
+        for (q, r) in starter_tiles(0x1234_5678_9abc_def0, 20) {
             assert_eq!(nearest_safe_tile(q, r, 1, 4), Some((q, r)));
             let (fq, fr) = (q + 9, r - 7);
             let (sq, sr) = nearest_safe_tile(fq, fr, 7, SAFE_SEARCH_RADIUS).expect("a safe tile near a starter tile");
@@ -226,15 +220,6 @@ mod tests {
         }
         assert_eq!(level_in_band(Biome::Grassland, 0.0), 1);
         assert_eq!(level_in_band(Biome::PolarIce, 1.0), LEVEL_CAP);
-    }
-
-    #[test]
-    fn new_players_start_in_low_zones() {
-        let mut seed = 42u64;
-        for _ in 0..20 {
-            let (q, r) = random_starter_tile(|| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); seed }, 512);
-            assert!(zone_level(q, r) <= 12, "spawned in a level {} zone", zone_level(q, r));
-        }
     }
 
     #[test]

@@ -4,12 +4,12 @@ use bevy::prelude::*;
 use idlecore_core::action_combat as ac;
 use idlecore_core::upgrade as up;
 
+use crate::net::hud::{reducer_report, send_reducer};
 use crate::inventory::{EquipSlot, GearInfo, Inventory};
 use crate::net::gen::combine_arcane_reducer::combine_arcane;
 use crate::net::gen::upgrade_gear_reducer::upgrade_gear;
 use crate::net::plugin::{Net, NetEvent};
 use crate::player::ClientPlayer;
-use crate::ui::panel;
 use crate::ui::theme;
 use crate::ui::kit;
 
@@ -135,10 +135,6 @@ fn select_slot(q: Query<(&Interaction, &EquipSlot), Changed<Interaction>>, mut s
     }
 }
 
-fn label(font: &Handle<Font>, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(s.into()), TextFont { font: font.clone().into(), font_size: size.into(), ..default() }, TextColor(color))
-}
-
 fn button(text: String, btn: UpgradeBtn, enabled: bool) -> impl Bundle {
     (
         Interaction::default(),
@@ -147,7 +143,6 @@ fn button(text: String, btn: UpgradeBtn, enabled: bool) -> impl Bundle {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn rebuild_box(
     mut commands: Commands,
     inv: Res<Inventory>,
@@ -157,8 +152,12 @@ fn rebuild_box(
     themes: Res<crate::themes::Themes>,
     icons: Option<Res<crate::inventory::ItemIcons>>,
     boxes: Query<Entity, With<UpgradeBox>>,
+    panel: Res<crate::ui::panel::CommandPanel>,
     mut shown: Local<Option<(u8, Option<u64>, Option<Plan>, String, bool)>>,
 ) {
+    if !panel.is_open(crate::ui::panel::Tab::Inventory) {
+        return;
+    }
     let Ok(root) = boxes.single() else { return };
     let gold = player.iter().next().map(|p| p.gold).unwrap_or(0);
     let worn = inv.equipped_in(sel.slot).cloned();
@@ -173,7 +172,6 @@ fn rebuild_box(
     }
     *shown = Some(sig);
     commands.entity(root).despawn_children();
-    let font = panel::ui_font();
     commands.entity(root).with_children(|c| {
         c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_3), ..default() }).with_children(|h| {
             h.spawn((
@@ -181,25 +179,25 @@ fn rebuild_box(
                 BackgroundColor(theme::ARCANE),
                 UiTransform::from_rotation(Rot2::degrees(45.0)),
             ));
-            h.spawn((label(&font, format!("Aprimoramento · {}", ac::slot_name(sel.slot)), theme::FONT_HEADING, panel::HEAD_TEXT), theme::shadow()));
+            h.spawn((theme::label(format!("Aprimoramento · {}", ac::slot_name(sel.slot)), theme::FONT_HEADING, theme::TEXT_TITLE), theme::shadow()));
         });
         let (Some(g), Some(p)) = (worn, p) else {
-            c.spawn(label(&font, crate::settings::hint("Clique num espaço equipado para escolher o item."), 12.0, panel::MUTED_TEXT));
+            c.spawn(theme::label(crate::settings::hint("Clique num espaço equipado para escolher o item."), 12.0, theme::TEXT_MUTED));
             return;
         };
         c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(theme::SPACE_4), ..default() }).with_children(|r| {
             r.spawn(kit::well(56.0)).with_children(|w| kit::icon(w, icons.as_deref(), if g.slot == ac::SLOT_CHARM { "Charm" } else { &g.base }, 42.0, true));
             r.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(theme::SPACE_2), flex_grow: 1.0, flex_basis: Val::Px(0.0), ..default() }).with_children(|c| {
-        c.spawn(label(&font, name, theme::FONT_HEADING, crate::net::loot::rarity_color(g.rarity, 1.0)));
+        c.spawn(theme::label(name, theme::FONT_HEADING, crate::net::loot::rarity_color(g.rarity, 1.0)));
         let tier = idlecore_core::glow::tier_for_level(g.plus);
         if tier != idlecore_core::glow::GlowTier::None {
             let [r, gr, b] = tier.color();
-            c.spawn(label(&font, tier.label(), 12.0, Color::srgb(r, gr, b)));
+            c.spawn(theme::label(tier.label(), 12.0, Color::srgb(r, gr, b)));
         }
         if p.level < up::MAX_LEVEL {
             let [r, gr, b] = p.grade.tint();
-            c.spawn(label(&font, format!("{} · você tem {}", p.grade.label(), p.owned), 12.0, Color::srgb(r, gr, b)));
-            c.spawn(label(&font, format!("Custo {} ouro{} · chance {}%", p.cost, if cut.1 { " (preço do ferreiro)" } else { "" }, p.pct), 12.0, panel::GOLD_TEXT));
+            c.spawn(theme::label(format!("{} · você tem {}", p.grade.label(), p.owned), 12.0, Color::srgb(r, gr, b)));
+            c.spawn(theme::label(format!("Custo {} ouro{} · chance {}%", p.cost, if cut.1 { " (preço do ferreiro)" } else { "" }, p.pct), 12.0, theme::TEXT_GOLD));
         }
             });
         });
@@ -209,7 +207,7 @@ fn rebuild_box(
                 Color::srgb(0.46, 0.26, 0.78),
                 p.progress.min(up::FULL_PROGRESS) as f32 / 100.0,
             ));
-            c.spawn(label(&font, format!("Progresso arcano {}% · 100% garante o sucesso", p.progress), 11.0, panel::MUTED_TEXT));
+            c.spawn(theme::label(format!("Progresso arcano {}% · 100% garante o sucesso", p.progress), 11.0, theme::TEXT_MUTED));
         }
         c.spawn(Node { column_gap: Val::Px(theme::SPACE_3), align_items: AlignItems::Center, margin: UiRect::top(Val::Px(theme::SPACE_1)), ..default() }).with_children(|row| {
             row.spawn(button(button_text(p.level), UpgradeBtn::Attempt(g.id), p.blocker.is_none()));
@@ -217,7 +215,7 @@ fn rebuild_box(
                 row.spawn(button(format!("Fundir {} {} → 1 {}", up::COMBINE_COST, from.adjective(), p.grade.adjective()), UpgradeBtn::Combine(from.item()), true));
             }
             if let Some(b) = &p.blocker {
-                row.spawn(label(&font, b.clone(), theme::FONT_LABEL, theme::BAD));
+                row.spawn(theme::label(b.clone(), theme::FONT_LABEL, theme::BAD));
             }
         });
     });
@@ -240,10 +238,10 @@ fn upgrade_buttons(
                 if let Some(g) = inv.gear.values().find(|g| g.id == id) {
                     sel.pending = Some(Pending { id, slot: g.slot, plus: g.plus, progress: g.progress, since: time.elapsed_secs_f64() });
                 }
-                crate::net::hud::send_reducer(&mut net, |r| r.upgrade_gear_then(id, crate::net::hud::reducer_report("upgrade_gear", tx.clone(), 0)));
+                send_reducer(&mut net, |r| r.upgrade_gear_then(id, reducer_report("upgrade_gear", tx.clone(), 0)));
             }
             UpgradeBtn::Combine(item) => {
-                crate::net::hud::send_reducer(&mut net, |r| r.combine_arcane_then(item, crate::net::hud::reducer_report("combine_arcane", tx.clone(), 0)));
+                send_reducer(&mut net, |r| r.combine_arcane_then(item, reducer_report("combine_arcane", tx.clone(), 0)));
             }
         }
     }
@@ -269,22 +267,7 @@ mod tests {
     use super::*;
 
     fn gear(rarity: u8, plus: u8, progress: u32) -> GearInfo {
-        GearInfo {
-            id: 1,
-            slot: ac::SLOT_WEAPON,
-            weapon_id: 1,
-            base: "Iron Sword".into(),
-            name: "Iron Sword".into(),
-            rarity,
-            item_level: 5,
-            dmg: 10,
-            def: 0,
-            hp: 0,
-            crit_pct: 0,
-            equipped: true,
-            plus,
-            progress,
-        }
+        GearInfo { id: 1, slot: ac::SLOT_WEAPON, weapon_id: 1, base: "Iron Sword".into(), name: "Iron Sword".into(), rarity, item_level: 5, dmg: 10, equipped: true, plus, progress, ..default() }
     }
 
     #[test]

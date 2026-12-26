@@ -156,7 +156,6 @@ pub fn aura_quads(w: &Wearer, t: f32) -> Vec<Quad> {
     out
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_glows(
     time: Res<Time>,
     local: Res<LocalGlow>,
@@ -231,7 +230,6 @@ pub fn slot_outline(tier: GlowTier, t: f32) -> Option<(f32, Color)> {
     Some((tier.border_px(), Color::srgba(r, g, b, 0.45 + 0.55 * p)))
 }
 
-#[allow(clippy::type_complexity)]
 fn paint_slot_glow(
     time: Res<Time>,
     inv: Res<Inventory>,
@@ -240,6 +238,7 @@ fn paint_slot_glow(
     mut q: Query<(Entity, &mut Outline, Option<&HotbarSlot>, Option<&InvSlot>, Option<&EquipSlot>), Or<(With<HotbarSlot>, With<InvSlot>, With<EquipSlot>)>>,
 ) {
     let t = time.elapsed_secs();
+    base.retain(|e, _| q.contains(*e));
     for (e, mut outline, hot, bag, equip) in &mut q {
         let level = if let Some(s) = equip {
             inv.equipped_in(s.0).map(|g| over.level(g.plus))
@@ -252,9 +251,7 @@ fn paint_slot_glow(
             Some((px, color)) => Outline::new(Val::Px(px), Val::Px(1.0), color),
             None => orig,
         };
-        if *outline != want {
-            *outline = want;
-        }
+        outline.set_if_neq(want);
     }
 }
 
