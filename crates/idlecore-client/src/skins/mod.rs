@@ -180,13 +180,14 @@ impl Plugin for SkinsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerSkins>();
         pick::register(app);
+        app.add_systems(Startup, load_wardrobe);
         app.add_systems(Update, (
-            setup_skins,
-            portrait::animate.after(setup_skins),
+            dress_heroes,
+            portrait::animate.after(dress_heroes),
             apply_skin_to_sprite,
-            crate::armor_look::bake_player_armor.after(setup_skins),
+            crate::armor_look::bake_player_armor.after(dress_heroes),
             animate_player_sprite.after(apply_skin_to_sprite).after(crate::armor_look::bake_player_armor),
-            crate::armor_look::bake_remote_armor.after(setup_skins),
+            crate::armor_look::bake_remote_armor.after(dress_heroes),
             animate_remote_skins.after(crate::armor_look::bake_remote_armor),
         ));
     }
