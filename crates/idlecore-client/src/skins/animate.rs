@@ -1,20 +1,27 @@
 use super::*;
 
-pub(super) fn setup_skins(mut images: ResMut<Assets<Image>>, asset_server: Res<AssetServer>, mut skins: ResMut<PlayerSkins>) {
-    if !skins.characters.is_empty() {
-        return;
-    }
-    if skins.wardrobe.is_empty() {
-        skins.wardrobe = wardrobe_paths().into_iter().map(|p| (p.clone(), asset_server.load::<Image>(p))).collect();
-    }
-    if skins.wardrobe.values().any(|h| images.get(h).is_none()) {
-        return;
-    }
-    let map = CHARACTERS.iter().filter_map(|name| Some((name.to_string(), dress(&mut images, &skins.wardrobe, name, None)?))).collect();
-    skins.characters = map;
+pub(super) fn load_wardrobe(asset_server: Res<AssetServer>, mut skins: ResMut<PlayerSkins>) {
+    let cpu_only = |s: &mut bevy::image::ImageLoaderSettings| s.asset_usage = bevy::asset::RenderAssetUsages::MAIN_WORLD;
+    skins.wardrobe = wardrobe_paths().into_iter().map(|p| (p.clone(), asset_server.load_builder().with_settings(cpu_only).load::<Image>(p))).collect();
     skins.selected = Some(CHARACTERS[0].to_string());
     skins.need_bake = true;
-    info!("Heroes dressed: {CHARACTERS:?}");
+}
+
+pub fn undressed<'a>(wanted: impl Iterator<Item = &'a str>, dressed: impl Fn(&str) -> bool) -> Option<&'static str> {
+    let wanted: Vec<&str> = wanted.collect();
+    CHARACTERS.iter().copied().find(|c| wanted.contains(c) && !dressed(c))
+}
+
+pub(super) fn dress_heroes(mut images: ResMut<Assets<Image>>, mut skins: ResMut<PlayerSkins>, remotes: Query<&RemoteSkin>, faces: Query<&portrait::HeroFace>) {
+    if skins.characters.len() == CHARACTERS.len() {
+        return;
+    }
+    let seen = remotes.iter().map(|r| r.character.as_str()).chain(faces.iter().filter_map(|f| f.0.as_deref()));
+    let Some(name) = undressed(skins.selected.as_deref().into_iter().chain(seen), |c| skins.characters.contains_key(c)) else { return };
+    if let Some(hero) = dress(&mut images, &skins.wardrobe, name, None) {
+        info!("Hero dressed: {name}");
+        skins.characters.insert(name.to_string(), hero);
+    }
 }
 
 pub(super) fn apply_skin_to_sprite(
@@ -412,5 +419,19 @@ mod tests {
         let size = mount_sprite_size();
         assert_eq!(size.x, TINY_FIGURE_HEIGHT * 1.5);
         assert_eq!(size.y, TINY_FIGURE_HEIGHT * 1.5);
+    }
+}
+
+#[cfg(test)]
+mod wardrobe_tests {
+    use super::*;
+
+    #[test]
+    fn heroes_are_dressed_one_by_one_and_only_when_someone_wears_them() {
+        let (first, last) = (CHARACTERS[0], CHARACTERS[CHARACTERS.len() - 1]);
+        assert_eq!(undressed([].into_iter(), |_| false), None);
+        assert_eq!(undressed([last, first, last].into_iter(), |_| false), Some(first));
+        assert_eq!(undressed([last, first].into_iter(), |c| c == first), Some(last));
+        assert_eq!(undressed([first, "ninguem"].into_iter(), |c| c == first), None);
     }
 }
