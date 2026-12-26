@@ -47,6 +47,8 @@ mod village;
 #[cfg(not(target_arch = "wasm32"))]
 mod devshot;
 mod audio;
+#[cfg(not(target_arch = "wasm32"))]
+mod frame_pace;
 mod settings;
 mod loading;
 mod minimap;
@@ -211,7 +213,7 @@ fn main() {
             assets::toggle_cosmetic_layers,
         ));
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_plugins(devshot::DevShotPlugin);
+    app.add_plugins((devshot::DevShotPlugin, frame_pace::FramePacePlugin));
     app.run();
 }
 
