@@ -52,6 +52,7 @@ mod frame_pace;
 mod settings;
 mod loading;
 mod minimap;
+mod threads;
 mod time_ext;
 mod ui;
 mod plugins;
@@ -83,6 +84,7 @@ fn main() {
     app.add_plugins(
             DefaultPlugins
                 .set(ImagePlugin::default_nearest())
+                .set(threads::plugin())
                 .set(bevy::asset::AssetPlugin {
                     file_path: if cfg!(target_arch = "wasm32") {
                         ".".to_string()
