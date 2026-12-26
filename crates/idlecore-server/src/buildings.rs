@@ -6,7 +6,7 @@ use crate::interactions::Outcome;
 use crate::objects::{add_item, count_item, remove_item};
 use crate::types::{chest_item, defense_structure, ChestItem};
 
-pub const CHEST_CAPACITY_ROWS: u64 = 64;
+pub const CHEST_CAPACITY_ROWS: u64 = idlecore_core::bag::CHEST_KINDS as u64;
 
 pub fn deposit_ok(existing_rows: u64, count: u64) -> bool {
     count > 0 && existing_rows < CHEST_CAPACITY_ROWS
@@ -166,7 +166,7 @@ mod tests {
         assert!(!deposit_ok(0, 0), "zero stacks rejected");
         assert!(deposit_ok(0, 1));
         assert!(deposit_ok(CHEST_CAPACITY_ROWS - 1, 100));
-        assert!(!deposit_ok(CHEST_CAPACITY_ROWS, 5), "64 rows = full");
+        assert!(!deposit_ok(CHEST_CAPACITY_ROWS, 5), "full");
         assert!(!deposit_ok(CHEST_CAPACITY_ROWS + 3, 5));
     }
 }

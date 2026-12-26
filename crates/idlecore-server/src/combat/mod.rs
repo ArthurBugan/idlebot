@@ -51,6 +51,9 @@ pub(crate) fn kill_or_wound(
     damage: u32,
     credit_fallback: Option<&str>,
 ) {
+    if ctx.db.mob().mob_id().find(mob_row.mob_id).is_none() {
+        return;
+    }
     let damage = idlecore_core::affixes::taken_damage(mob_row.affixes, mob_row.hp, mob_row.max_hp.max(1), damage);
     if let Some(who) = credit_fallback {
         crate::world_boss::record_hit(ctx, mob_row.mob_id, who, damage.min(mob_row.hp));

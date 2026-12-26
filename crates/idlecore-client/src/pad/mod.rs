@@ -273,7 +273,7 @@ fn aim_world(
     time: Res<Time>,
     mut pad: ResMut<Pad>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
-    cameras: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<crate::plugins::camera::MainCam>>,
     me: Res<crate::player::PlayerTransform>,
     facing: Res<crate::player::PlayerOrientation>,
     player: Query<&crate::player::ClientPlayer>,

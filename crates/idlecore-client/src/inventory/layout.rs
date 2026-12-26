@@ -1,6 +1,8 @@
 use super::*;
 use crate::net::gen::item_lock_table::ItemLockTableAccess;
 
+pub(super) const OLD_TOTAL: usize = 36;
+
 pub(super) fn layout_key(address: &str) -> String {
     let safe: String = address.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect();
     format!("idlebot_inventory_{safe}")
@@ -12,9 +14,11 @@ pub fn encode_layout(slots: &[Option<String>]) -> String {
 
 pub fn decode_layout(text: &str) -> Option<[Option<String>; TOTAL_SLOTS]> {
     let saved: Vec<Option<String>> = serde_json::from_str(text).ok()?;
+    let moved = if saved.len() == OLD_TOTAL { HOTBAR_BASE + ROW - OLD_TOTAL } else { 0 };
     let mut out: [Option<String>; TOTAL_SLOTS] = std::array::from_fn(|_| None);
     let mut seen = std::collections::HashSet::new();
     for (i, slot) in saved.into_iter().take(TOTAL_SLOTS).enumerate() {
+        let i = if i >= OLD_TOTAL - ROW { i + moved } else { i };
         if let Some(name) = slot {
             if seen.insert(name.clone()) {
                 out[i] = Some(name);

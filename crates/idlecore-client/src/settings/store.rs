@@ -43,11 +43,11 @@ pub fn decode(text: &str) -> Settings {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn path() -> std::path::PathBuf {
-    let file = match std::env::var("IDLEBOT_PROFILE") {
-        Ok(p) if !p.is_empty() => format!(".idlebot_settings_{p}.json"),
+    let file = match crate::paths::profile() {
+        p if !p.is_empty() => format!(".idlebot_settings_{p}.json"),
         _ => ".idlebot_settings.json".to_string(),
     };
-    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string())).join(file)
+    crate::paths::home().join(file)
 }
 
 #[cfg(not(target_arch = "wasm32"))]

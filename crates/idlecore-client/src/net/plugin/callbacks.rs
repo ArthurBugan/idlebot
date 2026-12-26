@@ -62,5 +62,5 @@ pub(super) fn register_net_callbacks(
                 let _ = tx.send(NetEvent::ConnectError(format!("subscription: {err}")));
             }
         })
-        .subscribe(crate::net::region::GLOBAL_QUERIES);
+        .subscribe(crate::net::region::global_queries(crate::stream::on()));
 }

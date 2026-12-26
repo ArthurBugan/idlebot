@@ -3,6 +3,10 @@ use super::*;
 pub fn add_item(ctx: &ReducerContext, address: &str, item: &str, count: u64) {
     crate::crafting::mark_known(ctx, address, item);
     crate::crafting::inspire(ctx, address, item);
+    put_back(ctx, address, item, count);
+}
+
+pub fn put_back(ctx: &ReducerContext, address: &str, item: &str, count: u64) {
     let key = format!("{address}|{item}");
     match ctx.db.player_item().key().find(key.clone()) {
         Some(mut row) => {

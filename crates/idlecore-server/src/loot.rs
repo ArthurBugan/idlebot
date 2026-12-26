@@ -2,6 +2,7 @@ use idlecore_core::notices as nt;
 use spacetimedb::{rand::Rng, ReducerContext, Table};
 
 use idlecore_core::action_combat as ac;
+use idlecore_core::bag;
 use idlecore_core::constellation as cs;
 use idlecore_core::corruption as co;
 use idlecore_core::mob_config as cfg;
@@ -9,7 +10,7 @@ use idlecore_core::player_combat as combat;
 use idlecore_core::powers::{self as pw, Power};
 
 use crate::combat::{emit_player_event, is_alive};
-use crate::objects::add_item;
+use crate::objects::{add_item, put_back};
 use crate::types::{gear, ground_item, player, Gear, GroundItem, Mob, Player, CE_PICKUP};
 
 const BOW_DROP_ARROWS: u64 = 20;
@@ -154,6 +155,10 @@ fn boss_rewards(ctx: &ReducerContext, m: &Mob, winners: Vec<String>, xp_mult: u6
 }
 
 pub fn on_roamer_kill(ctx: &ReducerContext, m: &Mob, kind: &cfg::MobKind, killer: &str, now_s: u64) {
+    if idlecore_core::live::is_live(killer) {
+        crate::minds::credit(ctx, killer, idlecore_core::live_mind::PURPOSE_STRENGTH, 1);
+    }
+    crate::live_events::on_kill(ctx, m, killer);
     if crate::world_boss::is_boss(ctx, m.mob_id) {
         let winners = crate::world_boss::on_killed(ctx, m, now_s);
         boss_rewards(ctx, m, winners, idlecore_core::world_boss::XP_MULT, now_s);
@@ -241,7 +246,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
         }
         let taker = players
             .iter()
-            .filter(|p| d.lock_until <= now_s || d.owner_lock.is_empty() || crate::party::same_party(ctx, &d.owner_lock, &p.address))
+            .filter(|p| idlecore_core::live::shared_drop(&d.owner_lock, &p.address) || bag::may_take(&d.owner_lock, d.lock_until, now_s, &p.address, |o| crate::party::same_party(ctx, o, &p.address)))
             .filter(|p| {
                 let (dx, dy) = (p.position_x - d.position_x, p.position_y - d.position_y);
                 (dx * dx + dy * dy).sqrt() <= reach.get(&p.address).copied().unwrap_or(ac::PICKUP_RADIUS)
@@ -252,13 +257,19 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
                 da.total_cmp(&db)
             });
         let Some(p) = taker else { continue };
+        if idlecore_core::live::is_live(&p.address) {
+            crate::minds::credit(ctx, &p.address, idlecore_core::live_mind::PURPOSE_WEALTH, 1);
+        }
+        let tossed = bag::tossed_by(&d.owner_lock).is_some();
         if d.kind == "gear" {
-            let bag = ctx.db.gear().gear_by_owner().filter(&p.address).filter(|g| !g.equipped).count();
-            if bag >= ac::GEAR_BAG_CAP {
+            let held = ctx.db.gear().gear_by_owner().filter(&p.address).filter(|g| !g.equipped).count();
+            if held >= ac::GEAR_BAG_CAP {
                 continue;
             }
             let better = is_upgrade(ctx, &p.address, d.slot, ac::gear_score(d.dmg, d.def, d.hp, d.crit_pct));
-            crate::announce::found(ctx, &p.address, &d.name, d.rarity);
+            if !tossed {
+                crate::announce::found(ctx, &p.address, &d.name, d.rarity);
+            }
             crate::ledger::gear(ctx, &p.address, &d.name, 1);
             ctx.db.gear().insert(Gear {
                 gear_id: 0,
@@ -276,7 +287,7 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
                 equipped: false,
                 found_at: now_s,
             });
-            if d.slot == ac::SLOT_WEAPON {
+            if d.slot == ac::SLOT_WEAPON && !tossed {
                 if let Some(ammo) = combat::weapon(d.weapon_id).and_then(|w| w.ammo) {
                     add_item(ctx, &p.address, ammo, BOW_DROP_ARROWS);
                 }
@@ -292,6 +303,9 @@ pub fn pickup_pass(ctx: &ReducerContext, now_ms: u64) {
             );
             ctx.db.ground_item().drop_id().delete(d.drop_id);
             continue;
+        } else if tossed {
+            crate::crafting::mark_known(ctx, &p.address, &d.kind);
+            put_back(ctx, &p.address, &d.kind, u64::from(d.qty));
         } else {
             add_item(ctx, &p.address, &d.kind, u64::from(d.qty));
         }
@@ -571,6 +585,76 @@ pub fn salvage(ctx: &ReducerContext, owner: &str, gear_id: u64) -> Result<(), St
         }
     }
     refresh_stats(ctx, owner);
+    Ok(())
+}
+
+fn toss_place(ctx: &ReducerContext, p: &Player) -> (f64, f64) {
+    let here = (p.position_x, p.position_y);
+    let deep = crate::depths::diving(ctx, &p.address).is_some();
+    bag::toss_spot(here, f64::from(p.strike_angle), crate::pets::reach(ctx, &p.address), |at| {
+        (deep || idlecore_core::earth::is_land_global(at.0, at.1)) && crate::housing::clear_shot(ctx, here, at)
+    })
+}
+
+pub fn toss(ctx: &ReducerContext, address: &str, item: &str, qty: u32) -> Result<(), String> {
+    let p = crate::economy::find_player(ctx, address).ok_or(nt::NO_PLAYER)?;
+    let now = crate::types::now_secs(ctx);
+    if !is_alive(&p, now) {
+        return Err(nt::DEAD.wire());
+    }
+    let locked = match bag::gear_id_of(item) {
+        Some(id) => crate::storage::gear_locked(ctx, address, id),
+        None => crate::storage::is_locked(ctx, address, item),
+    };
+    if locked {
+        return Err(nt::TOSS_LOCKED.wire());
+    }
+    let mark = bag::toss_mark(address);
+    if ctx.db.ground_item().iter().filter(|g| g.owner_lock == mark).count() >= bag::TOSS_MAX {
+        return Err(nt::TOSS_MANY.wire());
+    }
+    let (position_x, position_y) = toss_place(ctx, &p);
+    let mut drop = GroundItem {
+        drop_id: 0,
+        position_x,
+        position_y,
+        kind: item.to_string(),
+        qty,
+        slot: 0,
+        weapon_id: 0,
+        base: item.to_string(),
+        name: item.to_string(),
+        rarity: 0,
+        item_level: 0,
+        dmg: 0,
+        def: 0,
+        hp: 0,
+        crit_pct: 0,
+        owner_lock: mark,
+        lock_until: now + bag::TOSS_BAR_SECS,
+        dropped_at: now,
+        expires_at: now + bag::TOSS_LIFETIME_SECS,
+    };
+    match bag::gear_id_of(item) {
+        Some(id) => {
+            let g = ctx.db.gear().gear_id().find(id).ok_or(nt::NO_ITEM)?;
+            if g.owner != address {
+                return Err(nt::NOT_YOURS.wire());
+            }
+            if g.equipped {
+                return Err(nt::TOSS_WORN.wire());
+            }
+            if crate::upgrade::touched(ctx, id) {
+                return Err(nt::TOSS_UPGRADED.wire());
+            }
+            ctx.db.gear().gear_id().delete(id);
+            crate::ledger::gear(ctx, address, &g.name, -1);
+            drop = GroundItem { kind: "gear".into(), qty: 1, slot: g.slot, weapon_id: g.weapon_id, base: g.base, name: g.name, rarity: g.rarity, item_level: g.item_level, dmg: g.dmg, def: g.def, hp: g.hp, crit_pct: g.crit_pct, ..drop };
+        }
+        None if qty == 0 || !crate::objects::remove_item(ctx, address, item, u64::from(qty)) => return Err(nt::NO_TEM_ITEM.wire()),
+        None => {}
+    }
+    ctx.db.ground_item().insert(drop);
     Ok(())
 }
 

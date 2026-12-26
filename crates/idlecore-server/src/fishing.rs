@@ -38,6 +38,12 @@ pub fn cast(ctx: &ReducerContext, address: &str, x: f64, y: f64) -> Result<(), S
     Ok(())
 }
 
+pub fn drop_line(ctx: &ReducerContext, address: &str) {
+    if ctx.db.fishing_cast().address().find(address.to_string()).is_some() {
+        ctx.db.fishing_cast().address().delete(address.to_string());
+    }
+}
+
 pub fn reel(ctx: &ReducerContext, address: &str) -> Result<String, String> {
     let address = address.to_lowercase();
     let row = ctx.db.fishing_cast().address().find(&address).ok_or(nt::NENHUMA_LINHA_AGUA)?;

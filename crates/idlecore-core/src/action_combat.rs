@@ -733,7 +733,7 @@ pub const GEAR_DROP_PCT: u64 = 30;
 pub const DROP_LOCK_SECS: u64 = 20;
 pub const DROP_LIFETIME_SECS: u64 = 180;
 pub const PICKUP_RADIUS: f64 = 2.5;
-pub const GEAR_BAG_CAP: usize = 20;
+pub const GEAR_BAG_CAP: usize = 40;
 
 #[cfg(test)]
 mod tests {

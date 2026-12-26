@@ -192,3 +192,19 @@ A ideia de segurar o último quadro nunca foi feita.
 - c) Deixar igual para todas.
 
 **Resposta:** a). Animação mais lenta nas pesadas, com som e tremor mais fortes. _(2026-12-23)_
+
+**D7. O jogo deve avisar quando a vida está baixa?**
+Hoje só os corações pulsam com 30% de vida ou menos. No meio da luta o olhar fica no inimigo, e é fácil morrer sem perceber o perigo.
+- a) (recomendado) Bordas da tela avermelhadas e um som baixo de batimento, com opção para desligar.
+- b) Só as bordas avermelhadas.
+- c) Deixar como está.
+
+**Resposta:**
+
+**D8. Mostrar a XP e o ouro ganhos ao derrotar um inimigo?**
+Hoje XP e ouro entram direto, sem nenhum número na tela; só a barra de XP mexe. A recompensa de cada morte passa despercebida.
+- a) (recomendado) Um texto pequeno, como "+12 XP · +5 ouro", sobre o inimigo derrotado, somando as mortes seguidas.
+- b) Só um registro no canto da tela.
+- c) Deixar como está.
+
+**Resposta:**

@@ -82,11 +82,10 @@ fn spawn_character(pane: &mut ChildSpawnerCommands, font: &Handle<Font>) {
     });
 }
 
-fn slot_row(panel: &mut ChildSpawnerCommands, font: &Handle<Font>, row: usize) {
+fn slot_row(panel: &mut ChildSpawnerCommands, font: &Handle<Font>, slots: std::ops::Range<usize>, size: f32) {
     panel.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..default() }).with_children(|r| {
-        for col in 0..9 {
-            let idx = row * 9 + col;
-            r.spawn(slot_bundle(InvSlot(idx), CELL_SIZE)).with_children(|cell| spawn_texts(cell, font, idx));
+        for idx in slots {
+            r.spawn(slot_bundle(InvSlot(idx), size)).with_children(|cell| spawn_texts(cell, font, idx));
         }
     });
 }
@@ -102,12 +101,12 @@ pub(super) fn spawn_inventory_panel(mut commands: Commands, asset_server: Res<As
             columns.spawn(Node { width: Val::Px(9.0 * (CELL_SIZE + 4.0) + 22.0), flex_grow: 0.0, flex_shrink: 0.0, ..kit::fill_column(theme::SPACE_3) }).with_children(|right| {
                 right.spawn((Node { flex_basis: Val::Auto, flex_grow: 0.0, flex_shrink: 0.0, row_gap: Val::Px(theme::SPACE_1), ..kit::pane_node(0.0) }, kit::pane_paint())).with_children(|pane| {
                     spawn_bag_header(pane);
-                    for row in 0..3 {
-                        slot_row(pane, &font, row);
+                    for from in (0..HOTBAR_BASE).step_by(BAG_COLS) {
+                        slot_row(pane, &font, from..from + BAG_COLS, BAG_CELL);
                     }
                     pane.spawn(theme::section_header_in(Node { margin: UiRect::vertical(Val::Px(theme::SPACE_2)), ..theme::section_header_node() }, "Barra rápida  [1–9]"));
-                    slot_row(pane, &font, 3);
-                    pane.spawn((BagHint, theme::text(crate::settings::hint(&hint_text(false, 0)), theme::FONT_CAPTION, theme::TEXT_MUTED), Node { align_self: AlignSelf::Center, ..default() }));
+                    slot_row(pane, &font, HOTBAR_BASE..TOTAL_SLOTS, CELL_SIZE);
+                    pane.spawn((BagHint, theme::text(crate::settings::hint(&hint_text(BagMode::Normal, 0)), theme::FONT_CAPTION, theme::TEXT_MUTED), Node { align_self: AlignSelf::Center, ..default() }));
                 });
                 right.spawn((kit::pane_node(1.0), kit::pane_paint())).with_children(|pane| {
                     spawn_chest_tab(pane);

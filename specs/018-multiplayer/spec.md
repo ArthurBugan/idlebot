@@ -3,7 +3,7 @@
 > **Objective:** Let players share one persistent world: connect, see each other move, and play together, with the server holding the official state.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 Shared world, movement sync, parties, text chat and friends work. Tile occupancy rules and a proven 100-player capacity do not exist.
 
@@ -15,7 +15,7 @@ Shared world, movement sync, parties, text chat and friends work. Tile occupancy
 - `player.status` is `online` or `offline`. `login` sets it online; `logout` or a closed connection sets it offline at once when the hero is out of combat. In combat the hero stays in the world, and can be hurt, for 10 s. Coming back in that time keeps everything as it was. An old connection that closes late does not remove the new one. Enemies only consider online players.
 - The client sends `heartbeat` every 10 s. Each heartbeat marks its sender online and marks offline anyone whose `last_seen` is more than 90 s old.
 - The character row is never deleted. Position, vehicle, items and party membership survive disconnection. At login the character returns to the stored position; if that point is not on land it moves to the default spawn tile.
-- **Reconnection is automatic.** A closed connection, or 15 s without any answer, shows "Conexão perdida. Reconectando..." and the client tries again after 1, 2, 4 ... up to 30 s. It enters with the same hero and place. The hero does not walk while disconnected. Coming back within 2 minutes does not count as a rapid login.
+- **Reconnection is automatic.** A closed connection, or 15 s without any answer, shows "Conexão perdida. Reconectando..." and the client tries again after 1, 2, 4 ... up to 30 s. It enters with the same hero and place. The hero does not walk while disconnected.
 
 ### Movement sync
 - The local character moves immediately. The client sends `move_player` at most every 0.1 s while moving (more than 0.02 units), and every 0.5 s or so when still.
@@ -27,7 +27,7 @@ Shared world, movement sync, parties, text chat and friends work. Tile occupancy
 ### What each client receives
 - Players, enemies, objects, houses and similar rows within **14 tiles** on each axis (a tile is about 17.3 units). The area is requested again after moving more than 5 tiles from its centre.
 - Always: the player's own row and party members' rows, at any distance.
-- Globally: combat events, chest contents, voice channels, parties and invitations, world boss and its hits, site states, scroll listings.
+- Globally: combat events, chest contents, voice channels, parties and invitations, world boss and its hits, site states, scroll and gear listings, region events, corruption, village works and the Depths.
 - The area is chosen by the client's subscription queries.
 
 ### Seeing other players
@@ -160,3 +160,27 @@ O plano dizia 100. Existe uma ferramenta de teste, mas nenhum resultado guardado
 - c) Meta maior, de 300 ou mais, com mais trabalho no servidor.
 
 **Resposta:** a). Meta de 100, medida em servidor separado antes de abrir ao público. _(2026-12-24)_
+
+**D7. Como um jogador sozinho encontra grupo para um chefe ou para as Profundezas?**
+Hoje só dá para convidar quem está a 6 unidades ou quem já é amigo. Quem joga sozinho não tem como achar gente para lutar junto.
+- a) (recomendado) Um aviso "Procurando grupo" que o jogador liga, com o objetivo (chefe, Profundezas, evento); quem está na mesma região vê a lista e pede para entrar.
+- b) Um quadro de grupos nas vilas, ao lado do quadro do mercado.
+- c) Manter só convite por perto e por amigos.
+
+**Resposta:**
+
+**D8. O jogo deve ter guildas?**
+Hoje o maior laço entre jogadores é o grupo de 4, que some quando todos saem. Num jogo de meses, uma guilda dá motivo para voltar todo dia e para ajudar os novos.
+- a) (recomendado) Uma guilda simples: nome, até 30 membros, canal de chat próprio e lista de quem está online. Sem banco nem guerra por enquanto.
+- b) Guilda completa, com baú comum e objetivos semanais.
+- c) Não ter guilda por enquanto.
+
+**Resposta:**
+
+**D9. Deve existir um canal de chat para a região inteira?**
+Hoje o chat alcança só 140 unidades (Perto) ou o grupo. Num mundo grande, quase ninguém está tão perto, e o chat fica vazio.
+- a) (recomendado) Canal da região (o mesmo nível de zona), com o mesmo limite de mensagens e o silenciar que já existem.
+- b) Canal do mundo inteiro.
+- c) Manter só Perto e Grupo.
+
+**Resposta:**

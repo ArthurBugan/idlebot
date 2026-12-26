@@ -16,6 +16,8 @@ pub mod blessing_type;
 pub mod boss_clock_type;
 pub mod boss_hit_table;
 pub mod boss_hit_type;
+pub mod bot_mind_table;
+pub mod bot_mind_type;
 pub mod bot_type;
 pub mod buy_cosmetic_reducer;
 pub mod buy_land_reducer;
@@ -131,6 +133,38 @@ pub mod land_setup_type;
 pub mod letter_table;
 pub mod letter_type;
 pub mod light_star_reducer;
+pub mod live_aura_table;
+pub mod live_aura_type;
+pub mod live_bridge_type;
+pub mod live_camera_table;
+pub mod live_camera_type;
+pub mod live_cheer_reducer;
+pub mod live_close_reducer;
+pub mod live_duel_table;
+pub mod live_duel_type;
+pub mod live_event_table;
+pub mod live_event_type;
+pub mod live_feed_table;
+pub mod live_feed_type;
+pub mod live_goal_table;
+pub mod live_goal_type;
+pub mod live_join_reducer;
+pub mod live_open_reducer;
+pub mod live_rally_table;
+pub mod live_rally_type;
+pub mod live_say_reducer;
+pub mod live_score_table;
+pub mod live_score_type;
+pub mod live_show_table;
+pub mod live_show_type;
+pub mod live_speech_table;
+pub mod live_speech_type;
+pub mod live_stage_table;
+pub mod live_stage_type;
+pub mod live_start_reducer;
+pub mod live_stop_reducer;
+pub mod live_viewer_table;
+pub mod live_viewer_type;
 pub mod login_reducer;
 pub mod login_steam_reducer;
 pub mod logout_reducer;
@@ -271,6 +305,7 @@ pub mod test_mode_type;
 pub mod thirsty_hex_type;
 pub mod tidy_mark_type;
 pub mod till_reducer;
+pub mod toss_item_reducer;
 pub mod transaction_type;
 pub mod travel_glow_table;
 pub mod travel_glow_type;
@@ -311,6 +346,8 @@ pub use blessing_type::Blessing;
 pub use boss_clock_type::BossClock;
 pub use boss_hit_table::*;
 pub use boss_hit_type::BossHit;
+pub use bot_mind_table::*;
+pub use bot_mind_type::BotMind;
 pub use bot_type::Bot;
 pub use buy_cosmetic_reducer::buy_cosmetic;
 pub use buy_land_reducer::buy_land;
@@ -426,6 +463,38 @@ pub use land_setup_type::LandSetup;
 pub use letter_table::*;
 pub use letter_type::Letter;
 pub use light_star_reducer::light_star;
+pub use live_aura_table::*;
+pub use live_aura_type::LiveAura;
+pub use live_bridge_type::LiveBridge;
+pub use live_camera_table::*;
+pub use live_camera_type::LiveCamera;
+pub use live_cheer_reducer::live_cheer;
+pub use live_close_reducer::live_close;
+pub use live_duel_table::*;
+pub use live_duel_type::LiveDuel;
+pub use live_event_table::*;
+pub use live_event_type::LiveEvent;
+pub use live_feed_table::*;
+pub use live_feed_type::LiveFeed;
+pub use live_goal_table::*;
+pub use live_goal_type::LiveGoal;
+pub use live_join_reducer::live_join;
+pub use live_open_reducer::live_open;
+pub use live_rally_table::*;
+pub use live_rally_type::LiveRally;
+pub use live_say_reducer::live_say;
+pub use live_score_table::*;
+pub use live_score_type::LiveScore;
+pub use live_show_table::*;
+pub use live_show_type::LiveShow;
+pub use live_speech_table::*;
+pub use live_speech_type::LiveSpeech;
+pub use live_stage_table::*;
+pub use live_stage_type::LiveStage;
+pub use live_start_reducer::live_start;
+pub use live_stop_reducer::live_stop;
+pub use live_viewer_table::*;
+pub use live_viewer_type::LiveViewer;
 pub use login_reducer::login;
 pub use login_steam_reducer::login_steam;
 pub use logout_reducer::logout;
@@ -566,6 +635,7 @@ pub use test_mode_type::TestMode;
 pub use thirsty_hex_type::ThirstyHex;
 pub use tidy_mark_type::TidyMark;
 pub use till_reducer::till;
+pub use toss_item_reducer::toss_item;
 pub use transaction_type::Transaction;
 pub use travel_glow_table::*;
 pub use travel_glow_type::TravelGlow;
@@ -733,6 +803,32 @@ pub enum Reducer {
     LightStar {
         node: u8,
     },
+    LiveCheer {
+        tiktok_id: String,
+        nickname: String,
+        kind: u8,
+        amount: u32,
+    },
+    LiveClose {
+        platform: u8,
+    },
+    LiveJoin {
+        tiktok_id: String,
+        nickname: String,
+    },
+    LiveOpen {
+        host: String,
+        platform: u8,
+    },
+    LiveSay {
+        tiktok_id: String,
+        nickname: String,
+        text: String,
+    },
+    LiveStart {
+        host: String,
+    },
+    LiveStop,
     Login {
         name: String,
     },
@@ -901,6 +997,10 @@ pub enum Reducer {
         slot_x: i32,
         slot_y: i32,
     },
+    TossItem {
+        item: String,
+        qty: u32,
+    },
     TravelToShrine {
         shrine: u64,
     },
@@ -987,6 +1087,13 @@ impl __sdk::Reducer for Reducer {
             Reducer::HarvestPlot { .. } => "harvest_plot",
             Reducer::Heartbeat => "heartbeat",
             Reducer::LightStar { .. } => "light_star",
+            Reducer::LiveCheer { .. } => "live_cheer",
+            Reducer::LiveClose { .. } => "live_close",
+            Reducer::LiveJoin { .. } => "live_join",
+            Reducer::LiveOpen { .. } => "live_open",
+            Reducer::LiveSay { .. } => "live_say",
+            Reducer::LiveStart { .. } => "live_start",
+            Reducer::LiveStop => "live_stop",
             Reducer::Login { .. } => "login",
             Reducer::LoginSteam { .. } => "login_steam",
             Reducer::Logout => "logout",
@@ -1038,6 +1145,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::TendAnimal { .. } => "tend_animal",
             Reducer::TendMaker { .. } => "tend_maker",
             Reducer::Till { .. } => "till",
+            Reducer::TossItem { .. } => "toss_item",
             Reducer::TravelToShrine { .. } => "travel_to_shrine",
             Reducer::UnequipGear { .. } => "unequip_gear",
             Reducer::Unfriend { .. } => "unfriend",
@@ -1243,6 +1351,48 @@ impl __sdk::Reducer for Reducer {
             Reducer::LightStar { node } => {
                 __sats::bsatn::to_vec(&light_star_reducer::LightStarArgs { node: node.clone() })
             }
+            Reducer::LiveCheer {
+                tiktok_id,
+                nickname,
+                kind,
+                amount,
+            } => __sats::bsatn::to_vec(&live_cheer_reducer::LiveCheerArgs {
+                tiktok_id: tiktok_id.clone(),
+                nickname: nickname.clone(),
+                kind: kind.clone(),
+                amount: amount.clone(),
+            }),
+            Reducer::LiveClose { platform } => {
+                __sats::bsatn::to_vec(&live_close_reducer::LiveCloseArgs {
+                    platform: platform.clone(),
+                })
+            }
+            Reducer::LiveJoin {
+                tiktok_id,
+                nickname,
+            } => __sats::bsatn::to_vec(&live_join_reducer::LiveJoinArgs {
+                tiktok_id: tiktok_id.clone(),
+                nickname: nickname.clone(),
+            }),
+            Reducer::LiveOpen { host, platform } => {
+                __sats::bsatn::to_vec(&live_open_reducer::LiveOpenArgs {
+                    host: host.clone(),
+                    platform: platform.clone(),
+                })
+            }
+            Reducer::LiveSay {
+                tiktok_id,
+                nickname,
+                text,
+            } => __sats::bsatn::to_vec(&live_say_reducer::LiveSayArgs {
+                tiktok_id: tiktok_id.clone(),
+                nickname: nickname.clone(),
+                text: text.clone(),
+            }),
+            Reducer::LiveStart { host } => {
+                __sats::bsatn::to_vec(&live_start_reducer::LiveStartArgs { host: host.clone() })
+            }
+            Reducer::LiveStop => __sats::bsatn::to_vec(&live_stop_reducer::LiveStopArgs {}),
             Reducer::Login { name } => {
                 __sats::bsatn::to_vec(&login_reducer::LoginArgs { name: name.clone() })
             }
@@ -1508,6 +1658,12 @@ impl __sdk::Reducer for Reducer {
                 slot_x: slot_x.clone(),
                 slot_y: slot_y.clone(),
             }),
+            Reducer::TossItem { item, qty } => {
+                __sats::bsatn::to_vec(&toss_item_reducer::TossItemArgs {
+                    item: item.clone(),
+                    qty: qty.clone(),
+                })
+            }
             Reducer::TravelToShrine { shrine } => {
                 __sats::bsatn::to_vec(&travel_to_shrine_reducer::TravelToShrineArgs {
                     shrine: shrine.clone(),
@@ -1574,6 +1730,7 @@ pub struct DbUpdate {
     auth_key: __sdk::TableUpdate<AuthKey>,
     blessing: __sdk::TableUpdate<Blessing>,
     boss_hit: __sdk::TableUpdate<BossHit>,
+    bot_mind: __sdk::TableUpdate<BotMind>,
     chest_item: __sdk::TableUpdate<ChestItem>,
     collection_perk: __sdk::TableUpdate<CollectionPerk>,
     collection_tally: __sdk::TableUpdate<CollectionTally>,
@@ -1602,6 +1759,18 @@ pub struct DbUpdate {
     item_lock: __sdk::TableUpdate<ItemLock>,
     land_plot: __sdk::TableUpdate<LandPlot>,
     letter: __sdk::TableUpdate<Letter>,
+    live_aura: __sdk::TableUpdate<LiveAura>,
+    live_camera: __sdk::TableUpdate<LiveCamera>,
+    live_duel: __sdk::TableUpdate<LiveDuel>,
+    live_event: __sdk::TableUpdate<LiveEvent>,
+    live_feed: __sdk::TableUpdate<LiveFeed>,
+    live_goal: __sdk::TableUpdate<LiveGoal>,
+    live_rally: __sdk::TableUpdate<LiveRally>,
+    live_score: __sdk::TableUpdate<LiveScore>,
+    live_show: __sdk::TableUpdate<LiveShow>,
+    live_speech: __sdk::TableUpdate<LiveSpeech>,
+    live_stage: __sdk::TableUpdate<LiveStage>,
+    live_viewer: __sdk::TableUpdate<LiveViewer>,
     maker: __sdk::TableUpdate<Maker>,
     mob: __sdk::TableUpdate<Mob>,
     mob_blast: __sdk::TableUpdate<MobBlast>,
@@ -1663,6 +1832,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "boss_hit" => db_update
                     .boss_hit
                     .append(boss_hit_table::parse_table_update(table_update)?),
+                "bot_mind" => db_update
+                    .bot_mind
+                    .append(bot_mind_table::parse_table_update(table_update)?),
                 "chest_item" => db_update
                     .chest_item
                     .append(chest_item_table::parse_table_update(table_update)?),
@@ -1747,6 +1919,42 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "letter" => db_update
                     .letter
                     .append(letter_table::parse_table_update(table_update)?),
+                "live_aura" => db_update
+                    .live_aura
+                    .append(live_aura_table::parse_table_update(table_update)?),
+                "live_camera" => db_update
+                    .live_camera
+                    .append(live_camera_table::parse_table_update(table_update)?),
+                "live_duel" => db_update
+                    .live_duel
+                    .append(live_duel_table::parse_table_update(table_update)?),
+                "live_event" => db_update
+                    .live_event
+                    .append(live_event_table::parse_table_update(table_update)?),
+                "live_feed" => db_update
+                    .live_feed
+                    .append(live_feed_table::parse_table_update(table_update)?),
+                "live_goal" => db_update
+                    .live_goal
+                    .append(live_goal_table::parse_table_update(table_update)?),
+                "live_rally" => db_update
+                    .live_rally
+                    .append(live_rally_table::parse_table_update(table_update)?),
+                "live_score" => db_update
+                    .live_score
+                    .append(live_score_table::parse_table_update(table_update)?),
+                "live_show" => db_update
+                    .live_show
+                    .append(live_show_table::parse_table_update(table_update)?),
+                "live_speech" => db_update
+                    .live_speech
+                    .append(live_speech_table::parse_table_update(table_update)?),
+                "live_stage" => db_update
+                    .live_stage
+                    .append(live_stage_table::parse_table_update(table_update)?),
+                "live_viewer" => db_update
+                    .live_viewer
+                    .append(live_viewer_table::parse_table_update(table_update)?),
                 "maker" => db_update
                     .maker
                     .append(maker_table::parse_table_update(table_update)?),
@@ -1914,6 +2122,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.boss_hit = cache
             .apply_diff_to_table::<BossHit>("boss_hit", &self.boss_hit)
             .with_updates_by_pk(|row| &row.key);
+        diff.bot_mind = cache
+            .apply_diff_to_table::<BotMind>("bot_mind", &self.bot_mind)
+            .with_updates_by_pk(|row| &row.address);
         diff.chest_item = cache
             .apply_diff_to_table::<ChestItem>("chest_item", &self.chest_item)
             .with_updates_by_pk(|row| &row.key);
@@ -1998,6 +2209,42 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.letter = cache
             .apply_diff_to_table::<Letter>("letter", &self.letter)
             .with_updates_by_pk(|row| &row.letter_id);
+        diff.live_aura = cache
+            .apply_diff_to_table::<LiveAura>("live_aura", &self.live_aura)
+            .with_updates_by_pk(|row| &row.address);
+        diff.live_camera = cache
+            .apply_diff_to_table::<LiveCamera>("live_camera", &self.live_camera)
+            .with_updates_by_pk(|row| &row.seq);
+        diff.live_duel = cache
+            .apply_diff_to_table::<LiveDuel>("live_duel", &self.live_duel)
+            .with_updates_by_pk(|row| &row.a);
+        diff.live_event = cache
+            .apply_diff_to_table::<LiveEvent>("live_event", &self.live_event)
+            .with_updates_by_pk(|row| &row.event_id);
+        diff.live_feed = cache
+            .apply_diff_to_table::<LiveFeed>("live_feed", &self.live_feed)
+            .with_updates_by_pk(|row| &row.feed_id);
+        diff.live_goal = cache
+            .apply_diff_to_table::<LiveGoal>("live_goal", &self.live_goal)
+            .with_updates_by_pk(|row| &row.id);
+        diff.live_rally = cache
+            .apply_diff_to_table::<LiveRally>("live_rally", &self.live_rally)
+            .with_updates_by_pk(|row| &row.id);
+        diff.live_score = cache
+            .apply_diff_to_table::<LiveScore>("live_score", &self.live_score)
+            .with_updates_by_pk(|row| &row.address);
+        diff.live_show = cache
+            .apply_diff_to_table::<LiveShow>("live_show", &self.live_show)
+            .with_updates_by_pk(|row| &row.id);
+        diff.live_speech = cache
+            .apply_diff_to_table::<LiveSpeech>("live_speech", &self.live_speech)
+            .with_updates_by_pk(|row| &row.say_id);
+        diff.live_stage = cache
+            .apply_diff_to_table::<LiveStage>("live_stage", &self.live_stage)
+            .with_updates_by_pk(|row| &row.platform);
+        diff.live_viewer = cache
+            .apply_diff_to_table::<LiveViewer>("live_viewer", &self.live_viewer)
+            .with_updates_by_pk(|row| &row.address);
         diff.maker = cache
             .apply_diff_to_table::<Maker>("maker", &self.maker)
             .with_updates_by_pk(|row| &row.key);
@@ -2135,6 +2382,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "boss_hit" => db_update
                     .boss_hit
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "bot_mind" => db_update
+                    .bot_mind
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "chest_item" => db_update
                     .chest_item
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2218,6 +2468,42 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "letter" => db_update
                     .letter
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_aura" => db_update
+                    .live_aura
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_camera" => db_update
+                    .live_camera
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_duel" => db_update
+                    .live_duel
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_event" => db_update
+                    .live_event
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_feed" => db_update
+                    .live_feed
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_goal" => db_update
+                    .live_goal
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_rally" => db_update
+                    .live_rally
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_score" => db_update
+                    .live_score
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_show" => db_update
+                    .live_show
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_speech" => db_update
+                    .live_speech
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_stage" => db_update
+                    .live_stage
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "live_viewer" => db_update
+                    .live_viewer
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "maker" => db_update
                     .maker
@@ -2373,6 +2659,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "boss_hit" => db_update
                     .boss_hit
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "bot_mind" => db_update
+                    .bot_mind
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "chest_item" => db_update
                     .chest_item
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2456,6 +2745,42 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "letter" => db_update
                     .letter
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_aura" => db_update
+                    .live_aura
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_camera" => db_update
+                    .live_camera
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_duel" => db_update
+                    .live_duel
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_event" => db_update
+                    .live_event
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_feed" => db_update
+                    .live_feed
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_goal" => db_update
+                    .live_goal
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_rally" => db_update
+                    .live_rally
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_score" => db_update
+                    .live_score
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_show" => db_update
+                    .live_show
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_speech" => db_update
+                    .live_speech
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_stage" => db_update
+                    .live_stage
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "live_viewer" => db_update
+                    .live_viewer
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "maker" => db_update
                     .maker
@@ -2607,6 +2932,7 @@ pub struct AppliedDiff<'r> {
     auth_key: __sdk::TableAppliedDiff<'r, AuthKey>,
     blessing: __sdk::TableAppliedDiff<'r, Blessing>,
     boss_hit: __sdk::TableAppliedDiff<'r, BossHit>,
+    bot_mind: __sdk::TableAppliedDiff<'r, BotMind>,
     chest_item: __sdk::TableAppliedDiff<'r, ChestItem>,
     collection_perk: __sdk::TableAppliedDiff<'r, CollectionPerk>,
     collection_tally: __sdk::TableAppliedDiff<'r, CollectionTally>,
@@ -2635,6 +2961,18 @@ pub struct AppliedDiff<'r> {
     item_lock: __sdk::TableAppliedDiff<'r, ItemLock>,
     land_plot: __sdk::TableAppliedDiff<'r, LandPlot>,
     letter: __sdk::TableAppliedDiff<'r, Letter>,
+    live_aura: __sdk::TableAppliedDiff<'r, LiveAura>,
+    live_camera: __sdk::TableAppliedDiff<'r, LiveCamera>,
+    live_duel: __sdk::TableAppliedDiff<'r, LiveDuel>,
+    live_event: __sdk::TableAppliedDiff<'r, LiveEvent>,
+    live_feed: __sdk::TableAppliedDiff<'r, LiveFeed>,
+    live_goal: __sdk::TableAppliedDiff<'r, LiveGoal>,
+    live_rally: __sdk::TableAppliedDiff<'r, LiveRally>,
+    live_score: __sdk::TableAppliedDiff<'r, LiveScore>,
+    live_show: __sdk::TableAppliedDiff<'r, LiveShow>,
+    live_speech: __sdk::TableAppliedDiff<'r, LiveSpeech>,
+    live_stage: __sdk::TableAppliedDiff<'r, LiveStage>,
+    live_viewer: __sdk::TableAppliedDiff<'r, LiveViewer>,
     maker: __sdk::TableAppliedDiff<'r, Maker>,
     mob: __sdk::TableAppliedDiff<'r, Mob>,
     mob_blast: __sdk::TableAppliedDiff<'r, MobBlast>,
@@ -2695,6 +3033,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<AuthKey>("auth_key", &self.auth_key, event);
         callbacks.invoke_table_row_callbacks::<Blessing>("blessing", &self.blessing, event);
         callbacks.invoke_table_row_callbacks::<BossHit>("boss_hit", &self.boss_hit, event);
+        callbacks.invoke_table_row_callbacks::<BotMind>("bot_mind", &self.bot_mind, event);
         callbacks.invoke_table_row_callbacks::<ChestItem>("chest_item", &self.chest_item, event);
         callbacks.invoke_table_row_callbacks::<CollectionPerk>(
             "collection_perk",
@@ -2759,6 +3098,18 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<ItemLock>("item_lock", &self.item_lock, event);
         callbacks.invoke_table_row_callbacks::<LandPlot>("land_plot", &self.land_plot, event);
         callbacks.invoke_table_row_callbacks::<Letter>("letter", &self.letter, event);
+        callbacks.invoke_table_row_callbacks::<LiveAura>("live_aura", &self.live_aura, event);
+        callbacks.invoke_table_row_callbacks::<LiveCamera>("live_camera", &self.live_camera, event);
+        callbacks.invoke_table_row_callbacks::<LiveDuel>("live_duel", &self.live_duel, event);
+        callbacks.invoke_table_row_callbacks::<LiveEvent>("live_event", &self.live_event, event);
+        callbacks.invoke_table_row_callbacks::<LiveFeed>("live_feed", &self.live_feed, event);
+        callbacks.invoke_table_row_callbacks::<LiveGoal>("live_goal", &self.live_goal, event);
+        callbacks.invoke_table_row_callbacks::<LiveRally>("live_rally", &self.live_rally, event);
+        callbacks.invoke_table_row_callbacks::<LiveScore>("live_score", &self.live_score, event);
+        callbacks.invoke_table_row_callbacks::<LiveShow>("live_show", &self.live_show, event);
+        callbacks.invoke_table_row_callbacks::<LiveSpeech>("live_speech", &self.live_speech, event);
+        callbacks.invoke_table_row_callbacks::<LiveStage>("live_stage", &self.live_stage, event);
+        callbacks.invoke_table_row_callbacks::<LiveViewer>("live_viewer", &self.live_viewer, event);
         callbacks.invoke_table_row_callbacks::<Maker>("maker", &self.maker, event);
         callbacks.invoke_table_row_callbacks::<Mob>("mob", &self.mob, event);
         callbacks.invoke_table_row_callbacks::<MobBlast>("mob_blast", &self.mob_blast, event);
@@ -3598,6 +3949,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         auth_key_table::register_table(client_cache);
         blessing_table::register_table(client_cache);
         boss_hit_table::register_table(client_cache);
+        bot_mind_table::register_table(client_cache);
         chest_item_table::register_table(client_cache);
         collection_perk_table::register_table(client_cache);
         collection_tally_table::register_table(client_cache);
@@ -3626,6 +3978,18 @@ impl __sdk::SpacetimeModule for RemoteModule {
         item_lock_table::register_table(client_cache);
         land_plot_table::register_table(client_cache);
         letter_table::register_table(client_cache);
+        live_aura_table::register_table(client_cache);
+        live_camera_table::register_table(client_cache);
+        live_duel_table::register_table(client_cache);
+        live_event_table::register_table(client_cache);
+        live_feed_table::register_table(client_cache);
+        live_goal_table::register_table(client_cache);
+        live_rally_table::register_table(client_cache);
+        live_score_table::register_table(client_cache);
+        live_show_table::register_table(client_cache);
+        live_speech_table::register_table(client_cache);
+        live_stage_table::register_table(client_cache);
+        live_viewer_table::register_table(client_cache);
         maker_table::register_table(client_cache);
         mob_table::register_table(client_cache);
         mob_blast_table::register_table(client_cache);
@@ -3675,6 +4039,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "auth_key",
         "blessing",
         "boss_hit",
+        "bot_mind",
         "chest_item",
         "collection_perk",
         "collection_tally",
@@ -3703,6 +4068,18 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "item_lock",
         "land_plot",
         "letter",
+        "live_aura",
+        "live_camera",
+        "live_duel",
+        "live_event",
+        "live_feed",
+        "live_goal",
+        "live_rally",
+        "live_score",
+        "live_show",
+        "live_speech",
+        "live_stage",
+        "live_viewer",
         "maker",
         "mob",
         "mob_blast",

@@ -339,7 +339,7 @@ fn spawn_batches(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut a
 fn update_view(
     zoom: Res<crate::plugins::camera::CameraZoom>,
     windows: Query<&Window>,
-    camera: Query<&Transform, With<Camera2d>>,
+    camera: Query<&Transform, With<crate::plugins::camera::MainCam>>,
     mut fx: ResMut<Particles>,
 ) {
     let Ok(cam) = camera.single() else { return };

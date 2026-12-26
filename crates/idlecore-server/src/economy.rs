@@ -63,6 +63,9 @@ pub fn add_xp(ctx: &ReducerContext, p: &mut Player, amount: u64, action: &str) -
     if leveled {
         crate::powers::celebrate(ctx, &p.address, old_level, new_level);
         crate::announce::leveled(ctx, &p.address, new_level);
+        if idlecore_core::live::is_live(&p.address) {
+            crate::live::leveled(ctx, &p.address, new_level);
+        }
         crate::loot::refresh_stats(ctx, &p.address);
         if let Some(fresh) = find_player(ctx, &p.address) {
             *p = fresh;

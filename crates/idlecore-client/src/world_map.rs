@@ -113,8 +113,8 @@ fn update_world_map(
     mut cache: ResMut<WorldMapCache>,
     zoom: Res<CameraZoom>,
     windows: Query<&Window>,
-    camera: Query<&Transform, With<Camera2d>>,
-    mut tiles: Query<(&WorldMapTile, &mut Visibility, &mut Transform), Without<Camera2d>>,
+    camera: Query<&Transform, With<crate::plugins::camera::MainCam>>,
+    mut tiles: Query<(&WorldMapTile, &mut Visibility, &mut Transform), Without<crate::plugins::camera::MainCam>>,
 ) {
     cache.frame += 1;
     let frame = cache.frame;

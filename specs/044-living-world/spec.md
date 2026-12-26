@@ -12,12 +12,12 @@ Every village has seven people. They breathe, turn to face whoever comes near, a
 
 | Who | Sells | Buys | Also |
 |---|---|---|---|
-| Mercador | bandage, arrows, rope and decorations | nothing | |
+| Mercador | bandage, arrows, rope and decorations | nothing | Horse and Boat, and their care ([006](../006-vehicles/spec.md)) |
 | Ferreiro | coal, copper and iron ingots | nothing | shortcut to the gear window; next to them every upgrade costs 10% less gold |
-| Pescador | rod, bait | fish | |
+| Pescador | rod, bait | fish | the boat to the nearest closed village ([008](../008-teleport/spec.md)) |
 | Cozinheiro | bread, vegetable mix, fish stew | cooked dishes | |
-| Bruxa | potions, stamina tonic | nothing | |
-| Fazendeira | seeds, feed, chicken, sheep, cow | egg, milk, wool | pet adoption |
+| Bruxa | potion, great healing potion, stamina tonic, return scroll | nothing | |
+| Fazendeira | seeds, feed, chicken, sheep, cow | egg, milk, wool, honey, butter, cheese, jam, cloth | pet adoption |
 | Prefeito | nothing | nothing | shortcuts to the quest journal and the village works |
 
 - Each good has one kind of seller. Buying or selling away from the right person is refused, with their name in the message.
@@ -63,7 +63,7 @@ Built in build mode, in the Fazenda group ([043](../043-housing/spec.md)).
 - Crops planted by the owner within 8 slots of their greenhouse grow 25% faster.
 
 ### Wild animals
-- Meeting one is rare. Each client draws them from a formula, with no server rows: one tile in 900 has a mouse, frog, reindeer, camel, scarab, sheep, goose or capybara, by terrain, and the places change every 10 minutes. Ducks, geese and swans appear on one shore tile in 60, and fish shadows pass in the sea.
+- Meeting one is rare. Each client draws them from a formula, with no server rows: one tile in 900 has a mouse, goose, duck, deer, frog, camel, scarab or sheep, by terrain, and the places change every 10 minutes. Ducks, swans and capybaras appear on one shore tile in 60, and fish shadows pass in the sea.
 - An animal runs from the player as soon as they come near, fades out and does not return in that period. They cannot be hunted.
 - Two players see the same animals in the same places until one is scared away. Few bees and butterflies are drawn.
 
@@ -109,4 +109,26 @@ Built in build mode, in the Fazenda group ([043](../043-housing/spec.md)).
 
 ## Dúvidas
 
-Nenhuma no momento.
+**D1. Encontrar um animal selvagem raro deve contar para algo?**
+Hoje ele foge, some e não deixa nada; não pode ser caçado e não entra no livro de coleção. É um encontro raro (1 quadrado em 900) que passa sem recompensa.
+- a) (recomendado) Cada espécie vista pela primeira vez entra no livro de coleção e dá um pouco de XP.
+- b) Deixar caçar alguns (couro, carne), como recurso.
+- c) Deixar como está, só ambiente.
+
+**Resposta:**
+
+**D2. O clima deve mexer com a aventura?**
+Hoje a chuva rega plantações e ajuda a pesca, e a neve é só visual. Nada muda no combate nem na exploração.
+- a) (recomendado) Uma tempestade rara, que traz inimigos próprios e um pouco mais de loot enquanto dura.
+- b) Efeitos leves nos atributos, como neve gastando mais vigor ao correr.
+- c) Deixar só visual, como hoje.
+
+**Resposta:**
+
+**D3. O mascote deve ajudar além de catar itens?**
+Hoje os 6 mascotes são iguais: seguem, catam itens a 16 unidades e dão XP no primeiro carinho do dia. Escolher um ou outro é só aparência.
+- a) (recomendado) Cada um ganha um efeito pequeno e diferente fora do combate, por exemplo mais ouro catado ou mais alcance de coleta.
+- b) Mascotes que lutam ao lado do dono, com dano baixo.
+- c) Deixar como está.
+
+**Resposta:**

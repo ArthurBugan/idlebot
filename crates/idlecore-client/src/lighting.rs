@@ -291,7 +291,7 @@ fn write_light_map(
     zoom: Res<crate::plugins::camera::CameraZoom>,
     time: Res<Time>,
     windows: Query<&Window>,
-    camera: Query<&GlobalTransform, With<Camera2d>>,
+    camera: Query<&GlobalTransform, With<crate::plugins::camera::MainCam>>,
     lights: Query<(Entity, &GameLight, &GlobalTransform, &InheritedVisibility)>,
     mut overlay: Query<(&MeshMaterial2d<LightMapMaterial>, &mut Visibility, &mut Transform), (With<LightOverlay>, Without<HazeOverlay>)>,
     mut haze_overlay: Query<(&MeshMaterial2d<HazeMaterial>, &mut Visibility, &mut Transform), (With<HazeOverlay>, Without<LightOverlay>)>,

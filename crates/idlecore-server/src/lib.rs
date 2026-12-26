@@ -19,6 +19,8 @@ pub mod objects;
 pub mod crafting;
 pub mod fishing;
 pub mod bots;
+pub mod minds;
+pub mod live;
 pub mod powers;
 pub mod meals;
 pub mod teleport;
@@ -57,6 +59,7 @@ pub mod steam;
 pub mod presence;
 pub mod social;
 pub mod announce;
+pub mod live_events;
 mod reducers;
 
 use idlecore_core::notices as nt;

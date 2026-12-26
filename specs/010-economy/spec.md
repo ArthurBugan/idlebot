@@ -3,7 +3,7 @@
 > **Objective:** Define where gold comes from, where it goes, and how the other balances behave.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 This spec owns gold flow and prices. Related topics live in their own specs: idle gains 001, planting and cleaning 004, vehicles 006, cosmetics 007, teleport 008, template marketplace 011, XP and levels 017, corruption 039, village works 041.
 
@@ -18,21 +18,28 @@ This spec owns gold flow and prices. Related topics live in their own specs: idl
 
 | Source | Gold | Notes |
 |---|---|---|
-| Kill a roaming enemy | `(2 + level / 2) × mult` | integer division; mult is 1 normal, 3 elite, 6 Big Slime |
+| Kill a roaming enemy | `(2 + level / 2) × mult` | integer division; mult is 1 normal, 3 elite, 6 Big Slime, 15 Golden Slime. Raised by the corruption of the place ([039](../039-corruption/spec.md)), `GoldFind` ([045](../045-talents-and-unique-gear/spec.md)) and the constellation |
 | World boss | `(2 + level / 2) × 8` | full amount to each rewarded contributor |
 | Boss of an explorable site | `(2 + level / 2) × 6` | full amount to each contributor |
 | Site chest | `15 + 4 × level`; Lair pays double | once every 20 h per player and site, after the guardians are defeated |
 | Daily quest (3 per day) | `(2 + level / 2) × 12` | uses the level stored with the daily quests |
 | Story chapter (8 in total) | `(2 + top / 2) × 40` | `top` is the highest level of the chapter's region |
+| Level-up | `20 × level` for each level gained | [045](../045-talents-and-unique-gear/spec.md) |
+| Dig spot | 10 to 19, plus 3 per zone level | [022](../022-crafting/spec.md) |
+| Region event | `(2 + level / 2) × (12 + 2 × deeds)`, deeds up to 10 | [047](../047-region-events/spec.md) |
+| Purify a corrupted spot | `10 + 2 × zone level` | [039](../039-corruption/spec.md) |
+| Weekly ranking of the Depths | `(8 + 3 × floor) × 40 / 25 / 18 / 10` for 1st, 2nd, 3rd and the other top places | [042](../042-depths/spec.md) |
+| Sell to village folk | fish: its XP (3 to 30); farm produce: 14 to 70; dishes: 60% of the life they restore. Double for the item a village wants that day | up to 999 per sale ([044](../044-living-world/spec.md)) |
 | Clear a floor of the Depths | `8 + 3 × floor`; triple on boss floors | [042](../042-depths/spec.md) |
 | Harvest a mature crop | growth seconds / 100 (9 to 108) | [004](../004-interactions/spec.md), on top of the produce |
 | Sell a scroll to a player | price minus the fee | moves gold between players |
 | Idle gains (offline) | 5 / 30 / 50 / 75 by time away | see below |
+| Land sold back, or released after a long absence | half of what was paid | [043](../043-housing/spec.md) |
 
 - **Party:** gold from roaming enemies is shared with living online members within 40 units. The pool grows 15% per extra member, is divided equally and rounded up. Boss gold is not split.
-- **Idle gains:** a job runs every 5 minutes for offline players. Each absence pays one amount by time away (over 1 min: 5; from 1 h: 30; from 6 h: 50; from 12 h: 75), so an absence never gives more than 75 gold. Rules: [001](../001-idle-gains/spec.md). The amount drops to 90%, 75% and 50% from the 8th, 16th and 31st full day without a recorded spend. Pending gold is received only through "Claim Idle Gains" in the debug panel; login does not pay it.
+- **Idle gains:** a job runs every 5 minutes for offline players. Each absence pays one amount by time away (over 1 min: 5; from 1 h: 30; from 6 h: 50; from 12 h: 75), so an absence never gives more than 75 gold. Rules: [001](../001-idle-gains/spec.md). The amount drops to 90%, 75% and 50% from the 8th, 16th and 31st full day without a recorded spend. Login does not pay it: the "Bem-vindo de volta" window collects it.
 - **Vehicle refund:** the vehicles removed from the game return their old price ([006](../006-vehicles/spec.md)); old whole-tile planting returns what was paid.
-- Gathering, crafting, fishing, cooking and discovering places give no gold. No NPC buys items.
+- Gathering, crafting and discovering places give no gold by themselves. Village folk buy fish, farm produce and dishes, never gear, resources or scrolls.
 
 ### Gold sinks
 
@@ -43,27 +50,40 @@ This spec owns gold flow and prices. Related topics live in their own specs: idl
 | Scroll market fee | 5% of the price, down to 2% with the village Mercado ([041](../041-village-works/spec.md)), rounded up, taken from the seller | yes |
 | Village works | 200 to 6,000 per stage, shared by everyone ([041](../041-village-works/spec.md)) | yes |
 | Constellation reset | `200 + 50 × stars spent` ([040](../040-constellation/spec.md)) | yes |
-| Village vendor: basic items | 12 to 120 per pack | yes, see below |
+| Village vendor: basic items | 12 to 140 per pack | yes, see below |
+| Village vendor: animals | Chicken 400, Sheep 900, Cow 1,200 | yes |
+| Land for the home | `40 + 15 × n + 2 × n²` per piece, `n` = pieces already owned; up to 40 pieces, about 54,000 in all ([043](../043-housing/spec.md)) | yes |
+| Talent reset | `100 + 75 × talents chosen` ([045](../045-talents-and-unique-gear/spec.md)) | yes |
+| Pet | 800 | yes |
+| Change of hero | 500; the first choice is free | yes |
 | Village vendor: Horse and Boat | 1,500 and 6,000; care 3 and 8 per missing point ([006](../006-vehicles/spec.md)) | yes |
 | Village vendor: rare decoration | 1,500 to 25,000 | yes |
-| Teleport to a map tile (`teleport_player`) | `100 × √level`, rounded down; needs 60 s since the player's last action | no. The debug panel has the button, but nothing in the client sets a destination, so it never sends the request (see 008) |
+| Teleport to a map tile | free | no: it works only on a test server without Steam (see 008). Players travel by shrine or with the return scroll, sold for 60 |
 | Basic cosmetics | Hat 200, Trail 300, Aura 500 (premium: 800, 1,200, 2,000) | server only, no button |
 
 - Crafting, building, cooking and village services cost materials or nothing, never gold.
 
 ### Village vendors
-Several people sell and buy in every village; who trades what is in [044](../044-living-world/spec.md). `T` next to them opens the window. The table below lists the goods the "Mercador" sold first; seeds are now with the Fazendeira, the rod with the Pescador and potions with the Bruxa. Prices are fixed and equal everywhere. The server checks distance, level and gold. Purchases go up to 20 packs at a time; the window offers 1 and 5.
+Several people sell and buy in every village; who trades what is in [044](../044-living-world/spec.md). `T` next to them opens the window. Prices are fixed and equal everywhere. The server checks distance, level and gold. Purchases go up to 20 packs at a time; the window offers 1 and 5.
 
-| Item | Pack | Gold | Level |
-|---|---|---|---|
-| Seed | 5 | 25 | 1 |
-| Bandage | 1 | 15 | 1 |
-| Arrow | 10 | 20 | 1 |
-| Rope | 1 | 12 | 1 |
-| Fishing Rod | 1 | 120 | 1 |
-| Healing Potion | 1 | 45 | 5 |
-| Sunflower Seeds | 1 | 40 | 5 |
-| Rare herb seeds | 1 | 80 | 12 |
+| Seller | Item | Pack | Gold | Level |
+|---|---|---|---|---|
+| Mercador | Bandage | 1 | 15 | 1 |
+| Mercador | Arrow | 10 | 20 | 1 |
+| Mercador | Rope | 1 | 12 | 1 |
+| Ferreiro | Coal | 3 | 30 | 1 |
+| Ferreiro | Copper Ingot | 1 | 45 | 5 |
+| Ferreiro | Iron Ingot | 1 | 110 | 15 |
+| Pescador | Fishing Rod | 1 | 120 | 1 |
+| Pescador | Bait | 5 | 40 | 1 |
+| Cozinheiro | Bread / Vegetable Mix / Fish Stew | 1 | 30 / 48 / 95 | 1 / 5 / 12 |
+| Bruxa | Healing Potion / Tonic | 1 | 45 / 60 | 5 |
+| Bruxa | Great Potion | 1 | 140 | 20 |
+| Bruxa | Return Scroll | 1 | 60 | 1 |
+| Fazendeira | Seed | 5 | 25 | 1 |
+| Fazendeira | Animal Feed | 5 | 30 | 1 |
+| Fazendeira | Tomato / Pumpkin / Sunflower / Rare herb seeds | 1 | 25 / 40 / 40 / 80 | 3 / 5 / 5 / 12 |
+| Fazendeira | Chicken / Sheep / Cow | 1 | 400 / 900 / 1,200 | 1 / 5 / 8 |
 
 | Decoration | Gold | Level |
 |---|---|---|
@@ -74,10 +94,10 @@ Several people sell and buy in every village; who trades what is in [044](../044
 | Gold pile | 12,000 | 25 |
 | Fountain | 25,000 | 35 |
 
-Decoration arrives as an item and is placed in build mode, group Raros ([043](../043-housing/spec.md)). The vendor does not buy anything.
+Decoration arrives as an item and is placed in build mode, group Raros ([043](../043-housing/spec.md)).
 
 ### Scroll market
-- Only recipe scrolls can be sold, one per listing, for 1 to 1,000,000 gold, with up to 10 active listings per player.
+- Recipe scrolls and gear pieces can be sold ([011](../011-marketplace/spec.md), [048](../048-letters-and-gear-trade/spec.md)). Scrolls go one per listing, for 1 to 1,000,000 gold, with up to 10 active listings per player.
 - Listing is free. An unsold listing expires after 48 h and the scroll returns to the seller; cancelling also returns it. Locked scrolls cannot be listed.
 - Suggested price: `20 + 6 × recipe level`, times 3 for boss-only recipes.
 
@@ -95,11 +115,11 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 
 ## Where it lives
 - Balance changes and ledger: `crates/idlecore-server/src/economy.rs` (`spend_gold`, `add_gold`, `add_eco_points`, `record`)
-- Tables: `crates/idlecore-server/src/types/player_tables.rs` (`Player`), `types/economy_tables.rs` (`Transaction`, `EcoTransaction`, `IdleGain`, `ScrollListing`, `MarketListing`)
-- Server prices: `crates/idlecore-server/src/types/mod.rs`, `cosmetics.rs` (`catalog`), `teleport.rs`
-- Vendor: `idlecore-core/src/shop.rs` (`BASICS`, `DECOR`), `mounts.rs`; server `shop.rs`; client `shop_ui.rs`
+- Tables: `crates/idlecore-server/src/types/player_tables.rs` (`Player`), `types/economy_tables.rs` (`IdleGain`, `ScrollListing`, `GearListing`; `MarketListing` stays empty)
+- Server prices: `crates/idlecore-server/src/types/mod.rs`, `cosmetics.rs` (`catalog`); in `crates/idlecore-core/src/`: `land.rs` (`price`), `talents.rs` (`reset_cost`, `level_gold`), `pets.rs`, `social.rs` (`HERO_PRICE`)
+- Vendor: `idlecore-core/src/shop.rs` (`STALLS`, `DECOR`), `folk.rs` (what folk buy), `mounts.rs`; server `shop.rs` (`buy`, `sell`); client `shop_ui.rs`
 - Shared formulas in `crates/idlecore-core/src/`: `zones.rs` (`kill_gold`), `landmarks.rs` (`chest_gold`), `quests.rs` (`reward`), `upgrade.rs` (`gold_cost`), `shrines.rs` (`cost`), `scroll_market.rs`, `party.rs` (`share_xp`), `idle_config.rs` (`gains_for_time`)
-- Payments: `crates/idlecore-server/src/` `loot.rs`, `sites.rs`, `quests.rs`, `interactions.rs`, `idle.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `market.rs`
+- Payments: `crates/idlecore-server/src/` `loot.rs`, `sites.rs`, `quests.rs`, `interactions.rs`, `idle.rs`, `upgrade.rs`, `shrines.rs`, `scroll_market.rs`, `land.rs`, `dig.rs`, `region_events.rs`, `depths.rs`, `corruption.rs`, `powers.rs`, `pets.rs`, `social.rs`
 - Client: `crates/idlecore-client/src/ui/panel.rs` (`update_panel_gold`), `market_ui.rs`, `upgrade_ui.rs`, `places/travel.rs`, `net/hud.rs` (debug panel)
 
 ## Differences from the original spec
@@ -110,7 +130,7 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 | Gold mainly from idle gains and harvesting | Changed: also enemies, bosses, chests, quests and scroll sales |
 | Plant for 10 gold | Changed: planting uses a seed, which the village vendor sells |
 | Clean: pay 20, earn 15 | Changed: earn 20, net 0; pollution does not appear in normal play |
-| Teleport for 100 gold | Changed: grows with level on the server, but the client button does not work (no way to choose a destination). Shrines are the fast travel |
+| Teleport for 100 gold | Changed: free and only on test servers. Shrines and the return scroll are the fast travel |
 | Buy vehicles and cosmetics | Partly wired: Horse and Boat at the village vendor; cosmetics server only |
 | USDT for the marketplace | Dropped |
 | Eco Points affect the hex rating | Changed: actions raise points and rating separately; points do not drive the rating |
@@ -130,7 +150,7 @@ Decoration arrives as an item and is placed in build mode, group Raros ([043](..
 - [x] Daily hunt gold stays small next to normal play (`quests_help_but_do_not_replace_play`)
 - [x] The vendor checks distance, level and gold (`every_good_says_what_it_does_or_what_is_missing`; checked on a test server)
 - [ ] All three currencies are shown outside the debug panel
-- [ ] Idle gains pay one bracket per absence
+- [x] Idle gains pay one bracket per absence (tests in 001)
 - [ ] Eco Points can be earned in normal play
 - [ ] Players can obtain and spend USDT
 - [x] Every gold change made through `economy.rs` is in the ledger, for 30 days

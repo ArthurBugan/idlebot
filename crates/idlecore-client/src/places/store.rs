@@ -16,9 +16,8 @@ fn name_for(player: &str) -> String {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn path(player: &str) -> std::path::PathBuf {
-    let profile = std::env::var("IDLEBOT_PROFILE").unwrap_or_default();
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    std::path::PathBuf::from(home).join(format!(".{}{}", name_for(player), if profile.is_empty() { profile } else { format!("_{profile}") }))
+    let profile = crate::paths::profile();
+    crate::paths::home().join(format!(".{}{}", name_for(player), if profile.is_empty() { profile } else { format!("_{profile}") }))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

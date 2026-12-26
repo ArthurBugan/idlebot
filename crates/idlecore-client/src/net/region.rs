@@ -43,6 +43,28 @@ pub const GLOBAL_QUERIES: &[&str] = &[
     "SELECT * FROM depth_record",
 ];
 
+pub const LIVE_QUERIES: &[&str] = &["SELECT * FROM live_show", "SELECT * FROM live_viewer", "SELECT * FROM live_feed", "SELECT * FROM live_aura", "SELECT * FROM live_event", "SELECT * FROM live_camera", "SELECT * FROM bot_mind", "SELECT * FROM live_score", "SELECT * FROM live_speech", "SELECT * FROM live_duel", "SELECT * FROM live_rally", "SELECT * FROM live_goal", "SELECT player.* FROM player JOIN live_viewer ON player.address = live_viewer.address"];
+
+static FOCUS: std::sync::RwLock<Option<(i32, i32)>> = std::sync::RwLock::new(None);
+
+pub fn set_focus(tile: Option<(i32, i32)>) {
+    if let Ok(mut f) = FOCUS.write() {
+        *f = tile;
+    }
+}
+
+pub fn focus() -> Option<(i32, i32)> {
+    FOCUS.read().ok().and_then(|f| *f)
+}
+
+pub fn center_of(own: (i32, i32), focus: Option<(i32, i32)>) -> (i32, i32) {
+    focus.unwrap_or(own)
+}
+
+pub fn global_queries(live: bool) -> Vec<&'static str> {
+    GLOBAL_QUERIES.iter().chain(LIVE_QUERIES.iter().filter(|_| live)).copied().collect()
+}
+
 pub fn safe_address(address: &str) -> String {
     address.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect()
 }
@@ -250,7 +272,7 @@ pub fn region_subscriptions(net: Res<Net>, mut state: Local<RegionState>) {
         state.party_for = Some(party);
     }
     let Some(me) = conn.db.player().address().find(&address) else { return };
-    let here = (me.hex_q, me.hex_r);
+    let here = center_of((me.hex_q, me.hex_r), focus());
     if state.address.as_deref() == Some(address.as_str()) && !needs_resubscribe(state.center, here) {
         return;
     }
@@ -309,6 +331,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_live_camera_loads_the_world_where_it_looks() {
+        assert_eq!(center_of((1, 2), None), (1, 2));
+        assert_eq!(center_of((1, 2), Some((90, -40))), (90, -40));
+        assert!(needs_resubscribe(Some(center_of((1, 2), None)), center_of((1, 2), Some((90, -40)))));
+        assert!(LIVE_QUERIES.iter().any(|q| q.contains("JOIN live_viewer")), "every live character is known wherever it roams");
+    }
+
+    #[test]
     fn resubscribes_only_after_leaving_the_core() {
         assert!(needs_resubscribe(None, (0, 0)));
         assert!(!needs_resubscribe(Some((10, 10)), (14, 6)));
@@ -333,6 +363,8 @@ mod tests {
     #[test]
     fn players_are_region_bounded_not_global() {
         assert!(!GLOBAL_QUERIES.iter().any(|q| q.contains("FROM player")));
+        assert!(!global_queries(false).iter().any(|q| q.contains("live_")));
+        assert_eq!(global_queries(true).len(), GLOBAL_QUERIES.len() + LIVE_QUERIES.len());
         let qs = region_queries("me", 3, -4);
         assert!(qs.iter().any(|q| q == "SELECT * FROM player WHERE hex_q >= -11 AND hex_q <= 17 AND hex_r >= -18 AND hex_r <= 10"));
         assert!(!qs.iter().any(|q| q == "SELECT * FROM player"));

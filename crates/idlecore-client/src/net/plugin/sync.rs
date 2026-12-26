@@ -63,7 +63,7 @@ pub(super) fn sync_player_position(
     if net.conn.lock().unwrap().is_none() || net.address.is_none() {
         return;
     }
-    if !player.position_restored || crate::places::travel::movement_held() {
+    if !player.position_restored || crate::places::travel::movement_held() || crate::stream::on() {
         return;
     }
     let elapsed = state.last_send.elapsed().as_secs_f32();
@@ -116,14 +116,6 @@ mod sync_tests {
         assert!(!move_due(0.45, 0.01));
         assert!(move_due(0.51, 0.0));
         assert!(move_due(0.12, 0.03));
-    }
-
-    #[test]
-    fn interp_speed_covers_gap_within_one_update() {
-        assert!((interp_speed(1.0, 0.1) - 10.0).abs() < 1e-4);
-        assert!((interp_speed(1.0, 0.01) - 20.0).abs() < 1e-4);
-        assert!((interp_speed(1.0, 5.0) - 4.0).abs() < 1e-4);
-        assert_eq!(interp_speed(0.0, 0.1), 0.0);
     }
 
     #[test]

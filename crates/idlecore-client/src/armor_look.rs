@@ -31,10 +31,11 @@ impl ArmorLook {
 }
 
 pub struct RemoteArmor {
-    pub idle: Vec<Handle<Image>>,
-    pub walk: Vec<Handle<Image>>,
+    pub character: IsoCharacter,
     pub used: bool,
 }
+
+pub const REMOTE_BAKES_PER_FRAME: usize = 2;
 
 pub struct ArmoredCharacter {
     pub name: String,
@@ -119,6 +120,7 @@ pub fn bake_remote_armor(
     for entry in skins.remote_armored.values_mut() {
         entry.used = false;
     }
+    let mut baked = 0;
     for rs in &remotes {
         if rs.look == 0 {
             continue;
@@ -128,14 +130,21 @@ pub fn bake_remote_armor(
             entry.used = true;
             continue;
         }
-        let Some([idle, walk]) = layers::dress_walker(&mut images, &skins.wardrobe, &rs.character, &ArmorLook::from_packed(rs.look)) else { continue };
-        skins.remote_armored.insert(key, RemoteArmor { idle, walk, used: true });
+        if baked >= REMOTE_BAKES_PER_FRAME {
+            continue;
+        }
+        baked += 1;
+        let Some(character) = layers::dress(&mut images, &skins.wardrobe, &rs.character, Some(&ArmorLook::from_packed(rs.look))) else { continue };
+        skins.remote_armored.insert(key, RemoteArmor { character, used: true });
     }
     let stale: Vec<(String, u32)> = skins.remote_armored.iter().filter(|(_, e)| !e.used).map(|(k, _)| k.clone()).collect();
     for key in stale {
         if let Some(entry) = skins.remote_armored.remove(&key) {
-            for h in entry.idle.iter().chain(entry.walk.iter()) {
-                images.remove(h.id());
+            match skins.characters.get(&key.0) {
+                Some(base) => release(&mut images, base, entry.character),
+                None => entry.character.all().for_each(|h| {
+                    images.remove(h.id());
+                }),
             }
         }
     }

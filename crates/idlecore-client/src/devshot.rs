@@ -80,7 +80,7 @@ impl Canvas {
     }
 }
 
-fn paint_offscreen(mut commands: Commands, time: Res<Time>, mut canvas: ResMut<Canvas>, mut images: ResMut<Assets<Image>>, windows: Query<&Window>, mut cameras: Query<(Entity, &mut bevy::camera::RenderTarget), With<Camera2d>>) {
+fn paint_offscreen(mut commands: Commands, time: Res<Time>, mut canvas: ResMut<Canvas>, mut images: ResMut<Assets<Image>>, windows: Query<&Window>, mut cameras: Query<(Entity, &mut bevy::camera::RenderTarget), With<crate::plugins::camera::MainCam>>) {
     let from = std::env::var("IDLEBOT_SHOT_OFFSCREEN").ok().and_then(|v| v.parse::<f32>().ok());
     if from.is_none_or(|t| time.elapsed_secs() < t) {
         return;

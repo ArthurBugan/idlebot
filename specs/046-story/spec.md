@@ -9,9 +9,10 @@
 - **Plot, "A corrupção acordou".** A voice calls from the Depths. Long ago miners dug a well, found company at the bottom, sealed it with eight stones (one per region) and left without a word. Someone up here answered the voice, and it woke. The corruption is not poison: it is a call too strong for whoever hears it. The Depths copy what the voice remembers, which is why lands and lords repeat there.
 - What each region reveals: Campos, the bronze seal with eight holes; Floresta, someone answered; Deserto, copies of our lands below and the word "Fiquem"; Taiga, what the call does to people; Tundra, the Depths copy everything, and "Perdão" on the seal; Montanhas, the miners and the mayor's family; Selva, she was abandoned; Gelo Eterno, the mayor's confession, the last watchman and the farewell.
 - 32 parts, 4 per region, in order. A part starts and ends by talking to a villager. The window shows the request, the goal, progress and reward. A "!" floats over the villager who has something to say, and a "?" over the one waiting.
-- Goals are hunting a kind, delivering items, visiting places, winning a floor of the Depths or beating the lord of the region.
+- Goals are hunting a kind, hunting elites of the region, delivering items, carrying a message to another villager, opening chests of caves, ruins or lairs of the region, winning a floor of the Depths or beating the lord of the region.
+- A part is offered only from the lowest level of its region (Campos 1, Floresta 8, Deserto 18, Taiga 28, Tundra and Montanhas 38, Selva 45, Gelo Eterno 54); before that the villager says to come back at that level.
 - The last region changed order: part 3 is the lord (Arqueiro), and part 4, the end of the story, is winning floor 60 of the Depths. Every other goal is the same as before.
-- Reward: XP of 18 kills and gold of 20 kills at the middle level of the region, plus one upgrade stone. The last part of each region pays double, with two stones and a piece of rare or better gear.
+- Reward: XP of 18 kills and gold of 20 kills at the middle level of the region, plus one upgrade stone. The last part of each region pays double, with two stones and a piece of rare or better gear at the player's level (at least the region's lowest).
 - The journal (N) and the tracker show the next step. The journal also recalls the last thing discovered. After the end, each villager has a farewell line.
 - **Players who were in the old story** keep their part and count. Until they finish one part, the journal and the window show a line saying that the "broken star" was the eight stones of a seal. Nothing already paid is paid again, because a reward belongs to a part number and the number only goes up. Players who had finished the old story see its ending and the farewell lines, but do not replay it.
 
@@ -36,3 +37,19 @@ Parts: Gente nova na vila, Fome não espera, Recado para a bruxa, A coroa do Rei
 - b) Trocar o enredo.
 
 **Resposta:** b). Trocar o enredo por "A corrupção acordou": algo nas Profundezas espalha a corrupção e cada região revela uma parte da origem, até o confronto lá embaixo. Mantém as 32 partes e as 8 regiões. _(2026-12-24)_
+
+**D2. O que o jogador faz na história depois do fim?**
+Hoje, depois de "Até logo", cada morador só tem uma fala de despedida. Como chegar ao nível 60 leva meses, quem termina cedo fica sem fio de história pelo resto do tempo.
+- a) (recomendado) Um epílogo curto e repetível por região: "limpar a terra" que ainda tem corrupção, com uma tarefa por semana e prêmio no nível do jogador.
+- b) Um segundo capítulo inteiro, escrito depois.
+- c) Nada; a história acaba ali.
+
+**Resposta:**
+
+**D3. As oito pedras do lacre devem aparecer no mundo?**
+Hoje as pedras só existem no texto: o prefeito diz que guarda cada uma no cofre, mas nada no jogo mostra quantas já foram trazidas.
+- a) (recomendado) Um lacre de bronze na praça de cada vila que acende uma pedra por região vencida, visto só pelo próprio jogador.
+- b) Mostrar só no diário, como uma linha de progresso.
+- c) Deixar como está.
+
+**Resposta:**

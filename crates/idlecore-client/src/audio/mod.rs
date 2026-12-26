@@ -53,7 +53,8 @@ pub struct GameAudioPlugin;
 
 impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(AudioPlugin)
+        app.insert_resource(bevy_kira_audio::AudioSettings { sound_capacity: std::num::NonZeroUsize::new(512).unwrap(), sub_track_capacity: std::num::NonZeroUsize::new(256).unwrap() })
+            .add_plugins(AudioPlugin)
             .add_audio_channel::<SfxChannel>()
             .add_audio_channel::<MusicChannel>()
             .add_audio_channel::<ambience::RainChannel>()
@@ -483,6 +484,17 @@ mod tests {
         assert!(!detail_mentions("Iron Axe|42", "arthur"));
         assert!(detail_is_crit("Iron Axe!|42|@arthur"));
         assert!(!detail_is_crit("Iron Axe|42|@arthur"));
+    }
+
+    #[test]
+    fn the_camera_hears_only_what_is_around_where_it_looks() {
+        assert_eq!(listener((1, 1), None), ((1, 1), HEAR_RADIUS));
+        assert_eq!(listener((1, 1), Some((50, 60))), ((50, 60), CAMERA_HEAR_RADIUS));
+        assert!(gain_within(CAMERA_HEAR_RADIUS + 1, CAMERA_HEAR_RADIUS).is_none());
+        assert!(gain_within(0, CAMERA_HEAR_RADIUS).unwrap() > 0.99);
+        set_ear(Some((4, 5)));
+        assert_eq!(ear(), Some((4, 5)));
+        set_ear(None);
     }
 
     #[test]

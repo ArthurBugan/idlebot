@@ -128,10 +128,11 @@ pub(super) fn combat_sfx(channel: Res<AudioChannel<SfxChannel>>, mut sfx: ResMut
             w.cries.entry(e.attacker_mob).or_insert_with(|| Cry::of(kind, false, false));
         }
     }
+    let ((lq, lr), radius) = listener((me.hex_q, me.hex_r), ear());
     for e in fresh {
         let target = idlecore_core::grid::TileCoord::from_id(e.target_hex_id);
-        let d = (target.x - me.hex_q).abs().max((target.y - me.hex_r).abs());
-        let Some(gain) = distance_gain(d) else { continue };
+        let d = (target.x - lq).abs().max((target.y - lr).abs());
+        let Some(gain) = gain_within(d, radius) else { continue };
         let mine = match e.kind.as_str() {
             CE_PLAYER_HIT => detail_mentions(&e.detail, addr),
             _ => e.target_hex_id == me.hex_id,
@@ -194,7 +195,8 @@ pub(super) fn current_biome(net: &Net) -> Option<Option<Biome>> {
     let guard = net.conn.lock().ok()?;
     let (conn, addr) = (guard.as_ref()?, net.address.as_ref()?);
     let me = conn.db.player().address().find(addr)?;
-    Some(idlecore_core::earth::biome_at_tile(me.hex_q, me.hex_r))
+    let ((q, r), _) = listener((me.hex_q, me.hex_r), ear());
+    Some(idlecore_core::earth::biome_at_tile(q, r))
 }
 
 pub(super) fn play_footsteps(

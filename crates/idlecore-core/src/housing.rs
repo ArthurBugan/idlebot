@@ -292,6 +292,47 @@ pub fn step_around(a: (f64, f64), b: (f64, f64), blocked: impl Fn(i32, i32) -> b
     end
 }
 
+pub const WAY_OUT_REACH: i32 = 16;
+pub const WAY_OUT_BUDGET: usize = 4000;
+
+pub fn way_out(from: (f64, f64), reach: i32, budget: usize, blocked: impl Fn(i32, i32) -> bool) -> Option<(f64, f64)> {
+    let start = slot_at_global(from.0, from.1);
+    let mut came: std::collections::HashMap<(i32, i32), (i32, i32)> = std::collections::HashMap::new();
+    let mut queue = std::collections::VecDeque::from([start]);
+    came.insert(start, start);
+    while let Some(c) = queue.pop_front() {
+        if slot_gap(start, c) >= reach {
+            let mut path = vec![c];
+            let mut at = c;
+            while at != start {
+                at = came[&at];
+                path.push(at);
+            }
+            path.reverse();
+            let far = path.iter().rev().map(|s| slot_center_global(s.0, s.1)).find(|p| line_clear(from, *p, &blocked));
+            return far.or_else(|| path.get(1).map(|s| slot_center_global(s.0, s.1)));
+        }
+        if came.len() >= budget {
+            return None;
+        }
+        for n in [(c.0 + 1, c.1), (c.0 - 1, c.1), (c.0, c.1 + 1), (c.0, c.1 - 1)] {
+            if !came.contains_key(&n) && !blocked(n.0, n.1) {
+                came.insert(n, c);
+                queue.push_back(n);
+            }
+        }
+    }
+    None
+}
+
+pub fn open_spot_near(from: (f64, f64), min: i32, max: i32, blocked: impl Fn(i32, i32) -> bool) -> Option<(f64, f64)> {
+    let c = slot_at_global(from.0, from.1);
+    let free = |x: i32, y: i32| !blocked(x, y) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dy)| !blocked(x + dx, y + dy));
+    (min..=max).find_map(|r| {
+        (-r..=r).flat_map(|d| [(c.0 + d, c.1 - r), (c.0 + d, c.1 + r), (c.0 - r, c.1 + d), (c.0 + r, c.1 + d)]).find(|s| free(s.0, s.1)).map(|s| slot_center_global(s.0, s.1))
+    })
+}
+
 pub fn walk_until_blocked(a: (f64, f64), b: (f64, f64), blocked: impl Fn(i32, i32) -> bool) -> (f64, f64) {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let steps = (dx.hypot(dy) / (SLOT_SIZE as f64 * 0.25)).ceil().max(1.0) as i32;
@@ -483,6 +524,44 @@ pub fn roof_patch(start: (i32, i32), roofed: impl Fn(i32, i32) -> bool) -> HashS
 
 pub fn roof_supported(sx: i32, sy: i32, holds: impl Fn(i32, i32) -> bool) -> bool {
     (-ROOF_SPAN..=ROOF_SPAN).any(|dx| (-ROOF_SPAN..=ROOF_SPAN).any(|dy| holds(sx + dx, sy + dy)))
+}
+
+#[cfg(test)]
+mod way_out_tests {
+    use super::*;
+
+    fn walled(x: i32, y: i32) -> bool {
+        let ring = x.abs().max(y.abs()) == 5;
+        ring && !(x == 5 && y == 3)
+    }
+
+    #[test]
+    fn a_character_inside_walls_finds_the_gap() {
+        let from = slot_center_global(0, 0);
+        let out = way_out(from, 8, 4000, walled).unwrap();
+        assert!(line_clear(from, out, walled));
+        let mut at = from;
+        for _ in 0..20 {
+            match way_out(at, 8, 4000, walled) {
+                Some(p) if slot_gap(slot_at_global(p.0, p.1), (0, 0)) >= 8 && line_clear(at, p, walled) => {
+                    at = p;
+                    break;
+                }
+                Some(p) => at = p,
+                None => break,
+            }
+        }
+        assert!(slot_gap(slot_at_global(at.0, at.1), (0, 0)) >= 8, "it walks out through the gap");
+    }
+
+    #[test]
+    fn a_sealed_room_has_no_way_out_but_an_open_spot_nearby() {
+        let sealed = |x: i32, y: i32| x.abs().max(y.abs()) == 5;
+        assert_eq!(way_out(slot_center_global(0, 0), 8, 4000, sealed), None);
+        let spot = open_spot_near(slot_center_global(0, 0), 6, 12, sealed).unwrap();
+        let s = slot_at_global(spot.0, spot.1);
+        assert!(s.0.abs().max(s.1.abs()) >= 6);
+    }
 }
 
 #[cfg(test)]

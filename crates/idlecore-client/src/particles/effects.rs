@@ -39,6 +39,7 @@ pub enum Effect {
     SwingShimmer([f32; 3]),
     WindGlint,
     Blast,
+    Firework([f32; 3]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -451,6 +452,12 @@ fn base_recipe(effect: Effect) -> Vec<EmitterSpec> {
             flash(3.0, 0.18, [1.0, 0.6, 0.2], 0.9),
             puff((5, 7), [0.4, 0.38, 0.36], 0.5, (0.8, 2.0), (0.6, 1.0)),
         ],
+        Effect::Firework(c) => vec![
+            EmitterSpec { burst: (40, 52), life: (0.7, 1.2), speed: (4.0, 7.5), spread: PI, lift: 5.0, gravity: 3.0, drag: 1.6, size: (0.26, 0.06), color: (rgba(mix(c, WHITE, 0.35), 1.0), rgba(c, 0.0)), blend: Blend::Add, shape: Shape::Streak, ..Default::default() },
+            EmitterSpec { burst: (14, 20), life: (0.9, 1.5), speed: (1.0, 3.5), spread: PI, lift: 5.0, gravity: 2.0, drag: 1.2, size: (0.2, 0.05), color: (rgba(WHITE, 1.0), rgba(GOLD, 0.0)), blend: Blend::Add, ..Default::default() },
+            EmitterSpec { burst: (6, 8), life: (0.35, 0.5), speed: (5.0, 7.0), angle: UP, spread: 0.08, lift: 1.0, drag: 3.0, size: (0.18, 0.04), color: (rgba(GOLD, 0.9), rgba(c, 0.0)), blend: Blend::Add, shape: Shape::Streak, ..Default::default() },
+            EmitterSpec { lift: 5.0, ..flash(5.0, 0.25, c, 0.7) },
+        ],
     }
 }
 
@@ -524,6 +531,7 @@ pub fn every_effect() -> Vec<Effect> {
         Effect::SwingShimmer([1.0; 3]),
         Effect::WindGlint,
         Effect::Blast,
+        Effect::Firework([1.0, 0.4, 0.6]),
     ];
     for fx in [SkillFx::Slash, SkillFx::Surge, SkillFx::Nova, SkillFx::Dash, SkillFx::Heal, SkillFx::Volley] {
         all.push(Effect::Skill(fx));
@@ -563,6 +571,7 @@ pub fn by_name(name: &str) -> Option<Effect> {
         "upgrade" => Effect::UpgradeSuccess(tier(12)),
         "fail" => Effect::UpgradeFail,
         "blast" => Effect::Blast,
+        "firework" => Effect::Firework(crate::stream::cheers::FIREWORK_COLORS[0]),
         _ => return None,
     })
 }

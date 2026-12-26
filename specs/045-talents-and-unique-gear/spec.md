@@ -133,3 +133,19 @@ Foram definidos sem a sua revisão, para o trabalho poder andar.
 - b) Rever a lista agora.
 
 **Resposta:** b). Rever a lista agora: trocar os efeitos repetidos por opções novas, agrupar em caminhos com bônus para quem segue o mesmo e incluir talentos de vida pacífica (fazenda, pesca, cozinha e construção). _(2026-12-24)_
+
+**D2. Talentos de ofício devem disputar lugar com os de luta?**
+Hoje cada degrau de talento pede uma escolha entre Fúria, Guardião e Ofícios. Quem escolhe "Dedo verde" ou "Rede dupla" fica mais fraco em combate, que é o centro do jogo, então a maioria tende a nunca pegar os de ofício.
+- a) (recomendado) Separar: os talentos de ofício abrem pelo nível das profissões, numa trilha própria, e os níveis do personagem ficam só para luta.
+- b) Dar dois pontos a cada degrau, um de luta e um de ofício.
+- c) Deixar como está: a escolha difícil é o objetivo.
+
+**Resposta:**
+
+**D3. O jogador deve poder trocar o efeito de uma peça épica ou lendária?**
+Hoje o efeito (por exemplo "… da Fúria") é sorteado quando a peça cai e nunca muda. Achar a lendária certa com o efeito certo pode levar meses, e uma lendária com efeito que não combina vira peça de desmontar.
+- a) (recomendado) Na bigorna, sortear outro efeito pagando Aprimoramento Arcano e ouro, com custo que sobe a cada troca.
+- b) Escolher o efeito, com um material raro de chefe.
+- c) Deixar como está: a sorte faz parte da caça.
+
+**Resposta:**

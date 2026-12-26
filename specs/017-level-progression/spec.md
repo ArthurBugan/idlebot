@@ -3,7 +3,7 @@
 > **Objective:** the server turns experience points (XP) into a character level, and into separate levels for professions, weapon mastery and vigor.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-24
+**Reviewed against code:** 2026-12-25
 
 XP, levels, professions and their displays work, including other players' levels and level-ups.
 
@@ -29,7 +29,7 @@ XP, levels, professions and their displays work, including other players' levels
 - **Older players:** the curve became longer on 2026-12-24. `player.xp_curve` says which curve the saved XP follows. A row still on curve 0 is converted once, the next time the server uses it: same level, same progress inside the level, same surplus above level 60 (stars). The client applies the same function when it reads a row that was not converted yet.
 - XP is never lost, including on death, and the level never goes down.
 - Only the server grants XP. Each grant saves `total_xp` and `level` in the same player row and adds a row to the transaction history. A level-up also adds a `level_up` history row and a server log line.
-- At level 60, kills give 0 XP and new daily quests are created with 0 XP. Every other source still adds to `total_xp`, with no effect on the saved level.
+- At level 60 new daily quests are created with 0 XP. Kills and every other source still add to `total_xp`, with no effect on the saved level; that surplus becomes constellation stars ([040](../040-constellation/spec.md)).
 
 ### What a level gives
 
@@ -43,7 +43,7 @@ XP, levels, professions and their displays work, including other players' levels
 
 ### Where character XP comes from
 
-Values are before the rested bonus.
+Values are before the rested bonus. Kill XP and gold also grow with the corruption of the place, and a blessing raises XP for a while ([039](../039-corruption/spec.md)).
 
 | Source | XP |
 |---|---|
@@ -131,7 +131,7 @@ Fractions are rounded down. Shaking a tree and planting train the profession but
 | FR4: level-up notifies all relevant clients | The effect is seen by players nearby; sound and text are only for the player |
 | `level_up_timestamp` field | Never added; the `level_up` history row has the time |
 | Level recalculated at login | Not done; the saved level changes only when XP is granted |
-| Level rewards: "cosmetic only for now" | Levels affect health, gear, recipes and one skill; no reward on level-up |
+| Level rewards: "cosmetic only for now" | Levels affect health, gear, recipes and one skill; each level-up gives gold, and every 5 levels an item and a talent ([045](../045-talents-and-unique-gear/spec.md)) |
 
 ## Acceptance criteria
 
@@ -143,7 +143,7 @@ Fractions are rounded down. Shaking a tree and planting train the profession but
 - [x] Other players' levels are visible in the world
 - [x] A level-up is seen by nearby players (`a_neighbour_glows_only_when_the_level_really_rises`)
 - [x] `total_xp` and `level` are saved together, by the server only (`economy::add_xp`)
-- [x] Weak enemies give little XP, and none at the cap (`farming_far_below_your_level_is_pointless`)
+- [x] Weak enemies give little XP, also at the cap (`farming_far_below_your_level_is_pointless`)
 - [x] Level 60 takes about 600 hours (`progression_takes_months_for_a_daily_player`, `other_rewards_do_not_shorten_the_road_much`)
 - [x] Professions open recipes all the way up (`something_new_opens_all_the_way_up`)
 - [x] Party XP is shared with a bonus (`sharing_gives_group_a_bonus_pool`)
@@ -194,3 +194,6 @@ Pela conta do projeto, são cerca de 200 horas só lutando sem parar (140 inimig
 - d) Manter a curva e mexer só se houver reclamação.
 
 **Resposta:** b). Mais longo já: cerca de 600 horas até o nível 60. _(2026-12-24)_
+
+**D7. O jogador deve ver quanto ganhou a cada inimigo?**
+Mesma decisão do spec 034: responda em [034, D8](../034-combat-game-feel/spec.md).

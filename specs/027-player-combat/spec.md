@@ -80,6 +80,12 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 - Poison lasts 6 s after a hit from a poisonous enemy. It stops regeneration
   and drains 2% of maximum HP each second (at least 1), but never below 1 HP.
 - Inside a village the player takes no damage from enemies and is not targeted.
+- Bandages, potions and food heal at once through `use_item`, with no wait, also in
+  the middle of a fight (Bandage 25, Potion 60, Great Potion 150; food also
+  restores stamina, 037).
+- Talents and unique gear ([045](../045-talents-and-unique-gear/spec.md)) can add
+  maximum HP, cut damage taken, return damage to the attacker and survive one
+  deadly blow.
 - HP is shown as hearts, which beat at 30% or less and turn green when poisoned.
 
 ### Death and respawn
@@ -92,7 +98,9 @@ swing shapes, combo timing, dodge and stamina numbers belong to
 - Dying to another player costs the same as any other death, but what falls can be
   picked up at once by anyone, including the winner.
 - Death drops part of every stack of materials and consumables on the ground:
-  nothing below level 10, 25% from 10 to 29 and 50% from 30 (rounded down). Only the player and their
+  nothing below level 10, 25% from 10 to 29 and 50% from 30 (rounded down); the
+  "Mochila firme" talent lowers it (045). Dying in the Depths drops nothing
+  ([042](../042-depths/spec.md)). Only the player and their
   party can collect it for 120 s, then anyone can; it disappears after 600 s.
   Gear, gold and XP are not lost.
 - The player returns with full HP and 60 s of protection, at the first place
@@ -163,7 +171,7 @@ Left in code but not used by this game client:
 | An empty bow shot does not spend an arrow | Changed: every shot spends one |
 | Dash: 6 s cooldown, 0.4 s, 3× speed, no stamina | Changed: 0.2 s, 5× speed, costs stamina, short cooldown |
 | 2 HP per second out of combat | Kept; rested, offline and poison rules added |
-| Death: 10 s, return to the capital, nothing lost | 10 s or 25 s, return to bed, campfire, safe place or village, lose half of each stack |
+| Death: 10 s, return to the capital, nothing lost | 10 s or 25 s, return to bed, campfire, safe place or village, lose part of each stack from level 10 |
 | Slime packs of 2–4, at most 6 packs, 300 s lifetime | Replaced by enemies chosen by biome and level |
 | Drops go straight to the inventory, fixed 50 XP | Ground loot; XP by level, shared with the party |
 | Raiders, towers, traps and capital XP | Removed with the Capital system |
@@ -185,8 +193,8 @@ Tests are named where they exist; they were not run in this review.
 - [x] Protected players and players in a village are not targeted
       (`crowd_finds_players_across_bucket_edges`,
       `enemies_never_target_someone_inside_a_village`).
-- [x] Death drops half of each stack and keeps gear (no test found for
-      `drop_on_death`).
+- [x] Death drops a share of each stack by level and keeps gear (`death_loss_pct`
+      in `powers.rs`; no test found for `drop_on_death`).
 - [x] A party member can revive a fallen player.
 - [x] The weapon-switch key goes through the weapons in the quick bar
       (`the_weapon_key_walks_the_quick_bar`).
@@ -254,3 +262,19 @@ Hoje um jogador não consegue ferir outro em nenhum lugar.
 - c) Sim, em áreas específicas do mapa.
 
 **Resposta:** c). Nas regiões de nível 40 ou mais, com aviso ao entrar. Membros do mesmo grupo nunca se ferem. Morrer para outro jogador perde o mesmo que a morte comum, e o vencedor pode pegar o que caiu. _(2026-12-23)_
+
+**D7. Poções e comida devem ter espera durante a luta?**
+Hoje elas curam na hora e sem espera, mesmo contra um chefe. Quem leva muitas poções pode apertar várias seguidas e ignorar quase qualquer ataque, o que tira o peso da esquiva.
+- a) (recomendado) Espera curta entre curas (por exemplo 8 segundos) só durante o combate; fora dele, sem espera.
+- b) Curar aos poucos, ao longo de alguns segundos, em vez de na hora.
+- c) Deixar como está.
+
+**Resposta:**
+
+**D8. A cura das poções deve crescer com o nível?**
+Hoje cada item cura um valor fixo: a Poção grande cura 150, quase a vida toda no nível 5 e só um quinto dela no nível 60. Nos níveis altos as poções perdem valor.
+- a) (recomendado) Curar uma parte da vida máxima (por exemplo bandagem 15%, poção 30%, poção grande 60%); a comida fica com valor fixo.
+- b) Criar poções novas para os níveis altos.
+- c) Deixar como está.
+
+**Resposta:**

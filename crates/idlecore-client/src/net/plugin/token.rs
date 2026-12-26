@@ -7,11 +7,11 @@ pub fn is_auth_error(msg: &str) -> bool {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn identity_token_path() -> std::path::PathBuf {
-    let file = match std::env::var("IDLEBOT_PROFILE") {
-        Ok(p) if !p.is_empty() => format!(".idlebot_client_identity_{p}"),
+    let file = match crate::paths::profile() {
+        p if !p.is_empty() => format!(".idlebot_client_identity_{p}"),
         _ => ".idlebot_client_identity".to_string(),
     };
-    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string())).join(file)
+    crate::paths::home().join(file)
 }
 
 #[cfg(not(target_arch = "wasm32"))]

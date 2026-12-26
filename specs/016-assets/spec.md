@@ -3,9 +3,9 @@
 > **Objective:** define which art, sound and effects the game uses, where they come from, and how the client loads them.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-24
+**Reviewed against code:** 2026-12-25
 
-The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triangle budgets) was replaced by sprite sheets. Hats, trails and vehicles other than the Horse still have no real art.
+The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triangle budgets) was replaced by sprite sheets. Hats, auras and trails still have no real art.
 
 ## Current behaviour
 
@@ -14,7 +14,7 @@ The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triang
 - Native reads `crates/idlecore-client/assets/`. The web build reads the same tree from the site root: the `Dockerfile` copies `assets/*` next to the wasm, without `.meta` checks.
 - Most world art, village art, furniture and item icons live in packed sheets. `src/art/` finds each picture by key in the baked table; `SlicedAtlas` holds the crops the world uses.
 - Characters need all their sheets loaded before any character appears. Enemies use Bevy texture atlases.
-- The light shader and the UI font (Inter SemiBold) are built into the binary. The FiraSans and Pixelify Sans files are shipped but no code uses them.
+- The light shader and the UI font (Inter SemiBold) are built into the binary. On the desktop build, Noto Sans (with Symbols, Symbols 2, Math and Emoji) and GNU Unifont are read from `assets/fonts` as fallbacks for any letter or symbol Inter lacks (about 15 MB, `ui/fonts.rs`); the web build does not load them. The FiraSans and Pixelify Sans files are shipped but no code uses them.
 - **Loading screen** (`src/loading.rs`): covers the game until five essential sheets are ready (login scene, logo, world, items, houses). The bar and text appear only after 0.3 s. A file that fails is named, with "Tentar de novo" and "Continuar assim mesmo". After 10 s the player can go on, and after 30 s the game opens by itself.
 - Any other file that fails is written to the log once and the player gets one notice.
 - **Web page** (`docker/index.html`): shows the download of the game with a percentage, warns after 20 s without progress, and shows an error with "Recarregar" when it fails. The page itself is no longer cached for days.
@@ -22,11 +22,11 @@ The game is 2D pixel art. The original 3D plan (tetrahedron, glTF models, triang
 
 ### Characters
 - Five playable looks: Alex, Josh, Lyria, Manu, Tori. The player chooses one on first entering and pays to change it later ([007](../007-cosmetics/spec.md)), and the choice is saved in the player's `avatar`.
-- Each has 23 sheets: idle, walk, run, seven tools and weapons, throwing, two for the horse, and ten actions (watering, pick up, heal, learn, hurt, dead, four for fishing).
-- Normal frames are 32x32 px; pick-up and fishing frames are 64x64; horse frames are 32x48. Sheets have down, up and side rows, and the side row is mirrored.
-- Frame times: walk 0.12 s, run 0.08 s, idle 0.16 s, attack 0.07 s, horse running 0.09 s, horse idle 0.4 s.
-- Worn armour recolours the character's pixels (helmet, chest, legs, boots) using 11 material palettes. Other players see it on the idle and walk animations.
-- Other players are drawn with idle, walk, attack and dead frames. They are never drawn on a horse.
+- Each character is put together from layers in `assets/models/cf/Hero/`: its own body, hands and hair, plus shared horse, tools and plate armour sheets. The clips are idle, walk, the tools and weapons (sword, bow, axe, sickle, pickaxe, hoe, fists and more), two for the horse, and actions (watering, pick up, cheer, hurt, dead, casting, waiting and reeling a fishing line, swimming).
+- Idle, walk, hurt, dead and swim frames are 32x32 px; tool, weapon and most action frames are 64x64; horse frames are 32x48. Sheets have down, up and side rows, and the side row is mirrored.
+- Frame times: walk 0.11 s, run 0.08 s, idle 0.16 s, attack 0.07 s (or the weapon's swing time spread over its frames).
+- Worn helmet, chest, legs and boots add plate layers coloured with one of 11 material palettes; a helmet replaces the hair. Other players' armour is baked a few characters per frame.
+- Other players are drawn with idle, walk, attack, fishing and dead frames, on the horse or in the boat when they ride.
 
 ### Enemies
 Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Species and behaviour: [025](../025-enemy-overhaul/spec.md).
@@ -42,17 +42,17 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Spe
 - **Housing:** walls, floors and roofs are drawn in code; furniture comes from the baked House sheet.
 
 ### Vehicles and cosmetics
-- **Horse:** the only vehicle with real art (idle and running), and the only one the client offers to buy (button in the `F1` debug panel).
-- **Scooter, Motorcycle, Boat, Airplane:** shown as a plain 3.6-unit square under the character, plus a trail of 0.4-unit squares while moving. The Horse has no trail. Rules: [006](../006-vehicles/spec.md).
+- **Horse:** idle and running clips in the character sheets. **Boat:** an animated canoe (`Boat.png`, 4 frames) drawn under the sailor. Both are bought at the village vendor. Rules: [006](../006-vehicles/spec.md).
 - **Hat and aura cosmetics:** two flat-colour squares toggled with `F7`. This is a local preview: it is not linked to owned cosmetics and other players do not see it. Rules: [007](../007-cosmetics/spec.md).
 - **Eco aura:** a translucent diamond behind your own character: blue from 100 eco points, green from 500, gold from 1000.
 
 ### Effects, light and sound
-- **Particles:** 28 effect types, covering hits, deaths, dodging, gathering, fishing, crafting, level up, skills, fire, bosses, loot and gear upgrades. Limit: 2000 particles on native, 900 on web.
+- **Particles:** 30 effect types, covering hits, deaths, dodging, gathering, fishing, crafting, level up, skills, fire, bosses, loot and gear upgrades. Limit: 2000 particles on native, 900 on web.
 - **Teleport:** a ring of 8 squares lasting 0.6 s exists only for the old hex teleport, which the player can no longer trigger. Shrine travel has no effect of its own ([008](../008-teleport/spec.md)).
 - **Light:** day and night over a 2-hour cycle, up to 48 lights on screen, with sun shadows.
 - **Sound effects:** 101 cues using 353 OGG files, all made from Kenney packs by `tools/audio/kenney.py`, which levels them with a peak of at most -5 dB. Most use plain gain only; crackly or quiet voices (slime, snail, bone, orc, mushroom) also pass a soft limiter, and creature voices get growl and drive on purpose. In play, sounds that overlap share one volume budget (`Voices` in `audio/playback.rs`), and the same cue does not repeat within 45 ms (220 ms for enemy pain and wind-up cries). Tests set a limit of 4 MB for the folder and 64 KB per file.
 - **Music:** 4 looping tracks of about 2 minutes chosen by biome, with a 2.5 s fade. Each one joins loops from Kenney's Music Loops.
+- **Ambience:** rain and waterfall loops (`assets/audio/ambience/`), played near rain and waterfalls.
 
 ### Files, size and licences
 - The game reads 250 PNG files from `assets/models/cf/`. They are baked from the Cute Fantasy packs in `assets/models/v2/` by `python3 tools/art/bake.py`, which also writes the crop table `src/art/table.rs`.
@@ -73,8 +73,10 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Spe
 | Enemies | `src/net/mob_anim.rs`, `src/net/td/textures.rs` |
 | Ground, trees, food, villages, housing | `src/ground_art.rs`, `src/nature_art.rs`, `src/food_art.rs`, `src/village.rs`, `src/housing/art.rs` |
 | Plants, plots, water | `src/world_floor/plants.rs`, `src/world_floor/water.rs` |
-| Trail, teleport ring, F7 preview | `src/assets.rs` |
-| Vehicle square, eco aura | `src/plugins/player.rs` (`update_vehicle_indicator`, `aura_config`) |
+| Teleport ring, F7 preview | `src/assets.rs` |
+| Boat, horse choice | `src/mounts.rs` |
+| Eco aura | `src/plugins/player.rs` (`aura_config`) |
+| Fallback fonts | `src/ui/fonts.rs` |
 | Particles, light, shadows, gear glow | `src/particles/`, `src/lighting.rs`, `src/shadows.rs`, `src/gear_glow.rs` |
 | Sound | `src/audio/` |
 | Leftovers of the 3D plan | `crates/idlecore-core/src/assets.rs` |
@@ -82,7 +84,7 @@ Every one of the 19 enemy kinds has idle, walk, attack, hurt and dead clips. Spe
 
 Paths starting with `src/` are inside `crates/idlecore-client/`.
 
-In `idlecore-core/src/assets.rs` the client uses only `VehicleAssetType`, `CosmeticAssetType` and `vehicle_material_spec` (trail colour and timing). `AssetManager`, `TerrainColors`, the `.glb` path lists, animation clip names and 3D shapes are not wired. No `.glb` file exists in the project.
+In `idlecore-core/src/assets.rs` the client uses only `CosmeticAssetType`. `VehicleAssetType`, `vehicle_material_spec`, `AssetManager`, `TerrainColors`, the `.glb` path lists, animation clip names and 3D shapes are not wired. No `.glb` file exists in the project.
 
 ## Differences from the original spec
 
@@ -90,7 +92,7 @@ In `idlecore-core/src/assets.rs` the client uses only `VehicleAssetType`, `Cosme
 |---|---|
 | Procedural 3D placeholders, player as tetrahedron | Changed: 2D sprites, 5 characters |
 | Low-poly glTF import, under 500 triangles per model | Dropped: no 3D models. The triangle test checks unused shapes in core |
-| 5 vehicle models with animations | Only the Horse has art and animation; the other 4 were never built |
+| 5 vehicle models with animations | Changed: two mounts, the Horse and the Boat, both with art and animation |
 | Hat, aura and trail models | Never built; only the local F7 preview |
 | Animated aura and trail for bought cosmetics | Never built |
 | Wheat, Tree and RareHerb models | Changed: crop sprites with growth frames and 17 tree sprites |
@@ -113,8 +115,8 @@ Tests were read, not run.
 - [x] Asset paths written in code exist and are safe for the web (`every_literal_asset_path_in_code_exists_with_exact_case`)
 - [x] Every sound cue has its files, within the size limits (`every_cue_variant_file_exists`, `web_audio_budget_stays_small`)
 - [x] Particles have a global limit (`global_cap_holds_under_a_storm_of_requests`)
-- [ ] All 5 vehicles have art and animation (only the Horse)
-- [ ] Other players are seen riding
+- [x] Every mount has art and animation (Horse and Boat)
+- [ ] Other players are seen riding (in the code; not yet checked in play)
 - [ ] Bought hats, auras and trails appear on the character
 - [x] Loading shows progress, names a broken file and never waits forever (tests in `loading.rs`; tried with a damaged file)
 - [ ] Loading time is measured
@@ -153,3 +155,19 @@ Hoje o jogo abre direto e as imagens vão aparecendo. Se um arquivo falhar, nada
 - b) Não, manter a entrada direta.
 
 **Resposta:** a). Tela simples com progresso e aviso de erro. _(2026-12-24)_
+
+**D7. Onde dar crédito ao autor da arte?**
+A arte vem dos pacotes Cute Fantasy e os sons de pacotes Kenney, mas o jogo não mostra o nome de nenhum autor; os créditos estão só em arquivos do repositório.
+- a) (recomendado) Uma página "Créditos" nas Opções, com arte, sons, músicas e fontes.
+- b) Uma linha pequena na tela de carregamento.
+- c) Só nos arquivos, como hoje.
+
+**Resposta:**
+
+**D8. A versão web deve carregar as fontes extras?**
+No computador, nomes com símbolos, emojis ou outras escritas aparecem graças a fontes extras (cerca de 15 MB). Na web elas não são baixadas, então esses nomes viram quadradinhos, mas o download continua em cerca de 9 MB.
+- a) (recomendado) Levar para a web só a Noto Sans e a Noto Emoji (cerca de 2,5 MB), que cobrem quase todos os nomes, baixadas depois que o jogo abre.
+- b) Levar todas, mesmo quase dobrando o download.
+- c) Deixar a web sem elas.
+
+**Resposta:**

@@ -3,7 +3,7 @@
 > **Objective:** let players change how their character looks, without any gameplay advantage.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-22
+**Reviewed against code:** 2026-12-25
 
 The server can sell and equip hats, auras and trails, but no client screen calls it and nothing purchased is ever drawn. What players can really do today is choose one of five characters.
 
@@ -21,7 +21,7 @@ The server can sell and equip hats, auras and trails, but no client screen calls
 - **Look that comes from play, not from a shop:**
   - Equipped helmet, chest, legs and boots recolour the character by material, for the player and for others (gear list: spec 033).
   - Upgraded gear glows, for the player and for others: faint from +6, strong from +9, intense from +12, radiant at +15.
-  - Eco points show a flat coloured diamond behind the player's own character: cyan from 100, green from 500, gold from 1000. Other players do not see it (purification points: spec 039).
+  - Purification points (column `eco_points`) show a flat coloured diamond behind the player's own character, following the ranks of [039](../039-corruption/spec.md): cyan from 100 (Purificador), green from 500 (Guardião da Luz), gold from 1000 (Farol do Mundo). Other players do not see it.
   - Vehicle trails belong to spec 006; they are not cosmetics.
 - **Preview key.** `F7` cycles none -> hat -> aura -> both, using flat coloured squares. It is local only, is not saved, needs no purchase and has no trail.
 
@@ -58,7 +58,7 @@ The reducers `buy_cosmetic(category, tier)` and `equip_cosmetic(cosmetic_id)` ar
 
 | Original | Today |
 |---|---|
-| FR1 Buy hat with gold | Server only, no screen. Changed: also requires 500 eco points |
+| FR1 Buy hat with gold | Server only, no screen. The basic hat costs only gold; the premium one also requires 100 purification points |
 | FR2, FR3 Buy aura and trail with gold or USDT | Server only, no screen; gold only |
 | FR4 Equip and unequip | Equip on server only; unequip never built outside unused core code |
 | FR5 Draw equipped cosmetics | Never built; `F7` is only a local preview of squares |
@@ -125,3 +125,11 @@ Você já respondeu "sim" para itens raros e lendários e para presentear outros
 
 **D6. O chapéu básico deve continuar exigindo 500 pontos ecológicos?**
 **Resposta:** não. O básico custa só ouro; os premium pedem pontos de purificação (100, 500 ou 1.000). _(2026-12-23)_
+
+**D7. Os outros jogadores devem ver o brilho de purificação?**
+Hoje o losango colorido atrás do personagem (Purificador, Guardião da Luz, Farol do Mundo) só aparece para o próprio jogador. É uma marca conquistada jogando, mas ninguém mais sabe dela.
+- a) (recomendado) Todos veem, com um desenho próprio que não se confunda com o brilho do aprimoramento.
+- b) Todos veem, mas só o nível mais alto (Farol do Mundo).
+- c) Manter só para o próprio jogador.
+
+**Resposta:**

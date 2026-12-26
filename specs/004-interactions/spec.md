@@ -3,7 +3,7 @@
 > **Objective:** let players till soil, plant, water and harvest crops, with every rule checked by the server.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 ## Current behaviour
 
@@ -31,7 +31,7 @@ With a hoe equipped, T tills before it forages or chops.
 
 1. **Till.** Needs any hoe in the player's possession. Allowed on Grass, Forest, Grassland, TropicalRainforest, Tundra, Taiga and Desert. Refused on polluted tiles, buildings, villages, ancient places and soil already tilled. Costs 4 stamina (base) and gives 2 XP.
 2. **Plant.** Needs tilled, empty soil and 1 seed; no gold. A named seed grows that crop. The generic `Seed` grows a random crop from the terrain's list. Costs 2 stamina (base) and gives 5 XP.
-3. **Water.** Growth starts only here. In the client the player must hold the `WateringCan`; the server does not check for it. It has no water level and never runs out. No stamina cost; gives 1 XP. One watering is enough. Rain also waters planted crops, without XP ([044](../044-living-world/spec.md)). Watering a growing crop is refused; watering a ripe one starts its growth again.
+3. **Water.** Growth starts only here. In the client the player must hold the `WateringCan`; the server does not check for it. It has no water level and never runs out. No stamina cost; gives 1 XP. One watering is enough. Rain also waters planted crops, without XP ([044](../044-living-world/spec.md)). Watering a crop that is growing or already ripe is refused ("Já está pronta: colha antes de regar de novo").
 4. **Harvest.** Only the player who planted can harvest. Gold and XP grow with the growth time: **1 gold per 100 s and 1 XP per 150 s**, plus 1 to "max yield" units of the crop. There is a 45% chance of getting named seeds back: 1 + half the units, rounded down. The Farming profession can double the units (chance = level x 1.5%, rounded down).
 
 After the harvest the soil stays tilled and can be planted again without a hoe. A tilled slot blocks building. An hourly job clears empty tilled soil 3 days after it was tilled or harvested, and a ripe crop 14 days after it ripened.
@@ -164,3 +164,19 @@ Ele ocupa a área inteira com uma planta só. O jogo atual não oferece mais ess
 - c) Manter os dois sistemas.
 
 **Resposta:** a). O plantio antigo sai; girassol e erva rara entram no plantio atual. _(2026-12-23)_
+
+**D7. Dá para cuidar de uma fileira inteira sem apertar T em cada espaço?**
+Hoje cada ação vale para um espaço só, com 1 segundo de espera. Um terreno cheio tem 16 espaços, então arar, plantar, regar e colher pede dezenas de toques por visita.
+- a) (recomendado) Segurar T repete a ação no próximo espaço vizinho do mesmo tipo, respeitando a espera e o fôlego.
+- b) Ferramentas melhores (enxada e regador de nível alto) agem em uma área de 3 por 3.
+- c) Manter um espaço por toque.
+
+**Resposta:**
+
+**D8. Quem está no grupo pode regar e colher a plantação do outro?**
+Hoje só quem plantou colhe, e o servidor não confere quem rega. Amigos que jogam juntos não podem cuidar da roça um do outro quando um falta.
+- a) (recomendado) O grupo pode regar e colher; a colheita vai para quem colheu, e quem plantou recebe o XP de plantio normalmente.
+- b) O grupo pode regar e colher, mas a colheita vai para a mochila de quem plantou.
+- c) Manter só o dono.
+
+**Resposta:**

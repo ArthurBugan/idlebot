@@ -41,8 +41,33 @@ pub fn watch_object(object_id: u64, cue: Cue) {
 pub const HEAR_RADIUS: i32 = 10;
 pub const MAX_EVENT_SOUNDS_PER_FRAME: usize = 4;
 
+pub const CAMERA_HEAR_RADIUS: i32 = 3;
+
+static EAR: std::sync::RwLock<Option<(i32, i32)>> = std::sync::RwLock::new(None);
+
+pub fn set_ear(tile: Option<(i32, i32)>) {
+    if let Ok(mut e) = EAR.write() {
+        *e = tile;
+    }
+}
+
+pub fn ear() -> Option<(i32, i32)> {
+    EAR.read().ok().and_then(|e| *e)
+}
+
+pub fn listener(own: (i32, i32), ear: Option<(i32, i32)>) -> ((i32, i32), i32) {
+    match ear {
+        Some(at) => (at, CAMERA_HEAR_RADIUS),
+        None => (own, HEAR_RADIUS),
+    }
+}
+
 pub fn distance_gain(d: i32) -> Option<f32> {
-    (d <= HEAR_RADIUS).then(|| 1.0 - d.max(0) as f32 / (HEAR_RADIUS + 1) as f32)
+    gain_within(d, HEAR_RADIUS)
+}
+
+pub fn gain_within(d: i32, radius: i32) -> Option<f32> {
+    (d <= radius).then(|| 1.0 - d.max(0) as f32 / (radius + 1) as f32)
 }
 
 #[derive(Debug, PartialEq)]
@@ -75,5 +100,72 @@ pub fn event_layers(kind: &str, detail: &str, mine: bool, gain: f32, cry: Option
         Some(CombatEventKind::MobFell) => voiced(Voice::death, 0.42 * gain, 1.0).into_iter().collect(),
         Some(CombatEventKind::Splash) if detail == "roar" => vec![layer(Cue::BossRoar, 0.5 * gain)],
         _ => Vec::new(),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stinger {
+    Gift,
+    Moment,
+    DuelStart,
+    DuelEnd,
+    Rally,
+}
+
+pub fn stinger_shots(s: Stinger) -> Vec<Shot> {
+    match s {
+        Stinger::Gift => vec![now(Cue::UpgradeOk, 0.32), later(Cue::Coins, 0.18, 0.12)],
+        Stinger::Moment => vec![now(Cue::UiConfirm, 0.26)],
+        Stinger::DuelStart => vec![now(Cue::SwingBlade, 0.3), later(Cue::SwingHeavy, 0.24, 0.16)],
+        Stinger::DuelEnd => vec![now(Cue::FishJingle, 0.3)],
+        Stinger::Rally => vec![now(Cue::BossRoar, 0.3), later(Cue::PartyInvite, 0.26, 0.35)],
+    }
+}
+
+pub fn stinger_of(kind: u8) -> Option<Stinger> {
+    use idlecore_core::live as lv;
+    match kind {
+        lv::EVENT_DUEL => Some(Stinger::DuelStart),
+        lv::EVENT_DUEL_WON => Some(Stinger::DuelEnd),
+        lv::EVENT_RALLY => Some(Stinger::Rally),
+        _ => None,
+    }
+}
+
+pub fn stinger(s: Stinger) {
+    if !crate::stream::on() {
+        return;
+    }
+    for shot in stinger_shots(s) {
+        note(Note::Play(shot));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use idlecore_core::live as lv;
+
+    const STINGER_MAX_VOLUME: f32 = 0.4;
+
+    #[test]
+    fn live_events_map_to_their_stingers() {
+        assert_eq!(stinger_of(lv::EVENT_DUEL), Some(Stinger::DuelStart));
+        assert_eq!(stinger_of(lv::EVENT_DUEL_WON), Some(Stinger::DuelEnd));
+        assert_eq!(stinger_of(lv::EVENT_RALLY), Some(Stinger::Rally));
+        assert_eq!(stinger_of(lv::EVENT_JOIN), None);
+        assert_eq!(stinger_of(lv::CHEER_LIKE), None);
+    }
+
+    #[test]
+    fn stingers_are_short_and_quiet_and_distinct() {
+        let all = [Stinger::Gift, Stinger::Moment, Stinger::DuelStart, Stinger::DuelEnd, Stinger::Rally];
+        for s in all {
+            let shots = stinger_shots(s);
+            assert!(!shots.is_empty() && shots.len() <= 2);
+            assert!(shots.iter().all(|x| x.volume > 0.0 && x.volume <= STINGER_MAX_VOLUME && x.delay < 0.5));
+        }
+        let firsts: std::collections::HashSet<Cue> = all.iter().map(|s| stinger_shots(*s)[0].cue).collect();
+        assert_eq!(firsts.len(), all.len());
     }
 }

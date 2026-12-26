@@ -12,7 +12,7 @@ HELP = """Backup e restauração do banco do jogo.
 
   tools/backup.py dump    --server <nome ou url> --out <pasta fora do repositório>
   tools/backup.py check   <arquivo.json.gz>
-  tools/backup.py restore <arquivo.json.gz> --server <nome ou url> [--only tabela,tabela]
+  tools/backup.py restore <arquivo.json.gz> --server <nome ou url> [--only tabela,tabela] [--skip tabela,tabela]
 
 O backup guarda dados privados dos jogadores: nunca coloque dentro do repositório.
 A restauração insere o que falta e atualiza, pela chave primária, o que já existe.
@@ -134,9 +134,10 @@ def restore(args):
     data = load(args.file)
     live, able = tables(args), reducers(args)
     only = set(args.only.split(",")) if args.only else None
+    skip = set(args.skip.split(",")) if args.skip else set()
     missed = []
     for name, t in data["tables"].items():
-        if not t["rows"] or name.startswith(SKIP) or (only and name not in only):
+        if not t["rows"] or name.startswith(SKIP) or (only and name not in only) or name in skip:
             continue
         if name not in live:
             missed.append(f"{name}: a tabela não existe mais")
@@ -164,6 +165,7 @@ def main():
     p.add_argument("--database", default="nestfeed")
     p.add_argument("--out")
     p.add_argument("--only")
+    p.add_argument("--skip")
     p.add_argument("--config")
     args = p.parse_args()
     if args.action == "dump":

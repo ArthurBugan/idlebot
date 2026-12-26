@@ -122,6 +122,9 @@ pub(crate) fn resolve_swing_at(
     let mut landed: Vec<crate::powers::Landed> = Vec::new();
     let mut any_crit = false;
     for (_, m) in victims {
+        if ctx.db.mob().mob_id().find(m.mob_id).is_none() {
+            continue;
+        }
         let gear_crit = p.gear_crit > 0 && ctx.random::<u32>() % 100 < p.gear_crit;
         let crit = gear_crit || (ms::crit_unlocked(mastery) && ms::crit_hits(mastery, ctx.random::<u32>()));
         let big = powers.has(Power::GiantSlayer) && (m.elite || ac::is_colossal(&m.kind) || crate::world_boss::is_boss(ctx, m.mob_id) || crate::sites::is_boss(ctx, m.mob_id));

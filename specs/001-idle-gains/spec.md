@@ -134,3 +134,11 @@ Hoje o ganho cai 10% depois de 7 dias sem gastar, 25% depois de 15 e 50% depois 
 - b) Manter e mostrar a redução na tela de coleta.
 
 **Resposta:** b). Manter a redução e mostrá-la na janela de coleta. _(2026-12-24)_
+
+**D6. O ganho offline deve acompanhar o nível?**
+Hoje o valor é fixo: no máximo 150 XP e 75 de ouro por ausência. No começo isso ajuda, mas no nível 30 um único inimigo do mesmo nível já dá 192 XP, e a janela "Bem-vindo de volta" passa a mostrar quase nada.
+- a) (recomendado) Escalar com o nível: valer o mesmo que poucos minutos de luta no nível do jogador (por exemplo, até 10 minutos), continuando pequeno mas perceptível.
+- b) Trocar por um pacote pequeno pelo nível, como pedras de aprimoramento ou material, em vez de XP e ouro.
+- c) Deixar fixo.
+
+**Resposta:**

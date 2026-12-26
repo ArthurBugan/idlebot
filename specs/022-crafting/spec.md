@@ -3,7 +3,7 @@
 > **Objective:** let players collect materials from the world, discover recipes while doing it, and turn those materials into tools, gear, food and stations.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 The loop works from bare hands to Obsidian gear, but it is a different design from the original one: the 2×2 grid became a recipe list, and recipes are learned per player and saved.
 
@@ -79,7 +79,7 @@ A player starts with no recipes. Known recipes are saved per player and there ar
 
 Scroll sources: 3% from normal enemies, 25% from elites, plus bosses and the chests of ruins and lairs (cave chests give ore and coal instead). Iron gear scrolls drop in Desert, City and Mountain; copper gear, anvil and metal part scrolls in Forest, Taiga, Grass and Grassland; the rest anywhere, limited to the enemy's level + 4; for dishes, the Cooking level counts too. Scrolls of recipes that use Gold Ingot, which includes every material above Gold, come only from bosses, those chests and quests; a boss gives recipes up to 10 levels above its own.
 
-A player who knows a recipe can write its scroll for 3 Fiber and 1 Stick, anywhere. Scrolls are the only item sold on the scroll market (see 010).
+A player who knows a recipe can write its scroll, anywhere. The cost rises with the recipe: `3 + level / 2` Fiber plus Stick for simple recipes, Copper Ingot or Iron Ingot for the middle ones, and Gold Ingot from level 30 and for boss-only recipes (numbers in [011](../011-marketplace/spec.md)). Scrolls and gear are sold on the market; resources are not.
 
 ### Crafting
 
@@ -107,7 +107,7 @@ Cooking: Rice Bowl 3, Salad 4, Pumpkin Soup 5, Vegetable Mix 6, Maki Sushi 8, Fi
 
 ### Recipes (156)
 
-**Hand:** Rope (3 Fiber) · Wood Sword, "Espada de madeira" (4 Stick, 1 Rope) · Workbench (6 Stick, 4 Pebble, 1 Rope) · Bandage (2 Fiber, 1 SlimeGel) · Campfire (4 Stick, 4 Pebble, 2 Wood)
+**Hand:** Rope (3 Fiber) · Wood Sword, "Espada de madeira" (4 Stick, 1 Rope) · Workbench (6 Stick, 4 Pebble, 1 Rope) · Bandage (2 Fiber, 1 SlimeGel) · Campfire (4 Stick, 4 Pebble, 2 Wood) · Animal Feed ×3, "Ração" (1 Wheat, 2 Fiber)
 
 **Workbench:**
 
@@ -123,6 +123,7 @@ Cooking: Rice Bowl 3, Salad 4, Pumpkin Soup 5, Vegetable Mix 6, Maki Sushi 8, Fi
 | Watering can | 4 Wood, 2 SlimeGel |
 | Leather helmet / chest / legs / boots | 3 / 6 / 4 / 3 Leather and 1 / 2 / 1 / 0 Rope |
 | Healing Potion | 2 Mushroom, 1 Spore, 1 SlimeGel |
+| Return Scroll | 4 Fiber, 2 Feather, 1 Spore |
 | Cooking Pot | 8 Stone, 4 Wood, 4 Pebble |
 | Fishing Rod | 4 Stick, 2 Rope, 2 Fiber |
 | Furnace | 12 Stone, 2 Wood |
@@ -168,6 +169,7 @@ There is no Wood armour recipe.
 | Corn on the Cob | 1 Corn | 16 |
 | Fried Mushrooms | 3 Mushroom | 24 |
 | Baked Fish | 1 any fish, 1 Wood | 28 |
+| Fried Egg | 2 Egg | 26 |
 
 | Cooking Pot only | Cost | Life |
 |---|---|---|
@@ -179,6 +181,7 @@ There is no Wood armour recipe.
 | Maki Sushi | 2 Rice, 1 any fish | 40 |
 | Fish Stew | 2 any fish, 1 Potato, 1 Onion | 60 |
 | Strawberry tart, Blueberry tart | 3 of the fruit, 2 Wheat | 48 |
+| Cake | 2 Egg, 1 Milk, 3 Wheat | 85 |
 
 **Meals** (Cooking Pot, except the skewer, which also works on a campfire). Besides life, they give an effect of spec 045 for some minutes:
 
@@ -314,3 +317,11 @@ Hoje ela só serve como arma, e o capim é colhido sem ferramenta.
 - c) Ficar só como arma.
 
 **Resposta:** a). Cavar pontos especiais do mapa. _(2026-12-23)_
+
+**D7. O que fazer com pergaminhos de receitas que o jogador já sabe?**
+Hoje eles continuam caindo de monstros e baús, mas ler um pergaminho conhecido é recusado. Sobram vender no mercado, onde há muitas cópias baratas, ou jogar fora; com meses de jogo, a maioria dos pergaminhos que caem vira lixo na mochila.
+- a) (recomendado) Ler um pergaminho já conhecido dá XP da profissão da receita (Forja, Culinária), mais para receitas de nível alto.
+- b) Um morador da vila compra pergaminhos por pouco ouro.
+- c) Deixar como está.
+
+**Resposta:**

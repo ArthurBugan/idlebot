@@ -3,7 +3,7 @@
 > **Objective:** Give each player a persistent account, with a name, a look and personal records, that is still there on the next visit.
 
 **Status:** Partially implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 ## Current behaviour
 
@@ -18,6 +18,7 @@
 - A dropped connection is restored by itself. See [spec 018](../018-multiplayer/spec.md).
 - **Sair da conta:** a red button in Opções, page Geral. It asks once more ("Sair mesmo?"), calls `logout` and goes back to the login page. On the web the page reloads. There is one character per account.
 - A new account cannot use a name that is already the display name of somebody else.
+- **Apagar conta:** a second red button in Opções, page Geral. The player types the character's name; the server deletes the character and everything it owns, refuses during a fight, and frees the name. Details in [019](../019-database-schema/spec.md).
 
 ### New player defaults
 
@@ -33,7 +34,7 @@
 - Login sets the status to `online`; closing the connection sets it to `offline`. `Sair da conta` calls `logout`, which does the same.
 - The client sends a heartbeat every 10 s. Whenever any heartbeat arrives, the server marks offline everyone not seen for more than 90 s (`ONLINE_WINDOW_SECS`).
 - On login, a living player recovers the health they would have regenerated while away, up to the maximum.
-- A login less than 300 s after the previous one counts as rapid. The second rapid login in a row blocks idle gains for 90 days; the count returns to 0 on a normal login. The effect belongs to [spec 001](../001-idle-gains/spec.md).
+- There is no penalty for logging in often. The old rapid-login block of idle gains is gone; its columns (`rapid_login_count`, `idle_gains_blocked_until`) remain unused.
 
 ### Name and character
 - Both are changed in the **Amigos** tab (key `V`).
@@ -50,7 +51,7 @@
 
 ### Friends
 - Up to 50 (`MAX_FRIENDS`). Added by name or from the "Por perto" list. The other player has to accept.
-- The list shows who is in the game. An online friend can be invited to the party from any distance ([018](../018-multiplayer/spec.md)).
+- The list shows who is in the game, and a friend entering the game shows the notice "<nome> entrou no jogo". An online friend can be invited to the party from any distance ([018](../018-multiplayer/spec.md)).
 - Only the two players can read their friendship: the table is private and each client reads its own through the `my_friends` view.
 
 ## Where it lives
@@ -59,7 +60,7 @@
 - Connection, login request, heartbeat: `crates/idlecore-client/src/net/plugin/mod.rs` (`Net`, `send_heartbeat`)
 - Saved token and last name: `crates/idlecore-client/src/net/plugin/token.rs`
 - Amigos tab, profile and text entry: `crates/idlecore-client/src/social/` (`tab.rs`, `profile.rs`, `entry.rs`); character keys: `net/hud.rs`
-- Sign out: `settings/menu.rs`, `net/plugin/mod.rs` (`sign_out`, `signed_out`)
+- Sign out: `settings/menu.rs`, `net/plugin/mod.rs` (`sign_out`, `signed_out`); delete account: `settings/farewell.rs`, server `account.rs`
 - Rules: `crates/idlecore-core/src/social.rs`; server: `crates/idlecore-server/src/social.rs`
 - Own row and other players: `crates/idlecore-client/src/net/plugin/remote.rs`; characters: `crates/idlecore-client/src/skins/`
 - Reducers `login`, `logout`, `client_disconnected`: `crates/idlecore-server/src/lib.rs`
@@ -153,3 +154,19 @@ Hoje não há busca nem lista de amigos. Só dá para convidar para o grupo quem
 - c) Manter só o convite por proximidade.
 
 **Resposta:** a). Lista de amigos: adicionar pelo nome, ver quem está online e convidar para o grupo de longe. _(2026-12-23)_
+
+**D7. O perfil deve mostrar o equipamento e o progresso de combate?**
+Hoje o perfil mostra nível, tempo de jogo, inimigos, chefes, lugares, colheitas, peixes e profissões. Não mostra o que o jogador veste, o andar mais fundo das Profundezas, as estrelas nem a casa, que são o que mais conta num RPG de ação.
+- a) (recomendado) Mostrar o equipamento vestido (com aprimoramento), o andar mais fundo e o nível da casa. Ajuda a montar grupo e dá vontade de imitar quem está à frente.
+- b) Mostrar só o equipamento.
+- c) Manter como está.
+
+**Resposta:**
+
+**D8. Deve existir um ranking entre jogadores?**
+Hoje só as Profundezas têm uma classificação semanal. Não há como saber quem venceu mais chefes ou está mais à frente no jogo.
+- a) (recomendado) Uma tela de rankings com poucos itens (nível e estrelas, chefes vencidos, andar mais fundo), com opção de ver só os amigos.
+- b) Ranking só entre amigos.
+- c) Não ter ranking além das Profundezas.
+
+**Resposta:**

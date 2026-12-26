@@ -46,7 +46,7 @@ pub fn blob_alpha(dx: f32, dy: f32) -> f32 {
     edge * edge * (3.0 - 2.0 * edge)
 }
 
-fn blob_image(n: u32) -> Image {
+pub(crate) fn blob_image(n: u32) -> Image {
     let mut px = vec![0u8; (n * n * 4) as usize];
     let c = n as f32 / 2.0;
     for y in 0..n {

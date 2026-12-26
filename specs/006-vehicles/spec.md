@@ -111,3 +111,19 @@ Scooter, Motorcycle and Airplane left the game. The hourly job removes the ones 
 - (b) O Barco anda na água e na terra.
 
 **Resposta:** (a). Só anda na água; embarca e desembarca na margem. Comprado no vendedor, com preço e nível maiores que os do cavalo. _(2026-12-23)_
+
+**D7. Onde o jogador vê o desgaste da montaria?**
+Hoje a durabilidade só aparece na janela do Mercador. O cavalo chega a zero sem aviso e o jogador só descobre quando não consegue montar, às vezes longe da vila.
+- a) (recomendado) Mostrar na dica do item e avisar com uma mensagem em 20 e em 0.
+- b) Uma barrinha no espaço da barra rápida que segura a montaria.
+- c) Deixar só no Mercador.
+
+**Resposta:**
+
+**D8. A montaria deve evoluir ao longo dos meses?**
+Hoje o cavalo comprado no nível 10 é o mesmo no nível 60, e depois do Barco o ouro não tem mais destino nas montarias.
+- a) (recomendado) Melhorias no Ferreiro (ferradura, sela) que somam até +25% de velocidade em 3 passos, caras e por nível.
+- b) Aparências raras de cavalo caídas de chefes, com a mesma velocidade.
+- c) Deixar como está.
+
+**Resposta:**

@@ -3,14 +3,14 @@
 > **Objective:** Give the shared map a living threat that players push back together. It replaces the old ecology theme.
 
 **Status:** Implemented
-**Reviewed against code:** 2026-12-23
+**Reviewed against code:** 2026-12-25
 
 ## Current behaviour
 
 ### How it spreads
 
 - The map is divided into areas of 64 x 64 tiles. Areas that contain a village, or that are mostly water, never get corrupted.
-- Corruption appears near players: at most 2 corrupted areas around each one. A new one starts at 10%.
+- Corruption appears near players: at most 2 corrupted areas in the 3 x 3 areas around each one. A new one starts at 10%. Players in the Depths and bots do not count.
 - It grows 1% per minute while players are around, up to 100%. A village Wall slows it ([041](../041-village-works/spec.md)).
 - A purified area stays clean for 6 hours. An area nobody visits for 3 days is forgotten.
 
@@ -22,7 +22,7 @@
 | Chance of elites | +18 points |
 | Light and minimap ground | purple tint |
 
-At 100% a boss appears. Defeating it purifies the whole area.
+At 100% a boss appears 40 to 65 units from a player in the area: the region's lair boss, 2 levels above the zone, with lair-boss health. If it leaves, another comes 1 minute later. At 100% kills, elites and rifts no longer lower the level; only the boss does. Defeating it purifies the whole area and gives triple purification points (30).
 
 ### Pushing it back
 
@@ -64,3 +64,19 @@ Hoje ela só cresce onde há jogadores, para ninguém voltar e achar tudo tomado
 - b) Crescer devagar no mundo todo.
 
 **Resposta:** a). Manter assim. _(2026-12-24)_
+
+**D2. Deixar a corrupção em 100% deve render mais do que limpá-la?**
+Hoje, aos 100%, a área dá +50% de ouro e XP e mais elites, e matar inimigos não baixa mais o nível; só o chefe limpa. Quem não mata o chefe pode caçar ali com o bônus máximo sem fim.
+- a) (recomendado) Aos 100% a área transborda: enquanto o chefe estiver vivo, a corrupção se espalha para uma área vizinha de tempos em tempos.
+- b) Aos 100% o bônus de ouro e XP some até o chefe cair.
+- c) Deixar como está: caçar no máximo é a recompensa pelo risco.
+
+**Resposta:**
+
+**D3. Os títulos de purificação devem ir além de 1.000 pontos?**
+Hoje o último título (Farol do Mundo) chega com 1.000 pontos, perto de 100 áreas limpas ou 33 chefes: algumas semanas de jogo diário. Depois disso os pontos não servem para mais nada.
+- a) (recomendado) Mais títulos até 10.000 pontos, cada um com uma cor nova de aura.
+- b) Trocar pontos por pedras de aprimoramento e relíquias.
+- c) Deixar como está.
+
+**Resposta:**

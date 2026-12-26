@@ -94,7 +94,7 @@ pub fn hide_hud_until_login(
     mut q: Query<(&mut Visibility, Has<ActionBar>), (With<GameHud>, Without<crate::places::map::MapRoot>)>,
 ) {
     let fallen = me.iter().any(|p| p.death_until_utc > crate::time_ext::now_unix_secs());
-    let now = HudView { playing: net.address.is_some(), panel: panel.open, covered: menu.open || fallen || zoom.scale < crate::world_map::SHOW_BELOW_ZOOM };
+    let now = HudView { playing: net.address.is_some(), panel: panel.open, covered: crate::stream::on() || menu.open || fallen || zoom.scale < crate::world_map::SHOW_BELOW_ZOOM };
     view.set_if_neq(now);
     let bar = bar_shown(now.hud(), house.active, crate::touch::is_touch_device());
     for (mut v, is_bar) in &mut q {
